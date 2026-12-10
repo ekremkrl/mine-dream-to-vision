@@ -17,6 +17,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   onSave,
 }) => {
   const [goalTitle, setGoalTitle] = useState(item.goalTitle || '');
+  const [goalWhy, setGoalWhy] = useState(item.goalWhy || '');
   const [goalCategory, setGoalCategory] = useState<GoalCategory>(item.goalCategory || 'career');
   const [targetMonth, setTargetMonth] = useState<number>(item.targetMonth || 3);
   const [achieved, setAchieved] = useState<boolean>(!!item.achieved);
@@ -29,6 +30,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
     e.preventDefault();
     onSave({
       goalTitle: goalTitle.trim() || undefined,
+      goalWhy: goalWhy.trim() || undefined,
       goalCategory,
       targetMonth,
       achieved,
@@ -47,7 +49,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {item.type === 'text' ? (
             <div className="field-group">
               <label className="field-label" htmlFor="edit-text-input">
@@ -77,10 +79,24 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                 />
               </div>
 
+              <div className="field-group">
+                <label className="field-label" htmlFor="goal-why-input">
+                  <span>{lang === 'tr' ? 'Neden Önemli? (Kartın Arkası)' : 'Why It Matters (Card Back)'}</span>
+                </label>
+                <textarea
+                  id="goal-why-input"
+                  className="textarea-input"
+                  rows={2}
+                  placeholder={t(lang, 'flipWhyPlaceholder')}
+                  value={goalWhy}
+                  onChange={(e) => setGoalWhy(e.target.value)}
+                />
+              </div>
+
               {item.borderStyle === 'polaroid' && (
                 <div className="field-group">
                   <label className="field-label" htmlFor="polaroid-caption-edit">
-                    <span>Polaroid Notu</span>
+                    <span>{lang === 'tr' ? 'Polaroid Notu' : 'Polaroid Caption'}</span>
                   </label>
                   <input
                     id="polaroid-caption-edit"
@@ -144,7 +160,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
           )}
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer modal-footer-responsive">
           <button type="button" className="btn-secondary" onClick={onClose}>
             {t(lang, 'cancelBtn')}
           </button>

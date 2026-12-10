@@ -114,7 +114,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   useEffect(() => {
     if (!rawSrc) return;
     let cancelled = false;
-    setProcessing(true);
 
     loadImage(rawSrc)
       .then((img) => {

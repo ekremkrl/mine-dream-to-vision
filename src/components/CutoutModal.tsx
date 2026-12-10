@@ -17,6 +17,7 @@ import {
   applyShapeCutout,
   applySmartBackgroundRemoval,
   applyTornPaperCutout,
+  cropToOpaqueBounds,
 } from '../utils/cutout';
 import { loadImage } from '../utils/storage';
 import { playSnipSound } from '../utils/sound';
@@ -334,6 +335,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
         feather,
         extraSeeds: nextSeeds,
         autoBorders: true,
+        crop: false,
       });
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
@@ -425,6 +427,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       feather: fth,
       extraSeeds: seeds,
       autoBorders: true,
+      crop: false,
     });
     setPreviewUrl(res.dataUrl);
     setResultAspect(res.width / Math.max(1, res.height));
@@ -748,14 +751,33 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             id="btn-apply-cutout"
             type="button"
             className="btn-primary"
-            onClick={() =>
+            onClick={async () => {
+              if (mode === 'smart-bg' || mode === 'refine') {
+                try {
+                  const finalImg = await loadImage(previewUrl);
+                  const c = document.createElement('canvas');
+                  c.width = finalImg.naturalWidth || finalImg.width;
+                  c.height = finalImg.naturalHeight || finalImg.height;
+                  c.getContext('2d')!.drawImage(finalImg, 0, 0);
+                  const cropped = cropToOpaqueBounds(c, 6);
+                  onApply({
+                    dataUrl: cropped.dataUrl,
+                    aspect: cropped.width / Math.max(1, cropped.height),
+                    caption: selectedShape === 'polaroid' ? polaroidCaption : item.caption,
+                    borderStyle: 'none',
+                  });
+                  return;
+                } catch {
+                  // Fallback to previewUrl directly
+                }
+              }
               onApply({
                 dataUrl: previewUrl,
                 aspect: resultAspect,
                 caption: selectedShape === 'polaroid' ? polaroidCaption : item.caption,
                 borderStyle: 'none',
-              })
-            }
+              });
+            }}
           >
             <Scissors size={14} />
             <span>{t(lang, 'applyCutoutBtn')}</span>

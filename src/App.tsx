@@ -536,11 +536,13 @@ export function App() {
     text: string;
     fontFamily: NonNullable<BoardItem['fontFamily']>;
     textBg: NonNullable<BoardItem['textBg']>;
+    textColor?: string;
+    fontSize?: number;
   }) => {
     const dims = BOARD_RATIOS[state.ratioId];
     const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
     const w = Math.min(280, dims.width - 60);
-    const topSafe = state.ratioId === 'phone' ? 200 : 60;
+    const topSafe = state.ratioId === 'phone' ? 228 : 60;
     const newItem: BoardItem = {
       id: `txt-${Date.now()}`,
       type: 'text',
@@ -557,7 +559,8 @@ export function App() {
       text: payload.text,
       fontFamily: payload.fontFamily,
       textBg: payload.textBg,
-      fontSize: payload.fontFamily === 'handwriting' ? 32 : 26,
+      textColor: payload.textColor,
+      fontSize: payload.fontSize ?? (payload.fontFamily === 'handwriting' ? 32 : 26),
       goalCategory: 'growth',
       targetMonth: 1,
     };

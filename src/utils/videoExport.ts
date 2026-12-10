@@ -296,6 +296,26 @@ export async function renderBoardToReelsVideo(
             ctx.textBaseline = 'middle';
             ctx.fillText(badgeText, item.width / 2, by + 12);
           }
+          if (item.achieved) {
+            ctx.save();
+            ctx.translate(item.width * 0.72, visualH * 0.24);
+            ctx.rotate(-0.22);
+            const stampText = t(lang, 'achievedStamp');
+            ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+            const sw = ctx.measureText(stampText).width + 18;
+            ctx.fillStyle = 'rgba(255, 250, 245, 0.92)';
+            ctx.strokeStyle = '#9E3832';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-sw / 2, -13, sw, 26, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#9E3832';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(stampText, 0, 1);
+            ctx.restore();
+          }
         }
       } else if (item.type === 'text' && item.text) {
         if (item.textBg === 'paper') {
@@ -322,7 +342,28 @@ export async function renderBoardToReelsVideo(
           (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(item.text, item.width / 2, item.height / 2, item.width - 28);
+
+        // Multi-line word wrap matching 2x PNG export
+        const words = item.text.split(' ');
+        const lines: string[] = [];
+        let current = '';
+        const maxW = Math.max(40, item.width - 32);
+        for (const word of words) {
+          const test = current ? `${current} ${word}` : word;
+          if (ctx.measureText(test).width > maxW && current) {
+            lines.push(current);
+            current = word;
+          } else {
+            current = test;
+          }
+        }
+        if (current) lines.push(current);
+
+        const lineH = size * 1.24;
+        const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
+        lines.forEach((line, lIdx) => {
+          ctx.fillText(line, item.width / 2, startY + lIdx * lineH);
+        });
       }
 
       ctx.restore();

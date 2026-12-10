@@ -10,18 +10,40 @@ interface AddTextModalProps {
     text: string;
     fontFamily: NonNullable<BoardItem['fontFamily']>;
     textBg: NonNullable<BoardItem['textBg']>;
+    textColor?: string;
+    fontSize?: number;
   }) => void;
 }
+
+const TEXT_COLORS = [
+  { id: 'auto', value: '', swatch: 'linear-gradient(135deg, #1C1B18 50%, #FAF9F6 50%)' },
+  { id: 'ink', value: '#1C1B18', swatch: '#1C1B18' },
+  { id: 'cream', value: '#FAF9F6', swatch: '#FAF9F6' },
+  { id: 'bronze', value: '#7D6344', swatch: '#7D6344' },
+  { id: 'crimson', value: '#9E3832', swatch: '#9E3832' },
+  { id: 'forest', value: '#3E5B45', swatch: '#3E5B45' },
+];
 
 export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd }) => {
   const [text, setText] = useState('');
   const [fontFamily, setFontFamily] = useState<NonNullable<BoardItem['fontFamily']>>('serif');
   const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>('paper');
+  const [textColor, setTextColor] = useState<string>('');
+  const [sizePreset, setSizePreset] = useState<'sm' | 'md' | 'lg'>('md');
+
+  const sizeMap = { sm: 20, md: 28, lg: 36 };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    onAdd({ text: text.trim(), fontFamily, textBg });
+    const baseSize = sizeMap[sizePreset];
+    onAdd({
+      text: text.trim(),
+      fontFamily,
+      textBg,
+      textColor: textColor || undefined,
+      fontSize: fontFamily === 'handwriting' ? baseSize + 5 : baseSize,
+    });
   };
 
   return (
@@ -34,7 +56,7 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
           <textarea
             id="note-text-input"
             className="textarea-input"
@@ -90,9 +112,44 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd
               ))}
             </div>
           </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'end' }}>
+            <div className="field-group">
+              <span className="field-label">{lang === 'tr' ? 'Yazı Rengi' : 'Text Color'}</span>
+              <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+                {TEXT_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`theme-dot ${textColor === c.value ? 'active' : ''}`}
+                    style={{ background: c.swatch, width: 22, height: 22 }}
+                    onClick={() => setTextColor(c.value)}
+                    aria-label={c.id}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="field-group">
+              <span className="field-label">{lang === 'tr' ? 'Boyut' : 'Size'}</span>
+              <div style={{ display: 'flex', gap: 5 }}>
+                {(['sm', 'md', 'lg'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    className={`shape-btn ${sizePreset === sz ? 'active' : ''}`}
+                    style={{ padding: '7px 11px' }}
+                    onClick={() => setSizePreset(sz)}
+                  >
+                    {sz.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer modal-footer-responsive">
           <button type="button" className="btn-secondary" onClick={onClose}>
             {t(lang, 'cancelBtn')}
           </button>

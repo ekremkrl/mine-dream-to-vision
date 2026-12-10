@@ -10,7 +10,7 @@ export type CutoutShapeId = 'arch' | 'polaroid' | 'circle' | 'rounded' | 'organi
 /**
  * Crops a transparent canvas tightly around its non-transparent pixels with optional padding.
  */
-function cropToOpaqueBounds(source: HTMLCanvasElement, pad = 6): { dataUrl: string; width: number; height: number } {
+export function cropToOpaqueBounds(source: HTMLCanvasElement, pad = 6): { dataUrl: string; width: number; height: number } {
   const ctx = source.getContext('2d');
   if (!ctx) return { dataUrl: source.toDataURL('image/png'), width: source.width, height: source.height };
 
@@ -321,6 +321,7 @@ export function applySmartBackgroundRemoval(
     extraSeeds?: Point2D[]; // normalized 0..1 user clicks to clear interior islands
     autoBorders?: boolean;
     protectCenter?: boolean;
+    crop?: boolean;
   } = {}
 ): { dataUrl: string; width: number; height: number } {
   const maxWork = 960;
@@ -476,5 +477,8 @@ export function applySmartBackgroundRemoval(
   }
 
   ctx.putImageData(imgData, 0, 0);
+  if (options.crop === false) {
+    return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
+  }
   return cropToOpaqueBounds(canvas, 6);
 }

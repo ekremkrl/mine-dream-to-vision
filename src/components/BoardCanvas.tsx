@@ -570,7 +570,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   top: item.y,
                   width: item.width,
                   height: visualHeight,
-                  transform: `rotate(${item.rotation}deg)`,
+                  transform: `rotate(${isFlipped ? 0 : item.rotation}deg)`,
                   zIndex: isFlipped ? 500 : item.zIndex,
                 }}
                 onPointerDown={(e) => startMove(e, item)}
