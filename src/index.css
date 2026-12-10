@@ -108,7 +108,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 0 20px;
+  padding: 0 16px;
   background: hsla(40, 33%, 99%, 0.9);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -123,14 +123,14 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .topbar-brand-group {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  flex-shrink: 0;
 }
 
 .boards-chip-btn {
@@ -145,7 +145,8 @@ button:disabled {
   color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 500;
-  max-width: 155px;
+  max-width: 132px;
+  flex-shrink: 0;
   transition: all var(--transition-fast);
 }
 
@@ -175,7 +176,6 @@ button:disabled {
   font-weight: 700;
 }
 
-.topbar-nav-mobile,
 .show-mobile-only,
 .label-short {
   display: none;
@@ -184,7 +184,7 @@ button:disabled {
 .brand-mark {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   text-decoration: none;
   flex-shrink: 0;
 }
@@ -226,12 +226,20 @@ button:disabled {
   border: 1px solid var(--border-hairline);
 }
 
+.segmented-nav.topbar-nav-desktop {
+  flex-shrink: 0;
+}
+
+.segmented-nav.topbar-nav-mobile {
+  display: none;
+}
+
 .segmented-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
   font-size: 13px;
   font-weight: 500;
@@ -253,7 +261,8 @@ button:disabled {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .icon-btn {
@@ -2131,7 +2140,17 @@ button:disabled {
    Responsive Adjustments (Mobile & Tablet — Zero Overlap at 390px+)
    ========================================================================== */
 
-@media (max-width: 960px) {
+@media (max-width: 1400px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .pill-select {
+    max-width: 152px;
+  }
+}
+
+@media (max-width: 1120px) {
   .topbar {
     padding: 0 12px 8px;
     min-height: auto;
@@ -2144,7 +2163,7 @@ button:disabled {
 
   .brand-sub,
   .hide-mobile,
-  .topbar-nav-desktop {
+  .segmented-nav.topbar-nav-desktop {
     display: none;
   }
 
@@ -2152,13 +2171,13 @@ button:disabled {
     display: inline-flex;
   }
 
-  .topbar-nav-mobile {
+  .segmented-nav.topbar-nav-mobile {
     display: flex;
     width: 100%;
     padding: 3px;
   }
 
-  .topbar-nav-mobile .segmented-btn {
+  .segmented-nav.topbar-nav-mobile .segmented-btn {
     flex: 1;
     justify-content: center;
     height: 32px;
