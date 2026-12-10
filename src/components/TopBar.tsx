@@ -1,0 +1,225 @@
+import React from 'react';
+import {
+  CalendarCheck2,
+  Download,
+  LayoutGrid,
+  MoonStar,
+  Redo2,
+  Smartphone,
+  Undo2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  BOARD_RATIOS,
+  type ActiveTab,
+  type BoardRatioId,
+  type BoardThemeId,
+  type Language,
+} from '../types/board';
+import { BOARD_THEMES } from '../data/themes';
+import { t } from '../i18n/translations';
+
+interface TopBarProps {
+  lang: Language;
+  onLangChange: (lang: Language) => void;
+  activeTab: ActiveTab;
+  onTabChange: (tab: ActiveTab) => void;
+  themeId: BoardThemeId;
+  onThemeChange: (id: BoardThemeId) => void;
+  ratioId: BoardRatioId;
+  onRatioChange: (id: BoardRatioId) => void;
+  showClockGuide: boolean;
+  onToggleClockGuide: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenExport: () => void;
+  astroEnabled: boolean;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  lang,
+  onLangChange,
+  activeTab,
+  onTabChange,
+  themeId,
+  onThemeChange,
+  ratioId,
+  onRatioChange,
+  showClockGuide,
+  onToggleClockGuide,
+  soundEnabled,
+  onToggleSound,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onOpenExport,
+  astroEnabled,
+}) => {
+  return (
+    <header className="topbar" id="mine-topbar">
+      <div className="topbar-left">
+        <div className="brand-mark">
+          <div className="brand-logo-box">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+              <rect width="64" height="64" rx="16" fill="#18181B" />
+              <rect x="13" y="15" width="22" height="27" rx="3" transform="rotate(-7 24 28.5)" fill="#FAF9F6" fillOpacity="0.92" />
+              <rect x="29" y="21" width="22" height="27" rx="3" transform="rotate(6 40 34.5)" fill="#E7DFD3" />
+              <path d="M32 23.5L33.8 29.2L39.5 31L33.8 32.8L32 38.5L30.2 32.8L24.5 31L30.2 29.2L32 23.5Z" fill="#18181B" />
+            </svg>
+          </div>
+          <div>
+            <span className="brand-title">MINE</span>
+            <span className="brand-sub" lang="en">{t(lang, 'brandSubtitle')}</span>
+          </div>
+        </div>
+
+        <nav className="segmented-nav" aria-label="Main workspace navigation">
+          <button
+            id="nav-studio"
+            className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
+            onClick={() => onTabChange('studio')}
+            type="button"
+          >
+            <LayoutGrid size={15} strokeWidth={1.7} />
+            <span>{t(lang, 'tabStudio')}</span>
+          </button>
+          <button
+            id="nav-plan"
+            className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
+            onClick={() => onTabChange('plan')}
+            type="button"
+          >
+            <CalendarCheck2 size={15} strokeWidth={1.7} />
+            <span>{t(lang, 'tabPlan')}</span>
+          </button>
+          <button
+            id="nav-astrology"
+            className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
+            onClick={() => onTabChange('astrology')}
+            type="button"
+            style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
+          >
+            <MoonStar size={15} strokeWidth={1.7} />
+            <span>{t(lang, 'tabAstrology')}</span>
+          </button>
+        </nav>
+      </div>
+
+      <div className="topbar-right">
+        {activeTab === 'studio' && (
+          <>
+            <div className="theme-swatches hide-mobile" title={t(lang, 'themeLabel')}>
+              {BOARD_THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  id={`theme-${theme.id}`}
+                  type="button"
+                  className={`theme-dot ${themeId === theme.id ? 'active' : ''}`}
+                  style={{ backgroundColor: theme.swatch }}
+                  title={lang === 'tr' ? theme.nameTr : theme.nameEn}
+                  aria-label={lang === 'tr' ? theme.nameTr : theme.nameEn}
+                  onClick={() => onThemeChange(theme.id)}
+                />
+              ))}
+            </div>
+
+            <select
+              id="ratio-selector"
+              className="pill-select hide-mobile"
+              value={ratioId}
+              onChange={(e) => onRatioChange(e.target.value as BoardRatioId)}
+              aria-label={t(lang, 'ratioLabel')}
+            >
+              {(Object.keys(BOARD_RATIOS) as BoardRatioId[]).map((id) => (
+                <option key={id} value={id}>
+                  {lang === 'tr' ? BOARD_RATIOS[id].labelTr : BOARD_RATIOS[id].labelEn} ({BOARD_RATIOS[id].ratioLabel})
+                </option>
+              ))}
+            </select>
+
+            {ratioId === 'phone' && (
+              <button
+                id="toggle-clock-guide"
+                type="button"
+                className={`icon-btn ${showClockGuide ? 'active' : ''}`}
+                onClick={onToggleClockGuide}
+                title={t(lang, 'clockSafeZone')}
+              >
+                <Smartphone size={15} strokeWidth={1.7} />
+              </button>
+            )}
+
+            <button
+              id="btn-undo"
+              type="button"
+              className="icon-btn hide-mobile"
+              onClick={onUndo}
+              disabled={!canUndo}
+              title={`${t(lang, 'undo')} (Ctrl+Z)`}
+            >
+              <Undo2 size={15} strokeWidth={1.7} />
+            </button>
+
+            <button
+              id="btn-redo"
+              type="button"
+              className="icon-btn hide-mobile"
+              onClick={onRedo}
+              disabled={!canRedo}
+              title={`${t(lang, 'redo')} (Ctrl+Y)`}
+            >
+              <Redo2 size={15} strokeWidth={1.7} />
+            </button>
+
+            <button
+              id="btn-sound"
+              type="button"
+              className="icon-btn hide-mobile"
+              onClick={onToggleSound}
+              title={soundEnabled ? t(lang, 'soundOn') : t(lang, 'soundOff')}
+            >
+              {soundEnabled ? <Volume2 size={15} strokeWidth={1.7} /> : <VolumeX size={15} strokeWidth={1.7} />}
+            </button>
+          </>
+        )}
+
+        <div className="lang-toggle" role="group" aria-label="Language switch">
+          <button
+            id="lang-tr"
+            type="button"
+            className={`lang-pill ${lang === 'tr' ? 'active' : ''}`}
+            onClick={() => onLangChange('tr')}
+          >
+            TR
+          </button>
+          <button
+            id="lang-en"
+            type="button"
+            className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+            onClick={() => onLangChange('en')}
+          >
+            EN
+          </button>
+        </div>
+
+        {activeTab === 'studio' && (
+          <button
+            id="btn-export-open"
+            type="button"
+            className="btn-primary"
+            onClick={onOpenExport}
+          >
+            <Download size={14} strokeWidth={2} />
+            <span>{t(lang, 'exportBtn')}</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+};

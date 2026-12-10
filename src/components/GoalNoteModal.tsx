@@ -1,0 +1,159 @@
+import React, { useState } from 'react';
+import { Award, X } from 'lucide-react';
+import type { BoardItem, GoalCategory, Language } from '../types/board';
+import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+
+interface GoalNoteModalProps {
+  item: BoardItem;
+  lang: Language;
+  onClose: () => void;
+  onSave: (patch: Partial<BoardItem>) => void;
+}
+
+export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
+  item,
+  lang,
+  onClose,
+  onSave,
+}) => {
+  const [goalTitle, setGoalTitle] = useState(item.goalTitle || '');
+  const [goalCategory, setGoalCategory] = useState<GoalCategory>(item.goalCategory || 'career');
+  const [targetMonth, setTargetMonth] = useState<number>(item.targetMonth || 3);
+  const [achieved, setAchieved] = useState<boolean>(!!item.achieved);
+  const [caption, setCaption] = useState<string>(item.caption || '');
+  const [textValue, setTextValue] = useState<string>(item.text || '');
+
+  const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave({
+      goalTitle: goalTitle.trim() || undefined,
+      goalCategory,
+      targetMonth,
+      achieved,
+      caption: item.borderStyle === 'polaroid' ? caption : item.caption,
+      text: item.type === 'text' ? textValue : item.text,
+    });
+  };
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="modal-card compact" id="goal-note-modal" onSubmit={handleSubmit}>
+        <div className="modal-header">
+          <h2 className="modal-title">{t(lang, 'goalModalTitle')}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {item.type === 'text' ? (
+            <div className="field-group">
+              <label className="field-label" htmlFor="edit-text-input">
+                <span>{t(lang, 'textModalTitle')}</span>
+              </label>
+              <textarea
+                id="edit-text-input"
+                className="textarea-input"
+                rows={3}
+                value={textValue}
+                onChange={(e) => setTextValue(e.target.value)}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="field-group">
+                <label className="field-label" htmlFor="goal-title-input">
+                  <span>{t(lang, 'goalTitleLabel')}</span>
+                </label>
+                <input
+                  id="goal-title-input"
+                  type="text"
+                  className="text-input"
+                  placeholder={t(lang, 'goalTitlePlaceholder')}
+                  value={goalTitle}
+                  onChange={(e) => setGoalTitle(e.target.value)}
+                />
+              </div>
+
+              {item.borderStyle === 'polaroid' && (
+                <div className="field-group">
+                  <label className="field-label" htmlFor="polaroid-caption-edit">
+                    <span>Polaroid Notu</span>
+                  </label>
+                  <input
+                    id="polaroid-caption-edit"
+                    type="text"
+                    className="text-input"
+                    placeholder={t(lang, 'polaroidCaptionPlaceholder')}
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="goal-category-select">
+              <span>{t(lang, 'goalCategoryLabel')}</span>
+            </label>
+            <select
+              id="goal-category-select"
+              className="text-input"
+              value={goalCategory}
+              onChange={(e) => setGoalCategory(e.target.value as GoalCategory)}
+            >
+              {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat][lang]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="goal-month-select">
+              <span>{t(lang, 'goalMonthLabel')}</span>
+            </label>
+            <select
+              id="goal-month-select"
+              className="text-input"
+              value={targetMonth}
+              onChange={(e) => setTargetMonth(parseInt(e.target.value, 10))}
+            >
+              {months.map((m, idx) => (
+                <option key={m} value={idx + 1}>
+                  {m} 2027
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {item.type === 'image' && (
+            <label className="checkbox-row">
+              <input
+                id="goal-achieved-checkbox"
+                type="checkbox"
+                checked={achieved}
+                onChange={(e) => setAchieved(e.target.checked)}
+              />
+              <span>{t(lang, 'goalAchievedLabel')}</span>
+            </label>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            {t(lang, 'cancelBtn')}
+          </button>
+          <button id="btn-save-goal-note" type="submit" className="btn-primary">
+            <Award size={14} />
+            <span>{t(lang, 'saveGoalBtn')}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
