@@ -17,16 +17,40 @@ const ZODIAC_ORDER: ZodiacSignId[] = [
   'pisces',
 ];
 
+export interface AstroCity {
+  id: string;
+  labelTr: string;
+  labelEn: string;
+  lat: number;
+  lon: number;
+  utcOffsetHours: number;
+}
+
+export const ASTRO_CITIES: AstroCity[] = [
+  { id: 'istanbul', labelTr: 'İstanbul (UTC+3)', labelEn: 'Istanbul (UTC+3)', lat: 41.0082, lon: 28.9784, utcOffsetHours: 3 },
+  { id: 'ankara', labelTr: 'Ankara (UTC+3)', labelEn: 'Ankara (UTC+3)', lat: 39.9334, lon: 32.8597, utcOffsetHours: 3 },
+  { id: 'izmir', labelTr: 'İzmir (UTC+3)', labelEn: 'Izmir (UTC+3)', lat: 38.4237, lon: 27.1428, utcOffsetHours: 3 },
+  { id: 'london', labelTr: 'Londra (UTC+0)', labelEn: 'London (UTC+0)', lat: 51.5074, lon: -0.1278, utcOffsetHours: 0 },
+  { id: 'paris', labelTr: 'Paris (UTC+1)', labelEn: 'Paris (UTC+1)', lat: 48.8566, lon: 2.3522, utcOffsetHours: 1 },
+  { id: 'berlin', labelTr: 'Berlin (UTC+1)', labelEn: 'Berlin (UTC+1)', lat: 52.52, lon: 13.405, utcOffsetHours: 1 },
+  { id: 'newyork', labelTr: 'New York (UTC-5)', labelEn: 'New York (UTC-5)', lat: 40.7128, lon: -74.006, utcOffsetHours: -5 },
+  { id: 'losangeles', labelTr: 'Los Angeles (UTC-8)', labelEn: 'Los Angeles (UTC-8)', lat: 34.0522, lon: -118.2437, utcOffsetHours: -8 },
+  { id: 'dubai', labelTr: 'Dubai (UTC+4)', labelEn: 'Dubai (UTC+4)', lat: 25.2048, lon: 55.2708, utcOffsetHours: 4 },
+  { id: 'tokyo', labelTr: 'Tokyo (UTC+9)', labelEn: 'Tokyo (UTC+9)', lat: 35.6762, lon: 139.6503, utcOffsetHours: 9 },
+];
+
 export interface PlanetPosition {
   sign: ZodiacSignId;
   degreeInSign: number;
   longitude: number;
+  isRetrograde?: boolean;
 }
 
 export interface DailySkySnapshot {
   dateIso: string;
   sun: PlanetPosition;
   moon: PlanetPosition;
+  mercury: PlanetPosition;
   venus: PlanetPosition;
   mars: PlanetPosition;
   jupiter: PlanetPosition;
@@ -38,17 +62,20 @@ export interface DailySkySnapshot {
   moonEnergyEn: string;
   nextNewMoonDate: string;
   nextFullMoonDate: string;
+  retrogradePlanets: ('mercury' | 'venus' | 'mars' | 'jupiter')[];
 }
 
 export interface PersonalizedBoardGuidance {
   luckyCategory: GoalCategory;
+  alignmentScore: number; // 72..98 cosmic harmony score
   headline: string;
   body: string;
   actionTip: string;
   aspectBadge: string;
+  retroNote?: string;
 }
 
-function lonToPlanetPosition(lon: number): PlanetPosition {
+function lonToPlanetPosition(lon: number, isRetrograde?: boolean): PlanetPosition {
   const normalized = ((lon % 360) + 360) % 360;
   const idx = Math.floor(normalized / 30) % 12;
   const degreeInSign = +(normalized % 30).toFixed(1);
@@ -56,7 +83,55 @@ function lonToPlanetPosition(lon: number): PlanetPosition {
     sign: ZODIAC_ORDER[idx],
     degreeInSign,
     longitude: normalized,
+    isRetrograde,
   };
+}
+
+/**
+ * Checks real astronomical apparent retrograde motion by comparing geocentric
+ * ecliptic longitude at `date` vs `date + 24 hours`.
+ */
+function computeGeoPlanetWithRetro(body: Astronomy.Body, date: Date): PlanetPosition {
+  const nextDate = new Date(date.getTime() + 24 * 3600 * 1000);
+  const lonNow = Astronomy.Ecliptic(Astronomy.GeoVector(body, date, true)).elon;
+  const lonNext = Astronomy.Ecliptic(Astronomy.GeoVector(body, nextDate, true)).elon;
+  // Shortest signed angular delta in [-180, +180]
+  let delta = ((lonNext - lonNow + 540) % 360) - 180;
+  if (delta < -180) delta += 360;
+  return lonToPlanetPosition(lonNow, delta < 0);
+}
+
+/**
+ * Computes real astronomical Ascendant (Rising Sign) from birth date, birth time (HH:MM),
+ * and birth city latitude/longitude using Greenwich Sidereal Time (astronomy-engine).
+ */
+export function computeAscendantSign(
+  birthDate: string,
+  birthTime?: string,
+  cityId = 'istanbul'
+): PlanetPosition | null {
+  if (!birthDate || !birthTime || birthDate.length < 10 || birthTime.length < 5) return null;
+  const [y, m, d] = birthDate.split('-').map(Number);
+  const [hh, mm] = birthTime.split(':').map(Number);
+  if ([y, m, d, hh, mm].some((n) => Number.isNaN(n))) return null;
+
+  const city = ASTRO_CITIES.find((c) => c.id === cityId) || ASTRO_CITIES[0];
+  const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - city.utcOffsetHours * 3600 * 1000;
+  const utcDate = new Date(utcMs);
+
+  const gstHours = Astronomy.SiderealTime(utcDate); // Greenwich Apparent Sidereal Time (hours)
+  const lstDeg = (((gstHours * 15 + city.lon) % 360) + 360) % 360;
+  const lstRad = (lstDeg * Math.PI) / 180;
+  const latRad = (city.lat * Math.PI) / 180;
+  const epsRad = (23.4392911 * Math.PI) / 180; // Earth axial tilt
+
+  // Standard spherical astronomy Ascendant formula
+  const num = -Math.cos(lstRad);
+  const den = Math.sin(lstRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad);
+  let ascDeg = (Math.atan2(num, den) * 180) / Math.PI;
+  ascDeg = ((ascDeg % 360) + 360) % 360;
+
+  return lonToPlanetPosition(ascDeg);
 }
 
 function getMoonPhaseInfo(deg: number): {
@@ -130,14 +205,15 @@ function getMoonPhaseInfo(deg: number): {
 }
 
 /**
- * Computes real astronomical planetary positions & lunar phases using astronomy-engine (MIT).
+ * Computes real astronomical planetary positions, retrograde states & lunar phases using astronomy-engine (MIT).
  */
 export function computeDailySky(date = new Date()): DailySkySnapshot {
   const sunEcl = Astronomy.SunPosition(date);
   const moonEcl = Astronomy.EclipticGeoMoon(date);
-  const venusEcl = Astronomy.Ecliptic(Astronomy.GeoVector(Astronomy.Body.Venus, date, true));
-  const marsEcl = Astronomy.Ecliptic(Astronomy.GeoVector(Astronomy.Body.Mars, date, true));
-  const jupiterEcl = Astronomy.Ecliptic(Astronomy.GeoVector(Astronomy.Body.Jupiter, date, true));
+  const mercury = computeGeoPlanetWithRetro(Astronomy.Body.Mercury, date);
+  const venus = computeGeoPlanetWithRetro(Astronomy.Body.Venus, date);
+  const mars = computeGeoPlanetWithRetro(Astronomy.Body.Mars, date);
+  const jupiter = computeGeoPlanetWithRetro(Astronomy.Body.Jupiter, date);
 
   const phaseDeg = Astronomy.MoonPhase(date);
   const illum = Astronomy.Illumination(Astronomy.Body.Moon, date);
@@ -146,13 +222,20 @@ export function computeDailySky(date = new Date()): DailySkySnapshot {
   const nextNew = Astronomy.SearchMoonPhase(0, date, 35);
   const nextFull = Astronomy.SearchMoonPhase(180, date, 35);
 
+  const retrogradePlanets: DailySkySnapshot['retrogradePlanets'] = [];
+  if (mercury.isRetrograde) retrogradePlanets.push('mercury');
+  if (venus.isRetrograde) retrogradePlanets.push('venus');
+  if (mars.isRetrograde) retrogradePlanets.push('mars');
+  if (jupiter.isRetrograde) retrogradePlanets.push('jupiter');
+
   return {
     dateIso: date.toISOString().slice(0, 10),
     sun: lonToPlanetPosition(sunEcl.elon),
     moon: lonToPlanetPosition(moonEcl.lon),
-    venus: lonToPlanetPosition(venusEcl.elon),
-    mars: lonToPlanetPosition(marsEcl.elon),
-    jupiter: lonToPlanetPosition(jupiterEcl.elon),
+    mercury,
+    venus,
+    mars,
+    jupiter,
     moonPhaseDeg: +phaseDeg.toFixed(1),
     moonIlluminationPct: Math.round(illum.phase_fraction * 100),
     moonPhaseNameTr: phaseInfo.nameTr,
@@ -161,6 +244,7 @@ export function computeDailySky(date = new Date()): DailySkySnapshot {
     moonEnergyEn: phaseInfo.energyEn,
     nextNewMoonDate: nextNew ? nextNew.date.toISOString().slice(0, 10) : '',
     nextFullMoonDate: nextFull ? nextFull.date.toISOString().slice(0, 10) : '',
+    retrogradePlanets,
   };
 }
 
@@ -200,25 +284,26 @@ const ELEMENT_TO_AFFINITY_CATEGORY: Record<'fire' | 'earth' | 'air' | 'water', G
 };
 
 /**
- * Links TODAY's real planetary transits & Moon phase directly to the user's Sun sign
- * AND the actual goal categories placed on their Vision Board.
+ * Links TODAY's real planetary transits, retrograde status & Moon phase directly
+ * to the user's Sun sign (and optional Ascendant) AND the actual goals on their Vision Board.
  */
 export function generatePersonalizedGuidance(
   sky: DailySkySnapshot,
   userSign: ZodiacSignId,
   boardCategories: GoalCategory[],
   lang: Language,
-  sampleGoalTitles: string[]
+  sampleGoalTitles: string[],
+  ascendantSign?: ZodiacSignId | null
 ): PersonalizedBoardGuidance {
   const moonElement = SIGN_ELEMENT[sky.moon.sign];
   const userElement = SIGN_ELEMENT[userSign];
+  const jupiterElement = SIGN_ELEMENT[sky.jupiter.sign];
   const preferred = ELEMENT_TO_AFFINITY_CATEGORY[moonElement];
 
   const uniqueCats: GoalCategory[] = boardCategories.length > 0
     ? Array.from(new Set(boardCategories))
     : ['career', 'wellness', 'travel'];
 
-  // Pick the strongest matching category currently on the user's board
   const luckyCategory =
     preferred.find((c) => uniqueCats.includes(c)) ||
     uniqueCats[Math.floor(sky.moon.longitude / 30) % uniqueCats.length];
@@ -231,7 +316,43 @@ export function generatePersonalizedGuidance(
   const focusGoal = sampleGoalTitles[0];
 
   const sameElement = moonElement === userElement;
+  const jupHarmonic = jupiterElement === userElement;
   const isWaxing = sky.moonPhaseDeg < 180;
+
+  // Deterministic Cosmic Alignment Score (76..97)
+  let score = 80;
+  if (sameElement) score += 9;
+  if (jupHarmonic) score += 6;
+  if (isWaxing) score += 3;
+  if (boardCategories.length >= 3) score += 2;
+  if (sky.mercury.isRetrograde) score -= 4;
+  if (ascendantSign && SIGN_ELEMENT[ascendantSign] === moonElement) score += 3;
+  const alignmentScore = Math.max(72, Math.min(98, score));
+
+  let retroNote: string | undefined;
+  if (sky.mercury.isRetrograde) {
+    retroNote =
+      lang === 'tr'
+        ? `☿ Merkür Retrosu (${ZODIAC_META[sky.mercury.sign].tr}) aktif: Büyük sözleşmelerden önce detayları iki kez oku, yarım kalan planları rafine et.`
+        : `☿ Mercury Retrograde (${ZODIAC_META[sky.mercury.sign].en}) active: Double-check details before big commitments and revisit half-finished drafts.`;
+  } else if (sky.venus.isRetrograde) {
+    retroNote =
+      lang === 'tr'
+        ? `♀ Venüs Retrosu (${ZODIAC_META[sky.venus.sign].tr}) aktif: İlişkilerde ve bütçe kararlarında acele etme, gerçek değerlerini gözden geçir.`
+        : `♀ Venus Retrograde (${ZODIAC_META[sky.venus.sign].en}) active: Reflect on relationships and spending values before making bold leaps.`;
+  } else if (sky.retrogradePlanets.length > 0) {
+    retroNote =
+      lang === 'tr'
+        ? `✦ Gökyüzünde içsel revizyon enerjisi aktif (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — panondaki öncelikleri sakinlikle gözden geçir.`
+        : `✦ Reflective retrograde energy active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — great time to refine board priorities.`;
+  }
+
+  const ascSnippet =
+    ascendantSign
+      ? lang === 'tr'
+        ? ` Yükselen ${ZODIAC_META[ascendantSign].tr} yerleşimin bugünkü odağını dış dünyaya daha görünür kılıyor.`
+        : ` Your ${ZODIAC_META[ascendantSign].en} Rising amplifies how visibly you express this intention today.`
+      : '';
 
   if (lang === 'tr') {
     const aspectBadge = sameElement
@@ -246,7 +367,7 @@ export function generatePersonalizedGuidance(
       ? ` Özellikle panondaki “${focusGoal}” hedefin bugün güçlü bir destek alıyor.`
       : '';
 
-    const body = `Bugün Ay ${moonSignLabel} burcunda (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct}) ve Jüpiter ${jupiterSignLabel} geçişinde. ${userSignLabel} enerjin için gökyüzü, panondaki ${catLabel} odağında küçük ama cesur bir hamle yapmanı kolaylaştırıyor.${goalSnippet} ${sky.moonEnergyTr}`;
+    const body = `Bugün Ay ${moonSignLabel} burcunda (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct}) ve Jüpiter ${jupiterSignLabel} geçişinde. ${userSignLabel} enerjin için gökyüzü, panondaki ${catLabel} odağında küçük ama cesur bir hamle yapmanı kolaylaştırıyor.${goalSnippet}${ascSnippet} ${sky.moonEnergyTr}`;
 
     const actionMap: Record<GoalCategory, string> = {
       career: 'Bugün 25 dakikanı ayırıp ertelediğin bir iş/proje mesajını gönder veya portföyünden bir detayı iyileştir.',
@@ -259,10 +380,12 @@ export function generatePersonalizedGuidance(
 
     return {
       luckyCategory,
+      alignmentScore,
       headline,
       body,
       actionTip: actionMap[luckyCategory],
       aspectBadge,
+      retroNote,
     };
   }
 
@@ -278,7 +401,7 @@ export function generatePersonalizedGuidance(
     ? ` Your board goal “${focusGoal}” is especially well-supported today.`
     : '';
 
-  const body = `Today the Moon moves through ${moonSignLabel} (${sky.moonPhaseNameEn}, ${sky.moonIlluminationPct}% lit) while Jupiter transits ${jupiterSignLabel}. For your ${userSignLabel} rhythm, this alignment highlights ${catLabel} on your vision board.${goalSnippet} ${sky.moonEnergyEn}`;
+  const body = `Today the Moon moves through ${moonSignLabel} (${sky.moonPhaseNameEn}, ${sky.moonIlluminationPct}% lit) while Jupiter transits ${jupiterSignLabel}. For your ${userSignLabel} rhythm, this alignment highlights ${catLabel} on your vision board.${goalSnippet}${ascSnippet} ${sky.moonEnergyEn}`;
 
   const actionMapEn: Record<GoalCategory, string> = {
     career: 'Block 25 focused minutes today to send one bold pitch, outreach message, or ship a small piece of work.',
@@ -291,9 +414,11 @@ export function generatePersonalizedGuidance(
 
   return {
     luckyCategory,
+    alignmentScore,
     headline,
     body,
     actionTip: actionMapEn[luckyCategory],
     aspectBadge,
+    retroNote,
   };
 }

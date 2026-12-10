@@ -9,6 +9,7 @@ import {
   type QuadCorners,
 } from '../types/board';
 import { getThemeById, type BoardTheme } from '../data/themes';
+import { getTapeColors } from '../data/stickers';
 import { t } from '../i18n/translations';
 import { loadImage } from './storage';
 
@@ -372,12 +373,21 @@ export function drawThemeBackground(
   }
 }
 
-function drawWashiTape(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, angleDeg: number) {
+function drawWashiTape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  angleDeg: number,
+  tapeColor?: BoardItem['tapeColor']
+) {
+  const palette = getTapeColors(tapeColor);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((angleDeg * Math.PI) / 180);
-  ctx.fillStyle = 'rgba(237, 229, 212, 0.78)';
-  ctx.strokeStyle = 'rgba(180, 168, 145, 0.35)';
+  ctx.fillStyle = palette.fill;
+  ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
   ctx.fillRect(-w / 2, -h / 2, w, h);
   ctx.strokeRect(-w / 2, -h / 2, w, h);
@@ -501,10 +511,10 @@ export async function renderBoardToDataUrl(
         const topMidY = ((item.corners[0].y + item.corners[1].y) / 2) * visualH;
 
         if (item.decoration === 'tape-top') {
-          drawWashiTape(ctx, topMidX, topMidY + 2, 74, 20, -2.5);
+          drawWashiTape(ctx, topMidX, topMidY + 2, 74, 20, -2.5, item.tapeColor);
         } else if (item.decoration === 'tape-corners') {
-          drawWashiTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * visualH + 10, 56, 16, -38);
-          drawWashiTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * visualH + 10, 56, 16, 38);
+          drawWashiTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * visualH + 10, 56, 16, -38, item.tapeColor);
+          drawWashiTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * visualH + 10, 56, 16, 38, item.tapeColor);
         } else if (item.decoration === 'pin') {
           drawPushPin(ctx, topMidX, topMidY + 12);
         }

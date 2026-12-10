@@ -250,6 +250,60 @@ export const translations = {
     selfStyleArch: 'Kemer',
     selfStylePolaroid: 'Polaroid',
     selfStyleFull: 'Tam Kare',
+
+    // V2.0 — Stickers, 3D Flip, Pro Studio Controls
+    stickersTabLabel: 'Minimal Stickerlar',
+    stickersCountLabel: 'sticker',
+    flipCardBtn: 'Kartı Çevir',
+    flipFrontBtn: 'Ön Yüz',
+    flipWhyPlaceholder: 'Bu hedef senin için neden önemli? Buraya içten bir not yaz...',
+    flipStampCta: 'Gerçekleşti Mühürle',
+    duplicateItem: 'Çoğalt',
+    lockLayer: 'Katmanı Kilitle',
+    unlockLayer: 'Kilidi Aç',
+
+    // V2.0 — Cutout Refine Brush
+    cutModeRefine: 'Rötuş Fırçası',
+    refineInstruction: 'İnce kenarları elinle düzelt: fazlalıkları sil veya orijinal fotoğrafı geri boya.',
+    refineEraseBtn: 'Sil',
+    refineRestoreBtn: 'Geri Getir',
+    refineBrushSize: 'Fırça Boyutu',
+
+    // V2.0 — Mind Movie Cinema Mode
+    mindMovieBtn: '60sn Panonu İzle',
+    mindMovieTitle: 'MINE Sinema · 2027 Görselleştirme',
+    mindMoviePlay: 'Oynat',
+    mindMoviePause: 'Duraklat',
+    mindMovieSoundOn: 'Ortam Sesi Açık',
+    mindMovieSoundOff: 'Ortam Sesi Ekle',
+    mindMovieEmpty: 'Panona birkaç hedef görseli eklediğinde 60 saniyelik sinema akışın burada oynar.',
+
+    // V2.0 — Export Modal Tabs (PNG, Mockup, Reels Video, Wrapped Card)
+    exportTabPng: '2x PNG',
+    exportTabMockup: 'Cihaz Önizleme',
+    exportTabVideo: 'Reels / TikTok Video',
+    exportTabWrapped: '2027 Özet Kartı',
+    exportMockupHint: 'İndirmeden önce gerçek telefon kilit ekranı / masaüstü görünümünü kontrol et.',
+    exportVideoDesc: 'Panondaki tüm hayallerin sırayla sahneye geldiği 9:16 dikey Reels/TikTok yapım videosunu doğrudan tarayıcında ücretsiz üret.',
+    exportVideoReadyHint: 'Videoda tüm kesimlerin, renkli bantların ve en son kendi portren sinematik akışla birleşir.',
+    exportVideoGenerateBtn: '9:16 Yapım Videosunu Üret',
+    exportVideoRendering: 'Sinematik 9:16 video işleniyor...',
+    exportVideoDownloadBtn: 'Reels Videosunu İndir',
+    exportVideoDownloaded: '9:16 Reels yapım videon indirildi!',
+    exportVideoUnsupported: 'Bu tarayıcı yerel video kaydını desteklemiyor (Chrome/Edge/Safari önerilir).',
+    exportWrappedDesc: 'Instagram Story paylaşımı için 1080×1920 dikey "2027 Vizyon Özetim" kartın hazır.',
+    exportWrappedDownloadBtn: 'Story Özet Kartını İndir',
+    exportWrappedDownloaded: '2027 Özet Story kartın indirildi!',
+
+    // V2.0 — Astrology Retrograde, Ascendant & .ics Calendar
+    astroMercury: 'Merkür',
+    astroBirthTime: 'Doğum Saati (Ops.)',
+    astroBirthCity: 'Doğum Şehri',
+    astroAscendantLabel: 'Yükselen Burcun',
+    astroAlignmentScore: 'Kozmik Uyum',
+    calendarExportIcsBtn: 'Takvime Ekle (.ics)',
+    calendarExportIcsToast: '2027 Yeni Ay & Hedef Takvimi (.ics) indirildi!',
+    planToggleAchievedHint: 'Tıkla: Panoda GERÇEKLEŞTİ mührünü aç/kapat',
   },
   en: {
     brandSubtitle: 'Dream to Vision',
@@ -463,6 +517,60 @@ export const translations = {
     selfStyleArch: 'Arch',
     selfStylePolaroid: 'Polaroid',
     selfStyleFull: 'Full Frame',
+
+    // V2.0 — Stickers, 3D Flip, Pro Studio Controls
+    stickersTabLabel: 'Minimal Stickers',
+    stickersCountLabel: 'stickers',
+    flipCardBtn: 'Flip Card',
+    flipFrontBtn: 'Front',
+    flipWhyPlaceholder: 'Why does this dream matter to you? Write an honest note on the back...',
+    flipStampCta: 'Stamp Achieved',
+    duplicateItem: 'Duplicate',
+    lockLayer: 'Lock Layer',
+    unlockLayer: 'Unlock Layer',
+
+    // V2.0 — Cutout Refine Brush
+    cutModeRefine: 'Refine Brush',
+    refineInstruction: 'Touch up cutout edges by hand: erase stray background or restore original photo.',
+    refineEraseBtn: 'Erase',
+    refineRestoreBtn: 'Restore',
+    refineBrushSize: 'Brush Size',
+
+    // V2.0 — Mind Movie Cinema Mode
+    mindMovieBtn: 'Watch 60s Vision',
+    mindMovieTitle: 'MINE Cinema · 2027 Mind Movie',
+    mindMoviePlay: 'Play',
+    mindMoviePause: 'Pause',
+    mindMovieSoundOn: 'Ambient Sound On',
+    mindMovieSoundOff: 'Add Ambient Sound',
+    mindMovieEmpty: 'Add a few goal visuals to your board to watch your 60-second Mind Movie here.',
+
+    // V2.0 — Export Modal Tabs (PNG, Mockup, Reels Video, Wrapped Card)
+    exportTabPng: '2x PNG',
+    exportTabMockup: 'Device Preview',
+    exportTabVideo: 'Reels / TikTok Video',
+    exportTabWrapped: '2027 Story Card',
+    exportMockupHint: 'Preview your wallpaper live inside a phone lock screen or laptop frame before saving.',
+    exportVideoDesc: 'Generate an animated 9:16 vertical Reels/TikTok Making-Of video right in your browser at zero cost.',
+    exportVideoReadyHint: 'All your cutouts, colored tapes, and your final self-portrait animate into a shareable vertical story.',
+    exportVideoGenerateBtn: 'Generate 9:16 Reels Video',
+    exportVideoRendering: 'Rendering cinematic 9:16 video...',
+    exportVideoDownloadBtn: 'Download Reels Video',
+    exportVideoDownloaded: 'Your 9:16 Reels Making-Of video is saved!',
+    exportVideoUnsupported: 'Local video recording is unsupported in this browser (try Chrome, Edge, or Safari).',
+    exportWrappedDesc: 'Your shareable 1080×1920 vertical Instagram Story summary card ("My 2027 Vision Story").',
+    exportWrappedDownloadBtn: 'Download Story Card PNG',
+    exportWrappedDownloaded: 'Your 2027 Wrapped Story Card is saved!',
+
+    // V2.0 — Astrology Retrograde, Ascendant & .ics Calendar
+    astroMercury: 'Mercury',
+    astroBirthTime: 'Birth Time (Opt.)',
+    astroBirthCity: 'Birth City',
+    astroAscendantLabel: 'Your Rising Sign',
+    astroAlignmentScore: 'Cosmic Flow',
+    calendarExportIcsBtn: 'Add to Calendar (.ics)',
+    calendarExportIcsToast: '2027 Lunar & Goal Calendar (.ics) downloaded!',
+    planToggleAchievedHint: 'Click to toggle ACHIEVED stamp on your board',
   },
 } as const;
 

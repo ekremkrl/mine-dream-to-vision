@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Plus, RefreshCw } from 'lucide-react';
+import { Award, CalendarPlus, Check, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   BoardItem,
   GoalCategory,
@@ -7,23 +7,35 @@ import type {
   MonthlyActionStep,
 } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { computeDailySky } from '../utils/astronomy';
+import { downloadMineCalendarIcs } from '../utils/icsExport';
 
 interface MonthlyPlanViewProps {
   lang: Language;
+  boardTitle: string;
+  year: number;
   items: BoardItem[];
   steps: MonthlyActionStep[];
   onToggleStep: (stepId: string) => void;
+  onDeleteStep: (stepId: string) => void;
   onAddStep: (month: number, title: string, category: GoalCategory) => void;
+  onToggleBoardItemAchieved: (itemId: string) => void;
   onRegeneratePlan: () => void;
+  onExportIcsToast: () => void;
 }
 
 export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   lang,
+  boardTitle,
+  year,
   items,
   steps,
   onToggleStep,
+  onDeleteStep,
   onAddStep,
+  onToggleBoardItemAchieved,
   onRegeneratePlan,
+  onExportIcsToast,
 }) => {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
@@ -48,15 +60,36 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
             <h1 className="editorial-h1">{t(lang, 'planHeaderTitle')}</h1>
             <p className="editorial-sub">{t(lang, 'planHeaderSub')}</p>
           </div>
-          <button
-            id="btn-sync-plan"
-            type="button"
-            className="btn-secondary"
-            onClick={onRegeneratePlan}
-          >
-            <RefreshCw size={14} strokeWidth={1.8} />
-            <span>{t(lang, 'planRegenerate')}</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              id="btn-plan-export-ics"
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                downloadMineCalendarIcs({
+                  lang,
+                  boardTitle,
+                  year,
+                  items,
+                  sky: computeDailySky(new Date()),
+                });
+                onExportIcsToast();
+              }}
+            >
+              <CalendarPlus size={14} strokeWidth={1.8} />
+              <span>{t(lang, 'calendarExportIcsBtn')}</span>
+            </button>
+
+            <button
+              id="btn-sync-plan"
+              type="button"
+              className="btn-secondary"
+              onClick={onRegeneratePlan}
+            >
+              <RefreshCw size={14} strokeWidth={1.8} />
+              <span>{t(lang, 'planRegenerate')}</span>
+            </button>
+          </div>
         </div>
 
         <div className="progress-strip">
@@ -87,54 +120,58 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
               <section key={monthName} className="month-card">
                 <div className="month-card-head">
                   <h2 className="month-name">{monthName}</h2>
-                  <span className="month-year">2027</span>
+                  <span className="month-year">{year}</span>
                 </div>
 
+                {/* Clickable linked board goals -> 2-way sync stamps "GERÇEKLEŞTİ" live onto the Vision Board! */}
                 {linkedItems.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {linkedItems.map((li) => (
-                      <span
+                      <button
                         key={li.id}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '3px 9px',
-                          borderRadius: 999,
-                          background: 'var(--accent-soft)',
-                          color: 'var(--ink-primary)',
-                        }}
+                        id={`plan-sync-goal-${li.id}`}
+                        type="button"
+                        className={`plan-linked-chip ${li.achieved ? 'achieved' : ''}`}
+                        onClick={() => onToggleBoardItemAchieved(li.id)}
+                        title={t(lang, 'planToggleAchievedHint')}
                       >
-                        {li.goalTitle} {li.achieved ? '✓' : ''}
-                      </span>
+                        <Award size={11} />
+                        <span>{li.goalTitle}</span>
+                        {li.achieved && <strong>✓</strong>}
+                      </button>
                     ))}
                   </div>
                 )}
 
                 <div className="step-list">
                   {monthSteps.map((step) => (
-                    <div
-                      key={step.id}
-                      className={`step-row ${step.completed ? 'done' : ''}`}
-                      onClick={() => onToggleStep(step.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onToggleStep(step.id);
-                        }
-                      }}
-                    >
-                      <span className={`step-check ${step.completed ? 'checked' : ''}`}>
-                        {step.completed && <Check size={12} strokeWidth={2.8} />}
-                      </span>
-                      <span className="step-text">
-                        <span
-                          className="cat-dot"
-                          style={{ backgroundColor: CATEGORY_LABELS[step.category].color }}
-                        />
-                        {step.title}
-                      </span>
+                    <div key={step.id} className={`step-row ${step.completed ? 'done' : ''}`}>
+                      <button
+                        type="button"
+                        className="step-toggle-area"
+                        onClick={() => onToggleStep(step.id)}
+                      >
+                        <span className={`step-check ${step.completed ? 'checked' : ''}`}>
+                          {step.completed && <Check size={12} strokeWidth={2.8} />}
+                        </span>
+                        <span className="step-text">
+                          <span
+                            className="cat-dot"
+                            style={{ backgroundColor: CATEGORY_LABELS[step.category].color }}
+                          />
+                          {step.title}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="step-delete-btn"
+                        onClick={() => onDeleteStep(step.id)}
+                        title={t(lang, 'deleteItem')}
+                        aria-label={t(lang, 'deleteItem')}
+                      >
+                        <X size={12} />
+                      </button>
                     </div>
                   ))}
                 </div>

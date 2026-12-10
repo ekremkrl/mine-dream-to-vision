@@ -3,17 +3,21 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   Award,
+  Copy,
   FlipHorizontal2,
   Frame,
   ImagePlus,
   Layers,
+  Lock,
   Move,
   Pin,
+  Repeat2,
   RotateCcw,
   Scissors,
   Sparkles,
   Trash2,
   Type,
+  Unlock,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -23,15 +27,19 @@ import {
   type DecorationStyle,
   type Language,
 } from '../types/board';
+import { TAPE_PALETTE, getTapeColors } from '../data/stickers';
 import { t } from '../i18n/translations';
 import { isWarped } from '../utils/geometry';
 
 interface FloatingToolbarProps {
   lang: Language;
   selectedItem: BoardItem | null;
+  flippedId: string | null;
   warpMode: boolean;
   hasSelfPortrait: boolean;
   onToggleWarp: () => void;
+  onToggleFlipCard: () => void;
+  onDuplicateSelected: () => void;
   onResetCorners: () => void;
   onOpenCutout: () => void;
   onOpenGoalModal: () => void;
@@ -50,9 +58,12 @@ const BORDER_CYCLE: BorderStyle[] = ['none', 'minimal', 'polaroid', 'sticker'];
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   lang,
   selectedItem,
+  flippedId,
   warpMode,
   hasSelfPortrait,
   onToggleWarp,
+  onToggleFlipCard,
+  onDuplicateSelected,
   onResetCorners,
   onOpenCutout,
   onOpenGoalModal,
@@ -68,6 +79,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     if (!selectedItem) return;
     const idx = DECO_CYCLE.indexOf(selectedItem.decoration);
     onUpdateSelected({ decoration: DECO_CYCLE[(idx + 1) % DECO_CYCLE.length] });
+  };
+
+  const nextTapeColor = () => {
+    if (!selectedItem) return;
+    const idx = TAPE_PALETTE.findIndex((p) => p.id === (selectedItem.tapeColor || 'cream'));
+    const next = TAPE_PALETTE[(idx + 1) % TAPE_PALETTE.length];
+    onUpdateSelected({ tapeColor: next.id });
   };
 
   const nextBorder = () => {
@@ -90,6 +108,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     return t(lang, 'borderNone');
   };
 
+  const isTapeActive =
+    selectedItem?.type === 'image' &&
+    (selectedItem.decoration === 'tape-top' || selectedItem.decoration === 'tape-corners');
+  const currentTape = getTapeColors(selectedItem?.tapeColor);
+  const isCardFlipped = !!selectedItem && flippedId === selectedItem.id;
+
   return (
     <>
       {/* Contextual Top Inspector when an item is selected */}
@@ -102,6 +126,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className="inspector-btn"
                 onClick={onOpenCutout}
+                disabled={selectedItem.locked}
               >
                 <Scissors size={14} strokeWidth={1.8} />
                 <span>{t(lang, 'cutoutBtn')}</span>
@@ -112,12 +137,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className={`inspector-btn ${warpMode ? 'active' : ''}`}
                 onClick={onToggleWarp}
+                disabled={selectedItem.locked}
               >
                 <Move size={14} strokeWidth={1.8} />
                 <span>{warpMode ? t(lang, 'warpDone') : t(lang, 'warpBtn')}</span>
               </button>
 
-              {isWarped(selectedItem.corners) && (
+              {isWarped(selectedItem.corners) && !selectedItem.locked && (
                 <button
                   id="btn-warp-reset"
                   type="button"
@@ -128,6 +154,17 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   <RotateCcw size={13} strokeWidth={1.8} />
                 </button>
               )}
+
+              <button
+                id="btn-flip-card"
+                type="button"
+                className={`inspector-btn ${isCardFlipped ? 'active' : ''}`}
+                onClick={onToggleFlipCard}
+                title={t(lang, 'flipCardBtn')}
+              >
+                <Repeat2 size={14} strokeWidth={1.8} />
+                <span>{isCardFlipped ? t(lang, 'flipFrontBtn') : t(lang, 'flipCardBtn')}</span>
+              </button>
 
               <div className="inspector-divider" />
 
@@ -140,6 +177,21 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 <Pin size={14} strokeWidth={1.7} />
                 <span>{decoLabel(selectedItem.decoration)}</span>
               </button>
+
+              {isTapeActive && (
+                <button
+                  id="btn-cycle-tape-color"
+                  type="button"
+                  className="inspector-btn"
+                  onClick={nextTapeColor}
+                  title={lang === 'tr' ? currentTape.labelTr : currentTape.labelEn}
+                >
+                  <span
+                    className="tape-swatch-dot"
+                    style={{ backgroundColor: currentTape.swatch }}
+                  />
+                </button>
+              )}
 
               <button
                 id="btn-cycle-border"
@@ -174,6 +226,26 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           )}
 
           <div className="inspector-divider" />
+
+          <button
+            id="btn-duplicate-item"
+            type="button"
+            className="inspector-btn"
+            onClick={onDuplicateSelected}
+            title={`${t(lang, 'duplicateItem')} (Ctrl+D)`}
+          >
+            <Copy size={14} strokeWidth={1.7} />
+          </button>
+
+          <button
+            id="btn-lock-item"
+            type="button"
+            className={`inspector-btn ${selectedItem.locked ? 'active' : ''}`}
+            onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
+            title={selectedItem.locked ? t(lang, 'unlockLayer') : t(lang, 'lockLayer')}
+          >
+            {selectedItem.locked ? <Lock size={14} strokeWidth={1.8} /> : <Unlock size={14} strokeWidth={1.7} />}
+          </button>
 
           <button
             id="btn-layer-up"

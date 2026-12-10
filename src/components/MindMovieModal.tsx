@@ -1,0 +1,299 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import type { BoardState, Language } from '../types/board';
+import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { renderBoardToDataUrl } from '../utils/geometry';
+
+interface MindMovieModalProps {
+  state: BoardState;
+  lang: Language;
+  onClose: () => void;
+}
+
+interface CinemaSlide {
+  id: string;
+  src: string;
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  isFinale?: boolean;
+}
+
+/**
+ * 60-Second "Watch Your Vision" Mind Movie Mode:
+ * Cinematic Ken Burns slideshow of the user's 2027 goals + personal mantra +
+ * 100% Web Audio zero-cost ambient meditation pad synth.
+ */
+export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onClose }) => {
+  const [boardSnap, setBoardSnap] = useState<string>('');
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [ambientOn, setAmbientOn] = useState(false);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+
+  // Render full board snapshot for the grand finale slide
+  useEffect(() => {
+    let cancelled = false;
+    renderBoardToDataUrl(state, lang, { scale: 1.5, includeSignature: true })
+      .then((url) => {
+        if (!cancelled) setBoardSnap(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [state, lang]);
+
+  const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+
+  const slides = useMemo<CinemaSlide[]>(() => {
+    const imgItems = state.items
+      .filter((i) => i.type === 'image' && i.src && !i.isSticker)
+      .sort((a, b) => (a.isSelfPortrait ? 1 : b.isSelfPortrait ? -1 : a.zIndex - b.zIndex));
+
+    const list: CinemaSlide[] = imgItems.map((item) => {
+      const cat = item.goalCategory ? CATEGORY_LABELS[item.goalCategory][lang] : '2027';
+      const monthStr = item.targetMonth ? months[(item.targetMonth - 1) % 12] : '';
+      return {
+        id: item.id,
+        src: item.src || '',
+        eyebrow: item.isSelfPortrait
+          ? t(lang, 'selfBadge')
+          : `${cat}${monthStr ? ` · ${monthStr} ${state.year}` : ''}`,
+        title:
+          item.goalTitle ||
+          item.caption ||
+          (item.isSelfPortrait
+            ? lang === 'tr'
+              ? '2027’nin Başrolü Sensin'
+              : 'You Are the Main Character of 2027'
+            : state.title),
+        subtitle: item.goalWhy,
+      };
+    });
+
+    if (boardSnap) {
+      list.push({
+        id: 'finale-full-board',
+        src: boardSnap,
+        eyebrow: `MINE · ${state.year}`,
+        title:
+          state.personalMantra ||
+          (lang === 'tr'
+            ? 'Hayalin zihninde netleştiğinde yolun açılır.'
+            : 'When your vision is clear, the path opens.'),
+        subtitle: lang === 'tr' ? 'Derin bir nefes al ve bu yılı sahiplen.' : 'Take a calm breath and claim this year.',
+        isFinale: true,
+      });
+    }
+
+    return list;
+  }, [state, lang, months, boardSnap]);
+
+  // Auto-advance every 5.2 seconds while playing
+  useEffect(() => {
+    if (!playing || slides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setIndex((i) => (i + 1) % slides.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [playing, slides.length]);
+
+  // Escape & Arrow keys
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === ' ') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      }
+      if (e.key === 'ArrowRight' && slides.length > 0) {
+        setIndex((i) => (i + 1) % slides.length);
+      }
+      if (e.key === 'ArrowLeft' && slides.length > 0) {
+        setIndex((i) => (i - 1 + slides.length) % slides.length);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, slides.length]);
+
+  // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!)
+  const stopAudio = () => {
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {
+        // ignore
+      }
+      audioCtxRef.current = null;
+      masterGainRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopAudio();
+  }, []);
+
+  const toggleAmbient = () => {
+    if (ambientOn) {
+      stopAudio();
+      setAmbientOn(false);
+      return;
+    }
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.001, ctx.currentTime);
+      master.gain.exponentialRampToValueAtTime(0.075, ctx.currentTime + 1.8);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 520;
+      filter.connect(master);
+      master.connect(ctx.destination);
+
+      // Warm calming Dmaj9 drone chord (D3, A3, F#4, C#4, E4)
+      const freqs = [146.83, 220.0, 277.18, 329.63, 369.99];
+      freqs.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.value = f;
+        osc.detune.value = (idx - 2) * 3.5;
+
+        const g = ctx.createGain();
+        g.gain.value = 1 / freqs.length;
+        osc.connect(g);
+        g.connect(filter);
+        osc.start();
+      });
+
+      audioCtxRef.current = ctx;
+      masterGainRef.current = master;
+      setAmbientOn(true);
+    } catch {
+      setAmbientOn(false);
+    }
+  };
+
+  const current = slides[index] || slides[0];
+
+  return (
+    <div className="mind-movie-backdrop" id="mind-movie-modal" role="dialog" aria-modal="true">
+      <div className="mind-movie-topbar">
+        <div className="mind-movie-brand">
+          <Sparkles size={15} />
+          <span>{t(lang, 'mindMovieTitle')}</span>
+        </div>
+
+        <div className="mind-movie-top-actions">
+          <button
+            id="btn-movie-audio"
+            type="button"
+            className={`movie-glass-btn ${ambientOn ? 'active' : ''}`}
+            onClick={toggleAmbient}
+          >
+            {ambientOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            <span>{ambientOn ? t(lang, 'mindMovieSoundOn') : t(lang, 'mindMovieSoundOff')}</span>
+          </button>
+
+          <button
+            id="btn-movie-close"
+            type="button"
+            className="movie-glass-btn"
+            onClick={() => {
+              stopAudio();
+              onClose();
+            }}
+            aria-label="Close"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      {/* Progress Dots Bar */}
+      <div className="mind-movie-progress">
+        {slides.map((s, idx) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`mind-movie-seg ${idx === index ? 'active' : idx < index ? 'done' : ''}`}
+            onClick={() => setIndex(idx)}
+            aria-label={`Slide ${idx + 1}`}
+          />
+        ))}
+      </div>
+
+      {/* Cinema Stage */}
+      <div className="mind-movie-stage">
+        {!current ? (
+          <div className="mind-movie-empty">
+            <p>{t(lang, 'mindMovieEmpty')}</p>
+          </div>
+        ) : (
+          <div key={current.id} className="mind-movie-slide">
+            <div className={`mind-movie-frame ${current.isFinale ? 'finale' : ''}`}>
+              <img
+                src={current.src}
+                alt={current.title}
+                className={playing ? 'ken-burns-active' : ''}
+              />
+            </div>
+
+            <div className="mind-movie-caption">
+              <span className="mind-movie-eyebrow">{current.eyebrow}</span>
+              <h2 className="mind-movie-headline">{current.title}</h2>
+              {current.subtitle && <p className="mind-movie-sub">“{current.subtitle}”</p>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Playback Controls */}
+      <div className="mind-movie-controls">
+        <button
+          id="btn-movie-prev"
+          type="button"
+          className="movie-glass-btn"
+          onClick={() => slides.length > 0 && setIndex((i) => (i - 1 + slides.length) % slides.length)}
+          aria-label="Previous"
+        >
+          <ChevronLeft size={18} />
+        </button>
+
+        <button
+          id="btn-movie-playpause"
+          type="button"
+          className="movie-glass-btn primary"
+          onClick={() => setPlaying((p) => !p)}
+        >
+          {playing ? <Pause size={16} /> : <Play size={16} />}
+          <span>{playing ? t(lang, 'mindMoviePause') : t(lang, 'mindMoviePlay')}</span>
+        </button>
+
+        <button
+          id="btn-movie-next"
+          type="button"
+          className="movie-glass-btn"
+          onClick={() => slides.length > 0 && setIndex((i) => (i + 1) % slides.length)}
+          aria-label="Next"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+  );
+};

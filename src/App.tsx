@@ -14,6 +14,7 @@ import {
 } from './types/board';
 import { buildSampleBoardItems } from './data/samples';
 import type { InspirationPhoto } from './data/inspirationCatalog';
+import type { EditorialSticker } from './data/stickers';
 import { t } from './i18n/translations';
 import {
   exportBoardToJsonFile,
@@ -38,6 +39,7 @@ import { AddTextModal } from './components/AddTextModal';
 import { MonthlyPlanView } from './components/MonthlyPlanView';
 import { AstrologyView } from './components/AstrologyView';
 import { ExportModal } from './components/ExportModal';
+import { MindMovieModal } from './components/MindMovieModal';
 
 function detectInitialLang(): Language {
   try {
@@ -81,6 +83,8 @@ function createBoard(
     astro: {
       enabled: true,
       birthDate: '',
+      birthTime: '',
+      birthCityId: 'istanbul',
       zodiacSign: 'sagittarius',
     },
   };
@@ -105,11 +109,13 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flippedId, setFlippedId] = useState<string | null>(null);
   const [warpMode, setWarpMode] = useState(false);
 
   // Modals
   const [showGallery, setShowGallery] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
+  const [showMindMovie, setShowMindMovie] = useState(false);
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -198,6 +204,7 @@ export function App() {
       setFuture((f) => [state.items, ...f.slice(0, 24)]);
       updateActiveBoard((curr) => ({ ...curr, items: previous }));
       setWarpMode(false);
+      setFlippedId(null);
       return p.slice(0, -1);
     });
   }, [state.items, updateActiveBoard]);
@@ -209,28 +216,53 @@ export function App() {
       setPast((p) => [...p.slice(-24), state.items]);
       updateActiveBoard((curr) => ({ ...curr, items: next }));
       setWarpMode(false);
+      setFlippedId(null);
       return f.slice(1);
     });
   }, [state.items, updateActiveBoard]);
 
   const handleUpdateItem = useCallback(
     (id: string, patch: Partial<BoardItem>, commitHistory = true) => {
+      if (patch.achieved) {
+        const curr = state.items.find((it) => it.id === id);
+        if (curr && !curr.achieved) playStampSound(state.soundEnabled);
+      }
       commitItems(
         (prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)),
         commitHistory
       );
     },
-    [commitItems]
+    [commitItems, state.items, state.soundEnabled]
   );
 
   const handleDeleteSelected = useCallback(() => {
     if (!selectedId) return;
     commitItems((prev) => prev.filter((it) => it.id !== selectedId), true);
     setSelectedId(null);
+    setFlippedId(null);
     setWarpMode(false);
   }, [selectedId, commitItems]);
 
-  // Ratio Change with Smart Auto-Reflow (prevents clipped photos on Desktop -> Phone switch)
+  const handleDuplicateSelected = useCallback(() => {
+    if (!selectedItem) return;
+    const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+    const clone: BoardItem = {
+      ...selectedItem,
+      id: `dup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      x: selectedItem.x + 24,
+      y: selectedItem.y + 24,
+      zIndex: maxZ + 1,
+      locked: false,
+      isSelfPortrait: false,
+      corners: selectedItem.corners.map((p) => ({ ...p })) as BoardItem['corners'],
+    };
+    commitItems((prev) => [...prev, clone], true);
+    setSelectedId(clone.id);
+    setFlippedId(null);
+    playPasteSound(state.soundEnabled);
+  }, [selectedItem, state.items, state.soundEnabled, commitItems]);
+
+  // Ratio Change with Smart Auto-Reflow
   const handleRatioChange = useCallback(
     (nextRatioId: BoardRatioId) => {
       if (nextRatioId === state.ratioId) return;
@@ -243,6 +275,7 @@ export function App() {
         items: reflowItemsForRatio(prev.items, prev.ratioId, nextRatioId),
       }));
       setWarpMode(false);
+      setFlippedId(null);
       if (state.items.length > 0) {
         triggerToast(t(lang, 'reflowToast'));
       }
@@ -284,6 +317,7 @@ export function App() {
             src: dataUrl,
             corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
             decoration: 'tape-top',
+            tapeColor: 'cream',
             borderStyle: 'minimal',
             shadow: true,
           });
@@ -302,7 +336,7 @@ export function App() {
     [state.ratioId, state.items, state.soundEnabled, commitItems]
   );
 
-  // Keyboard shortcuts: Ctrl+Z, Ctrl+Y, Delete, Escape, Clipboard Image Paste
+  // Keyboard shortcuts: Ctrl+Z, Ctrl+Y, Ctrl+D (Duplicate), Delete, Escape, Clipboard Image Paste
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -318,14 +352,19 @@ export function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && selectedId && activeTab === 'studio') {
+        e.preventDefault();
+        handleDuplicateSelected();
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && activeTab === 'studio') {
         e.preventDefault();
         handleDeleteSelected();
       } else if (e.key === 'Escape') {
         setWarpMode(false);
+        setFlippedId(null);
         setSelectedId(null);
         setShowGallery(false);
         setShowBoardsModal(false);
+        setShowMindMovie(false);
       }
     };
 
@@ -352,9 +391,9 @@ export function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('paste', onPaste);
     };
-  }, [activeTab, selectedId, handleUndo, handleRedo, handleDeleteSelected, addUploadedFiles]);
+  }, [activeTab, selectedId, handleUndo, handleRedo, handleDuplicateSelected, handleDeleteSelected, addUploadedFiles]);
 
-  // Add from 120-Photo Curated Inspiration Library (preserves exact natural aspect ratio)
+  // Add from 120-Photo Curated Inspiration Library
   const handleAddInspirationPhoto = (photo: InspirationPhoto, measuredAspect?: number) => {
     const dims = BOARD_RATIOS[state.ratioId];
     const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
@@ -379,6 +418,7 @@ export function App() {
       src: photo.src,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'tape-top',
+      tapeColor: 'cream',
       borderStyle: 'minimal',
       shadow: true,
       goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
@@ -398,7 +438,6 @@ export function App() {
     setSelectedId(newItemId);
     playPasteSound(state.soundEnabled);
 
-    // If thumbnail hadn't reported its natural aspect yet, quietly refine item height once image loads
     if (!measuredAspect) {
       loadImage(photo.src)
         .then((img) => {
@@ -413,6 +452,38 @@ export function App() {
         })
         .catch(() => {});
     }
+  };
+
+  // Add from 18 Minimalist Editorial Stickers
+  const handleAddSticker = (sticker: EditorialSticker, dataUrl: string) => {
+    const dims = BOARD_RATIOS[state.ratioId];
+    const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+    const baseW = state.ratioId === 'phone' ? 112 : 138;
+    const w = Math.round(baseW * Math.min(1.35, Math.max(0.85, sticker.aspect * 0.85)));
+    const h = Math.max(64, Math.round(w / Math.max(0.4, sticker.aspect)));
+    const topSafe = state.ratioId === 'phone' ? 190 : 60;
+
+    const newItem: BoardItem = {
+      id: `stk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      type: 'image',
+      x: Math.round(dims.width * 0.35 + (Math.random() - 0.5) * 140),
+      y: Math.max(topSafe, Math.round(dims.height * 0.4 + (Math.random() - 0.5) * 140)),
+      width: w,
+      height: h,
+      rotation: +((Math.random() - 0.5) * 14).toFixed(1),
+      zIndex: maxZ + 2,
+      originalSrc: dataUrl,
+      src: dataUrl,
+      corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+      decoration: 'none',
+      borderStyle: 'none',
+      shadow: true,
+      isSticker: true,
+    };
+
+    commitItems((prev) => [...prev, newItem], true);
+    setSelectedId(newItem.id);
+    playPasteSound(state.soundEnabled);
   };
 
   const handleAddCustomUrl = (url: string, aspect: number) => {
@@ -435,6 +506,7 @@ export function App() {
       src: url,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'tape-top',
+      tapeColor: 'cream',
       borderStyle: 'minimal',
       shadow: true,
     };
@@ -455,6 +527,7 @@ export function App() {
       monthlySteps: generateMonthlyPlanFromBoard(preset, lang, prev.monthlySteps),
     }));
     setSelectedId(preset[1]?.id || null);
+    setFlippedId(null);
     setShowGallery(false);
     playPasteSound(state.soundEnabled);
   };
@@ -611,12 +684,30 @@ export function App() {
     setShowGoalModal(false);
   };
 
+  const handleToggleBoardItemAchieved = (itemId: string) => {
+    const target = state.items.find((i) => i.id === itemId);
+    if (!target) return;
+    const nextAchieved = !target.achieved;
+    if (nextAchieved) playStampSound(state.soundEnabled);
+    commitItems(
+      (prev) => prev.map((it) => (it.id === itemId ? { ...it, achieved: nextAchieved } : it)),
+      true
+    );
+  };
+
   const handleTogglePlanStep = (stepId: string) => {
     updateActiveBoard((prev) => ({
       ...prev,
       monthlySteps: prev.monthlySteps.map((s) =>
         s.id === stepId ? { ...s, completed: !s.completed } : s
       ),
+    }));
+  };
+
+  const handleDeletePlanStep = (stepId: string) => {
+    updateActiveBoard((prev) => ({
+      ...prev,
+      monthlySteps: prev.monthlySteps.filter((s) => s.id !== stepId),
     }));
   };
 
@@ -656,6 +747,7 @@ export function App() {
     if (boardId === workspace.activeBoardId) return;
     setWorkspace((ws) => ({ ...ws, activeBoardId: boardId }));
     setSelectedId(null);
+    setFlippedId(null);
     setWarpMode(false);
     setPast([]);
     setFuture([]);
@@ -670,6 +762,7 @@ export function App() {
       boards: [next, ...ws.boards],
     }));
     setSelectedId(null);
+    setFlippedId(null);
     setWarpMode(false);
     setPast([]);
     setFuture([]);
@@ -690,6 +783,7 @@ export function App() {
       sealedAt: undefined,
     }));
     setSelectedId(null);
+    setFlippedId(null);
     setWarpMode(false);
     triggerToast(t(lang, 'boardClearedToast'));
   };
@@ -705,6 +799,7 @@ export function App() {
       };
     });
     setSelectedId(null);
+    setFlippedId(null);
     setWarpMode(false);
     setPast([]);
     setFuture([]);
@@ -723,6 +818,7 @@ export function App() {
         boards: [imported, ...ws.boards],
       }));
       setSelectedId(null);
+      setFlippedId(null);
       setWarpMode(false);
       setPast([]);
       setFuture([]);
@@ -748,10 +844,12 @@ export function App() {
         onTabChange={(tab) => {
           setActiveTab(tab);
           setWarpMode(false);
+          setFlippedId(null);
         }}
         boardTitle={state.title}
         boardCount={workspace.boards.length}
         onOpenBoards={() => setShowBoardsModal(true)}
+        onOpenMindMovie={() => setShowMindMovie(true)}
         themeId={state.themeId}
         onThemeChange={(id: BoardThemeId) => updateActiveBoard((prev) => ({ ...prev, themeId: id }))}
         ratioId={state.ratioId}
@@ -792,10 +890,18 @@ export function App() {
             state={state}
             lang={lang}
             selectedId={selectedId}
+            flippedId={flippedId}
             warpMode={warpMode}
             onSelect={(id) => {
               setSelectedId(id);
-              if (id !== selectedId) setWarpMode(false);
+              if (id !== selectedId) {
+                setWarpMode(false);
+                setFlippedId(null);
+              }
+            }}
+            onToggleFlipCard={(id) => {
+              setFlippedId(id);
+              setWarpMode(false);
             }}
             onUpdateItem={handleUpdateItem}
             onDoubleClickItem={(item) => {
@@ -810,9 +916,19 @@ export function App() {
           <FloatingToolbar
             lang={lang}
             selectedItem={selectedItem}
+            flippedId={flippedId}
             warpMode={warpMode}
             hasSelfPortrait={hasSelfPortrait}
-            onToggleWarp={() => setWarpMode((w) => !w)}
+            onToggleWarp={() => {
+              setFlippedId(null);
+              setWarpMode((w) => !w);
+            }}
+            onToggleFlipCard={() => {
+              if (!selectedItem || selectedItem.type !== 'image') return;
+              setWarpMode(false);
+              setFlippedId((curr) => (curr === selectedItem.id ? null : selectedItem.id));
+            }}
+            onDuplicateSelected={handleDuplicateSelected}
             onResetCorners={() => {
               if (!selectedItem) return;
               handleUpdateItem(
@@ -836,34 +952,43 @@ export function App() {
         </main>
       )}
 
-      {/* TAB 2: 2027 Monthly Action Plan */}
+      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + .ics Calendar Export */}
       {activeTab === 'plan' && (
         <MonthlyPlanView
           lang={lang}
+          boardTitle={state.title}
+          year={state.year}
           items={state.items}
           steps={state.monthlySteps}
           onToggleStep={handleTogglePlanStep}
+          onDeleteStep={handleDeletePlanStep}
           onAddStep={handleAddPlanStep}
+          onToggleBoardItemAchieved={handleToggleBoardItemAchieved}
           onRegeneratePlan={handleRegeneratePlan}
+          onExportIcsToast={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
         />
       )}
 
-      {/* TAB 3: Optional Daily Sky Guide & Astrology */}
+      {/* TAB 3: Optional Daily Sky Guide, Retrogrades, Ascendant & .ics Calendar Export */}
       {activeTab === 'astrology' && (
         <AstrologyView
           lang={lang}
           astro={state.astro}
+          boardTitle={state.title}
+          year={state.year}
           items={state.items}
           onChangeAstro={handleChangeAstro}
+          onExportIcsToast={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
         />
       )}
 
-      {/* 120-Photo Curated Inspiration Library Modal */}
+      {/* 120-Photo Inspiration Library + 18 Editorial Stickers Modal */}
       {showGallery && (
         <InspirationModal
           lang={lang}
           onClose={() => setShowGallery(false)}
           onAddPhoto={handleAddInspirationPhoto}
+          onAddSticker={handleAddSticker}
           onAddCustomUrl={handleAddCustomUrl}
           onLoadFullPreset={handleLoadFullSampleBoard}
         />
@@ -883,6 +1008,15 @@ export function App() {
           onDeleteBoard={handleDeleteBoard}
           onExportBackup={() => exportBoardToJsonFile(state)}
           onImportBackup={handleImportBackup}
+        />
+      )}
+
+      {/* 60-Second Fullscreen Mind Movie Cinema Mode */}
+      {showMindMovie && (
+        <MindMovieModal
+          state={state}
+          lang={lang}
+          onClose={() => setShowMindMovie(false)}
         />
       )}
 
@@ -927,9 +1061,8 @@ export function App() {
           state={state}
           lang={lang}
           onClose={() => setShowExport(false)}
-          onDownloaded={() => {
-            setShowExport(false);
-            triggerToast(t(lang, 'exportSuccessToast'));
+          onDownloaded={(customMsg) => {
+            triggerToast(customMsg || t(lang, 'exportSuccessToast'));
           }}
         />
       )}

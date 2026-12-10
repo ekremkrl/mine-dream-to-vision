@@ -5,6 +5,7 @@ import {
   FolderKanban,
   LayoutGrid,
   MoonStar,
+  Play,
   Redo2,
   SlidersHorizontal,
   Smartphone,
@@ -31,6 +32,7 @@ interface TopBarProps {
   boardTitle: string;
   boardCount: number;
   onOpenBoards: () => void;
+  onOpenMindMovie: () => void;
   themeId: BoardThemeId;
   onThemeChange: (id: BoardThemeId) => void;
   ratioId: BoardRatioId;
@@ -55,6 +57,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   boardTitle,
   boardCount,
   onOpenBoards,
+  onOpenMindMovie,
   themeId,
   onThemeChange,
   ratioId,
@@ -224,7 +227,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {soundEnabled ? <Volume2 size={15} strokeWidth={1.7} /> : <VolumeX size={15} strokeWidth={1.7} />}
               </button>
 
-              {/* Mobile Studio Settings Sheet Trigger (Theme, Ratio, Undo/Redo, Sound, Clock) */}
+              <button
+                id="btn-mind-movie"
+                type="button"
+                className="icon-btn hide-mobile"
+                onClick={onOpenMindMovie}
+                title={t(lang, 'mindMovieBtn')}
+                aria-label={t(lang, 'mindMovieBtn')}
+              >
+                <Play size={15} strokeWidth={1.9} />
+              </button>
+
+              {/* Mobile Studio Settings Sheet Trigger (Theme, Ratio, Undo/Redo, Sound, Mind Movie) */}
               <div className="mobile-settings-anchor show-mobile-only" ref={settingsRef}>
                 <button
                   id="btn-mobile-settings"
@@ -336,6 +350,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                         </button>
                       )}
                     </div>
+
+                    <button
+                      id="mobile-btn-mind-movie"
+                      type="button"
+                      className="btn-primary"
+                      style={{ width: '100%', height: 36 }}
+                      onClick={() => {
+                        setShowMobileSettings(false);
+                        onOpenMindMovie();
+                      }}
+                    >
+                      <Play size={14} />
+                      <span>{t(lang, 'mindMovieBtn')}</span>
+                    </button>
                   </div>
                 )}
               </div>

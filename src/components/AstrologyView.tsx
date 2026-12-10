@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Compass, Eye, EyeOff, Moon, Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CalendarPlus, Compass, Eye, EyeOff, Moon, Sparkles } from 'lucide-react';
 import type {
   AstroProfile,
   BoardItem,
@@ -9,20 +9,25 @@ import type {
 } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
+  ASTRO_CITIES,
+  computeAscendantSign,
   computeDailySky,
   generatePersonalizedGuidance,
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
+import { downloadMineCalendarIcs } from '../utils/icsExport';
 
 interface AstrologyViewProps {
   lang: Language;
   astro: AstroProfile;
+  boardTitle: string;
+  year: number;
   items: BoardItem[];
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
+  onExportIcsToast: () => void;
 }
 
 const MoonPhaseGraphic: React.FC<{ phaseDeg: number }> = ({ phaseDeg }) => {
-  // Minimalist geometric SVG lunar disc reflecting real astronomical phase angle (0=New, 180=Full)
   const rad = (phaseDeg * Math.PI) / 180;
   const rx = Math.abs(Math.cos(rad)) * 26;
   const waxing = phaseDeg < 180;
@@ -46,10 +51,19 @@ const MoonPhaseGraphic: React.FC<{ phaseDeg: number }> = ({ phaseDeg }) => {
 export const AstrologyView: React.FC<AstrologyViewProps> = ({
   lang,
   astro,
+  boardTitle,
+  year,
   items,
   onChangeAstro,
+  onExportIcsToast,
 }) => {
-  const sky = useMemo(() => computeDailySky(new Date()), []);
+  const [nowDate] = useState(() => new Date());
+  const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
+
+  const ascendant = useMemo(
+    () => computeAscendantSign(astro.birthDate, astro.birthTime, astro.birthCityId || 'istanbul'),
+    [astro.birthDate, astro.birthTime, astro.birthCityId]
+  );
 
   const boardCategories = useMemo<GoalCategory[]>(
     () => items.filter((i) => i.goalCategory).map((i) => i.goalCategory!),
@@ -62,8 +76,16 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   );
 
   const guidance = useMemo(
-    () => generatePersonalizedGuidance(sky, astro.zodiacSign, boardCategories, lang, sampleGoalTitles),
-    [sky, astro.zodiacSign, boardCategories, lang, sampleGoalTitles]
+    () =>
+      generatePersonalizedGuidance(
+        sky,
+        astro.zodiacSign,
+        boardCategories,
+        lang,
+        sampleGoalTitles,
+        ascendant?.sign
+      ),
+    [sky, astro.zodiacSign, boardCategories, lang, sampleGoalTitles, ascendant]
   );
 
   const handleBirthDateChange = (val: string) => {
@@ -83,15 +105,32 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
             <p className="editorial-sub">{t(lang, 'astroHeaderSub')}</p>
           </div>
 
-          <button
-            id="btn-toggle-astro-mode"
-            type="button"
-            className="btn-secondary"
-            onClick={() => onChangeAstro({ enabled: !astro.enabled })}
-          >
-            {astro.enabled ? <EyeOff size={14} /> : <Eye size={14} />}
-            <span>{t(lang, 'astroToggleLabel')}: {astro.enabled ? 'ON' : 'OFF'}</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {astro.enabled && (
+              <button
+                id="btn-astro-export-ics"
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  downloadMineCalendarIcs({ lang, boardTitle, year, items, sky });
+                  onExportIcsToast();
+                }}
+              >
+                <CalendarPlus size={14} />
+                <span>{t(lang, 'calendarExportIcsBtn')}</span>
+              </button>
+            )}
+
+            <button
+              id="btn-toggle-astro-mode"
+              type="button"
+              className="btn-secondary"
+              onClick={() => onChangeAstro({ enabled: !astro.enabled })}
+            >
+              {astro.enabled ? <EyeOff size={14} /> : <Eye size={14} />}
+              <span>{t(lang, 'astroToggleLabel')}: {astro.enabled ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
         </div>
 
         {!astro.enabled ? (
@@ -115,10 +154,10 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
           </div>
         ) : (
           <div className="astro-grid">
-            {/* Left Column: User Profile & Real Live Ephemeris */}
+            {/* Left Column: User Profile (Sun + Real Ascendant) & Live Ephemeris + Retrogrades */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section className="astro-card">
-                <div className="field-group" style={{ marginBottom: 14 }}>
+                <div className="field-group" style={{ marginBottom: 12 }}>
                   <label className="field-label" htmlFor="astro-birthdate">
                     <span>{t(lang, 'astroBirthDate')}</span>
                   </label>
@@ -129,6 +168,38 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     value={astro.birthDate}
                     onChange={(e) => handleBirthDateChange(e.target.value)}
                   />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="astro-birthtime">
+                      <span>{t(lang, 'astroBirthTime')}</span>
+                    </label>
+                    <input
+                      id="astro-birthtime"
+                      type="time"
+                      className="text-input"
+                      value={astro.birthTime || ''}
+                      onChange={(e) => onChangeAstro({ birthTime: e.target.value })}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="astro-city-select">
+                      <span>{t(lang, 'astroBirthCity')}</span>
+                    </label>
+                    <select
+                      id="astro-city-select"
+                      className="text-input"
+                      value={astro.birthCityId || 'istanbul'}
+                      onChange={(e) => onChangeAstro({ birthCityId: e.target.value })}
+                    >
+                      {ASTRO_CITIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {lang === 'tr' ? c.labelTr : c.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="field-group">
@@ -148,6 +219,15 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     ))}
                   </select>
                 </div>
+
+                {ascendant && (
+                  <div className="ascendant-pill-box" id="ascendant-result-box">
+                    <span>{t(lang, 'astroAscendantLabel')}:</span>
+                    <strong>
+                      {ZODIAC_META[ascendant.sign].symbol} {ZODIAC_META[ascendant.sign][lang]} ({ascendant.degreeInSign}°)
+                    </strong>
+                  </div>
+                )}
               </section>
 
               <section className="astro-card">
@@ -185,21 +265,39 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     </div>
                   </div>
                   <div className="planet-row">
-                    <div className="planet-name">{t(lang, 'astroVenus')}</div>
+                    <div className="planet-name">
+                      {t(lang, 'astroMercury')}
+                      {sky.mercury.isRetrograde && <span className="retro-badge">Rx</span>}
+                    </div>
+                    <div className="planet-val">
+                      {ZODIAC_META[sky.mercury.sign].symbol} {ZODIAC_META[sky.mercury.sign][lang]}
+                    </div>
+                  </div>
+                  <div className="planet-row">
+                    <div className="planet-name">
+                      {t(lang, 'astroVenus')}
+                      {sky.venus.isRetrograde && <span className="retro-badge">Rx</span>}
+                    </div>
                     <div className="planet-val">
                       {ZODIAC_META[sky.venus.sign].symbol} {ZODIAC_META[sky.venus.sign][lang]}
                     </div>
                   </div>
                   <div className="planet-row">
-                    <div className="planet-name">{t(lang, 'astroMars')}</div>
+                    <div className="planet-name">
+                      {t(lang, 'astroMars')}
+                      {sky.mars.isRetrograde && <span className="retro-badge">Rx</span>}
+                    </div>
                     <div className="planet-val">
                       {ZODIAC_META[sky.mars.sign].symbol} {ZODIAC_META[sky.mars.sign][lang]}
                     </div>
                   </div>
-                  <div className="planet-row" style={{ gridColumn: '1 / -1' }}>
-                    <div className="planet-name">{t(lang, 'astroJupiter')}</div>
+                  <div className="planet-row">
+                    <div className="planet-name">
+                      {t(lang, 'astroJupiter')}
+                      {sky.jupiter.isRetrograde && <span className="retro-badge">Rx</span>}
+                    </div>
                     <div className="planet-val">
-                      {ZODIAC_META[sky.jupiter.sign].symbol} {ZODIAC_META[sky.jupiter.sign][lang]} ({sky.jupiter.degreeInSign}°)
+                      {ZODIAC_META[sky.jupiter.sign].symbol} {ZODIAC_META[sky.jupiter.sign][lang]}
                     </div>
                   </div>
                 </div>
@@ -215,12 +313,25 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               </section>
             </div>
 
-            {/* Right Column: Personalized Daily Vision Board Guidance */}
+            {/* Right Column: Personalized Cosmic Alignment Score + Retro Alert + Daily Action */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section className="astro-hero-card">
-                <div className="astro-eyebrow">{guidance.aspectBadge}</div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div className="astro-eyebrow">{guidance.aspectBadge}</div>
+                  <div className="cosmic-score-pill" id="cosmic-alignment-score">
+                    <span>{t(lang, 'astroAlignmentScore')}:</span>
+                    <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
+                  </div>
+                </div>
+
                 <h2 className="astro-headline">{guidance.headline}</h2>
                 <p className="astro-body">{guidance.body}</p>
+
+                {guidance.retroNote && (
+                  <div className="astro-retro-banner" id="astro-retro-banner">
+                    {guidance.retroNote}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>

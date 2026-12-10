@@ -320,6 +320,7 @@ export function applySmartBackgroundRemoval(
     feather?: number; // 0..24
     extraSeeds?: Point2D[]; // normalized 0..1 user clicks to clear interior islands
     autoBorders?: boolean;
+    protectCenter?: boolean;
   } = {}
 ): { dataUrl: string; width: number; height: number } {
   const maxWork = 960;
@@ -341,12 +342,12 @@ export function applySmartBackgroundRemoval(
   const tolerance = options.tolerance ?? 36;
   const feather = options.feather ?? 10;
   const autoBorders = options.autoBorders ?? true;
+  const protectCenter = options.protectCenter ?? true;
 
   const visited = new Uint8Array(w * h);
   const alphaMask = new Uint8Array(w * h).fill(255);
 
   const colorDist = (r1: number, g1: number, b1: number, r2: number, g2: number, b2: number) => {
-    // Weighted perceptual RGB distance
     const rm = (r1 + r2) * 0.5;
     const dr = r1 - r2;
     const dg = g1 - g2;
@@ -354,7 +355,7 @@ export function applySmartBackgroundRemoval(
     return Math.sqrt((((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8)) / 3;
   };
 
-  const floodFromSeed = (sx: number, sy: number, localTol: number) => {
+  const floodFromSeed = (sx: number, sy: number, localTol: number, respectCenter: boolean) => {
     const startIdx = sy * w + sx;
     if (visited[startIdx]) return;
 
@@ -371,8 +372,6 @@ export function applySmartBackgroundRemoval(
     queue[tail++] = startIdx;
     visited[startIdx] = 1;
 
-    const softOuter = localTol + feather;
-
     while (head < tail) {
       const idx = queue[head++];
       const off = idx * 4;
@@ -380,20 +379,32 @@ export function applySmartBackgroundRemoval(
       const g = data[off + 1];
       const b = data[off + 2];
 
+      const x = idx % w;
+      const y = (idx - x) / w;
+
+      // Center-weighted subject protection: tighten tolerance inside the central torso/head oval
+      let effTol = localTol;
+      if (respectCenter) {
+        const nx = (x / w - 0.5) / 0.28;
+        const ny = (y / h - 0.54) / 0.38;
+        const ellDist = nx * nx + ny * ny;
+        if (ellDist < 1) {
+          effTol = localTol * (0.42 + 0.58 * ellDist);
+        }
+      }
+      const softOuter = effTol + feather;
+
       const dBase = colorDist(r, g, b, br, bg, bb);
 
-      if (dBase <= localTol) {
+      if (dBase <= effTol) {
         alphaMask[idx] = 0;
       } else if (dBase < softOuter) {
-        const ratio = (dBase - localTol) / Math.max(1, feather);
+        const ratio = (dBase - effTol) / Math.max(1, feather);
         alphaMask[idx] = Math.min(alphaMask[idx], Math.round(ratio * 255));
-        continue; // Stop expanding through feathered boundary
+        continue;
       } else {
         continue;
       }
-
-      const x = idx % w;
-      const y = (idx - x) / w;
 
       const neighbors = [
         x > 0 ? idx - 1 : -1,
@@ -405,10 +416,9 @@ export function applySmartBackgroundRemoval(
       for (const nIdx of neighbors) {
         if (nIdx < 0 || visited[nIdx]) continue;
         const nOff = nIdx * 4;
-        // Edge-aware check: stop crisply at subtle tone boundaries (hair, skin, linen edges)
         const dStep = colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]);
         const dSeed = colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb);
-        if (dSeed <= softOuter && dStep <= localTol * 0.45 + 6) {
+        if (dSeed <= softOuter && dStep <= effTol * 0.42 + 5) {
           visited[nIdx] = 1;
           queue[tail++] = nIdx;
         }
@@ -417,16 +427,15 @@ export function applySmartBackgroundRemoval(
   };
 
   if (autoBorders) {
-    // Seed along all 4 borders (every 8px) so smooth gradients / studio backdrops clear cleanly
     const stepX = Math.max(4, Math.floor(w / 28));
     const stepY = Math.max(4, Math.floor(h / 28));
     for (let x = 0; x < w; x += stepX) {
-      floodFromSeed(x, 0, tolerance);
-      floodFromSeed(x, h - 1, tolerance);
+      floodFromSeed(x, 0, tolerance, protectCenter);
+      floodFromSeed(x, h - 1, tolerance, protectCenter);
     }
     for (let y = 0; y < h; y += stepY) {
-      floodFromSeed(0, y, tolerance);
-      floodFromSeed(w - 1, y, tolerance);
+      floodFromSeed(0, y, tolerance, protectCenter);
+      floodFromSeed(w - 1, y, tolerance, protectCenter);
     }
   }
 
@@ -435,7 +444,7 @@ export function applySmartBackgroundRemoval(
       const sx = Math.max(0, Math.min(w - 1, Math.round(pt.x * w)));
       const sy = Math.max(0, Math.min(h - 1, Math.round(pt.y * h)));
       visited[sy * w + sx] = 0;
-      floodFromSeed(sx, sy, tolerance);
+      floodFromSeed(sx, sy, tolerance, false);
     }
   }
 

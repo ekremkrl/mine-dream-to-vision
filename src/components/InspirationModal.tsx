@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Link2, Plus, Search, Sparkles, X } from 'lucide-react';
+import { Check, Link2, Plus, Search, Sparkles, Sticker, X } from 'lucide-react';
 import type { Language } from '../types/board';
 import {
   INSPIRATION_CATALOG,
@@ -7,13 +7,21 @@ import {
   type InspirationCollectionId,
   type InspirationPhoto,
 } from '../data/inspirationCatalog';
+import {
+  EDITORIAL_STICKERS,
+  getStickerDataUrl,
+  type EditorialSticker,
+} from '../data/stickers';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { loadImage } from '../utils/storage';
+
+type GalleryCollectionOrStickers = InspirationCollectionId | 'stickers';
 
 interface InspirationModalProps {
   lang: Language;
   onClose: () => void;
   onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
+  onAddSticker: (sticker: EditorialSticker, dataUrl: string) => void;
   onAddCustomUrl: (url: string, aspect: number) => void;
   onLoadFullPreset: () => void;
 }
@@ -22,10 +30,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   lang,
   onClose,
   onAddPhoto,
+  onAddSticker,
   onAddCustomUrl,
   onLoadFullPreset,
 }) => {
-  const [collection, setCollection] = useState<InspirationCollectionId>('all');
+  const [collection, setCollection] = useState<GalleryCollectionOrStickers>('all');
   const [query, setQuery] = useState('');
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
@@ -38,7 +47,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [urlError, setUrlError] = useState('');
 
   const collectionCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: 0 };
+    const counts: Record<string, number> = { all: 0, stickers: EDITORIAL_STICKERS.length };
     for (const item of INSPIRATION_CATALOG) {
       if (brokenIds[item.id]) continue;
       counts.all += 1;
@@ -47,7 +56,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     return counts;
   }, [brokenIds]);
 
-  const filtered = useMemo(() => {
+  const filteredPhotos = useMemo(() => {
+    if (collection === 'stickers') return [];
     const q = query.trim().toLowerCase();
     return INSPIRATION_CATALOG.filter((item) => {
       if (brokenIds[item.id]) return false;
@@ -57,15 +67,32 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     });
   }, [collection, query, brokenIds]);
 
+  const filteredStickers = useMemo(() => {
+    if (collection !== 'stickers') return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return EDITORIAL_STICKERS;
+    return EDITORIAL_STICKERS.filter((s) =>
+      `${s.labelTr} ${s.labelEn} ${s.tags}`.toLowerCase().includes(q)
+    );
+  }, [collection, query]);
+
   const totalAddedThisSession = useMemo(
     () => Object.values(addedIds).reduce((sum, n) => sum + n, 0),
     [addedIds]
   );
 
+  const visibleCount = collection === 'stickers' ? filteredStickers.length : filteredPhotos.length;
+
   const handlePickPhoto = (photo: InspirationPhoto) => {
     const measuredAspect = loadedAspects[photo.id] || photo.aspect;
     onAddPhoto(photo, measuredAspect);
     setAddedIds((prev) => ({ ...prev, [photo.id]: (prev[photo.id] || 0) + 1 }));
+  };
+
+  const handlePickSticker = (sticker: EditorialSticker) => {
+    const url = getStickerDataUrl(sticker);
+    onAddSticker(sticker, url);
+    setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
   };
 
   const handleCustomUrlSubmit = async (e: React.FormEvent) => {
@@ -98,7 +125,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             <h2 className="modal-title">
               {t(lang, 'galleryTitle')}
               <span className="inspiration-count-badge">
-                {filtered.length} {t(lang, 'galleryResultsCount')}
+                {visibleCount} {collection === 'stickers' ? t(lang, 'stickersCountLabel') : t(lang, 'galleryResultsCount')}
               </span>
             </h2>
             <p className="control-hint" style={{ marginTop: 3 }}>
@@ -197,12 +224,49 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 </button>
               );
             })}
+
+            <button
+              id="gallery-cat-stickers"
+              type="button"
+              role="tab"
+              aria-selected={collection === 'stickers'}
+              className={`inspiration-pill ${collection === 'stickers' ? 'active' : ''}`}
+              onClick={() => setCollection('stickers')}
+            >
+              <Sticker size={13} />
+              <span>{t(lang, 'stickersTabLabel')}</span>
+              <span className="inspiration-pill-count">{EDITORIAL_STICKERS.length}</span>
+            </button>
           </div>
         </div>
 
-        {/* Curated Photo Grid */}
+        {/* Curated Photo or Sticker Grid */}
         <div className="modal-body inspiration-grid-scroll">
-          {filtered.length === 0 ? (
+          {collection === 'stickers' ? (
+            <div className="sticker-pack-grid">
+              {filteredStickers.map((stk) => {
+                const countAdded = addedIds[stk.id] || 0;
+                const label = lang === 'tr' ? stk.labelTr : stk.labelEn;
+                return (
+                  <button
+                    key={stk.id}
+                    id={`add-${stk.id}`}
+                    type="button"
+                    className={`sticker-pack-tile ${countAdded > 0 ? 'added' : ''}`}
+                    onClick={() => handlePickSticker(stk)}
+                  >
+                    <img src={getStickerDataUrl(stk)} alt={label} />
+                    <span className="sticker-pack-label">{label}</span>
+                    {countAdded > 0 && (
+                      <span className="inspiration-tile-action" style={{ background: 'var(--success)' }}>
+                        <Check size={12} strokeWidth={2.5} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ) : filteredPhotos.length === 0 ? (
             <div className="inspiration-empty">
               <p>{t(lang, 'galleryEmptySearch')}</p>
               <button
@@ -218,7 +282,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             </div>
           ) : (
             <div className="inspiration-grid">
-              {filtered.map((photo) => {
+              {filteredPhotos.map((photo) => {
                 const countAdded = addedIds[photo.id] || 0;
                 const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
                 const label = lang === 'tr' ? photo.titleTr : photo.titleEn;

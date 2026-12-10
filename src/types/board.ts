@@ -16,6 +16,8 @@ export type GoalCategory =
 
 export type DecorationStyle = 'none' | 'tape-top' | 'tape-corners' | 'pin';
 
+export type TapeColorId = 'cream' | 'kraft' | 'sage' | 'rose' | 'gold' | 'ink';
+
 export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
 
 export interface QuadPoint {
@@ -50,8 +52,11 @@ export interface BoardItem {
   corners: QuadCorners;
   flipX?: boolean;
   decoration: DecorationStyle;
+  tapeColor?: TapeColorId;
   borderStyle: BorderStyle;
   shadow: boolean;
+  locked?: boolean;
+  isSticker?: boolean;
   /** Caption shown on polaroid or text note */
   caption?: string;
   /** Text item properties */
@@ -60,8 +65,9 @@ export interface BoardItem {
   textColor?: string;
   textBg?: 'none' | 'paper' | 'dark';
   fontSize?: number;
-  /** Vision Board Goal Metadata */
+  /** Vision Board Goal Metadata (also editable on the 3D flip backside) */
   goalTitle?: string;
+  goalWhy?: string;
   goalCategory?: GoalCategory;
   targetMonth?: number; // 1..12 (2027)
   achieved?: boolean;
@@ -82,6 +88,8 @@ export interface MonthlyActionStep {
 export interface AstroProfile {
   enabled: boolean;
   birthDate: string; // YYYY-MM-DD (optional)
+  birthTime?: string; // HH:MM (optional for Ascendant)
+  birthCityId?: string; // city id for Ascendant lat/lon
   zodiacSign: ZodiacSignId;
 }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ImagePlus, RotateCw, Sparkles, Upload } from 'lucide-react';
+import { Award, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
 import {
   BOARD_RATIOS,
   type BoardItem,
@@ -8,7 +8,8 @@ import {
   type QuadCorners,
 } from '../types/board';
 import { getThemeById } from '../data/themes';
-import { t } from '../i18n/translations';
+import { getTapeColors } from '../data/stickers';
+import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { buildStyledImageSurface, drawWarpedImage, isWarped } from '../utils/geometry';
 import { loadImage } from '../utils/storage';
 
@@ -66,7 +67,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
       dpr,
     });
 
-    const pad = 120; // Allow corners dragged outside original bounds to remain visible
+    const pad = 120;
     const totalW = Math.ceil(styled.logicalWidth + pad * 2);
     const totalH = Math.ceil(styled.logicalHeight + pad * 2);
 
@@ -102,8 +103,10 @@ interface BoardCanvasProps {
   state: BoardState;
   lang: Language;
   selectedId: string | null;
+  flippedId: string | null;
   warpMode: boolean;
   onSelect: (id: string | null) => void;
+  onToggleFlipCard: (id: string | null) => void;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onDoubleClickItem: (item: BoardItem) => void;
   onDropFiles: (files: FileList) => void;
@@ -115,8 +118,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   state,
   lang,
   selectedId,
+  flippedId,
   warpMode,
   onSelect,
+  onToggleFlipCard,
   onUpdateItem,
   onDoubleClickItem,
   onDropFiles,
@@ -128,10 +133,25 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const [scale, setScale] = useState(1);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
+  // Magnetic Snap Alignment Guides
+  const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
+  const [snapGuideY, setSnapGuideY] = useState<number | null>(null);
+
+  // Active pointers per item for mobile Two-Finger Pinch-to-Zoom & Rotate
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchGestureRef = useRef<{
+    itemId: string;
+    startDist: number;
+    startAngle: number;
+    origW: number;
+    origH: number;
+    origRot: number;
+  } | null>(null);
+
   const dims = BOARD_RATIOS[state.ratioId];
   const theme = getThemeById(state.themeId);
+  const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
 
-  // Compute responsive fit scale for both wide PC monitors and small phones
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -157,11 +177,81 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     dy: dyScreen / Math.max(0.1, scale),
   });
 
-  // Drag Item
+  // Compute Magnetic Snap (snaps within 7px to board center & neighbor centers)
+  const computeSnappedPos = (item: BoardItem, rawX: number, rawY: number) => {
+    const SNAP_THRESHOLD = 7;
+    const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
+    const cx = rawX + item.width / 2;
+    const cy = rawY + visualH / 2;
+
+    const targetXs: number[] = [dims.width / 2];
+    const targetYs: number[] = [dims.height / 2];
+    for (const other of state.items) {
+      if (other.id === item.id) continue;
+      const oh = other.type === 'image' && other.borderStyle === 'polaroid' ? other.height + 40 : other.height;
+      targetXs.push(other.x + other.width / 2);
+      targetYs.push(other.y + oh / 2);
+    }
+
+    let snappedX = rawX;
+    let snappedY = rawY;
+    let guideX: number | null = null;
+    let guideY: number | null = null;
+
+    for (const tx of targetXs) {
+      if (Math.abs(cx - tx) <= SNAP_THRESHOLD) {
+        snappedX = Math.round(tx - item.width / 2);
+        guideX = tx;
+        break;
+      }
+    }
+    for (const ty of targetYs) {
+      if (Math.abs(cy - ty) <= SNAP_THRESHOLD) {
+        snappedY = Math.round(ty - visualH / 2);
+        guideY = ty;
+        break;
+      }
+    }
+
+    return { x: snappedX, y: snappedY, guideX, guideY };
+  };
+
+  // Drag Item + Mobile Two-Finger Pinch & Rotate
   const startMove = (e: React.PointerEvent, item: BoardItem) => {
+    // Allow interactive typing on flipped backside without hijacking drag
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'BUTTON' ||
+        target.closest('button'))
+    ) {
+      return;
+    }
+
     if (warpMode && selectedId === item.id) return;
     e.stopPropagation();
     onSelect(item.id);
+    if (item.locked) return;
+
+    // Track multi-touch pointers for 2-finger pinch resize & rotate on touchscreens
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size === 2) {
+        const pts = Array.from(activeTouchesRef.current.values());
+        const startDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const startAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        pinchGestureRef.current = {
+          itemId: item.id,
+          startDist,
+          startAngle,
+          origW: item.width,
+          origH: item.height,
+          origRot: item.rotation,
+        };
+      }
+    }
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -170,26 +260,64 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     let moved = false;
 
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerType === 'touch' && activeTouchesRef.current.has(ev.pointerId)) {
+        activeTouchesRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (activeTouchesRef.current.size === 2 && pinchGestureRef.current?.itemId === item.id) {
+          const pts = Array.from(activeTouchesRef.current.values());
+          const curDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+          const curAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+          const ratio = curDist / pinchGestureRef.current.startDist;
+          const nextW = Math.max(68, Math.min(dims.width * 0.92, Math.round(pinchGestureRef.current.origW * ratio)));
+          const nextH = Math.max(48, Math.min(dims.height * 0.92, Math.round(pinchGestureRef.current.origH * ratio)));
+          const degDelta = ((curAngle - pinchGestureRef.current.startAngle) * 180) / Math.PI;
+          const nextRot = Math.round((pinchGestureRef.current.origRot + degDelta) * 10) / 10;
+          moved = true;
+          onUpdateItem(item.id, { width: nextW, height: nextH, rotation: nextRot }, false);
+          return;
+        }
+      }
+
+      if (pinchGestureRef.current) return;
+
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true;
-      onUpdateItem(item.id, { x: Math.round(origX + dx), y: Math.round(origY + dy) }, false);
+      const snapped = computeSnappedPos(item, Math.round(origX + dx), Math.round(origY + dy));
+      setSnapGuideX(snapped.guideX);
+      setSnapGuideY(snapped.guideY);
+      onUpdateItem(item.id, { x: snapped.x, y: snapped.y }, false);
     };
 
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setSnapGuideX(null);
+      setSnapGuideY(null);
+
+      if (ev.pointerType === 'touch') {
+        activeTouchesRef.current.delete(ev.pointerId);
+        if (activeTouchesRef.current.size < 2 && pinchGestureRef.current) {
+          pinchGestureRef.current = null;
+          if (moved) onUpdateItem(item.id, {}, true);
+          return;
+        }
+      }
+
       if (moved) {
         const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-        onUpdateItem(item.id, { x: Math.round(origX + dx), y: Math.round(origY + dy) }, true);
+        const snapped = computeSnappedPos(item, Math.round(origX + dx), Math.round(origY + dy));
+        onUpdateItem(item.id, { x: snapped.x, y: snapped.y }, true);
       }
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // Resize Item (maintains proportion unless Shift is held)
   const startResize = (e: React.PointerEvent, item: BoardItem) => {
+    if (item.locked) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -223,6 +351,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
   // Rotate Item
   const startRotate = (e: React.PointerEvent, item: BoardItem) => {
+    if (item.locked) return;
     e.stopPropagation();
     const stageRect = stageRef.current?.getBoundingClientRect();
     if (!stageRect) return;
@@ -253,6 +382,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
   // Free 4-Corner Perspective / Shape Warping
   const startCornerWarp = (e: React.PointerEvent, item: BoardItem, cornerIndex: 0 | 1 | 2 | 3) => {
+    if (item.locked) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -263,7 +393,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
     const calcCorners = (ev: PointerEvent): QuadCorners => {
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      // Transform pointer delta into item's local rotated frame
       const localDx = dx * cos - dy * sin;
       const localDy = dx * sin + dy * cos;
       const nx = Math.max(-0.45, Math.min(1.45, origCorner.x + localDx / item.width));
@@ -315,7 +444,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     <div
       ref={viewportRef}
       className="studio-viewport"
-      onPointerDown={() => onSelect(null)}
+      onPointerDown={() => {
+        onSelect(null);
+        onToggleFlipCard(null);
+      }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -340,9 +472,28 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             color: theme.inkColor,
           }}
           onPointerDown={(e) => {
-            if (e.target === e.currentTarget) onSelect(null);
+            if (e.target === e.currentTarget) {
+              onSelect(null);
+              onToggleFlipCard(null);
+            }
           }}
         >
+          {/* Magnetic Snap Alignment Guides */}
+          {snapGuideX !== null && (
+            <div
+              className="snap-guide-v"
+              style={{ left: snapGuideX }}
+              aria-hidden="true"
+            />
+          )}
+          {snapGuideY !== null && (
+            <div
+              className="snap-guide-h"
+              style={{ top: snapGuideY }}
+              aria-hidden="true"
+            />
+          )}
+
           {/* Lock Screen Clock Safe-Zone Guide (Phone 9:16) */}
           {state.ratioId === 'phone' && state.showClockSafeZone && (
             <div className="clock-safe-guide" style={{ color: theme.inkColor }}>
@@ -386,8 +537,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           {/* Render All Vision Board Items */}
           {sortedItems.map((item) => {
             const isSelected = selectedId === item.id;
+            const isFlipped = flippedId === item.id && item.type === 'image';
             const itemWarped = item.type === 'image' && isWarped(item.corners);
-            const showWarpHandles = isSelected && warpMode && item.type === 'image';
+            const showWarpHandles = isSelected && warpMode && item.type === 'image' && !item.locked && !isFlipped;
+            const tapePalette = getTapeColors(item.tapeColor);
 
             const frameClass =
               item.type === 'image' && !itemWarped
@@ -411,78 +564,135 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               <div
                 key={item.id}
                 id={`board-item-${item.id}`}
-                className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''}`}
+                className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''}`}
                 style={{
                   left: item.x,
                   top: item.y,
                   width: item.width,
                   height: visualHeight,
                   transform: `rotate(${item.rotation}deg)`,
-                  zIndex: item.zIndex,
+                  zIndex: isFlipped ? 500 : item.zIndex,
                 }}
                 onPointerDown={(e) => startMove(e, item)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  onDoubleClickItem(item);
+                  if (item.type === 'image') {
+                    onToggleFlipCard(isFlipped ? null : item.id);
+                  } else {
+                    onDoubleClickItem(item);
+                  }
                 }}
               >
-                {/* Decorative Tape / Push Pin */}
-                {item.type === 'image' && item.decoration === 'tape-top' && (
-                  <div className="deco-tape-top" />
+                {/* Decorative Washi Tape (6 Colors) / Push Pin */}
+                {!isFlipped && item.type === 'image' && item.decoration === 'tape-top' && (
+                  <div
+                    className="deco-tape-top"
+                    style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                  />
                 )}
-                {item.type === 'image' && item.decoration === 'tape-corners' && (
+                {!isFlipped && item.type === 'image' && item.decoration === 'tape-corners' && (
                   <>
-                    <div className="deco-tape-left" />
-                    <div className="deco-tape-right" />
+                    <div
+                      className="deco-tape-left"
+                      style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                    />
+                    <div
+                      className="deco-tape-right"
+                      style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                    />
                   </>
                 )}
-                {item.type === 'image' && item.decoration === 'pin' && (
+                {!isFlipped && item.type === 'image' && item.decoration === 'pin' && (
                   <div className="deco-pin" />
                 )}
 
-                {/* Image Item Content */}
+                {/* Image Item with 3D Flip-the-Photo Backside */}
                 {item.type === 'image' && item.src && (
-                  <div
-                    className={`${frameClass} ${effectClass}`}
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      position: 'relative',
-                    }}
-                  >
-                    {itemWarped ? (
-                      <WarpedImageCanvas
-                        src={item.src}
-                        width={item.width}
-                        height={item.height}
-                        corners={item.corners}
-                        borderStyle={item.borderStyle}
-                        caption={item.caption}
-                        flipX={item.flipX}
-                        warmHarmony={item.warmHarmony}
-                      />
-                    ) : (
-                      <img
-                        src={item.src}
-                        alt={item.goalTitle || 'Vision item'}
-                        draggable={false}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'fill',
-                          display: 'block',
-                          transform: item.flipX ? 'scaleX(-1)' : undefined,
-                          filter: item.warmHarmony
-                            ? 'contrast(1.03) saturate(1.04) sepia(0.08)'
-                            : undefined,
-                          borderRadius: item.borderStyle === 'none' ? 2 : 1,
-                        }}
-                      />
-                    )}
+                  <div className={`flip-card-scene ${isFlipped ? 'is-flipped' : ''}`}>
+                    <div className="flip-card-inner">
+                      {/* Front Face */}
+                      <div className={`flip-card-front ${frameClass} ${effectClass}`}>
+                        {itemWarped ? (
+                          <WarpedImageCanvas
+                            src={item.src}
+                            width={item.width}
+                            height={item.height}
+                            corners={item.corners}
+                            borderStyle={item.borderStyle}
+                            caption={item.caption}
+                            flipX={item.flipX}
+                            warmHarmony={item.warmHarmony}
+                          />
+                        ) : (
+                          <img
+                            src={item.src}
+                            alt={item.goalTitle || 'Vision item'}
+                            draggable={false}
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: item.isSticker ? 'contain' : 'fill',
+                              display: 'block',
+                              transform: item.flipX ? 'scaleX(-1)' : undefined,
+                              filter: item.warmHarmony
+                                ? 'contrast(1.03) saturate(1.04) sepia(0.08)'
+                                : undefined,
+                              borderRadius: item.borderStyle === 'none' ? 2 : 1,
+                            }}
+                          />
+                        )}
 
-                    {item.borderStyle === 'polaroid' && !itemWarped && item.caption && (
-                      <div className="polaroid-caption-line">{item.caption}</div>
-                    )}
+                        {item.borderStyle === 'polaroid' && !itemWarped && item.caption && (
+                          <div className="polaroid-caption-line">{item.caption}</div>
+                        )}
+                      </div>
+
+                      {/* 3D Cream Paper Backside (Write Why This Dream Matters) */}
+                      <div
+                        className="flip-card-back"
+                        id={`flip-back-${item.id}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        <div className="flip-back-head">
+                          <span>
+                            {item.targetMonth ? `${months[(item.targetMonth - 1) % 12]} ${state.year}` : `${state.year}`}
+                          </span>
+                          <button
+                            type="button"
+                            className="flip-back-close"
+                            onClick={() => onToggleFlipCard(null)}
+                          >
+                            {t(lang, 'flipFrontBtn')}
+                          </button>
+                        </div>
+
+                        <input
+                          type="text"
+                          className="flip-back-title-input"
+                          placeholder={t(lang, 'goalTitlePlaceholder')}
+                          value={item.goalTitle || ''}
+                          onChange={(e) => onUpdateItem(item.id, { goalTitle: e.target.value }, false)}
+                        />
+
+                        <textarea
+                          className="flip-back-why-input"
+                          placeholder={t(lang, 'flipWhyPlaceholder')}
+                          value={item.goalWhy || ''}
+                          onChange={(e) => onUpdateItem(item.id, { goalWhy: e.target.value }, false)}
+                        />
+
+                        <button
+                          type="button"
+                          className={`flip-back-stamp-btn ${item.achieved ? 'stamped' : ''}`}
+                          onClick={() => onUpdateItem(item.id, { achieved: !item.achieved }, true)}
+                        >
+                          <Award size={12} />
+                          <span>
+                            {item.achieved ? t(lang, 'achievedStamp') : t(lang, 'flipStampCta')}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -530,23 +740,30 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   </div>
                 )}
 
-                {/* Self Portrait Badge ("2027'de Ben") */}
-                {item.isSelfPortrait && (
+                {/* Self Portrait Badge */}
+                {!isFlipped && item.isSelfPortrait && (
                   <div className="self-portrait-badge">{t(lang, 'selfBadge')}</div>
                 )}
 
-                {/* Achieved Stamp ("GERÇEKLEŞTİ") */}
-                {item.achieved && (
+                {/* Achieved Stamp */}
+                {!isFlipped && item.achieved && (
                   <div className="achieved-stamp-badge">{t(lang, 'achievedStamp')}</div>
                 )}
 
+                {/* Lock indicator */}
+                {isSelected && item.locked && (
+                  <div className="item-lock-pill" title={t(lang, 'unlockLayer')}>
+                    <Lock size={11} />
+                  </div>
+                )}
+
                 {/* Subtle Goal Tag Pill on Hover / Selection */}
-                {item.type === 'image' && item.goalTitle && !item.isSelfPortrait && !showWarpHandles && (
+                {!isFlipped && item.type === 'image' && item.goalTitle && !item.isSelfPortrait && !showWarpHandles && (
                   <div className="goal-dot-tag">{item.goalTitle}</div>
                 )}
 
                 {/* Standard Transform Handles (Resize + Rotate) */}
-                {isSelected && !showWarpHandles && (
+                {isSelected && !showWarpHandles && !item.locked && !isFlipped && (
                   <>
                     <div
                       className="handle-rotate"
@@ -572,14 +789,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         left: -120,
                         top: -120,
                         width: item.width + 240,
-                        height: item.height + 240,
+                        height: visualHeight + 240,
                         pointerEvents: 'none',
                         zIndex: 25,
                       }}
                     >
                       <polygon
                         points={item.corners
-                          .map((c) => `${c.x * item.width + 120},${c.y * item.height + 120}`)
+                          .map((c) => `${c.x * item.width + 120},${c.y * visualHeight + 120}`)
                           .join(' ')}
                         fill="none"
                         stroke="rgba(125, 103, 76, 0.85)"

@@ -2137,6 +2137,676 @@ button:disabled {
 }
 
 /* ==========================================================================
+   V2.0 — 3D Flip Card, Snap Guides, Stickers, Mind Movie, Mockups & Retro
+   ========================================================================== */
+
+/* Magnetic Alignment Snap Guides */
+.snap-guide-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px dashed rgba(140, 109, 70, 0.72);
+  pointer-events: none;
+  z-index: 950;
+}
+
+.snap-guide-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1.5px dashed rgba(140, 109, 70, 0.72);
+  pointer-events: none;
+  z-index: 950;
+}
+
+.board-item.locked {
+  cursor: default;
+}
+
+.item-lock-pill {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-xs);
+  z-index: 22;
+}
+
+.tape-swatch-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(24, 22, 18, 0.28);
+  display: inline-block;
+}
+
+/* 3D Flip-the-Photo Card Backside */
+.flip-card-scene {
+  width: 100%;
+  height: 100%;
+  perspective: 1100px;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-scene.is-flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-front,
+.flip-card-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+  background: #faf6ed;
+  border: 1px solid rgba(140, 109, 70, 0.35);
+  border-radius: 5px;
+  box-shadow: 0 14px 32px rgba(24, 22, 18, 0.2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #1c1b18;
+  overflow: hidden;
+}
+
+.flip-back-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8c6d46;
+  border-bottom: 1px solid rgba(140, 109, 70, 0.2);
+  padding-bottom: 5px;
+}
+
+.flip-back-close {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #18181b;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 24, 27, 0.08);
+}
+
+.flip-back-title-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.14);
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  color: #18181b;
+  padding: 2px 0 4px;
+  outline: none;
+  user-select: text;
+}
+
+.flip-back-why-input {
+  flex: 1;
+  width: 100%;
+  resize: none;
+  border: none;
+  background: repeating-linear-gradient(
+    transparent,
+    transparent 21px,
+    rgba(140, 109, 70, 0.14) 22px
+  );
+  font-family: var(--font-hand);
+  font-size: 17px;
+  line-height: 22px;
+  color: #36322d;
+  outline: none;
+  user-select: text;
+}
+
+.flip-back-stamp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed rgba(158, 56, 50, 0.55);
+  color: var(--stamp-red);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(158, 56, 50, 0.05);
+}
+
+.flip-back-stamp-btn.stamped {
+  background: var(--stamp-red);
+  color: #ffffff;
+  border-style: solid;
+}
+
+/* Editorial Sticker Pack Grid inside InspirationModal */
+.sticker-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 12px;
+}
+
+.sticker-pack-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 10px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-app);
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.sticker-pack-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.sticker-pack-tile.added {
+  border-color: var(--success);
+}
+
+.sticker-pack-tile img {
+  width: 84px;
+  height: 76px;
+  object-fit: contain;
+}
+
+.sticker-pack-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* Realistic Phone Lock Screen & MacBook Export Mockups */
+.mockup-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.phone-mockup-frame {
+  position: relative;
+  width: 224px;
+  height: 454px;
+  border-radius: 36px;
+  padding: 9px;
+  background: linear-gradient(145deg, #2b2b30, #141417);
+  box-shadow: 0 24px 52px rgba(18, 16, 14, 0.28), inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.phone-mockup-wallpaper {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 28px;
+  display: block;
+}
+
+.phone-mockup-island {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 62px;
+  height: 18px;
+  border-radius: 999px;
+  background: #0d0d10;
+  z-index: 4;
+}
+
+.phone-mockup-clock {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.phone-mockup-date {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.phone-mockup-time {
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin-top: 2px;
+}
+
+.phone-mockup-homebar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 82px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  z-index: 4;
+}
+
+.laptop-mockup-wrap {
+  width: 100%;
+  max-width: 540px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.laptop-mockup-lid {
+  position: relative;
+  width: 92%;
+  aspect-ratio: 16 / 10;
+  background: #141417;
+  border-radius: 14px 14px 4px 4px;
+  padding: 10px 10px 12px;
+  box-shadow: 0 22px 46px rgba(18, 16, 14, 0.22);
+  overflow: hidden;
+}
+
+.laptop-mockup-menubar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  height: 18px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(20, 20, 24, 0.42);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 600;
+  z-index: 3;
+}
+
+.laptop-mockup-wallpaper {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+  display: block;
+}
+
+.laptop-mockup-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.36);
+  backdrop-filter: blur(8px);
+}
+
+.laptop-mockup-dock span {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: rgba(24, 24, 27, 0.55);
+}
+
+.laptop-mockup-base {
+  width: 100%;
+  height: 12px;
+  border-radius: 2px 2px 10px 10px;
+  background: linear-gradient(180deg, #d8d4cc, #b8b3aa);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+}
+
+/* Reels Video Generator Stage */
+.video-generator-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 20px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed var(--border-strong);
+  background: var(--bg-app);
+  min-height: 260px;
+}
+
+.video-preview-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: #141519;
+}
+
+.reels-video-player {
+  max-height: 390px;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* 60-Second Mind Movie Fullscreen Cinema Mode */
+.mind-movie-backdrop {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 35%, #1f2026 0%, #0e0f13 100%);
+  color: #f6f1e7;
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 24px 26px;
+  animation: fadeIn 260ms ease;
+}
+
+.mind-movie-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mind-movie-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #dfd3be;
+}
+
+.mind-movie-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.movie-glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 250, 240, 0.1);
+  border: 1px solid rgba(255, 250, 240, 0.18);
+  color: #faf6ee;
+  font-size: 12.5px;
+  font-weight: 500;
+  backdrop-filter: blur(10px);
+  transition: all var(--transition-fast);
+}
+
+.movie-glass-btn:hover,
+.movie-glass-btn.active {
+  background: rgba(255, 250, 240, 0.2);
+}
+
+.movie-glass-btn.primary {
+  background: #faf6ee;
+  color: #161619;
+  font-weight: 600;
+}
+
+.mind-movie-progress {
+  display: flex;
+  gap: 6px;
+  max-width: 680px;
+  width: 100%;
+  margin: 10px auto 0;
+}
+
+.mind-movie-seg {
+  flex: 1;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.2);
+  transition: background 240ms ease;
+}
+
+.mind-movie-seg.done {
+  background: rgba(243, 232, 206, 0.65);
+}
+
+.mind-movie-seg.active {
+  background: #faf6ee;
+}
+
+.mind-movie-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 16px 0;
+}
+
+.mind-movie-slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+  max-width: 780px;
+  width: 100%;
+  animation: fadeIn 520ms ease;
+}
+
+.mind-movie-frame {
+  max-width: min(520px, 88vw);
+  max-height: 52vh;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 250, 240, 0.14);
+}
+
+.mind-movie-frame.finale {
+  max-width: min(680px, 92vw);
+}
+
+.mind-movie-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 52vh;
+  object-fit: contain;
+}
+
+@keyframes kenBurnsSlow {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.075); }
+}
+
+.ken-burns-active {
+  animation: kenBurnsSlow 5.4s ease-out forwards;
+}
+
+.mind-movie-eyebrow {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d4bf97;
+  margin-bottom: 6px;
+}
+
+.mind-movie-headline {
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 4.5vw, 44px);
+  font-weight: 400;
+  line-height: 1.12;
+  margin: 0;
+  color: #faf6ee;
+}
+
+.mind-movie-sub {
+  margin: 10px auto 0;
+  max-width: 560px;
+  font-size: 14.5px;
+  color: rgba(246, 241, 231, 0.78);
+  font-style: italic;
+}
+
+.mind-movie-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* Astrology V2: Retrograde Badges, Ascendant & Cosmic Score */
+.retro-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(158, 56, 50, 0.14);
+  color: var(--stamp-red);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.ascendant-pill-box {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+}
+
+.cosmic-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(212, 191, 151, 0.16);
+  border: 1px solid rgba(212, 191, 151, 0.35);
+  color: #f3e6cc;
+  font-size: 12px;
+}
+
+.astro-retro-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(220, 120, 108, 0.14);
+  border: 1px solid rgba(220, 120, 108, 0.35);
+  color: #f9ded8;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Monthly Plan V2: 2-Way Sync Goal Chips & Delete Step */
+.plan-linked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+}
+
+.plan-linked-chip:hover {
+  border-color: var(--accent);
+}
+
+.plan-linked-chip.achieved {
+  background: rgba(75, 107, 80, 0.14);
+  color: var(--success);
+  border-color: rgba(75, 107, 80, 0.35);
+}
+
+.step-toggle-area {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+}
+
+.step-delete-btn {
+  opacity: 0.38;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: opacity var(--transition-fast), background var(--transition-fast);
+}
+
+.step-row:hover .step-delete-btn,
+.step-delete-btn:focus {
+  opacity: 0.9;
+}
+
+.step-delete-btn:hover {
+  background: rgba(158, 56, 50, 0.14);
+  color: var(--stamp-red);
+}
+
+/* ==========================================================================
    Responsive Adjustments (Mobile & Tablet — Zero Overlap at 390px+)
    ========================================================================== */
 
@@ -2146,7 +2816,11 @@ button:disabled {
   }
 
   .pill-select {
-    max-width: 152px;
+    max-width: 134px;
+  }
+
+  .topbar-export-btn {
+    padding: 0 13px;
   }
 }
 

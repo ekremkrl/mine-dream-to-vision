@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Eraser,
+  Paintbrush,
   RotateCcw,
   Scissors,
   Shapes,
@@ -20,14 +21,19 @@ import {
 import { loadImage } from '../utils/storage';
 import { playSnipSound } from '../utils/sound';
 
-type CutMode = 'scissors' | 'torn' | 'shape' | 'smart-bg';
+type CutMode = 'scissors' | 'torn' | 'shape' | 'smart-bg' | 'refine';
 
 interface CutoutModalProps {
   item: BoardItem;
   lang: Language;
   soundEnabled: boolean;
   onClose: () => void;
-  onApply: (result: { dataUrl: string; aspect: number; caption?: string; borderStyle?: BoardItem['borderStyle'] }) => void;
+  onApply: (result: {
+    dataUrl: string;
+    aspect: number;
+    caption?: string;
+    borderStyle?: BoardItem['borderStyle'];
+  }) => void;
 }
 
 export const CutoutModal: React.FC<CutoutModalProps> = ({
@@ -40,15 +46,19 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const sourceUrl = item.originalSrc || item.src || '';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const origImgRef = useRef<HTMLImageElement | null>(null);
+  const refineWorkRef = useRef<HTMLCanvasElement | null>(null);
+  const origPatternCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastBrushPtRef = useRef<Point2D | null>(null);
 
   const [mode, setMode] = useState<CutMode>('scissors');
   const [imgReady, setImgReady] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>(item.src || sourceUrl);
   const [resultAspect, setResultAspect] = useState<number>(item.width / Math.max(1, item.height));
 
-  // Scissors & Torn state
+  // Scissors & Torn state + live 2.2x Magnifier Loupe cursor position
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawPoints, setDrawPoints] = useState<Point2D[]>([]);
+  const [loupePt, setLoupePt] = useState<Point2D | null>(null);
   const [paperRim, setPaperRim] = useState(true);
   const [roughness, setRoughness] = useState(0.55);
 
@@ -57,9 +67,13 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const [polaroidCaption, setPolaroidCaption] = useState(item.caption || '');
 
   // Smart BG Removal state
-  const [tolerance, setTolerance] = useState(36);
+  const [tolerance, setTolerance] = useState(34);
   const [feather, setFeather] = useState(10);
   const [extraSeeds, setExtraSeeds] = useState<Point2D[]>([]);
+
+  // Refine Brush (Erase / Restore) state
+  const [brushAction, setBrushAction] = useState<'erase' | 'restore'>('erase');
+  const [brushSize, setBrushSize] = useState<number>(26);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,30 +90,72 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     };
   }, [sourceUrl]);
 
-  // Draw live stage canvas (either active preview or interactive drawing canvas over original)
+  // Prepare offscreen Refine Brush work canvas synced with current cutout
+  const initRefineCanvas = useCallback(async () => {
+    const orig = origImgRef.current;
+    if (!orig) return;
+    let cur = orig;
+    if (previewUrl && previewUrl !== sourceUrl) {
+      try {
+        cur = await loadImage(previewUrl);
+      } catch {
+        cur = orig;
+      }
+    }
+    const maxDim = 900;
+    const iw = cur.naturalWidth || cur.width;
+    const ih = cur.naturalHeight || cur.height;
+    const fit = Math.min(1, maxDim / Math.max(iw, ih));
+    const rw = Math.max(64, Math.round(iw * fit));
+    const rh = Math.max(64, Math.round(ih * fit));
+
+    const work = document.createElement('canvas');
+    work.width = rw;
+    work.height = rh;
+    work.getContext('2d')!.drawImage(cur, 0, 0, rw, rh);
+    refineWorkRef.current = work;
+
+    // Matching original photo sized to the work canvas for seamless Restore brushing
+    const origCanvas = document.createElement('canvas');
+    origCanvas.width = rw;
+    origCanvas.height = rh;
+    origCanvas.getContext('2d')!.drawImage(orig, 0, 0, rw, rh);
+    origPatternCanvasRef.current = origCanvas;
+  }, [previewUrl, sourceUrl]);
+
+  // Draw live stage canvas (with optional 2.2x Magnifier Loupe during cutting)
   const paintStage = useCallback(async () => {
     const canvas = canvasRef.current;
     const orig = origImgRef.current;
     if (!canvas || !orig) return;
 
-    const showSrc =
-      mode === 'scissors' || (mode === 'torn' && isDrawing)
-        ? sourceUrl
-        : previewUrl;
-
-    let displayImg = orig;
-    if (showSrc !== sourceUrl) {
-      try {
-        displayImg = await loadImage(showSrc);
-      } catch {
-        displayImg = orig;
+    let displaySource: HTMLImageElement | HTMLCanvasElement = orig;
+    if (mode === 'refine' && refineWorkRef.current) {
+      displaySource = refineWorkRef.current;
+    } else {
+      const showSrc =
+        mode === 'scissors' || (mode === 'torn' && isDrawing)
+          ? sourceUrl
+          : previewUrl;
+      if (showSrc !== sourceUrl) {
+        try {
+          displaySource = await loadImage(showSrc);
+        } catch {
+          displaySource = orig;
+        }
       }
     }
 
     const maxW = 500;
     const maxH = 420;
-    const iw = displayImg.naturalWidth || displayImg.width;
-    const ih = displayImg.naturalHeight || displayImg.height;
+    const iw =
+      displaySource instanceof HTMLImageElement
+        ? displaySource.naturalWidth || displaySource.width
+        : displaySource.width;
+    const ih =
+      displaySource instanceof HTMLImageElement
+        ? displaySource.naturalHeight || displaySource.height
+        : displaySource.height;
     const fit = Math.min(maxW / iw, maxH / ih, 1);
     const cw = Math.max(120, Math.round(iw * fit));
     const ch = Math.max(120, Math.round(ih * fit));
@@ -114,7 +170,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(displayImg, 0, 0, cw, ch);
+    ctx.drawImage(displaySource, 0, 0, cw, ch);
 
     // Draw live freehand scissor/torn path overlay
     if ((mode === 'scissors' || mode === 'torn') && drawPoints.length > 1) {
@@ -139,7 +195,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       ctx.setLineDash([7, 5]);
       ctx.stroke();
 
-      // Start point indicator
       const p0 = drawPoints[0];
       ctx.setLineDash([]);
       ctx.fillStyle = '#7D674C';
@@ -148,7 +203,62 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       ctx.fill();
       ctx.restore();
     }
-  }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints]);
+
+    // Live 2.2x Precision Magnifier Loupe while drawing with Scissors / Torn Paper
+    if ((mode === 'scissors' || mode === 'torn') && isDrawing && loupePt) {
+      const loupeR = 46;
+      const lx = loupePt.x < 0.5 ? cw - loupeR - 12 : loupeR + 12;
+      const ly = loupeR + 12;
+      const zoom = 2.2;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.32)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+      ctx.beginPath();
+      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+      ctx.fillStyle = '#FAF8F4';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.clip();
+
+      const srcX = loupePt.x * cw;
+      const srcY = loupePt.y * ch;
+      ctx.translate(lx, ly);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-srcX, -srcY);
+      ctx.drawImage(displaySource, 0, 0, cw, ch);
+
+      if (drawPoints.length > 1) {
+        ctx.beginPath();
+        drawPoints.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x * cw, pt.y * ch);
+          else ctx.lineTo(pt.x * cw, pt.y * ch);
+        });
+        ctx.strokeStyle = '#18181B';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crosshair + clean editorial bezel
+      ctx.save();
+      ctx.strokeStyle = '#18181B';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(158, 56, 50, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(lx - 7, ly);
+      ctx.lineTo(lx + 7, ly);
+      ctx.moveTo(lx, ly - 7);
+      ctx.lineTo(lx, ly + 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints, loupePt]);
 
   useEffect(() => {
     if (imgReady) {
@@ -164,9 +274,57 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     };
   };
 
+  const applyBrushAt = (fromPt: Point2D, toPt: Point2D) => {
+    const work = refineWorkRef.current;
+    const origC = origPatternCanvasRef.current;
+    if (!work || !origC) return;
+    const ctx = work.getContext('2d');
+    if (!ctx) return;
+
+    const rw = work.width;
+    const rh = work.height;
+    const radius = Math.max(6, (brushSize / 420) * Math.max(rw, rh));
+
+    const dist = Math.hypot((toPt.x - fromPt.x) * rw, (toPt.y - fromPt.y) * rh);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(2, radius * 0.35)));
+
+    for (let s = 0; s <= steps; s++) {
+      const k = s / steps;
+      const px = (fromPt.x + (toPt.x - fromPt.x) * k) * rw;
+      const py = (fromPt.y + (toPt.y - fromPt.y) * k) * rh;
+
+      ctx.save();
+      if (brushAction === 'erase') {
+        ctx.globalCompositeOperation = 'destination-out';
+        const grad = ctx.createRadialGradient(px, py, radius * 0.45, px, py, radius);
+        grad.addColorStop(0, 'rgba(0,0,0,1)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(origC, 0, 0);
+      }
+      ctx.restore();
+    }
+    paintStage();
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!origImgRef.current) return;
     const pt = getNormalizedPoint(e);
+
+    if (mode === 'refine') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsDrawing(true);
+      lastBrushPtRef.current = pt;
+      applyBrushAt(pt, pt);
+      return;
+    }
 
     if (mode === 'smart-bg') {
       const nextSeeds = [...extraSeeds, pt];
@@ -186,6 +344,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (mode === 'scissors' || mode === 'torn') {
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDrawing(true);
+      setLoupePt(pt);
       setDrawPoints([pt]);
     }
   };
@@ -193,6 +352,14 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
     const pt = getNormalizedPoint(e);
+
+    if (mode === 'refine') {
+      applyBrushAt(lastBrushPtRef.current || pt, pt);
+      lastBrushPtRef.current = pt;
+      return;
+    }
+
+    setLoupePt(pt);
     setDrawPoints((prev) => {
       const last = prev[prev.length - 1];
       if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < 0.008) return prev;
@@ -203,6 +370,17 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const handlePointerUp = () => {
     if (!isDrawing || !origImgRef.current) return;
     setIsDrawing(false);
+    setLoupePt(null);
+
+    if (mode === 'refine') {
+      lastBrushPtRef.current = null;
+      if (refineWorkRef.current) {
+        setPreviewUrl(refineWorkRef.current.toDataURL('image/png'));
+        setResultAspect(refineWorkRef.current.width / Math.max(1, refineWorkRef.current.height));
+      }
+      return;
+    }
+
     if (drawPoints.length < 5) {
       setDrawPoints([]);
       return;
@@ -258,6 +436,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     setPreviewUrl(sourceUrl);
     setDrawPoints([]);
     setExtraSeeds([]);
+    refineWorkRef.current = null;
     setResultAspect(
       (origImgRef.current.naturalWidth || origImgRef.current.width) /
         Math.max(1, origImgRef.current.naturalHeight || origImgRef.current.height)
@@ -321,6 +500,20 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               <Eraser size={14} />
               <span>{t(lang, 'cutModeSmartBg')}</span>
             </button>
+
+            <button
+              id="cut-tab-refine"
+              type="button"
+              className={`cutout-tab ${mode === 'refine' ? 'active' : ''}`}
+              onClick={async () => {
+                setMode('refine');
+                await initRefineCanvas();
+                paintStage();
+              }}
+            >
+              <Paintbrush size={14} />
+              <span>{t(lang, 'cutModeRefine')}</span>
+            </button>
           </div>
 
           <div className="cutout-workspace">
@@ -331,7 +524,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 className="cutout-stage-canvas"
                 style={{
                   cursor:
-                    mode === 'scissors' || mode === 'torn'
+                    mode === 'scissors' || mode === 'torn' || mode === 'refine'
                       ? 'crosshair'
                       : mode === 'smart-bg'
                       ? 'cell'
@@ -494,6 +687,45 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 </>
               )}
 
+              {mode === 'refine' && (
+                <>
+                  <p className="control-hint">{t(lang, 'refineInstruction')}</p>
+                  <div className="shape-grid">
+                    <button
+                      id="btn-brush-erase"
+                      type="button"
+                      className={`shape-btn ${brushAction === 'erase' ? 'active' : ''}`}
+                      onClick={() => setBrushAction('erase')}
+                    >
+                      {t(lang, 'refineEraseBtn')}
+                    </button>
+                    <button
+                      id="btn-brush-restore"
+                      type="button"
+                      className={`shape-btn ${brushAction === 'restore' ? 'active' : ''}`}
+                      onClick={() => setBrushAction('restore')}
+                    >
+                      {t(lang, 'refineRestoreBtn')}
+                    </button>
+                  </div>
+                  <div className="field-group">
+                    <label className="field-label">
+                      <span>{t(lang, 'refineBrushSize')}</span>
+                      <span>{brushSize}px</span>
+                    </label>
+                    <input
+                      type="range"
+                      className="range-slider"
+                      min={8}
+                      max={54}
+                      step={2}
+                      value={brushSize}
+                      onChange={(e) => setBrushSize(parseInt(e.target.value, 10))}
+                    />
+                  </div>
+                </>
+              )}
+
               <button
                 id="btn-cut-reset"
                 type="button"
@@ -508,7 +740,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
           </div>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer modal-footer-responsive">
           <button type="button" className="btn-secondary" onClick={onClose}>
             {t(lang, 'cancelBtn')}
           </button>
@@ -521,7 +753,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 dataUrl: previewUrl,
                 aspect: resultAspect,
                 caption: selectedShape === 'polaroid' ? polaroidCaption : item.caption,
-                borderStyle: mode === 'shape' && selectedShape === 'polaroid' ? 'none' : 'none',
+                borderStyle: 'none',
               })
             }
           >
