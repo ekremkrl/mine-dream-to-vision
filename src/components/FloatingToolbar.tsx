@@ -221,7 +221,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div className="warp-hint-banner">{t(lang, 'warpHint')}</div>
       )}
 
-      {/* Main Minimalist Floating Studio Dock */}
+      {/* Main Minimalist Floating Studio Dock — Fits 100% inside 390px mobile without cutoff */}
       <div className="floating-dock" id="studio-floating-dock">
         <button
           id="dock-upload-btn"
@@ -230,7 +230,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           onClick={onUploadClick}
         >
           <ImagePlus size={16} strokeWidth={1.7} />
-          <span>{t(lang, 'uploadPhoto')}</span>
+          <span className="label-full">{t(lang, 'uploadPhoto')}</span>
+          <span className="label-short">{t(lang, 'uploadShort')}</span>
         </button>
 
         <button
@@ -240,7 +241,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           onClick={onToggleGallery}
         >
           <Sparkles size={16} strokeWidth={1.7} />
-          <span>{t(lang, 'starterGallery')}</span>
+          <span className="label-full">{t(lang, 'starterGallery')}</span>
+          <span className="label-short">{t(lang, 'galleryShort')}</span>
         </button>
 
         <button
@@ -250,19 +252,25 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           onClick={onOpenAddText}
         >
           <Type size={16} strokeWidth={1.7} />
-          <span>{t(lang, 'addNote')}</span>
+          <span className="label-full">{t(lang, 'addNote')}</span>
+          <span className="label-short">{t(lang, 'noteShort')}</span>
         </button>
 
-        <div className="inspector-divider" />
+        <div className="inspector-divider dock-divider" />
 
         <button
           id="dock-self-finale-btn"
           type="button"
-          className="btn-accent"
+          className="btn-accent dock-self-btn"
           onClick={onOpenSelfFinale}
         >
           <UserPlus size={15} strokeWidth={2} />
-          <span>{hasSelfPortrait ? t(lang, 'finalSelfDone') : t(lang, 'finalSelfStep')}</span>
+          <span className="label-full">
+            {hasSelfPortrait ? t(lang, 'finalSelfDone') : t(lang, 'finalSelfStep')}
+          </span>
+          <span className="label-short">
+            {hasSelfPortrait ? t(lang, 'selfDoneShort') : t(lang, 'selfShort')}
+          </span>
         </button>
       </div>
     </>

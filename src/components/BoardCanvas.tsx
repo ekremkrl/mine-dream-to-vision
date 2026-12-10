@@ -9,7 +9,7 @@ import {
 } from '../types/board';
 import { getThemeById } from '../data/themes';
 import { t } from '../i18n/translations';
-import { drawWarpedImage, isWarped } from '../utils/geometry';
+import { buildStyledImageSurface, drawWarpedImage, isWarped } from '../utils/geometry';
 import { loadImage } from '../utils/storage';
 
 interface WarpedPreviewProps {
@@ -17,6 +17,8 @@ interface WarpedPreviewProps {
   width: number;
   height: number;
   corners: QuadCorners;
+  borderStyle: BoardItem['borderStyle'];
+  caption?: string;
   flipX?: boolean;
   warmHarmony?: boolean;
 }
@@ -26,6 +28,8 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
   width,
   height,
   corners,
+  borderStyle,
+  caption,
   flipX,
   warmHarmony,
 }) => {
@@ -54,9 +58,17 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
     if (!canvas || !img || loadedSrc !== src) return;
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const styled = buildStyledImageSurface(img, width, height, {
+      borderStyle,
+      caption,
+      flipX,
+      warmHarmony,
+      dpr,
+    });
+
     const pad = 120; // Allow corners dragged outside original bounds to remain visible
-    const totalW = Math.ceil(width + pad * 2);
-    const totalH = Math.ceil(height + pad * 2);
+    const totalW = Math.ceil(styled.logicalWidth + pad * 2);
+    const totalH = Math.ceil(styled.logicalHeight + pad * 2);
 
     canvas.width = totalW * dpr;
     canvas.height = totalH * dpr;
@@ -68,19 +80,18 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, totalW, totalH);
     ctx.translate(pad, pad);
-    if (warmHarmony) {
-      ctx.filter = 'contrast(1.03) saturate(1.04) sepia(0.08)';
-    }
-    drawWarpedImage(ctx, img, width, height, corners, 10, !!flipX);
-  }, [loadedSrc, src, width, height, corners, flipX, warmHarmony]);
+    drawWarpedImage(ctx, styled.canvas, styled.logicalWidth, styled.logicalHeight, corners, 10, false);
+  }, [loadedSrc, src, width, height, corners, borderStyle, caption, flipX, warmHarmony]);
+
+  const stickerShift = borderStyle === 'sticker' ? -6 : 0;
 
   return (
     <canvas
       ref={canvasRef}
       style={{
         position: 'absolute',
-        left: -120,
-        top: -120,
+        left: -120 + stickerShift,
+        top: -120 + stickerShift,
         pointerEvents: 'none',
       }}
     />
@@ -387,10 +398,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   : ''
                 : '';
 
+            const visualHeight = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
+
             const effectClass =
-              item.borderStyle === 'sticker'
+              item.borderStyle === 'sticker' && !itemWarped
                 ? 'item-sticker-border'
-                : item.shadow
+                : item.shadow || (item.borderStyle === 'sticker' && itemWarped)
                 ? 'item-shadow-on'
                 : '';
 
@@ -403,7 +416,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   left: item.x,
                   top: item.y,
                   width: item.width,
-                  height: item.borderStyle === 'polaroid' && !itemWarped ? item.height + 40 : item.height,
+                  height: visualHeight,
                   transform: `rotate(${item.rotation}deg)`,
                   zIndex: item.zIndex,
                 }}
@@ -443,6 +456,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         width={item.width}
                         height={item.height}
                         corners={item.corners}
+                        borderStyle={item.borderStyle}
+                        caption={item.caption}
                         flipX={item.flipX}
                         warmHarmony={item.warmHarmony}
                       />

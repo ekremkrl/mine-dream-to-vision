@@ -100,8 +100,10 @@ export type ZodiacSignId =
   | 'pisces';
 
 export interface BoardState {
+  id: string;
   title: string;
   year: number;
+  updatedAt: string;
   themeId: BoardThemeId;
   ratioId: BoardRatioId;
   items: BoardItem[];
@@ -111,6 +113,11 @@ export interface BoardState {
   personalMantra?: string;
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
+}
+
+export interface WorkspaceState {
+  activeBoardId: string;
+  boards: BoardState[];
 }
 
 export interface BoardDimensions {

@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, RotateCcw, Sparkles, Upload, UserCheck, X } from 'lucide-react';
 import type { Language } from '../types/board';
 import { t } from '../i18n/translations';
-import { applySmartBackgroundRemoval } from '../utils/cutout';
+import { applyShapeCutout, applySmartBackgroundRemoval } from '../utils/cutout';
 import { fileToOptimizedDataUrl, loadImage } from '../utils/storage';
+
+type SelfPortraitStyle = 'cutout' | 'arch' | 'polaroid' | 'full';
 
 interface SelfFinaleModalProps {
   lang: Language;
@@ -32,7 +34,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const [rawSrc, setRawSrc] = useState<string>('');
   const [processedSrc, setProcessedSrc] = useState<string>('');
   const [aspect, setAspect] = useState<number>(0.75);
-  const [autoCutBg, setAutoCutBg] = useState<boolean>(true);
+  const [portraitStyle, setPortraitStyle] = useState<SelfPortraitStyle>('cutout');
   const [bgTolerance, setBgTolerance] = useState<number>(22);
   const [warmHarmony, setWarmHarmony] = useState<boolean>(true);
   const [mantra, setMantra] = useState<string>(initialMantra);
@@ -50,7 +52,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     setCameraActive(false);
   }, []);
 
-  // Ensure camera hardware stops cleanly on unmount
   useEffect(() => {
     return () => {
       if (streamRef.current) {
@@ -60,7 +61,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     };
   }, []);
 
-  // Attach active MediaStream once video element mounts
   useEffect(() => {
     if (cameraActive && videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
@@ -71,7 +71,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const startCamera = async () => {
     setCameraError('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      // Fallback to native mobile camera picker if WebRTC camera API isn't supported
       nativeCameraRef.current?.click();
       return;
     }
@@ -88,7 +87,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
       setCameraActive(true);
     } catch {
       setCameraError(t(lang, 'selfCameraError'));
-      // On mobile browsers where getUserMedia fails, user can still use native camera or gallery
     }
   };
 
@@ -104,7 +102,6 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Mirror horizontally to match natural selfie preview
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, w, h);
@@ -122,12 +119,20 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     loadImage(rawSrc)
       .then((img) => {
         if (cancelled) return;
-        if (autoCutBg) {
+        if (portraitStyle === 'cutout') {
           const res = applySmartBackgroundRemoval(img, {
             tolerance: bgTolerance,
             feather: 8,
             autoBorders: true,
           });
+          setProcessedSrc(res.dataUrl);
+          setAspect(res.width / Math.max(1, res.height));
+        } else if (portraitStyle === 'arch') {
+          const res = applyShapeCutout(img, 'arch');
+          setProcessedSrc(res.dataUrl);
+          setAspect(res.width / Math.max(1, res.height));
+        } else if (portraitStyle === 'polaroid') {
+          const res = applyShapeCutout(img, 'polaroid', t(lang, 'selfBadge'));
           setProcessedSrc(res.dataUrl);
           setAspect(res.width / Math.max(1, res.height));
         } else {
@@ -145,7 +150,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [rawSrc, autoCutBg, bgTolerance]);
+  }, [rawSrc, portraitStyle, bgTolerance, lang]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -162,9 +167,16 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     onClose();
   };
 
+  const styles: { id: SelfPortraitStyle; label: string }[] = [
+    { id: 'cutout', label: t(lang, 'selfStyleCutout') },
+    { id: 'arch', label: t(lang, 'selfStyleArch') },
+    { id: 'polaroid', label: t(lang, 'selfStylePolaroid') },
+    { id: 'full', label: t(lang, 'selfStyleFull') },
+  ];
+
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && handleClose()}>
-      <div className="modal-card" id="self-finale-modal" style={{ maxWidth: 700 }}>
+      <div className="modal-card" id="self-finale-modal" style={{ maxWidth: 720 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'selfTitle')}</h2>
           <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">
@@ -309,17 +321,25 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
                 </p>
               )}
 
-              <label className="checkbox-row" style={{ marginTop: 6 }}>
-                <input
-                  id="self-autocut-toggle"
-                  type="checkbox"
-                  checked={autoCutBg}
-                  onChange={(e) => setAutoCutBg(e.target.checked)}
-                />
-                <span>{t(lang, 'selfAutoCut')}</span>
-              </label>
+              {/* Quick Editorial Style Chips */}
+              <div className="field-group" style={{ marginTop: 4 }}>
+                <span className="field-label">{t(lang, 'selfStyleLabel')}</span>
+                <div className="self-style-pills">
+                  {styles.map((s) => (
+                    <button
+                      key={s.id}
+                      id={`self-style-${s.id}`}
+                      type="button"
+                      className={`shape-btn ${portraitStyle === s.id ? 'active' : ''}`}
+                      onClick={() => setPortraitStyle(s.id)}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-              {autoCutBg && rawSrc && (
+              {portraitStyle === 'cutout' && rawSrc && (
                 <div className="field-group">
                   <label className="field-label">
                     <span>{t(lang, 'toleranceLabel')}</span>
@@ -347,7 +367,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
                 <span>{t(lang, 'selfWarmTone')}</span>
               </label>
 
-              <div className="field-group" style={{ marginTop: 8 }}>
+              <div className="field-group" style={{ marginTop: 4 }}>
                 <label className="field-label" htmlFor="self-mantra-input">
                   <span>{t(lang, 'selfMantraLabel')}</span>
                 </label>
@@ -364,8 +384,8 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
           </div>
         </div>
 
-        <div className="modal-footer">
-          <button type="button" className="btn-secondary" onClick={handleClose}>
+        <div className="modal-footer modal-footer-responsive">
+          <button id="btn-self-cancel" type="button" className="btn-secondary" onClick={handleClose}>
             {t(lang, 'cancelBtn')}
           </button>
           <button

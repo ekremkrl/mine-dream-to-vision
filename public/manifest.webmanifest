@@ -1,18 +1,31 @@
 {
   "name": "MINE — Dream to Vision",
   "short_name": "MINE",
-  "description": "Minimalist tactile vision board studio with freehand cutting, 4-corner warping, live selfie finale, monthly action plans, and daily sky guidance.",
+  "description": "Minimalist tactile vision board studio with freehand cutting, 4-corner warping, live selfie finale, 100+ inspiration gallery, monthly action plans, and daily sky guidance.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#FAF9F6",
   "theme_color": "#FAF9F6",
   "orientation": "any",
   "icons": [
     {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

@@ -204,6 +204,52 @@ export const translations = {
     textBgPaper: 'Kağıt Etiket',
     textBgDark: 'Koyu Etiket',
     addToBoardBtn: 'Tabloya Ekle',
+
+    // Mobile compact dock & settings
+    exportShort: 'İndir',
+    uploadShort: 'Yükle',
+    galleryShort: 'İlham',
+    noteShort: 'Not',
+    selfShort: 'Kendini Ekle',
+    selfDoneShort: 'Ben 2027',
+    studioSettingsTitle: 'Pano Ayarları',
+    reflowToast: 'Görseller yeni boyuta göre otomatik yerleştirildi.',
+
+    // 120-Photo Inspiration Library Modal
+    gallerySearchPlaceholder: 'Ara: paris, istanbul, villa, para, spor, kahve...',
+    galleryResultsCount: 'görsel',
+    galleryAddedBadge: 'Eklendi ✓',
+    galleryCustomUrlToggle: 'Veya Görsel URL Yapıştır',
+    galleryCustomUrlPlaceholder: 'https://... (doğrudan .jpg / .png bağlantısı)',
+    galleryCustomUrlAdd: 'URL Ekle',
+    galleryCustomUrlError: 'Bu bağlantıdan görsel yüklenemedi. Başka bir doğrudan görsel bağlantısı dene.',
+    galleryDoneBtn: 'Panoya Dön',
+    galleryEmptySearch: 'Aramanla eşleşen görsel bulunamadı. Farklı bir kelime dene.',
+
+    // Multi-Board Manager Modal
+    boardsBtn: 'Panolarım',
+    boardsTitle: 'Panolarım & Yedekleme',
+    boardsSub: 'Farklı yıllar veya yaşam alanları için sınırsız pano oluştur; JSON olarak yedekle ve başka cihaza aktar.',
+    newBoardBlankBtn: 'Yeni Boş Pano',
+    newBoardSampleBtn: 'Yeni Örnek Pano',
+    boardItemsLabel: 'öğe',
+    boardActiveBadge: 'Aktif',
+    boardRenameLabel: 'Aktif Pano Adı',
+    boardClearBtn: 'Panoyu Temizle',
+    boardClearConfirm: 'Emin misin? Tüm öğeler silinsin',
+    boardDeleteBtn: 'Panoyu Sil',
+    boardBackupExport: 'JSON Yedek İndir',
+    boardBackupImport: 'JSON Yedek Yükle',
+    boardImportedToast: 'Yedek pano başarıyla içe aktarıldı!',
+    boardImportErrorToast: 'Geçersiz yedek dosyası (.mine.json seçmelisin).',
+    boardClearedToast: 'Pano temizlendi. Geri Al ile döndürebilirsin.',
+
+    // Self Portrait Style Options
+    selfStyleLabel: 'Portre Stili',
+    selfStyleCutout: 'Arka Plan Sil',
+    selfStyleArch: 'Kemer',
+    selfStylePolaroid: 'Polaroid',
+    selfStyleFull: 'Tam Kare',
   },
   en: {
     brandSubtitle: 'Dream to Vision',
@@ -371,6 +417,52 @@ export const translations = {
     textBgPaper: 'Paper Label',
     textBgDark: 'Ink Label',
     addToBoardBtn: 'Add to Board',
+
+    // Mobile compact dock & settings
+    exportShort: 'Export',
+    uploadShort: 'Upload',
+    galleryShort: 'Gallery',
+    noteShort: 'Note',
+    selfShort: 'Add Self',
+    selfDoneShort: 'Me 2027',
+    studioSettingsTitle: 'Board Settings',
+    reflowToast: 'Photos automatically reflowed to fit the new canvas size.',
+
+    // 120-Photo Inspiration Library Modal
+    gallerySearchPlaceholder: 'Search: paris, villa, money, yoga, tokyo, coffee...',
+    galleryResultsCount: 'photos',
+    galleryAddedBadge: 'Added ✓',
+    galleryCustomUrlToggle: 'Or Paste Image URL',
+    galleryCustomUrlPlaceholder: 'https://... (direct .jpg / .png image link)',
+    galleryCustomUrlAdd: 'Add URL',
+    galleryCustomUrlError: 'Could not load that image URL. Try another direct image link.',
+    galleryDoneBtn: 'Back to Board',
+    galleryEmptySearch: 'No matching inspiration photos found. Try another keyword.',
+
+    // Multi-Board Manager Modal
+    boardsBtn: 'Boards',
+    boardsTitle: 'My Boards & Backup',
+    boardsSub: 'Create unlimited boards for different years or goals, and export/import .mine.json backups across devices.',
+    newBoardBlankBtn: 'New Blank Board',
+    newBoardSampleBtn: 'New Sample Board',
+    boardItemsLabel: 'items',
+    boardActiveBadge: 'Active',
+    boardRenameLabel: 'Active Board Name',
+    boardClearBtn: 'Clear Board',
+    boardClearConfirm: 'Are you sure? Clear all items',
+    boardDeleteBtn: 'Delete Board',
+    boardBackupExport: 'Download JSON Backup',
+    boardBackupImport: 'Import JSON Backup',
+    boardImportedToast: 'Backup board imported successfully!',
+    boardImportErrorToast: 'Invalid backup file (please select a .mine.json file).',
+    boardClearedToast: 'Board cleared. You can restore it with Undo.',
+
+    // Self Portrait Style Options
+    selfStyleLabel: 'Portrait Style',
+    selfStyleCutout: 'Remove BG',
+    selfStyleArch: 'Arch',
+    selfStylePolaroid: 'Polaroid',
+    selfStyleFull: 'Full Frame',
   },
 } as const;
 

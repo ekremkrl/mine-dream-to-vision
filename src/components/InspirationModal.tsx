@@ -1,0 +1,304 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Link2, Plus, Search, Sparkles, X } from 'lucide-react';
+import type { Language } from '../types/board';
+import {
+  INSPIRATION_CATALOG,
+  INSPIRATION_COLLECTIONS,
+  type InspirationCollectionId,
+  type InspirationPhoto,
+} from '../data/inspirationCatalog';
+import { CATEGORY_LABELS, t } from '../i18n/translations';
+import { loadImage } from '../utils/storage';
+
+interface InspirationModalProps {
+  lang: Language;
+  onClose: () => void;
+  onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
+  onAddCustomUrl: (url: string, aspect: number) => void;
+  onLoadFullPreset: () => void;
+}
+
+export const InspirationModal: React.FC<InspirationModalProps> = ({
+  lang,
+  onClose,
+  onAddPhoto,
+  onAddCustomUrl,
+  onLoadFullPreset,
+}) => {
+  const [collection, setCollection] = useState<InspirationCollectionId>('all');
+  const [query, setQuery] = useState('');
+  const [addedIds, setAddedIds] = useState<Record<string, number>>({});
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const [loadedAspects, setLoadedAspects] = useState<Record<string, number>>({});
+
+  // Custom URL quick-add bar
+  const [showUrlBar, setShowUrlBar] = useState(false);
+  const [customUrl, setCustomUrl] = useState('');
+  const [urlLoading, setUrlLoading] = useState(false);
+  const [urlError, setUrlError] = useState('');
+
+  const collectionCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0 };
+    for (const item of INSPIRATION_CATALOG) {
+      if (brokenIds[item.id]) continue;
+      counts.all += 1;
+      counts[item.collection] = (counts[item.collection] || 0) + 1;
+    }
+    return counts;
+  }, [brokenIds]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return INSPIRATION_CATALOG.filter((item) => {
+      if (brokenIds[item.id]) return false;
+      if (collection !== 'all' && item.collection !== collection) return false;
+      if (!q) return true;
+      return item.tags.includes(q);
+    });
+  }, [collection, query, brokenIds]);
+
+  const totalAddedThisSession = useMemo(
+    () => Object.values(addedIds).reduce((sum, n) => sum + n, 0),
+    [addedIds]
+  );
+
+  const handlePickPhoto = (photo: InspirationPhoto) => {
+    const measuredAspect = loadedAspects[photo.id] || photo.aspect;
+    onAddPhoto(photo, measuredAspect);
+    setAddedIds((prev) => ({ ...prev, [photo.id]: (prev[photo.id] || 0) + 1 }));
+  };
+
+  const handleCustomUrlSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = customUrl.trim();
+    if (!trimmed) return;
+    setUrlLoading(true);
+    setUrlError('');
+    try {
+      const img = await loadImage(trimmed);
+      const aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+      onAddCustomUrl(trimmed, aspect);
+      setCustomUrl('');
+      setShowUrlBar(false);
+    } catch {
+      setUrlError(t(lang, 'galleryCustomUrlError'));
+    } finally {
+      setUrlLoading(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal-card inspiration-modal" id="inspiration-gallery-modal">
+        <div className="modal-header">
+          <div>
+            <h2 className="modal-title">
+              {t(lang, 'galleryTitle')}
+              <span className="inspiration-count-badge">
+                {filtered.length} {t(lang, 'galleryResultsCount')}
+              </span>
+            </h2>
+            <p className="control-hint" style={{ marginTop: 3 }}>
+              {t(lang, 'gallerySub')}
+            </p>
+          </div>
+          <button
+            id="btn-close-gallery"
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {/* Sticky Search & Category Filter Controls */}
+        <div className="inspiration-controls">
+          <div className="inspiration-search-row">
+            <div className="inspiration-search-box">
+              <Search size={15} className="inspiration-search-icon" />
+              <input
+                id="inspiration-search-input"
+                type="text"
+                className="inspiration-search-input"
+                placeholder={t(lang, 'gallerySearchPlaceholder')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="inspiration-search-clear"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <button
+              id="btn-toggle-custom-url"
+              type="button"
+              className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
+              onClick={() => setShowUrlBar((v) => !v)}
+            >
+              <Link2 size={14} />
+              <span>{t(lang, 'galleryCustomUrlToggle')}</span>
+            </button>
+          </div>
+
+          {showUrlBar && (
+            <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
+              <input
+                id="inspiration-custom-url-input"
+                type="url"
+                className="text-input"
+                placeholder={t(lang, 'galleryCustomUrlPlaceholder')}
+                value={customUrl}
+                onChange={(e) => {
+                  setCustomUrl(e.target.value);
+                  setUrlError('');
+                }}
+                required
+              />
+              <button
+                id="btn-add-custom-url"
+                type="submit"
+                className="btn-primary"
+                disabled={urlLoading || !customUrl.trim()}
+              >
+                <Plus size={14} />
+                <span>{t(lang, 'galleryCustomUrlAdd')}</span>
+              </button>
+              {urlError && <p className="inspiration-url-error">{urlError}</p>}
+            </form>
+          )}
+
+          <div className="inspiration-pills" role="tablist" aria-label="Inspiration categories">
+            {INSPIRATION_COLLECTIONS.map((col) => {
+              const count = collectionCounts[col.id] || 0;
+              return (
+                <button
+                  key={col.id}
+                  id={`gallery-cat-${col.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={collection === col.id}
+                  className={`inspiration-pill ${collection === col.id ? 'active' : ''}`}
+                  onClick={() => setCollection(col.id)}
+                >
+                  <span>{lang === 'tr' ? col.labelTr : col.labelEn}</span>
+                  <span className="inspiration-pill-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Curated Photo Grid */}
+        <div className="modal-body inspiration-grid-scroll">
+          {filtered.length === 0 ? (
+            <div className="inspiration-empty">
+              <p>{t(lang, 'galleryEmptySearch')}</p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setQuery('');
+                  setCollection('all');
+                }}
+              >
+                {lang === 'tr' ? 'Filtreleri Temizle' : 'Clear Filters'}
+              </button>
+            </div>
+          ) : (
+            <div className="inspiration-grid">
+              {filtered.map((photo) => {
+                const countAdded = addedIds[photo.id] || 0;
+                const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
+                const label = lang === 'tr' ? photo.titleTr : photo.titleEn;
+
+                return (
+                  <button
+                    key={photo.id}
+                    id={`add-${photo.id}`}
+                    type="button"
+                    className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
+                    onClick={() => handlePickPhoto(photo)}
+                  >
+                    <img
+                      src={photo.thumbSrc}
+                      alt={label}
+                      loading="lazy"
+                      decoding="async"
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                          const aspect = img.naturalWidth / img.naturalHeight;
+                          setLoadedAspects((prev) =>
+                            prev[photo.id] ? prev : { ...prev, [photo.id]: aspect }
+                          );
+                        }
+                      }}
+                      onError={() => {
+                        setBrokenIds((prev) => ({ ...prev, [photo.id]: true }));
+                      }}
+                    />
+                    <span
+                      className="inspiration-tile-cat-dot"
+                      style={{ backgroundColor: catColor }}
+                    />
+                    <span className="inspiration-tile-action">
+                      {countAdded > 0 ? (
+                        <>
+                          <Check size={12} strokeWidth={2.5} />
+                          <span>
+                            {countAdded > 1
+                              ? `${countAdded}×`
+                              : t(lang, 'galleryAddedBadge')}
+                          </span>
+                        </>
+                      ) : (
+                        <Plus size={14} strokeWidth={2.2} />
+                      )}
+                    </span>
+                    <span className="gallery-tile-label">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="modal-footer inspiration-footer">
+          <button
+            id="btn-load-all-preset"
+            type="button"
+            className="btn-secondary"
+            onClick={onLoadFullPreset}
+          >
+            <Sparkles size={14} />
+            <span>{t(lang, 'loadFullPreset')}</span>
+          </button>
+
+          <button
+            id="btn-gallery-done"
+            type="button"
+            className="btn-primary"
+            onClick={onClose}
+          >
+            <span>
+              {t(lang, 'galleryDoneBtn')}
+              {totalAddedThisSession > 0 ? ` (${totalAddedThisSession})` : ''}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

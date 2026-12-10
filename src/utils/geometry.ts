@@ -1,4 +1,13 @@
-import { BOARD_RATIOS, DEFAULT_CORNERS, type BoardItem, type BoardState, type Language, type QuadCorners } from '../types/board';
+import {
+  BOARD_RATIOS,
+  DEFAULT_CORNERS,
+  type BoardItem,
+  type BoardRatioId,
+  type BoardState,
+  type BorderStyle,
+  type Language,
+  type QuadCorners,
+} from '../types/board';
 import { getThemeById, type BoardTheme } from '../data/themes';
 import { t } from '../i18n/translations';
 import { loadImage } from './storage';
@@ -10,6 +19,177 @@ export function isWarped(corners: QuadCorners): boolean {
       Math.abs(pt.x - DEFAULT_CORNERS[idx].x) > eps ||
       Math.abs(pt.y - DEFAULT_CORNERS[idx].y) > eps
   );
+}
+
+/**
+ * Smartly reflows all items when switching canvas aspect ratio (e.g., 16:10 Desktop -> 9:16 Phone)
+ * so no photos get clipped off-screen and Phone Lock Screen keeps the top 09:41 clock zone clear.
+ */
+export function reflowItemsForRatio(
+  items: BoardItem[],
+  fromRatio: BoardRatioId,
+  toRatio: BoardRatioId
+): BoardItem[] {
+  if (fromRatio === toRatio || items.length === 0) return items;
+
+  const toDims = BOARD_RATIOS[toRatio];
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const item of items) {
+    const extraH = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
+    minX = Math.min(minX, item.x);
+    minY = Math.min(minY, item.y);
+    maxX = Math.max(maxX, item.x + item.width);
+    maxY = Math.max(maxY, item.y + item.height + extraH);
+  }
+
+  const bboxW = Math.max(120, maxX - minX);
+  const bboxH = Math.max(120, maxY - minY);
+
+  const marginX = toRatio === 'phone' ? 22 : 34;
+  const topSafe = toRatio === 'phone' ? 168 : 30;
+  const bottomSafe = 46;
+
+  const availW = Math.max(180, toDims.width - marginX * 2);
+  const availH = Math.max(220, toDims.height - topSafe - bottomSafe);
+
+  const scale = Math.max(0.32, Math.min(availW / bboxW, availH / bboxH, 1.15));
+
+  const scaledW = bboxW * scale;
+  const scaledH = bboxH * scale;
+  const offsetX = marginX + (availW - scaledW) / 2;
+  const offsetY = topSafe + (availH - scaledH) / 2;
+
+  return items.map((item) => {
+    const extraH = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
+    const nextW = Math.max(68, Math.round(item.width * scale));
+    const nextH = Math.max(44, Math.round(item.height * scale));
+    const rawX = Math.round(offsetX + (item.x - minX) * scale);
+    const rawY = Math.round(offsetY + (item.y - minY) * scale);
+
+    const maxAllowedX = Math.max(marginX, toDims.width - marginX - nextW);
+    const maxAllowedY = Math.max(topSafe, toDims.height - bottomSafe - (nextH + extraH));
+
+    return {
+      ...item,
+      x: Math.max(marginX, Math.min(maxAllowedX, rawX)),
+      y: Math.max(topSafe, Math.min(maxAllowedY, rawY)),
+      width: nextW,
+      height: nextH,
+      fontSize:
+        item.type === 'text' && item.fontSize
+          ? Math.max(14, Math.min(44, Math.round(item.fontSize * scale)))
+          : item.fontSize,
+    };
+  });
+}
+
+/**
+ * Builds an offscreen canvas containing the crisp image composited inside its
+ * minimal/polaroid paper frame or white die-cut sticker outline.
+ * Used identically by BOTH live WarpedImageCanvas and 2x PNG export for 100% WYSIWYG parity.
+ */
+export function buildStyledImageSurface(
+  img: HTMLImageElement | HTMLCanvasElement,
+  width: number,
+  height: number,
+  options: {
+    borderStyle: BorderStyle;
+    caption?: string;
+    flipX?: boolean;
+    warmHarmony?: boolean;
+    dpr?: number;
+  }
+): { canvas: HTMLCanvasElement; logicalWidth: number; logicalHeight: number } {
+  const dpr = options.dpr ?? 2;
+  const isPolaroid = options.borderStyle === 'polaroid';
+  const isMinimal = options.borderStyle === 'minimal';
+  const isSticker = options.borderStyle === 'sticker';
+
+  const pad = isMinimal ? 8 : isPolaroid ? 12 : isSticker ? 6 : 0;
+  const bottomExtra = isPolaroid ? 40 : 0;
+  const logicalWidth = Math.max(10, width + (isSticker ? pad * 2 : 0));
+  const logicalHeight = Math.max(10, height + bottomExtra + (isSticker ? pad * 2 : 0));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(logicalWidth * dpr);
+  canvas.height = Math.round(logicalHeight * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { canvas, logicalWidth, logicalHeight };
+
+  ctx.scale(dpr, dpr);
+
+  const drawSourceImg = (targetCtx: CanvasRenderingContext2D, dx: number, dy: number, dw: number, dh: number) => {
+    targetCtx.save();
+    if (options.warmHarmony) {
+      targetCtx.filter = 'contrast(1.03) saturate(1.04) sepia(0.08)';
+    }
+    if (options.flipX) {
+      targetCtx.translate(dx + dw, dy);
+      targetCtx.scale(-1, 1);
+      targetCtx.drawImage(img, 0, 0, dw, dh);
+    } else {
+      targetCtx.drawImage(img, dx, dy, dw, dh);
+    }
+    targetCtx.restore();
+  };
+
+  if (isMinimal || isPolaroid) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, logicalWidth, logicalHeight, 3);
+    ctx.fill();
+
+    const innerW = Math.max(10, width - pad * 2);
+    const innerH = Math.max(10, height - pad * 2);
+    drawSourceImg(ctx, pad, pad, innerW, innerH);
+
+    if (isPolaroid && options.caption) {
+      ctx.fillStyle = '#2A2723';
+      ctx.font = '500 18px "Caveat", cursive';
+      ctx.textAlign = 'center';
+      ctx.fillText(options.caption, logicalWidth / 2, logicalHeight - 14, logicalWidth - 20);
+    }
+    return { canvas, logicalWidth, logicalHeight };
+  }
+
+  if (isSticker) {
+    // Build a crisp solid-white silhouette matching the image's alpha channel
+    const sil = document.createElement('canvas');
+    sil.width = Math.round(width * dpr);
+    sil.height = Math.round(height * dpr);
+    const sCtx = sil.getContext('2d');
+    if (sCtx) {
+      sCtx.scale(dpr, dpr);
+      drawSourceImg(sCtx, 0, 0, width, height);
+      sCtx.globalCompositeOperation = 'source-in';
+      sCtx.fillStyle = '#FFFFFF';
+      sCtx.fillRect(0, 0, width, height);
+
+      // Stamp 12 radial offsets to create an authentic die-cut white sticker rim
+      const steps = 12;
+      const rim = 4.2;
+      for (let i = 0; i < steps; i++) {
+        const angle = (i / steps) * Math.PI * 2;
+        ctx.drawImage(
+          sil,
+          pad + Math.cos(angle) * rim,
+          pad + Math.sin(angle) * rim,
+          width,
+          height
+        );
+      }
+    }
+    drawSourceImg(ctx, pad, pad, width, height);
+    return { canvas, logicalWidth, logicalHeight };
+  }
+
+  drawSourceImg(ctx, 0, 0, logicalWidth, logicalHeight);
+  return { canvas, logicalWidth, logicalHeight };
 }
 
 /**
@@ -37,7 +217,7 @@ function drawTexturedTriangle(
   const d = ((dy2 - dy0) * (sx1 - sx0) - (dy1 - dy0) * (sx2 - sx0)) / det;
   const f = dy0 - b * sx0 - d * sy0;
 
-  // Slightly expand destination triangle from its centroid by 0.6px to seal sub-pixel seams
+  // Slightly expand destination triangle from its centroid by 0.65px to seal sub-pixel seams
   const cx = (dx0 + dx1 + dx2) / 3;
   const cy = (dy0 + dy1 + dy2) / 3;
   const expand = (px: number, py: number) => {
@@ -138,7 +318,6 @@ export function drawThemeBackground(
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle deterministic tactile texture
   let seed = 42;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -180,7 +359,6 @@ export function drawThemeBackground(
       ctx.stroke();
     }
   } else {
-    // Paper / Kraft fine organic grain
     const count = theme.texture === 'kraft' ? 1400 : 800;
     for (let i = 0; i < count; i++) {
       const x = rand() * width;
@@ -224,7 +402,8 @@ function drawPushPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 /**
- * Renders the complete MyVision board at 2x Retina quality for download or preview.
+ * Renders the complete MINE board at 2x Retina quality for download or preview,
+ * preserving die-cut stickers, warped Polaroid/minimal frames, tapes, stamps, and mantras.
  */
 export async function renderBoardToDataUrl(
   state: BoardState,
@@ -248,85 +427,84 @@ export async function renderBoardToDataUrl(
 
   for (const item of sorted) {
     ctx.save();
+    const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
+    const visualH = item.height + bottomExtra;
     const cx = item.x + item.width / 2;
-    const cy = item.y + item.height / 2;
+    const cy = item.y + visualH / 2;
     ctx.translate(cx, cy);
     ctx.rotate((item.rotation * Math.PI) / 180);
-    ctx.translate(-item.width / 2, -item.height / 2);
+    ctx.translate(-item.width / 2, -visualH / 2);
 
     if (item.type === 'image' && item.src) {
       try {
         const img = await loadImage(item.src);
-        const pad =
-          item.borderStyle === 'minimal' ? 8 : item.borderStyle === 'polaroid' ? 12 : 0;
-        const bottomExtra = item.borderStyle === 'polaroid' ? 40 : 0;
-
         const warped = isWarped(item.corners);
 
-        // Draw frame / shadow container
-        if (item.shadow) {
+        // Composite the framed / sticker card onto a crisp offscreen surface
+        const styled = buildStyledImageSurface(img, item.width, item.height, {
+          borderStyle: item.borderStyle,
+          caption: item.caption,
+          flipX: item.flipX,
+          warmHarmony: item.warmHarmony,
+          dpr: scale,
+        });
+
+        const stickerOffset = item.borderStyle === 'sticker' ? -6 : 0;
+
+        if (item.shadow || item.borderStyle === 'sticker') {
           ctx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.55)' : 'rgba(28, 25, 20, 0.22)';
           ctx.shadowBlur = 22;
           ctx.shadowOffsetX = 0;
           ctx.shadowOffsetY = 10;
         }
 
-        if ((item.borderStyle === 'minimal' || item.borderStyle === 'polaroid') && !warped) {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.roundRect(0, 0, item.width, item.height + bottomExtra, 3);
-          ctx.fill();
-          ctx.shadowColor = 'transparent';
-        }
-
-        if (item.borderStyle === 'sticker' && !warped) {
-          // Subtle sticker paper outline behind transparent PNG
-          ctx.shadowColor = '#FFFFFF';
-          ctx.shadowBlur = 0;
-        }
-
-        const innerW = Math.max(10, item.width - pad * 2);
-        const innerH = Math.max(10, item.height - pad * 2);
-
-        ctx.save();
-        if (item.warmHarmony) {
-          ctx.filter = 'contrast(1.03) saturate(1.04) sepia(0.08)';
-        }
-
         if (warped) {
-          drawWarpedImage(ctx, img, item.width, item.height, item.corners, 14, !!item.flipX);
-        } else {
-          ctx.save();
-          if (item.flipX) {
-            ctx.translate(pad + innerW, pad);
-            ctx.scale(-1, 1);
-            ctx.drawImage(img, 0, 0, innerW, innerH);
-          } else {
-            ctx.drawImage(img, pad, pad, innerW, innerH);
+          // Render warped card to an intermediate canvas first so drop shadow wraps cleanly around the entire mesh
+          const pad = 120;
+          const warpCanvas = document.createElement('canvas');
+          warpCanvas.width = Math.round((styled.logicalWidth + pad * 2) * scale);
+          warpCanvas.height = Math.round((styled.logicalHeight + pad * 2) * scale);
+          const wCtx = warpCanvas.getContext('2d');
+          if (wCtx) {
+            wCtx.scale(scale, scale);
+            wCtx.translate(pad, pad);
+            drawWarpedImage(
+              wCtx,
+              styled.canvas,
+              styled.logicalWidth,
+              styled.logicalHeight,
+              item.corners,
+              14,
+              false // flipX already applied inside styled.canvas
+            );
+            ctx.drawImage(
+              warpCanvas,
+              stickerOffset - pad,
+              stickerOffset - pad,
+              styled.logicalWidth + pad * 2,
+              styled.logicalHeight + pad * 2
+            );
           }
-          ctx.restore();
-        }
-        ctx.restore();
-
-        // Polaroid caption
-        if (item.borderStyle === 'polaroid' && !warped && item.caption) {
-          ctx.shadowColor = 'transparent';
-          ctx.fillStyle = '#2A2723';
-          ctx.font = '500 18px "Caveat", cursive';
-          ctx.textAlign = 'center';
-          ctx.fillText(item.caption, item.width / 2, item.height + bottomExtra - 14, item.width - 20);
+        } else {
+          ctx.drawImage(
+            styled.canvas,
+            stickerOffset,
+            stickerOffset,
+            styled.logicalWidth,
+            styled.logicalHeight
+          );
         }
 
         // Decorations
         ctx.shadowColor = 'transparent';
         const topMidX = ((item.corners[0].x + item.corners[1].x) / 2) * item.width;
-        const topMidY = ((item.corners[0].y + item.corners[1].y) / 2) * item.height;
+        const topMidY = ((item.corners[0].y + item.corners[1].y) / 2) * visualH;
 
         if (item.decoration === 'tape-top') {
           drawWashiTape(ctx, topMidX, topMidY + 2, 74, 20, -2.5);
         } else if (item.decoration === 'tape-corners') {
-          drawWashiTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * item.height + 10, 56, 16, -38);
-          drawWashiTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * item.height + 10, 56, 16, 38);
+          drawWashiTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * visualH + 10, 56, 16, -38);
+          drawWashiTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * visualH + 10, 56, 16, 38);
         } else if (item.decoration === 'pin') {
           drawPushPin(ctx, topMidX, topMidY + 12);
         }
@@ -338,7 +516,7 @@ export async function renderBoardToDataUrl(
           ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
           const tw = ctx.measureText(badgeText).width + 20;
           const bx = item.width / 2 - tw / 2;
-          const by = item.height + bottomExtra - 12;
+          const by = visualH - 12;
           ctx.fillStyle = '#18181B';
           ctx.beginPath();
           ctx.roundRect(bx, by, tw, 24, 12);
@@ -353,7 +531,7 @@ export async function renderBoardToDataUrl(
         // Achieved Stamp
         if (item.achieved) {
           ctx.save();
-          ctx.translate(item.width * 0.72, item.height * 0.24);
+          ctx.translate(item.width * 0.72, visualH * 0.24);
           ctx.rotate(-0.22);
           const stampText = t(lang, 'achievedStamp');
           ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
@@ -376,7 +554,6 @@ export async function renderBoardToDataUrl(
       }
     } else if (item.type === 'text' && item.text) {
       const padX = 18;
-      const padY = 12;
       if (item.textBg === 'paper') {
         ctx.shadowColor = 'rgba(24, 22, 18, 0.12)';
         ctx.shadowBlur = 14;
@@ -410,7 +587,6 @@ export async function renderBoardToDataUrl(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Simple word wrap
       const words = item.text.split(' ');
       const lines: string[] = [];
       let current = '';
@@ -429,7 +605,7 @@ export async function renderBoardToDataUrl(
       const lineH = size * 1.24;
       const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
       lines.forEach((line, idx) => {
-        ctx.fillText(line, item.width / 2, startY + idx * lineH + padY * 0);
+        ctx.fillText(line, item.width / 2, startY + idx * lineH);
       });
     }
 
