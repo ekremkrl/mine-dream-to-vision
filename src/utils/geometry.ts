@@ -52,7 +52,7 @@ export function reflowItemsForRatio(
   const bboxH = Math.max(120, maxY - minY);
 
   const marginX = toRatio === 'phone' ? 22 : 34;
-  const topSafe = toRatio === 'phone' ? 168 : 30;
+  const topSafe = toRatio === 'phone' ? 224 : 30;
   const bottomSafe = 46;
 
   const availW = Math.max(180, toDims.width - marginX * 2);

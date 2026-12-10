@@ -43,9 +43,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [videoResult, setVideoResult] = useState<ReelsVideoResult | null>(null);
   const [videoError, setVideoError] = useState<string>('');
 
-  // 2027 Wrapped Story Card state
+  // 2027 Wrapped Story Card state (derived loading state: tab === 'wrapped' && !wrappedUrl)
   const [wrappedUrl, setWrappedUrl] = useState<string>('');
-  const [wrappedRendering, setWrappedRendering] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,23 +69,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
   }, [videoResult]);
 
-  // Lazy-render 2027 Wrapped Story Card when user opens the Wrapped tab
+  // Lazy-render 2027 Wrapped Story Card cleanly when user opens the Wrapped tab
   useEffect(() => {
-    if (tab !== 'wrapped' || wrappedUrl || wrappedRendering) return;
+    if (tab !== 'wrapped' || wrappedUrl) return;
     let cancelled = false;
-    setWrappedRendering(true);
     renderWrappedStoryCard(state, lang)
       .then((url) => {
         if (!cancelled) setWrappedUrl(url);
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setWrappedRendering(false);
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [tab, wrappedUrl, wrappedRendering, state, lang]);
+  }, [tab, wrappedUrl, state, lang]);
 
   const handleGenerateVideo = async () => {
     if (videoRendering) return;
@@ -340,7 +335,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {t(lang, 'exportWrappedDesc')}
               </p>
               <div className="export-preview-stage">
-                {wrappedRendering || !wrappedUrl ? (
+                {!wrappedUrl ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr' ? '2027 Özet Kartı hazırlanıyor...' : 'Crafting your 2027 Story Card...'}
                   </span>
@@ -394,7 +389,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               id="btn-download-wrapped"
               type="button"
               className="btn-primary"
-              disabled={!wrappedUrl || wrappedRendering}
+              disabled={!wrappedUrl}
               onClick={handleDownloadWrapped}
             >
               <Download size={15} />
