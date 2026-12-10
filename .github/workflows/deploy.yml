@@ -28,7 +28,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build for GitHub Pages
-        run: npx vite build --base=./
+        run: npx vite build --base=/mine-dream-to-vision/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

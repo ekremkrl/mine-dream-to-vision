@@ -10,10 +10,12 @@ export interface SamplePhoto {
   aspect: number; // width / height
 }
 
+const BASE = import.meta.env.BASE_URL;
+
 export const SAMPLE_PHOTOS: SamplePhoto[] = [
   {
     id: 'sample-villa',
-    src: '/samples/villa.jpg',
+    src: `${BASE}samples/villa.jpg`,
     titleTr: 'Deniz kenarında huzurlu yaşam alanı',
     titleEn: 'Calm sunlit coastal living space',
     category: 'love',
@@ -22,7 +24,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   },
   {
     id: 'sample-studio',
-    src: '/samples/studio.jpg',
+    src: `${BASE}samples/studio.jpg`,
     titleTr: 'Kendi yaratıcı işimi ve stüdyomu büyütmek',
     titleEn: 'Grow my independent creative studio',
     category: 'career',
@@ -31,7 +33,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   },
   {
     id: 'sample-wellness',
-    src: '/samples/wellness.jpg',
+    src: `${BASE}samples/wellness.jpg`,
     titleTr: 'Her sabah enerjik ve dengeli uyanmak',
     titleEn: 'Daily sunrise movement & inner balance',
     category: 'wellness',
@@ -40,7 +42,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   },
   {
     id: 'sample-travel',
-    src: '/samples/travel.jpg',
+    src: `${BASE}samples/travel.jpg`,
     titleTr: 'Akdeniz sahillerinde unutulmaz yaz yolculuğu',
     titleEn: 'Unforgettable Mediterranean coast trip',
     category: 'travel',
@@ -49,7 +51,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   },
   {
     id: 'sample-freedom',
-    src: '/samples/freedom.jpg',
+    src: `${BASE}samples/freedom.jpg`,
     titleTr: 'Finansal özgürlük ve dünyayı rahatça gezmek',
     titleEn: 'Financial freedom & effortless travel',
     category: 'finance',
@@ -58,7 +60,7 @@ export const SAMPLE_PHOTOS: SamplePhoto[] = [
   },
 ];
 
-export const DEMO_PORTRAIT_SRC = '/samples/portrait.jpg';
+export const DEMO_PORTRAIT_SRC = `${BASE}samples/portrait.jpg`;
 
 /**
  * Arranges the 5 starter editorial photos with balanced breathing room
@@ -98,8 +100,8 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       height: Math.round(306 * scale),
       rotation: -3.2,
       zIndex: 1,
-      originalSrc: '/samples/villa.jpg',
-      src: '/samples/villa.jpg',
+      originalSrc: `${BASE}samples/villa.jpg`,
+      src: `${BASE}samples/villa.jpg`,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'tape-top',
       borderStyle: 'minimal',
@@ -117,8 +119,8 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       height: Math.round(176 * scale),
       rotation: -1.8,
       zIndex: 2,
-      originalSrc: '/samples/studio.jpg',
-      src: '/samples/studio.jpg',
+      originalSrc: `${BASE}samples/studio.jpg`,
+      src: `${BASE}samples/studio.jpg`,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'pin',
       borderStyle: 'polaroid',
@@ -137,8 +139,8 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       height: Math.round(310 * scale),
       rotation: 2.8,
       zIndex: 3,
-      originalSrc: '/samples/wellness.jpg',
-      src: '/samples/wellness.jpg',
+      originalSrc: `${BASE}samples/wellness.jpg`,
+      src: `${BASE}samples/wellness.jpg`,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'tape-corners',
       borderStyle: 'minimal',
@@ -156,8 +158,8 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       height: Math.round(236 * scale),
       rotation: 3.4,
       zIndex: 4,
-      originalSrc: '/samples/travel.jpg',
-      src: '/samples/travel.jpg',
+      originalSrc: `${BASE}samples/travel.jpg`,
+      src: `${BASE}samples/travel.jpg`,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'none',
       borderStyle: 'polaroid',
@@ -176,8 +178,8 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       height: Math.round(222 * scale),
       rotation: -2.2,
       zIndex: 5,
-      originalSrc: '/samples/freedom.jpg',
-      src: '/samples/freedom.jpg',
+      originalSrc: `${BASE}samples/freedom.jpg`,
+      src: `${BASE}samples/freedom.jpg`,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       decoration: 'tape-top',
       borderStyle: 'minimal',
