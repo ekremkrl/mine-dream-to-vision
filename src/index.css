@@ -6123,3 +6123,69 @@ button:disabled {
   }
 }
 
+/* ==========================================================================
+   V2.8.2 — Bulletproof Mobile Touch Drag & Studio Viewport Scroll Lock
+   ========================================================================== */
+
+html.studio-scroll-lock,
+body.studio-scroll-lock {
+  overflow: hidden;
+  overscroll-behavior: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+}
+
+.studio-main,
+.studio-viewport,
+.board-stage-frame {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+
+.board-item,
+.board-item .flip-card-scene,
+.board-item .flip-card-inner,
+.board-item .flip-card-front,
+.board-item img,
+.board-item canvas,
+.board-item .deco-tape-top,
+.board-item .deco-tape-left,
+.board-item .deco-tape-right,
+.board-item .deco-pin {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Keep explicit text inputs, modal bodies, inspector bar, and flip sheets smoothly scrollable/editable */
+.board-item .flip-card-back,
+.board-item .flip-card-back input,
+.board-item .flip-card-back textarea,
+.board-item .polaroid-caption-input,
+.board-item .polaroid-warped-caption-editor {
+  touch-action: manipulation;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.inspector-bar {
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+.modal-body,
+.mobile-flip-sheet,
+.theme-popover-card {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+

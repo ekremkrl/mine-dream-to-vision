@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Award, Camera, ImageOff, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
 import {
   BOARD_RATIOS,
@@ -175,8 +175,20 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const itemElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [scale, setScale] = useState(1);
+  const scaleRef = useRef(1);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [brokenImgIds, setBrokenImgIds] = useState<Record<string, boolean>>({});
+
+  // Live imperative transform ref so mid-drag React re-renders (select, snap guides, edge glow)
+  // NEVER snap the dragged/resized/rotated item back to its stale pre-drag coordinates!
+  const liveTransformRef = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation: number;
+  } | null>(null);
 
   // Local draft states so warp dragging & text editing NEVER trigger App re-renders or corrupt Undo!
   const [warpDraft, setWarpDraft] = useState<{ id: string; corners: QuadCorners } | null>(null);
@@ -211,6 +223,61 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
   const isCompactScale = scale < 0.72;
 
+  useEffect(() => {
+    scaleRef.current = scale;
+  }, [scale]);
+
+  // Synchronously re-apply active drag/resize/rotate DOM coordinates before paint if any mid-drag
+  // React re-render occurs (e.g. selection outline, snap guide lines, edge-contact glow, or viewport resize)
+  useLayoutEffect(() => {
+    const live = liveTransformRef.current;
+    if (!live) return;
+    const node = itemElRefs.current.get(live.id);
+    if (!node) return;
+    const targetItem = state.items.find((i) => i.id === live.id);
+    const isPol = targetItem?.type === 'image' && targetItem.borderStyle === 'polaroid';
+    node.style.left = `${live.x}px`;
+    node.style.top = `${live.y}px`;
+    node.style.width = `${live.width}px`;
+    node.style.height = `${isPol ? live.height + 40 : live.height}px`;
+    node.style.transform = `rotate(${live.rotation}deg)`;
+  });
+
+  // Bulletproof iOS Safari & Android Chrome non-passive touchmove guard on the studio canvas viewport
+  // Prevents page scrolling, URL bar shift, rubber-banding, and pull-to-refresh from the first pixel of touch!
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const preventCanvasTouchScroll = (ev: TouchEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.closest('.mobile-flip-sheet') ||
+          target.closest('.flip-card-back') ||
+          target.closest('.empty-board-card'))
+      ) {
+        return;
+      }
+      if (ev.cancelable) ev.preventDefault();
+    };
+    vp.addEventListener('touchmove', preventCanvasTouchScroll, { passive: false });
+    return () => {
+      vp.removeEventListener('touchmove', preventCanvasTouchScroll);
+    };
+  }, []);
+
+  const acquireTouchScrollLock = () => {
+    const blockTouchMove = (ev: TouchEvent) => {
+      if (ev.cancelable) ev.preventDefault();
+    };
+    window.addEventListener('touchmove', blockTouchMove, { passive: false });
+    return () => {
+      window.removeEventListener('touchmove', blockTouchMove);
+    };
+  };
+
   const commitBackDraft = (item: BoardItem) => {
     if (!backDraft || backDraft.id !== item.id) return;
     const titleChanged = backDraft.title !== (item.goalTitle || '');
@@ -242,6 +309,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const availW = Math.max(240, rect.width - padX);
       const availH = Math.max(240, rect.height - padY);
       const nextScale = Math.min(availW / dims.width, availH / dims.height, 1.05);
+      scaleRef.current = nextScale;
       setScale(nextScale);
     };
 
@@ -251,10 +319,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return () => ro.disconnect();
   }, [dims.width, dims.height]);
 
-  const toBoardDelta = (dxScreen: number, dyScreen: number) => ({
-    dx: dxScreen / Math.max(0.1, scale),
-    dy: dyScreen / Math.max(0.1, scale),
-  });
+  const toBoardDelta = (dxScreen: number, dyScreen: number) => {
+    const s = Math.max(0.1, scaleRef.current);
+    return {
+      dx: dxScreen / s,
+      dy: dyScreen / s,
+    };
+  };
 
   // Compute Magnetic Snap (snaps within 7px to board center & neighbor centers)
   const computeSnappedPos = (item: BoardItem, rawX: number, rawY: number) => {
@@ -309,15 +380,38 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     }
 
     if (warpMode && selectedId === item.id) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
     e.stopPropagation();
-    onSelect(item.id);
+    if (e.pointerType === 'touch') {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')
+      ) {
+        document.activeElement.blur();
+      }
+      e.preventDefault();
+    }
+
+    if (selectedId !== item.id) {
+      onSelect(item.id);
+    }
     if (item.locked) return;
 
+    const primaryPointerId = e.pointerId;
+    const captureEl = e.currentTarget as HTMLElement | null;
+    try {
+      captureEl?.setPointerCapture?.(primaryPointerId);
+    } catch {
+      // Ignore synthetic pointer capture failures
+    }
+
+    const releaseTouchLock = e.pointerType === 'touch' ? acquireTouchScrollLock() : null;
     const el = itemElRefs.current.get(item.id);
 
     // Track multi-touch pointers for 2-finger pinch resize & rotate on touchscreens
     if (e.pointerType === 'touch') {
-      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      activeTouchesRef.current.set(primaryPointerId, { x: e.clientX, y: e.clientY });
       if (activeTouchesRef.current.size === 2) {
         const pts = Array.from(activeTouchesRef.current.values());
         const startDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
@@ -344,9 +438,19 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const origY = item.y;
     const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
     let moved = false;
+    let pinchCompleted = false;
     let lastX = origX;
     let lastY = origY;
     let rafId = 0;
+
+    liveTransformRef.current = {
+      id: item.id,
+      x: origX,
+      y: origY,
+      width: item.width,
+      height: item.height,
+      rotation: item.rotation,
+    };
 
     const setEdgeFeedback = (hit: boolean) => {
       if (lastEdgeContactRef.current !== hit) {
@@ -385,6 +489,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           pinchGestureRef.current.lastRot = nextRot;
           moved = true;
 
+          liveTransformRef.current = {
+            id: item.id,
+            x: bounded.x,
+            y: bounded.y,
+            width: bounded.width,
+            height: bounded.height,
+            rotation: nextRot,
+          };
+
           if (el) {
             if (rafId) cancelAnimationFrame(rafId);
             rafId = requestAnimationFrame(() => {
@@ -399,7 +512,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         }
       }
 
-      if (pinchGestureRef.current) return;
+      if (pinchGestureRef.current || pinchCompleted) return;
+      if (ev.pointerId !== primaryPointerId) return;
 
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true;
@@ -412,6 +526,16 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       );
       lastX = clamped.x;
       lastY = clamped.y;
+
+      liveTransformRef.current = {
+        id: item.id,
+        x: lastX,
+        y: lastY,
+        width: item.width,
+        height: item.height,
+        rotation: item.rotation,
+      };
+
       setEdgeFeedback(clamped.hitEdge);
 
       const nextGuideX = clamped.x === snapped.x ? snapped.guideX : null;
@@ -435,26 +559,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
 
     const onUp = (ev: PointerEvent) => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      setEdgeFeedback(false);
-
-      if (lastGuideRef.current.x !== null) {
-        lastGuideRef.current.x = null;
-        setSnapGuideX(null);
-      }
-      if (lastGuideRef.current.y !== null) {
-        lastGuideRef.current.y = null;
-        setSnapGuideY(null);
-      }
-
       if (ev.pointerType === 'touch') {
         activeTouchesRef.current.delete(ev.pointerId);
         if (activeTouchesRef.current.size < 2 && pinchGestureRef.current) {
           const finalPinch = pinchGestureRef.current;
           pinchGestureRef.current = null;
+          pinchCompleted = true;
+          if (liveTransformRef.current?.id === item.id) {
+            liveTransformRef.current = null;
+          }
           if (moved) {
             onUpdateItem(
               item.id,
@@ -468,11 +581,38 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               true
             );
           }
-          return;
         }
       }
 
-      if (moved && (lastX !== origX || lastY !== origY)) {
+      if (ev.pointerId !== primaryPointerId) return;
+
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      releaseTouchLock?.();
+      try {
+        captureEl?.releasePointerCapture?.(primaryPointerId);
+      } catch {
+        // Ignore if capture already released
+      }
+
+      if (liveTransformRef.current?.id === item.id) {
+        liveTransformRef.current = null;
+      }
+
+      setEdgeFeedback(false);
+
+      if (lastGuideRef.current.x !== null) {
+        lastGuideRef.current.x = null;
+        setSnapGuideX(null);
+      }
+      if (lastGuideRef.current.y !== null) {
+        lastGuideRef.current.y = null;
+        setSnapGuideY(null);
+      }
+
+      if (!pinchCompleted && moved && (lastX !== origX || lastY !== origY)) {
         onUpdateItem(item.id, { x: lastX, y: lastY }, true);
       }
     };
@@ -486,6 +626,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const startResize = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
+    if (e.pointerType === 'touch') e.preventDefault();
+
+    const primaryPointerId = e.pointerId;
+    const captureEl = e.currentTarget as HTMLElement | null;
+    try {
+      captureEl?.setPointerCapture?.(primaryPointerId);
+    } catch {
+      // Ignore
+    }
+    const releaseTouchLock = e.pointerType === 'touch' ? acquireTouchScrollLock() : null;
+
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = item.x;
@@ -501,7 +652,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     let lastH = origH;
     let rafId = 0;
 
+    liveTransformRef.current = {
+      id: item.id,
+      x: origX,
+      y: origY,
+      width: origW,
+      height: origH,
+      rotation: item.rotation,
+    };
+
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       const rawW = Math.max(68, Math.round(origW + dx));
       const rawH = ev.shiftKey
@@ -522,6 +683,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       lastW = bounded.width;
       lastH = bounded.height;
 
+      liveTransformRef.current = {
+        id: item.id,
+        x: lastX,
+        y: lastY,
+        width: lastW,
+        height: lastH,
+        rotation: item.rotation,
+      };
+
       const hit = bounded.width < rawW - 1 || bounded.height < rawH - 1;
       if (lastEdgeContactRef.current !== hit) {
         lastEdgeContactRef.current = hit;
@@ -539,11 +709,21 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       }
     };
 
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      releaseTouchLock?.();
+      try {
+        captureEl?.releasePointerCapture?.(primaryPointerId);
+      } catch {
+        // Ignore
+      }
+      if (liveTransformRef.current?.id === item.id) {
+        liveTransformRef.current = null;
+      }
       if (lastEdgeContactRef.current) {
         lastEdgeContactRef.current = false;
         setEdgeContact(false);
@@ -562,12 +742,23 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const startRotate = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
+    if (e.pointerType === 'touch') e.preventDefault();
     const stageRect = stageRef.current?.getBoundingClientRect();
     if (!stageRect) return;
 
+    const primaryPointerId = e.pointerId;
+    const captureEl = e.currentTarget as HTMLElement | null;
+    try {
+      captureEl?.setPointerCapture?.(primaryPointerId);
+    } catch {
+      // Ignore
+    }
+    const releaseTouchLock = e.pointerType === 'touch' ? acquireTouchScrollLock() : null;
+
     const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
-    const centerX = stageRect.left + (item.x + item.width / 2) * scale;
-    const centerY = stageRect.top + (item.y + visualH / 2) * scale;
+    const activeScale = scaleRef.current;
+    const centerX = stageRect.left + (item.x + item.width / 2) * activeScale;
+    const centerY = stageRect.top + (item.y + visualH / 2) * activeScale;
     const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
     const origRot = item.rotation;
     const el = itemElRefs.current.get(item.id);
@@ -575,6 +766,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     let lastX = item.x;
     let lastY = item.y;
     let rafId = 0;
+
+    liveTransformRef.current = {
+      id: item.id,
+      x: item.x,
+      y: item.y,
+      width: item.width,
+      height: item.height,
+      rotation: origRot,
+    };
 
     const computeSnappedRot = (ev: PointerEvent) => {
       const currAngle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
@@ -587,6 +787,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
 
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       lastRot = computeSnappedRot(ev);
       const clamped = clampItemToBoardBounds(
         { ...item, rotation: lastRot },
@@ -596,6 +797,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       );
       lastX = clamped.x;
       lastY = clamped.y;
+      liveTransformRef.current = {
+        id: item.id,
+        x: lastX,
+        y: lastY,
+        width: item.width,
+        height: item.height,
+        rotation: lastRot,
+      };
       if (el) {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
@@ -607,10 +816,20 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
 
     const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      releaseTouchLock?.();
+      try {
+        captureEl?.releasePointerCapture?.(primaryPointerId);
+      } catch {
+        // Ignore
+      }
+      if (liveTransformRef.current?.id === item.id) {
+        liveTransformRef.current = null;
+      }
       const finalRot = computeSnappedRot(ev);
       const finalPos = clampItemToBoardBounds(
         { ...item, rotation: finalRot },
@@ -632,6 +851,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const startCornerWarp = (e: React.PointerEvent, item: BoardItem, cornerIndex: 0 | 1 | 2 | 3) => {
     if (item.locked) return;
     e.stopPropagation();
+    if (e.pointerType === 'touch') e.preventDefault();
+
+    const primaryPointerId = e.pointerId;
+    const captureEl = e.currentTarget as HTMLElement | null;
+    try {
+      captureEl?.setPointerCapture?.(primaryPointerId);
+    } catch {
+      // Ignore
+    }
+    const releaseTouchLock = e.pointerType === 'touch' ? acquireTouchScrollLock() : null;
+
     const startX = e.clientX;
     const startY = e.clientY;
     const origCorners = item.corners.map((p) => ({ ...p })) as QuadCorners;
@@ -668,15 +898,23 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
 
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       moved = true;
       latestCorners = calcCorners(ev);
       setWarpDraft({ id: item.id, corners: latestCorners });
     };
 
     const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== primaryPointerId) return;
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      releaseTouchLock?.();
+      try {
+        captureEl?.releasePointerCapture?.(primaryPointerId);
+      } catch {
+        // Ignore
+      }
       setWarpDraft(null);
       if (moved) {
         onUpdateItem(item.id, { corners: calcCorners(ev) }, true);
@@ -873,6 +1111,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   zIndex: isFlipped ? 500 : (item.zIndex || 1) + 4,
                 }}
                 onPointerDown={(e) => startMove(e, item)}
+                onContextMenu={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+                  e.preventDefault();
+                }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   if (item.type === 'image') {
@@ -973,12 +1216,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           />
                         )}
 
-                        {/* Directly click-to-edit Polaroid caption strip (atomic Undo on blur!) */}
+                        {/* Directly click-to-edit Polaroid caption strip (locked until selected so mobile dragging never pops up the keyboard!) */}
                         {item.borderStyle === 'polaroid' && !itemWarped && !isFlipped && (
                           <input
                             id={`polaroid-caption-input-${item.id}`}
                             type="text"
                             className={`polaroid-caption-input ${isSelected ? 'is-selected' : ''}`}
+                            style={{ pointerEvents: isSelected ? 'auto' : 'none' }}
+                            tabIndex={isSelected ? 0 : -1}
                             value={currentCaptionValue}
                             placeholder={isSelected ? t(lang, 'polaroidInlinePlaceholder') : ''}
                             maxLength={48}

@@ -433,6 +433,20 @@ export function App() {
     }
   }, [lang]);
 
+  // Lock page scroll & rubber-band overscroll in Studio mode so mobile touch dragging never scrolls the page
+  useEffect(() => {
+    const isStudio = activeTab === 'studio';
+    document.documentElement.classList.toggle('studio-scroll-lock', isStudio);
+    document.body.classList.toggle('studio-scroll-lock', isStudio);
+    if (isStudio && typeof window !== 'undefined' && window.scrollY !== 0) {
+      window.scrollTo(0, 0);
+    }
+    return () => {
+      document.documentElement.classList.remove('studio-scroll-lock');
+      document.body.classList.remove('studio-scroll-lock');
+    };
+  }, [activeTab]);
+
   // Load persisted workspace (or auto-migrate V1/V2 -> V3 per-board storage) on startup
   useEffect(() => {
     const initialLang = detectInitialLang();
