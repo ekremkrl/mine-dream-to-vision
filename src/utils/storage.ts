@@ -278,12 +278,26 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
   const promises = Array.isArray(r.promises)
     ? r.promises.filter((p): p is string => typeof p === 'string' && Boolean(p.trim())).slice(0, 5)
     : undefined;
+  const lockMode =
+    r.lockMode === 'strict' || r.lockMode === 'passcode' ? r.lockMode : undefined;
+  const passcodeHash =
+    typeof r.passcodeHash === 'string' && /^[a-f0-9]{64}$/i.test(r.passcodeHash)
+      ? r.passcodeHash.toLowerCase()
+      : undefined;
+  const passcodeSalt =
+    typeof r.passcodeSalt === 'string' && /^[a-f0-9]{16,64}$/i.test(r.passcodeSalt)
+      ? r.passcodeSalt.toLowerCase()
+      : undefined;
+
   return {
     message: r.message.slice(0, 8000),
     unlockDate,
     sealedAt,
     openedAt,
     promises: promises && promises.length > 0 ? promises : undefined,
+    lockMode,
+    passcodeHash: lockMode === 'passcode' ? passcodeHash : undefined,
+    passcodeSalt: lockMode === 'passcode' ? passcodeSalt : undefined,
   };
 }
 

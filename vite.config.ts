@@ -38,7 +38,7 @@ function injectSwPrecacheManifest(): Plugin {
         './icon-512.png',
         ...assetUrls,
       ];
-      const version = `mine-v2-4-${Date.now().toString(36)}`;
+      const version = `mine-v2-5-${Date.now().toString(36)}`;
       const raw = fs.readFileSync(swPath, 'utf8');
       const injected = raw
         .replaceAll("'__CACHE_VERSION__'", JSON.stringify(version))

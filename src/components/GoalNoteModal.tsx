@@ -1,19 +1,36 @@
 import React, { useRef, useState } from 'react';
 import { Award, Camera, Trash2, X } from 'lucide-react';
-import type { BoardItem, GoalCategory, Language } from '../types/board';
+import type { BoardItem, GoalCategory, Language, TextFontFamily } from '../types/board';
+import type { BoardTheme } from '../data/themes';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { getTextFontSpec } from '../utils/geometry';
 import { fileToOptimizedDataUrl } from '../utils/storage';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface GoalNoteModalProps {
   item: BoardItem;
   lang: Language;
+  year: number;
+  theme: BoardTheme;
   onClose: () => void;
   onSave: (patch: Partial<BoardItem>) => void;
 }
 
+const FONT_OPTIONS: { id: TextFontFamily; labelKey: 'fontSerif' | 'fontSans' | 'fontHand' | 'fontMono' | 'fontDisplay' }[] = [
+  { id: 'serif', labelKey: 'fontSerif' },
+  { id: 'sans', labelKey: 'fontSans' },
+  { id: 'handwriting', labelKey: 'fontHand' },
+  { id: 'mono', labelKey: 'fontMono' },
+  { id: 'display', labelKey: 'fontDisplay' },
+];
+
+const TEXT_COLOR_PRESETS = ['#1C1B18', '#FAF9F6', '#7D674C', '#9E3832', '#3F5D47', '#3B4D6B'];
+
 export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   item,
   lang,
+  year,
+  theme,
   onClose,
   onSave,
 }) => {
@@ -28,10 +45,22 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   );
   const [achievedNote, setAchievedNote] = useState<string>(item.achievedNote || '');
   const [caption, setCaption] = useState<string>(item.caption || '');
+
+  // Full post-creation Text Note styling state
   const [textValue, setTextValue] = useState<string>(item.text || '');
+  const [fontFamily, setFontFamily] = useState<TextFontFamily>(item.fontFamily || 'serif');
+  const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>(item.textBg || 'paper');
+  const [textColor, setTextColor] = useState<string>(item.textColor || '');
+  const [fontSize, setFontSize] = useState<number>(item.fontSize || (item.fontFamily === 'handwriting' ? 32 : 26));
 
   const proofInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLFormElement | null>(null);
+  useFocusTrap(dialogRef, true);
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+
+  const fontSpec = getTextFontSpec(fontFamily);
+  const resolvedPreviewColor =
+    textColor || (textBg === 'dark' ? '#FAF9F6' : textBg === 'paper' ? '#1C1B18' : theme.inkColor);
 
   const handleUploadProof = async (file: File) => {
     try {
@@ -45,7 +74,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
+    const basePatch: Partial<BoardItem> = {
       goalTitle: goalTitle.trim() || undefined,
       goalWhy: goalWhy.trim() || undefined,
       goalCategory,
@@ -55,8 +84,26 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
       achievedDate: achieved ? achievedDate : item.achievedDate,
       achievedNote: achievedNote.trim() || undefined,
       caption: item.borderStyle === 'polaroid' ? caption : item.caption,
-      text: item.type === 'text' ? textValue : item.text,
-    });
+    };
+
+    if (item.type === 'text') {
+      const nextText = textValue.trim() || item.text || '';
+      const explicitLines = nextText.split(/\r?\n/).length;
+      const estLines = Math.max(explicitLines, Math.ceil(nextText.length / 22));
+      const nextH = Math.max(item.height, Math.min(260, Math.round(estLines * fontSize * 1.32 + 34)));
+      onSave({
+        ...basePatch,
+        text: nextText,
+        fontFamily,
+        textBg,
+        textColor: textColor || undefined,
+        fontSize,
+        height: nextH,
+      });
+      return;
+    }
+
+    onSave(basePatch);
   };
 
   return (
@@ -67,9 +114,16 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
       aria-label={t(lang, 'goalModalTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <form className="modal-card compact" id="goal-note-modal" onSubmit={handleSubmit}>
+      <form
+        ref={dialogRef}
+        className="modal-card compact"
+        id="goal-note-modal"
+        onSubmit={handleSubmit}
+      >
         <div className="modal-header">
-          <h2 className="modal-title">{t(lang, 'goalModalTitle')}</h2>
+          <h2 className="modal-title">
+            {item.type === 'text' ? t(lang, 'textStyleEditTitle') : t(lang, 'goalModalTitle')}
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={18} />
           </button>
@@ -77,18 +131,135 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {item.type === 'text' ? (
-            <div className="field-group">
-              <label className="field-label" htmlFor="edit-text-input">
-                <span>{t(lang, 'textModalTitle')}</span>
-              </label>
-              <textarea
-                id="edit-text-input"
-                className="textarea-input"
-                rows={3}
-                value={textValue}
-                onChange={(e) => setTextValue(e.target.value)}
-              />
-            </div>
+            <>
+              {/* Live WYSIWYG Preview when editing an existing text note */}
+              <div className="field-group">
+                <span className="field-label">{t(lang, 'textLivePreview')}</span>
+                <div
+                  className="note-live-preview-stage"
+                  style={{ backgroundColor: theme.canvasBg }}
+                >
+                  <div
+                    id="edit-text-live-preview"
+                    className="note-live-preview-card"
+                    style={{
+                      background:
+                        textBg === 'paper'
+                          ? '#FFFFFF'
+                          : textBg === 'dark'
+                          ? '#18181B'
+                          : 'transparent',
+                      boxShadow:
+                        textBg !== 'none' ? '0 8px 20px rgba(24, 22, 18, 0.12)' : undefined,
+                      color: resolvedPreviewColor,
+                      fontFamily: fontSpec.cssFamily,
+                      fontSize,
+                      fontWeight: Number(fontSpec.weight),
+                      letterSpacing: fontSpec.letterSpacing,
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {textValue || t(lang, 'textPlaceholder')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="field-group">
+                <label className="field-label" htmlFor="edit-text-input">
+                  <span>{t(lang, 'textModalTitle')}</span>
+                </label>
+                <textarea
+                  id="edit-text-input"
+                  className="textarea-input"
+                  rows={3}
+                  value={textValue}
+                  onChange={(e) => setTextValue(e.target.value)}
+                />
+              </div>
+
+              {/* Font Picker (5 Editorial Fonts) */}
+              <div className="note-font-grid">
+                {FONT_OPTIONS.map((opt) => {
+                  const spec = getTextFontSpec(opt.id);
+                  return (
+                    <button
+                      key={opt.id}
+                      id={`edit-font-${opt.id}`}
+                      type="button"
+                      className={`shape-btn note-font-btn ${fontFamily === opt.id ? 'active' : ''}`}
+                      style={{ fontFamily: spec.cssFamily }}
+                      onClick={() => setFontFamily(opt.id)}
+                    >
+                      {t(lang, opt.labelKey)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Background Style Switcher */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                {(
+                  [
+                    ['none', 'textBgNone'],
+                    ['paper', 'textBgPaper'],
+                    ['dark', 'textBgDark'],
+                  ] as const
+                ).map(([bgId, labelKey]) => (
+                  <button
+                    key={bgId}
+                    id={`edit-bg-${bgId}`}
+                    type="button"
+                    className={`shape-btn ${textBg === bgId ? 'active' : ''}`}
+                    onClick={() => setTextBg(bgId)}
+                  >
+                    {t(lang, labelKey)}
+                  </button>
+                ))}
+              </div>
+
+              {/* Color Swatches + Font Size Slider */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'center' }}>
+                <div className="field-group">
+                  <span className="field-label">{t(lang, 'textColorLabel')}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {TEXT_COLOR_PRESETS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        className={`note-color-dot ${textColor === hex ? 'active' : ''}`}
+                        style={{ backgroundColor: hex }}
+                        onClick={() => setTextColor(hex)}
+                        aria-label={hex}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      className="theme-color-picker"
+                      value={resolvedPreviewColor}
+                      onChange={(e) => setTextColor(e.target.value)}
+                      aria-label={t(lang, 'textColorLabel')}
+                    />
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label className="field-label" htmlFor="edit-text-size-range">
+                    <span>{t(lang, 'textSizeLabel')}</span>
+                    <span>{fontSize}px</span>
+                  </label>
+                  <input
+                    id="edit-text-size-range"
+                    type="range"
+                    className="range-slider"
+                    min={16}
+                    max={46}
+                    step={1}
+                    value={fontSize}
+                    onChange={(e) => setFontSize(parseInt(e.target.value, 10))}
+                  />
+                </div>
+              </div>
+            </>
           ) : (
             <>
               <div className="field-group">
@@ -158,7 +329,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 
             <div className="field-group">
               <label className="field-label" htmlFor="goal-month-select">
-                <span>{t(lang, 'goalMonthLabel')}</span>
+                <span>{t(lang, 'goalMonthLabel')} ({year})</span>
               </label>
               <select
                 id="goal-month-select"
@@ -168,7 +339,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
               >
                 {months.map((m, idx) => (
                   <option key={m} value={idx + 1}>
-                    {m} 2027
+                    {m} {year}
                   </option>
                 ))}
               </select>
@@ -184,94 +355,89 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                   checked={achieved}
                   onChange={(e) => setAchieved(e.target.checked)}
                 />
-                <span>{t(lang, 'goalAchievedLabel')}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Award size={14} color="#9E3832" />
+                  {t(lang, 'goalAchievedLabel')}
+                </span>
               </label>
 
-              {/* Dreamed It -> Lived It real-life proof memory */}
-              <div className="achieved-proof-box">
-                <input
-                  ref={proofInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleUploadProof(f);
-                    e.target.value = '';
-                  }}
-                />
-                <div className="achieved-proof-row">
-                  {achievedPhotoSrc ? (
-                    <img
-                      src={achievedPhotoSrc}
-                      alt="Lived moment"
-                      className="achieved-proof-thumb"
-                    />
-                  ) : null}
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <span className="field-label">
-                      {lang === 'tr' ? 'Hayal Ettiğim → Yaşadığım (Gerçek An)' : 'Dreamed It → Lived It (Real Photo)'}
-                    </span>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        id="btn-goal-upload-proof"
-                        type="button"
-                        className="btn-secondary"
-                        style={{ height: 32, fontSize: 12 }}
-                        onClick={() => proofInputRef.current?.click()}
-                      >
-                        <Camera size={13} />
-                        <span>
-                          {achievedPhotoSrc ? t(lang, 'beforeAfterReplaceBtn') : t(lang, 'beforeAfterUploadRealBtn')}
-                        </span>
-                      </button>
-                      {achievedPhotoSrc && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          style={{ height: 32, minWidth: 32, border: '1px solid var(--border-strong)' }}
-                          onClick={() => setAchievedPhotoSrc('')}
-                          aria-label="Remove proof photo"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              {!item.isSticker && (
+                <div className="goal-proof-section">
+                  <input
+                    ref={proofInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadProof(f);
+                      e.target.value = '';
+                    }}
+                  />
 
-                {(achieved || achievedPhotoSrc) && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '132px 1fr', gap: 8, marginTop: 10 }}>
-                    <input
-                      type="date"
-                      className="text-input"
-                      style={{ padding: '7px 8px', fontSize: 12 }}
-                      value={achievedDate}
-                      onChange={(e) => setAchievedDate(e.target.value)}
-                      aria-label={t(lang, 'beforeAfterDateLabel')}
-                    />
-                    <input
-                      type="text"
-                      className="text-input"
-                      style={{ padding: '7px 10px', fontSize: 12.5 }}
-                      placeholder={t(lang, 'beforeAfterNotePlaceholder')}
-                      value={achievedNote}
-                      onChange={(e) => setAchievedNote(e.target.value)}
-                    />
+                  <div className="goal-proof-row">
+                    <button
+                      id="btn-goal-upload-proof"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ flex: 1, height: 34, fontSize: 12 }}
+                      onClick={() => proofInputRef.current?.click()}
+                    >
+                      <Camera size={13} />
+                      <span>
+                        {achievedPhotoSrc
+                          ? t(lang, 'beforeAfterReplaceBtn')
+                          : t(lang, 'beforeAfterUploadRealBtn')}
+                      </span>
+                    </button>
+                    {achievedPhotoSrc && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ height: 34, minWidth: 34, border: '1px solid var(--border-strong)' }}
+                        onClick={() => setAchievedPhotoSrc('')}
+                        title={t(lang, 'deleteItem')}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
                   </div>
-                )}
-              </div>
+
+                  {achievedPhotoSrc && (
+                    <div className="goal-proof-preview-row">
+                      <img src={achievedPhotoSrc} alt="" className="goal-proof-thumb" />
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <input
+                          type="date"
+                          className="text-input"
+                          style={{ height: 32, fontSize: 12 }}
+                          value={achievedDate}
+                          onChange={(e) => setAchievedDate(e.target.value)}
+                          aria-label={t(lang, 'beforeAfterDateLabel')}
+                        />
+                        <input
+                          type="text"
+                          className="text-input"
+                          style={{ height: 32, fontSize: 12 }}
+                          placeholder={t(lang, 'beforeAfterNotePlaceholder')}
+                          value={achievedNote}
+                          onChange={(e) => setAchievedNote(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
 
-        <div className="modal-footer modal-footer-responsive">
+        <div className="modal-footer">
           <button type="button" className="btn-secondary" onClick={onClose}>
             {t(lang, 'cancelBtn')}
           </button>
           <button id="btn-save-goal-note" type="submit" className="btn-primary">
-            <Award size={14} />
-            <span>{t(lang, 'saveGoalBtn')}</span>
+            {t(lang, 'saveGoalBtn')}
           </button>
         </div>
       </form>

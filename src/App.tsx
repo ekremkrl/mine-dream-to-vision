@@ -1341,6 +1341,8 @@ export function App() {
         <GoalNoteModal
           item={selectedItem}
           lang={lang}
+          year={state.year}
+          theme={resolveBoardTheme(state)}
           onClose={() => setShowGoalModal(false)}
           onSave={handleSaveGoalNote}
         />

@@ -21,6 +21,7 @@ import {
 } from '../utils/cutout';
 import { loadImage } from '../utils/storage';
 import { playSnipSound } from '../utils/sound';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type CutMode = 'scissors' | 'torn' | 'shape' | 'smart-bg' | 'refine';
 
@@ -51,6 +52,8 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const origPatternCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastBrushPtRef = useRef<Point2D | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   const [mode, setMode] = useState<CutMode>('scissors');
   const [imgReady, setImgReady] = useState(false);
@@ -496,7 +499,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       aria-label={t(lang, 'cutTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal-card" id="cutout-studio-modal">
+      <div ref={dialogRef} className="modal-card" id="cutout-studio-modal">
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'cutTitle')}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">

@@ -1,19 +1,32 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
   CalendarPlus,
+  Check,
   Download,
+  Eye,
+  EyeOff,
   Feather,
+  KeyRound,
   Lock,
   MailOpen,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import type { BoardState, Language, TimeCapsuleLetter } from '../types/board';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { downloadTimeCapsuleIcs } from '../utils/icsExport';
+import {
+  hashCapsulePasscode,
+  validatePasscodeStrength,
+  verifyCapsulePasscode,
+} from '../utils/capsuleCrypto';
+import { playWaxCrackSound } from '../utils/sound';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface TimeCapsuleViewProps {
   state: BoardState;
@@ -60,7 +73,41 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   const [message, setMessage] = useState(capsule?.message || '');
   const [unlockDate, setUnlockDate] = useState(capsule?.unlockDate || `${state.year + 1}-01-01`);
   const [promiseLine, setPromiseLine] = useState(capsule?.promises?.[0] || '');
-  const [confirmEarlyBreak, setConfirmEarlyBreak] = useState(false);
+
+  // Step 2: Seal Confirmation Dialog + Strong Early-Break Passcode (or Strict Lock)
+  const [showSealConfirm, setShowSealConfirm] = useState(false);
+  const [lockMode, setLockMode] = useState<'passcode' | 'strict'>('passcode');
+  const [sealPasscode, setSealPasscode] = useState('');
+  const [showSealPasscode, setShowSealPasscode] = useState(false);
+  const [sealingBusy, setSealingBusy] = useState(false);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(confirmDialogRef, showSealConfirm);
+
+  // Early-Break Passcode Prompt + Wrong-Code Shake + Unsealing Wax-Crack Animation
+  const [showUnlockPrompt, setShowUnlockPrompt] = useState(false);
+  const [unlockPasscodeInput, setUnlockPasscodeInput] = useState('');
+  const [showUnlockPasscode, setShowUnlockPasscode] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+  const [envelopeShake, setEnvelopeShake] = useState(false);
+  const [isUnsealing, setIsUnsealing] = useState(false);
+  const [confirmLegacyBreak, setConfirmLegacyBreak] = useState(false);
+  const unsealTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unsealTimerRef.current) window.clearTimeout(unsealTimerRef.current);
+    };
+  }, []);
+
+  // Escape closes the seal confirmation modal cleanly
+  useEffect(() => {
+    if (!showSealConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSealConfirm(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showSealConfirm]);
 
   const [dateSnapshot] = useState(() => ({
     nowMs: Date.now(),
@@ -90,15 +137,86 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
     return { ready: false, days, hours };
   }, [capsule, dateSnapshot.nowMs]);
 
-  const handleSeal = (e: React.FormEvent) => {
+  const passcodeChecks = useMemo(() => validatePasscodeStrength(sealPasscode), [sealPasscode]);
+  const canConfirmSeal =
+    !sealingBusy && (lockMode === 'strict' || passcodeChecks.ok);
+
+  // Step 1 submit -> opens confirmation modal instead of locking immediately!
+  const handleRequestSeal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    onSealCapsule({
-      message: message.trim(),
-      unlockDate: unlockDate || `${state.year + 1}-01-01`,
-      sealedAt: new Date().toISOString(),
-      promises: promiseLine.trim() ? [promiseLine.trim()] : undefined,
-    });
+    setShowSealConfirm(true);
+  };
+
+  // Step 2 confirm -> hashes strong passcode with salted SHA-256 (or strict lock) and seals!
+  const handleConfirmSeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canConfirmSeal || !message.trim()) return;
+    setSealingBusy(true);
+    try {
+      let passcodeHash: string | undefined;
+      let passcodeSalt: string | undefined;
+      if (lockMode === 'passcode') {
+        const hashed = await hashCapsulePasscode(sealPasscode);
+        passcodeHash = hashed.hash;
+        passcodeSalt = hashed.salt;
+      }
+      onSealCapsule({
+        message: message.trim(),
+        unlockDate: unlockDate || `${state.year + 1}-01-01`,
+        sealedAt: new Date().toISOString(),
+        promises: promiseLine.trim() ? [promiseLine.trim()] : undefined,
+        lockMode,
+        passcodeHash,
+        passcodeSalt,
+      });
+      setShowSealConfirm(false);
+      setSealPasscode('');
+    } finally {
+      setSealingBusy(false);
+    }
+  };
+
+  // Dramatic 1.45s wax-crack + 3D flap + gliding letter reveal ceremony
+  const triggerUnsealCeremony = () => {
+    if (isUnsealing) return;
+    setShowUnlockPrompt(false);
+    setUnlockError('');
+    setUnlockPasscodeInput('');
+    setConfirmLegacyBreak(false);
+    playWaxCrackSound(state.soundEnabled);
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      onOpenCapsule();
+      return;
+    }
+
+    setIsUnsealing(true);
+    unsealTimerRef.current = window.setTimeout(() => {
+      setIsUnsealing(false);
+      onOpenCapsule();
+    }, 1450);
+  };
+
+  const handleVerifyEarlyPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!capsule?.passcodeHash || !capsule.passcodeSalt) return;
+    const valid = await verifyCapsulePasscode(
+      unlockPasscodeInput,
+      capsule.passcodeSalt,
+      capsule.passcodeHash
+    );
+    if (valid) {
+      triggerUnsealCeremony();
+    } else {
+      setUnlockError(t(lang, 'capsuleUnlockPasscodeWrong'));
+      setEnvelopeShake(true);
+      window.setTimeout(() => setEnvelopeShake(false), 520);
+    }
   };
 
   const appendPrompt = (promptText: string) => {
@@ -110,6 +228,9 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
 
   const isLocked = Boolean(capsule && !capsule.openedAt);
   const isOpened = Boolean(capsule && capsule.openedAt);
+  const isStrictLocked = capsule?.lockMode === 'strict';
+  const hasPasscodeLock =
+    capsule?.lockMode === 'passcode' && Boolean(capsule.passcodeHash && capsule.passcodeSalt);
 
   const writingPrompts = [
     t(lang, 'capsuleDeskPrompt1'),
@@ -155,9 +276,9 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
         <div className="capsule-desk-grid">
           {/* PRIMARY EDITORIAL WRITING / VAULT STAGE */}
           <section className="capsule-desk-main">
-            {/* STATE 1: Write & Seal New Letter */}
+            {/* STATE 1: Write Letter -> Opens 2-Step Confirmation + Strong Passcode Modal */}
             {!capsule && (
-              <form onSubmit={handleSeal} className="capsule-compose-card">
+              <form onSubmit={handleRequestSeal} className="capsule-compose-card">
                 <div className="capsule-stationery capsule-stationery-lg">
                   <div className="capsule-stationery-head">
                     <span>
@@ -243,120 +364,243 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
               </form>
             )}
 
-            {/* STATE 2: Sealed Wax-Envelope Vault */}
+            {/* STATE 2: Sealed Wax-Envelope Vault (with 3D Unsealing Animation & Passcode Protection) */}
             {isLocked && capsule && (
               <div className="capsule-vault-card">
-                <div className="wax-envelope-card wax-envelope-lg" id="wax-sealed-envelope">
+                <div
+                  className={`wax-envelope-card wax-envelope-lg ${envelopeShake ? 'wax-envelope-shake' : ''} ${isUnsealing ? 'is-unsealing' : ''}`}
+                  id="wax-sealed-envelope"
+                >
+                  {/* Gliding letter sheet visible as flap opens during unsealing animation */}
+                  <div className="wax-rising-letter" aria-hidden="true">
+                    <span className="wax-rising-eyebrow">MINE · {state.year}</span>
+                    <div className="wax-rising-line" />
+                    <div className="wax-rising-line short" />
+                    <div className="wax-rising-line" />
+                  </div>
+
+                  {/* 3D Animated Envelope Top Flap */}
                   <div className="wax-envelope-flap" />
+
                   <div className="wax-envelope-to">
                     <span>{lang === 'tr' ? 'Kime:' : 'To:'}</span>
                     <strong>
                       {lang === 'tr' ? `Gelecekteki Ben (${state.year})` : `Future Me (${state.year})`}
                     </strong>
                   </div>
-                  <div className="wax-seal-medallion" aria-hidden="true">
-                    <span>MINE</span>
-                    <small>{state.year}</small>
+
+                  {/* Wax Seal Medallion (splits into 2 cracked halves + gold spark burst during unsealing!) */}
+                  <div className="wax-seal-stage" aria-hidden="true">
+                    <div className="wax-seal-medallion">
+                      <span>MINE</span>
+                      <small>{state.year}</small>
+                    </div>
+                    <div className="wax-seal-half wax-seal-half-left">
+                      <span>MI</span>
+                    </div>
+                    <div className="wax-seal-half wax-seal-half-right">
+                      <span>NE</span>
+                    </div>
+                    <span className="wax-spark spark-1" />
+                    <span className="wax-spark spark-2" />
+                    <span className="wax-spark spark-3" />
+                    <span className="wax-spark spark-4" />
                   </div>
+
                   <div className="wax-envelope-date">
-                    {t(lang, 'capsuleUnlockDateLabel')}:{' '}
-                    <strong>{formatReadableDate(capsule.unlockDate, lang)}</strong>
+                    {isUnsealing ? (
+                      <strong>{t(lang, 'capsuleUnsealingText')}</strong>
+                    ) : (
+                      <>
+                        {t(lang, 'capsuleUnlockDateLabel')}:{' '}
+                        <strong>{formatReadableDate(capsule.unlockDate, lang)}</strong>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                {countdown.ready ? (
-                  <button
-                    id="btn-open-ready-capsule"
-                    type="button"
-                    className="btn-wax"
-                    style={{ width: '100%', maxWidth: 440, height: 44 }}
-                    onClick={onOpenCapsule}
-                  >
-                    <Sparkles size={15} />
-                    <span>{t(lang, 'capsuleReadyToOpenBtn')}</span>
-                  </button>
-                ) : (
-                  <div className="capsule-countdown-box" id="capsule-countdown-box" style={{ maxWidth: 440 }}>
-                    <span className="capsule-countdown-label">{t(lang, 'capsuleCountdownLabel')}</span>
-                    <div className="capsule-countdown-nums">
-                      <div>
-                        <strong>{countdown.days}</strong>
-                        <span>{t(lang, 'capsuleDaysUnit')}</span>
-                      </div>
-                      <span className="capsule-countdown-colon">·</span>
-                      <div>
-                        <strong>{countdown.hours}</strong>
-                        <span>{t(lang, 'capsuleHoursUnit')}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="capsule-vault-actions">
-                  <button
-                    id="btn-capsule-add-ics"
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      downloadTimeCapsuleIcs(capsule, state.title, lang);
-                      onCalendarDownloaded();
-                    }}
-                  >
-                    <CalendarPlus size={14} />
-                    <span>{t(lang, 'capsuleCalendarBtn')}</span>
-                  </button>
-
-                  {!countdown.ready &&
-                    (!confirmEarlyBreak ? (
+                {!isUnsealing && (
+                  <>
+                    {countdown.ready ? (
                       <button
-                        id="btn-break-seal-ask"
+                        id="btn-open-ready-capsule"
                         type="button"
-                        className="btn-ghost-danger"
-                        onClick={() => setConfirmEarlyBreak(true)}
+                        className="btn-wax"
+                        style={{ width: '100%', maxWidth: 440, height: 44 }}
+                        onClick={triggerUnsealCeremony}
                       >
-                        <MailOpen size={13} />
-                        <span>{t(lang, 'capsuleBreakEarlyBtn')}</span>
+                        <Sparkles size={15} />
+                        <span>{t(lang, 'capsuleReadyToOpenBtn')}</span>
                       </button>
                     ) : (
+                      <div className="capsule-countdown-box" id="capsule-countdown-box" style={{ maxWidth: 440 }}>
+                        <span className="capsule-countdown-label">{t(lang, 'capsuleCountdownLabel')}</span>
+                        <div className="capsule-countdown-nums">
+                          <div>
+                            <strong>{countdown.days}</strong>
+                            <span>{t(lang, 'capsuleDaysUnit')}</span>
+                          </div>
+                          <span className="capsule-countdown-colon">·</span>
+                          <div>
+                            <strong>{countdown.hours}</strong>
+                            <span>{t(lang, 'capsuleHoursUnit')}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Strict Date-Only Lock Notice */}
+                    {!countdown.ready && isStrictLocked && (
+                      <div className="capsule-strict-pill" id="capsule-strict-lock-pill">
+                        <ShieldCheck size={14} />
+                        <span>{t(lang, 'capsuleStrictLockedNote')}</span>
+                      </div>
+                    )}
+
+                    {/* Early-Break Passcode Verification Box */}
+                    {!countdown.ready && hasPasscodeLock && showUnlockPrompt && (
+                      <form
+                        className="capsule-unlock-box"
+                        id="capsule-passcode-unlock-box"
+                        onSubmit={handleVerifyEarlyPasscode}
+                      >
+                        <div className="capsule-unlock-head">
+                          <KeyRound size={14} />
+                          <span>{t(lang, 'capsuleUnlockPasscodeTitle')}</span>
+                        </div>
+                        <div className="capsule-passcode-input-wrap">
+                          <input
+                            id="capsule-unlock-passcode-input"
+                            type={showUnlockPasscode ? 'text' : 'password'}
+                            className="text-input"
+                            placeholder={t(lang, 'capsuleUnlockPasscodePlaceholder')}
+                            value={unlockPasscodeInput}
+                            onChange={(e) => {
+                              setUnlockPasscodeInput(e.target.value);
+                              setUnlockError('');
+                            }}
+                            autoComplete="off"
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="passcode-eye-btn"
+                            onClick={() => setShowUnlockPasscode((v) => !v)}
+                            aria-label="Toggle visibility"
+                          >
+                            {showUnlockPasscode ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                        {unlockError && (
+                          <p className="capsule-unlock-error" id="capsule-unlock-error">
+                            {unlockError}
+                          </p>
+                        )}
+                        <div className="capsule-unlock-actions">
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ height: 34, fontSize: 12 }}
+                            onClick={() => {
+                              setShowUnlockPrompt(false);
+                              setUnlockPasscodeInput('');
+                              setUnlockError('');
+                            }}
+                          >
+                            {t(lang, 'cancelBtn')}
+                          </button>
+                          <button
+                            id="btn-break-seal-submit"
+                            type="submit"
+                            className="btn-danger"
+                            style={{ height: 34, fontSize: 12 }}
+                            disabled={!unlockPasscodeInput}
+                          >
+                            <MailOpen size={13} />
+                            <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    <div className="capsule-vault-actions">
                       <button
-                        id="btn-break-seal-confirm"
+                        id="btn-capsule-add-ics"
                         type="button"
-                        className="btn-danger"
+                        className="btn-secondary"
                         onClick={() => {
-                          setConfirmEarlyBreak(false);
-                          onOpenCapsule();
+                          downloadTimeCapsuleIcs(capsule, state.title, lang);
+                          onCalendarDownloaded();
                         }}
                       >
-                        <MailOpen size={13} />
-                        <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
+                        <CalendarPlus size={14} />
+                        <span>{t(lang, 'capsuleCalendarBtn')}</span>
                       </button>
-                    ))}
-                </div>
 
-                {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click .mine.json backup */}
-                <div className="capsule-safeguard-box" id="capsule-safeguard-box">
-                  <div className="capsule-safeguard-head">
-                    <ShieldAlert size={15} strokeWidth={1.8} />
-                    <strong>{t(lang, 'capsuleSafeguardTitle')}</strong>
-                  </div>
-                  <p className="capsule-safeguard-desc">{t(lang, 'capsuleSafeguardDesc')}</p>
-                  <button
-                    id="btn-capsule-backup-json"
-                    type="button"
-                    className="btn-secondary"
-                    style={{ height: 34, fontSize: 12 }}
-                    onClick={onExportBackup}
-                  >
-                    <Download size={13} />
-                    <span>{t(lang, 'capsuleBackupBtn')}</span>
-                  </button>
-                </div>
+                      {/* Passcode-Protected Early Break */}
+                      {!countdown.ready && hasPasscodeLock && !showUnlockPrompt && (
+                        <button
+                          id="btn-break-seal-ask"
+                          type="button"
+                          className="btn-ghost-danger"
+                          onClick={() => setShowUnlockPrompt(true)}
+                        >
+                          <KeyRound size={13} />
+                          <span>{t(lang, 'capsuleBreakEarlyBtn')}</span>
+                        </button>
+                      )}
+
+                      {/* Legacy backward-compatible early break (for pre-V2.5 capsules without passcodeHash) */}
+                      {!countdown.ready && !isStrictLocked && !hasPasscodeLock &&
+                        (!confirmLegacyBreak ? (
+                          <button
+                            id="btn-break-seal-ask"
+                            type="button"
+                            className="btn-ghost-danger"
+                            onClick={() => setConfirmLegacyBreak(true)}
+                          >
+                            <MailOpen size={13} />
+                            <span>{t(lang, 'capsuleBreakEarlyBtn')}</span>
+                          </button>
+                        ) : (
+                          <button
+                            id="btn-break-seal-confirm"
+                            type="button"
+                            className="btn-danger"
+                            onClick={triggerUnsealCeremony}
+                          >
+                            <MailOpen size={13} />
+                            <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
+                          </button>
+                        ))}
+                    </div>
+
+                    {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click .mine.json backup */}
+                    <div className="capsule-safeguard-box" id="capsule-safeguard-box">
+                      <div className="capsule-safeguard-head">
+                        <ShieldAlert size={15} strokeWidth={1.8} />
+                        <strong>{t(lang, 'capsuleSafeguardTitle')}</strong>
+                      </div>
+                      <p className="capsule-safeguard-desc">{t(lang, 'capsuleSafeguardDesc')}</p>
+                      <button
+                        id="btn-capsule-backup-json"
+                        type="button"
+                        className="btn-secondary"
+                        style={{ height: 34, fontSize: 12 }}
+                        onClick={onExportBackup}
+                      >
+                        <Download size={13} />
+                        <span>{t(lang, 'capsuleBackupBtn')}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
-            {/* STATE 3: Unsealed Archival Letter View */}
+            {/* STATE 3: Unsealed Archival Letter View (with smooth paper-reveal entrance) */}
             {isOpened && capsule && (
-              <div className="capsule-opened-paper capsule-opened-paper-lg" id="capsule-opened-letter">
+              <div className="capsule-opened-paper capsule-opened-paper-lg capsule-reveal-anim" id="capsule-opened-letter">
                 <div className="capsule-opened-top">
                   <span className="capsule-opened-eyebrow">{t(lang, 'capsuleOpenedHeading')}</span>
                   <span className="capsule-opened-meta">
@@ -387,7 +631,9 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     onClick={() => {
                       setMessage('');
                       setPromiseLine('');
-                      setConfirmEarlyBreak(false);
+                      setSealPasscode('');
+                      setShowUnlockPrompt(false);
+                      setConfirmLegacyBreak(false);
                       onResetCapsule();
                     }}
                   >
@@ -471,6 +717,146 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
           </aside>
         </div>
       </div>
+
+      {/* 2-STEP SEAL CONFIRMATION & STRONG PASSCODE MODAL */}
+      {showSealConfirm && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(lang, 'capsuleSealConfirmTitle')}
+          onMouseDown={(e) => e.target === e.currentTarget && setShowSealConfirm(false)}
+        >
+          <div className="modal-card compact" id="capsule-seal-confirm-modal" ref={confirmDialogRef}>
+            <form onSubmit={handleConfirmSeal} style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div className="modal-header">
+                <h2 className="modal-title">{t(lang, 'capsuleSealConfirmTitle')}</h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setShowSealConfirm(false)}
+                  aria-label="Close"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <p className="control-hint" style={{ margin: 0, lineHeight: 1.55 }}>
+                  {t(lang, 'capsuleSealConfirmDesc')}
+                </p>
+
+                <div className="capsule-confirm-date-pill">
+                  <Lock size={13} />
+                  <span>
+                    {t(lang, 'capsuleUnlockDateLabel')}:{' '}
+                    <strong>{formatReadableDate(unlockDate, lang)}</strong>
+                  </span>
+                </div>
+
+                {/* Early-Break Protection Mode Switcher */}
+                <div className="field-group">
+                  <span className="field-label">{t(lang, 'capsuleLockModeLabel')}</span>
+                  <div className="capsule-lock-modes">
+                    <button
+                      id="capsule-lock-mode-passcode"
+                      type="button"
+                      className={`capsule-lock-mode-card ${lockMode === 'passcode' ? 'active' : ''}`}
+                      onClick={() => setLockMode('passcode')}
+                    >
+                      <div className="capsule-lock-mode-title">
+                        <KeyRound size={14} />
+                        <strong>{t(lang, 'capsuleLockModePasscode')}</strong>
+                      </div>
+                      <span>{t(lang, 'capsuleLockModePasscodeHint')}</span>
+                    </button>
+
+                    <button
+                      id="capsule-lock-mode-strict"
+                      type="button"
+                      className={`capsule-lock-mode-card ${lockMode === 'strict' ? 'active' : ''}`}
+                      onClick={() => setLockMode('strict')}
+                    >
+                      <div className="capsule-lock-mode-title">
+                        <ShieldCheck size={14} />
+                        <strong>{t(lang, 'capsuleLockModeStrict')}</strong>
+                      </div>
+                      <span>{t(lang, 'capsuleLockModeStrictHint')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Strong Multi-Character-Class Passcode Input + Live Checklist */}
+                {lockMode === 'passcode' && (
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="capsule-seal-passcode-input">
+                      <span>{t(lang, 'capsulePasscodeLabel')}</span>
+                    </label>
+                    <div className="capsule-passcode-input-wrap">
+                      <input
+                        id="capsule-seal-passcode-input"
+                        type={showSealPasscode ? 'text' : 'password'}
+                        className="text-input"
+                        placeholder={t(lang, 'capsulePasscodePlaceholder')}
+                        value={sealPasscode}
+                        onChange={(e) => setSealPasscode(e.target.value)}
+                        autoComplete="new-password"
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="passcode-eye-btn"
+                        onClick={() => setShowSealPasscode((v) => !v)}
+                        aria-label="Toggle visibility"
+                      >
+                        {showSealPasscode ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+
+                    <div className="passcode-rules-grid" id="capsule-passcode-rules">
+                      <span className={`passcode-rule ${passcodeChecks.length ? 'met' : ''}`}>
+                        <Check size={11} /> {t(lang, 'capsulePasscodeRuleLen')}
+                      </span>
+                      <span className={`passcode-rule ${passcodeChecks.upper ? 'met' : ''}`}>
+                        <Check size={11} /> {t(lang, 'capsulePasscodeRuleUpper')}
+                      </span>
+                      <span className={`passcode-rule ${passcodeChecks.lower ? 'met' : ''}`}>
+                        <Check size={11} /> {t(lang, 'capsulePasscodeRuleLower')}
+                      </span>
+                      <span className={`passcode-rule ${passcodeChecks.digit ? 'met' : ''}`}>
+                        <Check size={11} /> {t(lang, 'capsulePasscodeRuleDigit')}
+                      </span>
+                      <span className={`passcode-rule ${passcodeChecks.symbol ? 'met' : ''}`}>
+                        <Check size={11} /> {t(lang, 'capsulePasscodeRuleSymbol')}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="modal-footer modal-footer-responsive">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowSealConfirm(false)}
+                >
+                  {t(lang, 'cancelBtn')}
+                </button>
+                <button
+                  id="btn-confirm-seal-capsule"
+                  type="submit"
+                  className="btn-wax"
+                  disabled={!canConfirmSeal}
+                  style={{ height: 40, padding: '0 20px', fontSize: 13 }}
+                >
+                  <Lock size={14} />
+                  <span>{t(lang, 'capsuleConfirmSealAction')}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

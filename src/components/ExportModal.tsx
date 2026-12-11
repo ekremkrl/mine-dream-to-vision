@@ -36,6 +36,7 @@ import {
   type ReelsVideoResult,
   type RenderedImageBlob,
 } from '../utils/videoExport';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped' | 'before-after';
 type MockupDevice = 'phone' | 'laptop' | 'tablet';
@@ -67,6 +68,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   onDownloaded,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
   const [tab, setTab] = useState<ExportTab>(initialTab);
   const [mockupDevice, setMockupDevice] = useState<MockupDevice>(() => {
     if (state.ratioId === 'phone') return 'phone';
@@ -450,7 +453,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       aria-label={t(lang, 'exportTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
     >
-      <div className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
+      <div ref={dialogRef} className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'exportTitle')}</h2>
           <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">

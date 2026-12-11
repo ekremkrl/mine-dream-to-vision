@@ -12,6 +12,7 @@ import {
 import { BOARD_RATIOS, type BoardState, type Language } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
 import { t } from '../i18n/translations';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface BoardsModalProps {
   lang: Language;
@@ -45,6 +46,8 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   const handleSwitch = (board: BoardState) => {
     onSelectBoard(board.id);
@@ -61,7 +64,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
       aria-label={t(lang, 'boardsTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal-card" id="boards-manager-modal" style={{ maxWidth: 680 }}>
+      <div ref={dialogRef} className="modal-card" id="boards-manager-modal" style={{ maxWidth: 680 }}>
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{t(lang, 'boardsTitle')}</h2>

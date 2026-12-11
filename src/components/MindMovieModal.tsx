@@ -13,6 +13,7 @@ import type { BoardState, Language } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { renderBoardToBlob } from '../utils/geometry';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface MindMovieModalProps {
   state: BoardState;
@@ -36,6 +37,8 @@ interface CinemaSlide {
  * 100% Web Audio zero-cost ambient meditation pad synth.
  */
 export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onClose }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
   const [boardSnap, setBoardSnap] = useState<string>('');
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -201,7 +204,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   const current = slides[index] || slides[0];
 
   return (
-    <div className="mind-movie-backdrop" id="mind-movie-modal" role="dialog" aria-modal="true">
+    <div ref={dialogRef} className="mind-movie-backdrop" id="mind-movie-modal" role="dialog" aria-modal="true">
       <div className="mind-movie-topbar">
         <div className="mind-movie-brand">
           <Sparkles size={15} />

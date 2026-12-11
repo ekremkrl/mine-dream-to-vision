@@ -71,6 +71,7 @@ export interface EditorialSticker {
   tags: string;
   aspect: number; // width / height
   svgMarkup: string;
+  svgMarkupTr?: string;
 }
 
 function makeSvgDataUrl(svg: string): string {
@@ -85,6 +86,7 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
     tags: '2027 yıl mühür stamp year',
     aspect: 1.4,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 200"><rect x="10" y="10" width="260" height="180" rx="14" fill="#FAF7F0" stroke="#18181B" stroke-width="4" stroke-dasharray="10 6"/><rect x="24" y="24" width="232" height="152" rx="8" fill="none" stroke="#8C6D46" stroke-width="2"/><text x="140" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="78" fill="#18181B" letter-spacing="2">2027</text><text x="140" y="152" text-anchor="middle" font-family="sans-serif" font-size="17" font-weight="700" fill="#8C6D46" letter-spacing="5">MY YEAR</text></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 200"><rect x="10" y="10" width="260" height="180" rx="14" fill="#FAF7F0" stroke="#18181B" stroke-width="4" stroke-dasharray="10 6"/><rect x="24" y="24" width="232" height="152" rx="8" fill="none" stroke="#8C6D46" stroke-width="2"/><text x="140" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="78" fill="#18181B" letter-spacing="2">2027</text><text x="140" y="152" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="700" fill="#8C6D46" letter-spacing="4">BENİM YILIM</text></svg>`,
   },
   {
     id: 'stk-sparkle-trio',
@@ -101,6 +103,7 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
     tags: 'uçak bilet seyahat pasaport flight travel ticket',
     aspect: 1.9,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 200"><rect x="10" y="12" width="360" height="176" rx="18" fill="#FAF8F2" stroke="#18181B" stroke-width="4"/><line x1="252" y1="24" x2="252" y2="176" stroke="#8C6D46" stroke-width="2.5" stroke-dasharray="7 6"/><text x="34" y="54" font-family="sans-serif" font-size="15" font-weight="700" fill="#8C6D46" letter-spacing="3">FIRST CLASS · 2027</text><text x="34" y="114" font-family="Georgia,serif" font-size="48" fill="#18181B">DREAM ✈ REAL</text><text x="34" y="156" font-family="sans-serif" font-size="14" font-weight="600" fill="#5A554E" letter-spacing="2">BOARDING NOW · GATE 01</text><g fill="#18181B"><rect x="276" y="42" width="5" height="116"/><rect x="287" y="42" width="10" height="116"/><rect x="303" y="42" width="4" height="116"/><rect x="313" y="42" width="8" height="116"/><rect x="327" y="42" width="5" height="116"/><rect x="338" y="42" width="11" height="116"/></g></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 200"><rect x="10" y="12" width="360" height="176" rx="18" fill="#FAF8F2" stroke="#18181B" stroke-width="4"/><line x1="252" y1="24" x2="252" y2="176" stroke="#8C6D46" stroke-width="2.5" stroke-dasharray="7 6"/><text x="34" y="54" font-family="sans-serif" font-size="15" font-weight="700" fill="#8C6D46" letter-spacing="3">BİRİNCİ SINIF · 2027</text><text x="34" y="114" font-family="Georgia,serif" font-size="40" fill="#18181B">HAYAL ✈ GERÇEK</text><text x="34" y="156" font-family="sans-serif" font-size="13.5" font-weight="600" fill="#5A554E" letter-spacing="2">BİNİŞ BAŞLADI · KAPI 01</text><g fill="#18181B"><rect x="276" y="42" width="5" height="116"/><rect x="287" y="42" width="10" height="116"/><rect x="303" y="42" width="4" height="116"/><rect x="313" y="42" width="8" height="116"/><rect x="327" y="42" width="5" height="116"/><rect x="338" y="42" width="11" height="116"/></g></svg>`,
   },
   {
     id: 'stk-crescent-moon',
@@ -144,11 +147,12 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
   },
   {
     id: 'stk-label-yes',
-    labelTr: 'YES! Etiketi',
+    labelTr: 'EVET! Etiketi',
     labelEn: 'YES! Badge',
     tags: 'evet yes motivasyon enerji sticker',
     aspect: 1.8,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 155"><rect x="10" y="16" width="260" height="122" rx="61" fill="#18181B" stroke="#FAF8F2" stroke-width="8"/><text x="140" y="96" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="64" fill="#FAF8F2" letter-spacing="3">YES!</text></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 155"><rect x="10" y="16" width="260" height="122" rx="61" fill="#18181B" stroke="#FAF8F2" stroke-width="8"/><text x="140" y="96" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="56" fill="#FAF8F2" letter-spacing="3">EVET!</text></svg>`,
   },
   {
     id: 'stk-label-calm',
@@ -157,14 +161,16 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
     tags: 'sakin güçlü huzur calm bold minimalist',
     aspect: 2.3,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 148"><rect x="12" y="18" width="316" height="112" rx="14" fill="#FAF7F0" stroke="#18181B" stroke-width="4"/><text x="170" y="88" text-anchor="middle" font-family="Georgia,serif" font-size="42" fill="#18181B">CALM &amp; BOLD</text></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 148"><rect x="12" y="18" width="316" height="112" rx="14" fill="#FAF7F0" stroke="#18181B" stroke-width="4"/><text x="170" y="88" text-anchor="middle" font-family="Georgia,serif" font-size="36" fill="#18181B">SAKİN &amp; GÜÇLÜ</text></svg>`,
   },
   {
     id: 'stk-abundance',
-    labelTr: 'Bolluk & Bereket ($)',
+    labelTr: 'Bolluk & Bereket',
     labelEn: 'Abundance Emblem',
     tags: 'para finans bolluk bereket zenginlik money wealth',
     aspect: 1,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="86" fill="#2A3B2E" stroke="#E8DEC8" stroke-width="6"/><circle cx="100" cy="100" r="68" fill="none" stroke="#C8A96B" stroke-width="2"/><text x="100" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="72" fill="#F2E6CC">✦</text><text x="100" y="156" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#D9C59A" letter-spacing="4">ABUNDANCE</text></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="86" fill="#2A3B2E" stroke="#E8DEC8" stroke-width="6"/><circle cx="100" cy="100" r="68" fill="none" stroke="#C8A96B" stroke-width="2"/><text x="100" y="114" text-anchor="middle" font-family="Georgia,serif" font-size="72" fill="#F2E6CC">✦</text><text x="100" y="156" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#D9C59A" letter-spacing="4">BEREKET</text></svg>`,
   },
   {
     id: 'stk-sun-rays',
@@ -200,11 +206,12 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
   },
   {
     id: 'stk-manifest-badge',
-    labelTr: 'Daire Mühür ("DREAM")',
+    labelTr: 'Daire Mühür ("HAYAL")',
     labelEn: 'Circular Dream Stamp',
     tags: 'hayal dream to vision mühür daire',
     aspect: 1,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><circle cx="110" cy="110" r="96" fill="#FAF8F3" stroke="#18181B" stroke-width="4"/><circle cx="110" cy="110" r="80" fill="none" stroke="#8C6D46" stroke-width="2" stroke-dasharray="5 5"/><text x="110" y="96" text-anchor="middle" font-family="Georgia,serif" font-size="34" fill="#18181B">DREAM</text><text x="110" y="124" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="700" fill="#8C6D46" letter-spacing="4">TO VISION</text><text x="110" y="154" text-anchor="middle" font-family="Georgia,serif" font-size="22" fill="#18181B">✦ 2027 ✦</text></svg>`,
+    svgMarkupTr: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220"><circle cx="110" cy="110" r="96" fill="#FAF8F3" stroke="#18181B" stroke-width="4"/><circle cx="110" cy="110" r="80" fill="none" stroke="#8C6D46" stroke-width="2" stroke-dasharray="5 5"/><text x="110" y="96" text-anchor="middle" font-family="Georgia,serif" font-size="34" fill="#18181B">HAYAL</text><text x="110" y="124" text-anchor="middle" font-family="sans-serif" font-size="12.5" font-weight="700" fill="#8C6D46" letter-spacing="3.5">VİZYONA</text><text x="110" y="154" text-anchor="middle" font-family="Georgia,serif" font-size="22" fill="#18181B">✦ 2027 ✦</text></svg>`,
   },
   {
     id: 'stk-ribbon-bow',
@@ -216,14 +223,15 @@ export const EDITORIAL_STICKERS: EditorialSticker[] = [
   },
   {
     id: 'stk-checkmark-seal',
-    labelTr: 'Done & Claimed Onayı',
+    labelTr: 'Gerçekleşti Onayı',
     labelEn: 'Claimed Checkmark',
-    tags: 'onay başardım check done claimed',
+    tags: 'onay başardım gerçekleşti check done claimed',
     aspect: 1,
     svgMarkup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="84" fill="#4B6B50" stroke="#FAF8F3" stroke-width="8"/><path d="M62 102L88 128L142 74" fill="none" stroke="#FAF8F3" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   },
 ];
 
-export function getStickerDataUrl(sticker: EditorialSticker): string {
-  return makeSvgDataUrl(sticker.svgMarkup);
+export function getStickerDataUrl(sticker: EditorialSticker, lang: 'tr' | 'en' = 'en'): string {
+  const markup = lang === 'tr' && sticker.svgMarkupTr ? sticker.svgMarkupTr : sticker.svgMarkup;
+  return makeSvgDataUrl(markup);
 }

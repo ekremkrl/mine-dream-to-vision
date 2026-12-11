@@ -30,6 +30,10 @@ export interface PlanetPosition {
 export interface NatalBigThree {
   sun: PlanetPosition;
   moon: PlanetPosition;
+  /** True when birth time was provided OR when the Moon stays in one sign all day (00:01–23:59) */
+  moonReliable: boolean;
+  /** Present when birth time is missing and the Moon changes zodiac signs during that calendar day */
+  moonSignsOfDay?: [ZodiacSignId, ZodiacSignId];
   ascendant: PlanetPosition | null;
   hasBirthTime: boolean;
   resolvedOffsetLabel: string; // e.g. "UTC+2" or "UTC+3"
@@ -215,6 +219,21 @@ export function computeNatalChart(
   const sun = lonToPlanetPosition(Astronomy.SunPosition(time).elon);
   const moon = lonToPlanetPosition(Astronomy.EclipticGeoMoon(time).lon);
 
+  let moonReliable = hasBirthTime;
+  let moonSignsOfDay: [ZodiacSignId, ZodiacSignId] | undefined;
+  if (!hasBirthTime) {
+    const startUtc = localDateTimeToUtc(y, m, d, 0, 1, city.timeZone, city.utcOffsetHours).utcDate;
+    const endUtc = localDateTimeToUtc(y, m, d, 23, 59, city.timeZone, city.utcOffsetHours).utcDate;
+    const moonStart = lonToPlanetPosition(Astronomy.EclipticGeoMoon(Astronomy.MakeTime(startUtc)).lon).sign;
+    const moonEnd = lonToPlanetPosition(Astronomy.EclipticGeoMoon(Astronomy.MakeTime(endUtc)).lon).sign;
+    if (moonStart === moonEnd) {
+      moonReliable = true;
+    } else {
+      moonReliable = false;
+      moonSignsOfDay = [moonStart, moonEnd];
+    }
+  }
+
   let ascendant: PlanetPosition | null = null;
   if (hasBirthTime) {
     const gstHours = Astronomy.SiderealTime(time);
@@ -234,6 +253,8 @@ export function computeNatalChart(
   return {
     sun,
     moon,
+    moonReliable,
+    moonSignsOfDay,
     ascendant,
     hasBirthTime,
     resolvedOffsetLabel: formatUtcOffsetLabel(offsetMinutes),

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Type, X } from 'lucide-react';
 import type { BoardItem, Language, TextFontFamily } from '../types/board';
 import type { BoardTheme } from '../data/themes';
 import { t } from '../i18n/translations';
 import { getTextFontSpec } from '../utils/geometry';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface AddTextModalProps {
   lang: Language;
@@ -41,6 +42,8 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
   const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>('paper');
   const [textColor, setTextColor] = useState<string>('');
   const [sizePreset, setSizePreset] = useState<'sm' | 'md' | 'lg'>('md');
+  const dialogRef = useRef<HTMLFormElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   const sizeMap = { sm: 20, md: 28, lg: 36 };
   const activeFont = getTextFontSpec(fontFamily);
@@ -79,7 +82,7 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
       aria-label={t(lang, 'textModalTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <form className="modal-card compact" id="add-text-modal" onSubmit={handleSubmit}>
+      <form ref={dialogRef} className="modal-card compact" id="add-text-modal" onSubmit={handleSubmit}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'textModalTitle')}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">

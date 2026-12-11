@@ -120,3 +120,50 @@ export function playSealChime(enabled: boolean): void {
     // Ignore
   }
 }
+
+/** Crisp wax-snap crack followed by a warm paper-unfold chord when unsealing the Time Capsule */
+export function playWaxCrackSound(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  try {
+    // 1. Crisp dry wax snap transient (0.06s filtered burst)
+    const snapDur = 0.065;
+    const snapBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * snapDur), ctx.sampleRate);
+    const ch = snapBuf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const env = Math.exp(-i / (ch.length * 0.22));
+      ch[i] = (Math.random() * 2 - 1) * env * 0.42;
+    }
+    const snapSrc = ctx.createBufferSource();
+    snapSrc.buffer = snapBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(2200, ctx.currentTime);
+    hp.Q.value = 1.4;
+    snapSrc.connect(hp);
+    hp.connect(ctx.destination);
+    snapSrc.start();
+
+    // 2. Soft ascending editorial reveal chord (0.28s later as letter glides out)
+    const notes = [440, 554.37, 659.25, 880]; // A4, C#5, E5, A5 warm major shimmer
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const start = ctx.currentTime + 0.28 + idx * 0.1;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0008, start);
+      gain.gain.linearRampToValueAtTime(0.06, start + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 1.0);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 1.05);
+    });
+  } catch {
+    // Ignore audio context autoplay errors
+  }
+}
+

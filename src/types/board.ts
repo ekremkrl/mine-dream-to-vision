@@ -102,6 +102,12 @@ export interface TimeCapsuleLetter {
   sealedAt: string; // ISO timestamp
   openedAt?: string; // ISO timestamp once wax seal is opened
   promises?: string[];
+  /** Early-unlock protection mode: strong passcode or strict date-only lock */
+  lockMode?: 'passcode' | 'strict';
+  /** Salted SHA-256 digest of early-break passcode (never plaintext) */
+  passcodeHash?: string;
+  /** Random hex salt for passcode verification */
+  passcodeSalt?: string;
 }
 
 export type MonthlyStepSource = 'board-prep' | 'board-target' | 'board-review' | 'rhythm' | 'custom';

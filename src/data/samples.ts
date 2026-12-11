@@ -1,66 +1,6 @@
-import { DEFAULT_CORNERS, type BoardItem, type GoalCategory } from '../types/board';
-
-export interface SamplePhoto {
-  id: string;
-  src: string;
-  titleTr: string;
-  titleEn: string;
-  category: GoalCategory;
-  targetMonth: number;
-  aspect: number; // width / height
-}
+import { DEFAULT_CORNERS, type BoardItem } from '../types/board';
 
 const BASE = import.meta.env.BASE_URL;
-
-export const SAMPLE_PHOTOS: SamplePhoto[] = [
-  {
-    id: 'sample-villa',
-    src: `${BASE}samples/villa.jpg`,
-    titleTr: 'Deniz kenarında huzurlu yaşam alanı',
-    titleEn: 'Calm sunlit coastal living space',
-    category: 'love',
-    targetMonth: 7,
-    aspect: 0.75,
-  },
-  {
-    id: 'sample-studio',
-    src: `${BASE}samples/studio.jpg`,
-    titleTr: 'Kendi yaratıcı işimi ve stüdyomu büyütmek',
-    titleEn: 'Grow my independent creative studio',
-    category: 'career',
-    targetMonth: 3,
-    aspect: 1.33,
-  },
-  {
-    id: 'sample-wellness',
-    src: `${BASE}samples/wellness.jpg`,
-    titleTr: 'Her sabah enerjik ve dengeli uyanmak',
-    titleEn: 'Daily sunrise movement & inner balance',
-    category: 'wellness',
-    targetMonth: 2,
-    aspect: 0.75,
-  },
-  {
-    id: 'sample-travel',
-    src: `${BASE}samples/travel.jpg`,
-    titleTr: 'Akdeniz sahillerinde unutulmaz yaz yolculuğu',
-    titleEn: 'Unforgettable Mediterranean coast trip',
-    category: 'travel',
-    targetMonth: 6,
-    aspect: 1.0,
-  },
-  {
-    id: 'sample-freedom',
-    src: `${BASE}samples/freedom.jpg`,
-    titleTr: 'Finansal özgürlük ve dünyayı rahatça gezmek',
-    titleEn: 'Financial freedom & effortless travel',
-    category: 'finance',
-    targetMonth: 10,
-    aspect: 1.33,
-  },
-];
-
-export const DEMO_PORTRAIT_SRC = `${BASE}samples/portrait.jpg`;
 
 /**
  * Arranges the 5 starter editorial photos with balanced breathing room

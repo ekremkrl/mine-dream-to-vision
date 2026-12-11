@@ -1,11 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarPlus, Compass, Eye, EyeOff, Moon, Sparkles } from 'lucide-react';
-import type {
-  AstroProfile,
-  BoardItem,
-  Language,
-  ZodiacSignId,
-} from '../types/board';
+import type { AstroProfile, BoardItem, Language } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
   ASTRO_CITIES,
@@ -59,6 +54,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const [nowDate] = useState(() => new Date());
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
 
+  // Progressive automatic ephemeris calculation from birth date (+ optional time & city)
   const natal = useMemo(
     () => computeNatalChart(astro.birthDate, astro.birthTime, astro.birthCityId || 'istanbul'),
     [astro.birthDate, astro.birthTime, astro.birthCityId]
@@ -67,17 +63,11 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const trCities = useMemo(() => ASTRO_CITIES.filter((c) => c.group === 'tr'), []);
   const worldCities = useMemo(() => ASTRO_CITIES.filter((c) => c.group === 'world'), []);
 
-  const guidance = useMemo(
-    () =>
-      generatePersonalizedGuidance(
-        sky,
-        astro.zodiacSign,
-        items,
-        lang,
-        natal?.ascendant?.sign
-      ),
-    [sky, astro.zodiacSign, items, lang, natal]
-  );
+  // Only generate personalized sign guidance once the user has provided their birth date
+  const guidance = useMemo(() => {
+    if (!natal) return null;
+    return generatePersonalizedGuidance(sky, natal.sun.sign, items, lang, natal.ascendant?.sign);
+  }, [sky, natal, items, lang]);
 
   const handleBirthFieldChange = (
     nextBirthDate: string,
@@ -154,9 +144,15 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
           </div>
         ) : (
           <div className="astro-grid">
-            {/* Left Column: User Profile (Natal Big-3 with Historical DST) & Live Ephemeris + Retrogrades */}
+            {/* Left Column: 100% Automatic Natal Big-3 Inputs & Live Ephemeris + Retrogrades */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section className="astro-card">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
+                    {t(lang, 'astroAutoProfileTitle')}
+                  </span>
+                </div>
+
                 <div className="field-group" style={{ marginBottom: 12 }}>
                   <label className="field-label" htmlFor="astro-birthdate">
                     <span>{t(lang, 'astroBirthDate')}</span>
@@ -176,7 +172,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div className="field-group">
                     <label className="field-label" htmlFor="astro-birthtime">
                       <span>{t(lang, 'astroBirthTime')}</span>
@@ -186,6 +182,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                       type="time"
                       className="text-input"
                       value={astro.birthTime || ''}
+                      title={t(lang, 'astroBirthTimeHint')}
                       onChange={(e) =>
                         handleBirthFieldChange(
                           astro.birthDate,
@@ -229,48 +226,62 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                   </div>
                 </div>
 
-                <div className="field-group">
-                  <label className="field-label" htmlFor="astro-zodiac-select">
-                    <span>{t(lang, 'astroYourSign')}</span>
-                  </label>
-                  <select
-                    id="astro-zodiac-select"
-                    className="text-input"
-                    value={astro.zodiacSign}
-                    onChange={(e) => onChangeAstro({ zodiacSign: e.target.value as ZodiacSignId })}
-                  >
-                    {(Object.keys(ZODIAC_META) as ZodiacSignId[]).map((signId) => (
-                      <option key={signId} value={signId}>
-                        {ZODIAC_META[signId].symbol} {ZODIAC_META[signId][lang]} ({lang === 'tr' ? ZODIAC_META[signId].datesTr : ZODIAC_META[signId].datesEn})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
+                {/* Auto-calculated Natal Summary (Progressive: Date -> Sun + safe Moon; + Time & City -> exact Rising & Moon) */}
                 {natal && (
                   <div className="natal-summary-box" id="ascendant-result-box">
-                    {natal.ascendant && (
+                    <div className="natal-summary-row highlight">
+                      <span>☉ {t(lang, 'astroYourSign')}</span>
+                      <strong id="natal-sun-value">
+                        {ZODIAC_META[natal.sun.sign].symbol}{' '}
+                        {ZODIAC_META[natal.sun.sign][lang]} {natal.sun.degreeInSign}°
+                      </strong>
+                    </div>
+
+                    {natal.moonReliable ? (
+                      <div className="natal-summary-row">
+                        <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
+                        <strong id="natal-moon-value">
+                          {ZODIAC_META[natal.moon.sign].symbol}{' '}
+                          {ZODIAC_META[natal.moon.sign][lang]}
+                          {natal.hasBirthTime ? ` ${natal.moon.degreeInSign}°` : ''}
+                        </strong>
+                      </div>
+                    ) : (
+                      <div className="natal-summary-row muted" id="natal-moon-transition-hint">
+                        <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
+                        <span className="natal-hint-pill">
+                          {natal.moonSignsOfDay
+                            ? `${ZODIAC_META[natal.moonSignsOfDay[0]][lang]} / ${ZODIAC_META[natal.moonSignsOfDay[1]][lang]}`
+                            : '—'}
+                        </span>
+                      </div>
+                    )}
+
+                    {natal.ascendant ? (
                       <div className="natal-summary-row highlight">
-                        <span>{t(lang, 'astroAscendantLabel')}</span>
+                        <span>↑ {t(lang, 'astroAscendantLabel')}</span>
                         <strong id="ascendant-sign-value">
                           {ZODIAC_META[natal.ascendant.sign].symbol}{' '}
                           {ZODIAC_META[natal.ascendant.sign][lang]} {natal.ascendant.degreeInSign}°
                         </strong>
                       </div>
+                    ) : (
+                      <div className="natal-summary-row muted" id="ascendant-pending-hint">
+                        <span>↑ {t(lang, 'astroAscendantLabel')}</span>
+                        <span className="natal-hint-pill">{t(lang, 'astroNeedTimeForRising')}</span>
+                      </div>
                     )}
-                    <div className="natal-summary-row">
-                      <span>{t(lang, 'astroNatalMoonLabel')}</span>
-                      <strong id="natal-moon-value">
-                        {ZODIAC_META[natal.moon.sign].symbol}{' '}
-                        {ZODIAC_META[natal.moon.sign][lang]} {natal.moon.degreeInSign}°
-                      </strong>
-                    </div>
+
+                    {!natal.moonReliable && (
+                      <p className="natal-transition-note">{t(lang, 'astroMoonTransitionDay')}</p>
+                    )}
+
                     <div className="natal-summary-meta">
                       <span>
                         {lang === 'tr' ? natal.city.labelTr : natal.city.labelEn} · {natal.resolvedOffsetLabel}
                       </span>
                       <span>
-                        ☉ {ZODIAC_META[natal.sun.sign][lang]} {natal.sun.degreeInSign}°
+                        {natal.hasBirthTime ? astro.birthTime : lang === 'tr' ? 'Saat girilmedi' : 'No birth time'}
                       </span>
                     </div>
                   </div>
@@ -362,60 +373,80 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               </section>
             </div>
 
-            {/* Right Column: Real Whole-Sign House Transit + Cosmic Alignment Score + Retro Alert + Daily Action */}
+            {/* Right Column: Auto-Unlocked Personalized Guidance OR Clean Prompt to Enter Birth Date */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <section className="astro-hero-card">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
-                  <div className="cosmic-score-pill" id="cosmic-alignment-score">
-                    <span>{t(lang, 'astroAlignmentScore')}:</span>
-                    <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
+              {!guidance ? (
+                <section className="astro-hero-card astro-empty-profile-card" id="astro-needs-date-card">
+                  <div className="astro-eyebrow">
+                    {lang === 'tr' ? sky.moonPhaseNameTr : sky.moonPhaseNameEn} · {ZODIAC_META[sky.moon.sign].symbol} {ZODIAC_META[sky.moon.sign][lang]}
                   </div>
-                </div>
-
-                <div className="astro-house-strip" id="astro-house-strip">
-                  <span className="astro-house-pill">{guidance.houseThemeLabel}</span>
-                  <span className="astro-house-system">
-                    {guidance.usedRisingAnchor ? t(lang, 'astroHouseSystemRising') : t(lang, 'astroHouseSystemSun')}
-                  </span>
-                </div>
-
-                <h2 className="astro-headline" id="astro-headline">{guidance.headline}</h2>
-                <p className="astro-body" id="astro-body">{guidance.body}</p>
-
-                {guidance.retroNote && (
-                  <div className="astro-retro-banner" id="astro-retro-banner">
-                    {guidance.retroNote}
+                  <h2 className="astro-headline">{t(lang, 'astroEnterDatePromptTitle')}</h2>
+                  <p className="astro-body">{t(lang, 'astroEnterDatePromptBody')}</p>
+                  <div className="astro-progressive-steps">
+                    <div className="astro-prog-pill">
+                      <strong>1. {t(lang, 'astroBirthDate')}</strong>
+                      <span>→ ☉ {t(lang, 'astroYourSign')} &amp; {lang === 'tr' ? 'Günlük Rehber' : 'Daily Forecast'}</span>
+                    </div>
+                    <div className="astro-prog-pill">
+                      <strong>2. {t(lang, 'astroBirthTime')} + {t(lang, 'astroBirthCity')}</strong>
+                      <span>→ ☽ {t(lang, 'astroNatalMoonLabel')} &amp; ↑ {t(lang, 'astroAscendantLabel')}</span>
+                    </div>
                   </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>
-                  <span
-                    id="astro-lucky-category"
-                    style={{
-                      padding: '4px 12px',
-                      borderRadius: 999,
-                      background: 'rgba(243, 238, 227, 0.14)',
-                      color: '#FAF6EE',
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {CATEGORY_LABELS[guidance.luckyCategory][lang]}
-                  </span>
-                </div>
-
-                <div className="astro-action-box">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#D8C7A6', marginBottom: 6 }}>
-                    <Compass size={14} />
-                    <span>{t(lang, 'astroActionTip')}</span>
+                </section>
+              ) : (
+                <section className="astro-hero-card">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                    <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
+                    <div className="cosmic-score-pill" id="cosmic-alignment-score">
+                      <span>{t(lang, 'astroAlignmentScore')}:</span>
+                      <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
+                    </div>
                   </div>
-                  <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
-                    {guidance.actionTip}
-                  </p>
-                </div>
-              </section>
+
+                  <div className="astro-house-strip" id="astro-house-strip">
+                    <span className="astro-house-pill">{guidance.houseThemeLabel}</span>
+                    <span className="astro-house-system">
+                      {guidance.usedRisingAnchor ? t(lang, 'astroHouseSystemRising') : t(lang, 'astroHouseSystemSun')}
+                    </span>
+                  </div>
+
+                  <h2 className="astro-headline" id="astro-headline">{guidance.headline}</h2>
+                  <p className="astro-body" id="astro-body">{guidance.body}</p>
+
+                  {guidance.retroNote && (
+                    <div className="astro-retro-banner" id="astro-retro-banner">
+                      {guidance.retroNote}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>
+                    <span
+                      id="astro-lucky-category"
+                      style={{
+                        padding: '4px 12px',
+                        borderRadius: 999,
+                        background: 'rgba(243, 238, 227, 0.14)',
+                        color: '#FAF6EE',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {CATEGORY_LABELS[guidance.luckyCategory][lang]}
+                    </span>
+                  </div>
+
+                  <div className="astro-action-box">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#D8C7A6', marginBottom: 6 }}>
+                      <Compass size={14} />
+                      <span>{t(lang, 'astroActionTip')}</span>
+                    </div>
+                    <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                      {guidance.actionTip}
+                    </p>
+                  </div>
+                </section>
+              )}
 
               <p className="control-hint" style={{ fontSize: 12 }}>
                 {t(lang, 'astroDisclaimer')}

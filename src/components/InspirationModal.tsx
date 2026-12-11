@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check, ClipboardPaste, Link2, Plus, Search, Sparkles, Sticker, X } from 'lucide-react';
 import type { Language } from '../types/board';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../data/stickers';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { loadImage } from '../utils/storage';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type GalleryCollectionOrStickers = InspirationCollectionId | 'stickers';
 
@@ -106,6 +107,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
   const [loadedAspects, setLoadedAspects] = useState<Record<string, number>>({});
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   // Custom URL quick-add bar
   const [showUrlBar, setShowUrlBar] = useState(false);
@@ -157,7 +160,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   };
 
   const handlePickSticker = (sticker: EditorialSticker) => {
-    const url = getStickerDataUrl(sticker);
+    const url = getStickerDataUrl(sticker, lang);
     onAddSticker(sticker, url);
     setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
   };
@@ -231,7 +234,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       aria-label={t(lang, 'galleryTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="modal-card inspiration-modal" id="inspiration-gallery-modal">
+      <div ref={dialogRef} className="modal-card inspiration-modal" id="inspiration-gallery-modal">
         <div className="modal-header">
           <div>
             <h2 className="modal-title">
@@ -391,7 +394,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     className={`sticker-pack-tile ${countAdded > 0 ? 'added' : ''}`}
                     onClick={() => handlePickSticker(stk)}
                   >
-                    <img src={getStickerDataUrl(stk)} alt={label} />
+                    <img src={getStickerDataUrl(stk, lang)} alt={label} />
                     <span className="sticker-pack-label">{label}</span>
                     {countAdded > 0 && (
                       <span className="inspiration-tile-action" style={{ background: 'var(--success)' }}>

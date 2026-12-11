@@ -824,15 +824,14 @@ export async function renderWrappedStoryCard(
   ctx.fillText(`“${mantraText}”`, W / 2, 1664, W - 150);
 
   if (state.astro.enabled) {
-    const signInfo = ZODIAC_META[state.astro.zodiacSign];
     const moonInfo = ZODIAC_META[sky.moon.sign];
+    const moonPart = `${lang === 'tr' ? `Ay ${moonInfo.tr}` : `Moon in ${moonInfo.en}`} (${lang === 'tr' ? sky.moonPhaseNameTr : sky.moonPhaseNameEn})`;
+    const signPrefix = state.astro.birthDate
+      ? `${ZODIAC_META[state.astro.zodiacSign].symbol} ${ZODIAC_META[state.astro.zodiacSign][lang]}  ·  `
+      : '';
     ctx.fillStyle = theme.mutedInk;
     ctx.font = '500 21px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(
-      `${signInfo.symbol} ${signInfo[lang]}  ·  ${lang === 'tr' ? `Ay ${moonInfo.tr}` : `Moon in ${moonInfo.en}`} (${lang === 'tr' ? sky.moonPhaseNameTr : sky.moonPhaseNameEn})`,
-      W / 2,
-      1742
-    );
+    ctx.fillText(`${signPrefix}${moonPart}`, W / 2, 1742);
   }
 
   ctx.fillStyle = theme.mutedInk;

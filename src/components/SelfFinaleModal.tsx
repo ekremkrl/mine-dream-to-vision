@@ -4,6 +4,7 @@ import type { Language } from '../types/board';
 import { t } from '../i18n/translations';
 import { applyShapeCutout, applySmartBackgroundRemoval } from '../utils/cutout';
 import { fileToOptimizedDataUrl, loadImage } from '../utils/storage';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type SelfPortraitStyle = 'cutout' | 'arch' | 'polaroid' | 'full';
 
@@ -31,6 +32,8 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef<boolean>(true);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   const [rawSrc, setRawSrc] = useState<string>('');
   const [processedSrc, setProcessedSrc] = useState<string>('');
@@ -205,7 +208,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
       aria-label={t(lang, 'selfTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
     >
-      <div className="modal-card" id="self-finale-modal" style={{ maxWidth: 720 }}>
+      <div ref={dialogRef} className="modal-card" id="self-finale-modal" style={{ maxWidth: 720 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'selfTitle')}</h2>
           <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">
