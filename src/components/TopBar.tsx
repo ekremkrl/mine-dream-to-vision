@@ -3,12 +3,15 @@ import {
   CalendarCheck2,
   Download,
   FolderKanban,
+  Image as ImageIcon,
   LayoutGrid,
   MoonStar,
+  Palette,
   Play,
   Redo2,
   SlidersHorizontal,
   Smartphone,
+  Trash2,
   Undo2,
   Volume2,
   VolumeX,
@@ -21,8 +24,9 @@ import {
   type BoardThemeId,
   type Language,
 } from '../types/board';
-import { BOARD_THEMES } from '../data/themes';
+import { BOARD_THEMES, getThemeById } from '../data/themes';
 import { t } from '../i18n/translations';
+import { fileToOptimizedDataUrl } from '../utils/storage';
 
 interface TopBarProps {
   lang: Language;
@@ -34,7 +38,13 @@ interface TopBarProps {
   onOpenBoards: () => void;
   onOpenMindMovie: () => void;
   themeId: BoardThemeId;
+  customBgColor?: string;
+  customBgImage?: string;
+  showSignature: boolean;
   onThemeChange: (id: BoardThemeId) => void;
+  onCustomBgColorChange: (color: string | undefined) => void;
+  onCustomBgImageChange: (dataUrl: string | undefined) => void;
+  onToggleSignature: () => void;
   ratioId: BoardRatioId;
   onRatioChange: (id: BoardRatioId) => void;
   showClockGuide: boolean;
@@ -59,7 +69,13 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenBoards,
   onOpenMindMovie,
   themeId,
+  customBgColor,
+  customBgImage,
+  showSignature,
   onThemeChange,
+  onCustomBgColorChange,
+  onCustomBgImageChange,
+  onToggleSignature,
   ratioId,
   onRatioChange,
   showClockGuide,
@@ -74,21 +90,52 @@ export const TopBar: React.FC<TopBarProps> = ({
   astroEnabled,
 }) => {
   const [showMobileSettings, setShowMobileSettings] = useState(false);
+  const [showThemePopover, setShowThemePopover] = useState(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const themeRef = useRef<HTMLDivElement | null>(null);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeTheme = getThemeById(themeId);
+  const activeSwatch = customBgColor || activeTheme.swatch;
 
   useEffect(() => {
-    if (!showMobileSettings) return;
+    if (!showMobileSettings && !showThemePopover) return;
     const onOutside = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      if (showMobileSettings && settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
         setShowMobileSettings(false);
+      }
+      if (showThemePopover && themeRef.current && !themeRef.current.contains(e.target as Node)) {
+        setShowThemePopover(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
-  }, [showMobileSettings]);
+  }, [showMobileSettings, showThemePopover]);
+
+  const handleUploadCustomBg = async (file: File) => {
+    try {
+      const res = await fileToOptimizedDataUrl(file, 1600);
+      onCustomBgImageChange(res.dataUrl);
+    } catch {
+      // Ignore invalid image file
+    }
+  };
 
   return (
     <header className="topbar" id="mine-topbar">
+      {/* Hidden input for custom board wallpaper upload */}
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleUploadCustomBg(file);
+          e.target.value = '';
+        }}
+      />
+
       <div className="topbar-row-primary">
         <div className="topbar-brand-group">
           <div className="brand-mark">
@@ -154,19 +201,135 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div className="topbar-right">
           {activeTab === 'studio' && (
             <>
-              <div className="theme-swatches hide-mobile" title={t(lang, 'themeLabel')}>
-                {BOARD_THEMES.map((theme) => (
-                  <button
-                    key={theme.id}
-                    id={`theme-${theme.id}`}
-                    type="button"
-                    className={`theme-dot ${themeId === theme.id ? 'active' : ''}`}
-                    style={{ backgroundColor: theme.swatch }}
-                    title={lang === 'tr' ? theme.nameTr : theme.nameEn}
-                    aria-label={lang === 'tr' ? theme.nameTr : theme.nameEn}
-                    onClick={() => onThemeChange(theme.id)}
+              {/* Desktop 12-Theme Picker Popover Trigger */}
+              <div className="theme-popover-anchor hide-mobile" ref={themeRef}>
+                <button
+                  id="btn-open-theme-picker"
+                  type="button"
+                  className={`theme-picker-trigger ${showThemePopover ? 'active' : ''}`}
+                  onClick={() => setShowThemePopover((v) => !v)}
+                  title={t(lang, 'themePickerTitle')}
+                >
+                  <span
+                    className="theme-trigger-swatch"
+                    style={{
+                      backgroundColor: activeSwatch,
+                      backgroundImage: customBgImage ? `url(${customBgImage})` : undefined,
+                      backgroundSize: 'cover',
+                    }}
                   />
-                ))}
+                  <span>{t(lang, 'themeLabel')}</span>
+                  <Palette size={13} strokeWidth={1.8} style={{ opacity: 0.72 }} />
+                </button>
+
+                {showThemePopover && (
+                  <div className="theme-picker-popover" id="theme-picker-popover">
+                    <div className="mobile-settings-head">
+                      <span>{t(lang, 'themePickerTitle')}</span>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        style={{ height: 24, minWidth: 24 }}
+                        onClick={() => setShowThemePopover(false)}
+                        aria-label="Close"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+
+                    <div className="theme-popover-grid">
+                      {BOARD_THEMES.map((theme) => {
+                        const isSelected = !customBgColor && !customBgImage && themeId === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            id={`theme-${theme.id}`}
+                            type="button"
+                            className={`theme-tile-btn ${isSelected ? 'active' : ''}`}
+                            onClick={() => {
+                              onCustomBgColorChange(undefined);
+                              onCustomBgImageChange(undefined);
+                              onThemeChange(theme.id);
+                            }}
+                          >
+                            <span
+                              className={`theme-tile-swatch board-texture-${theme.texture}`}
+                              style={{ backgroundColor: theme.swatch }}
+                            />
+                            <span className="theme-tile-name">
+                              {lang === 'tr' ? theme.nameTr : theme.nameEn}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Custom Color + Custom Wallpaper + Watermark Toggle */}
+                    <div className="theme-custom-controls">
+                      <label className="theme-custom-color-row">
+                        <span className="theme-custom-label">{t(lang, 'themeCustomColor')}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <input
+                            id="input-custom-bg-color"
+                            type="color"
+                            className="theme-color-picker"
+                            value={customBgColor || activeTheme.canvasBg}
+                            onChange={(e) => {
+                              onCustomBgImageChange(undefined);
+                              onCustomBgColorChange(e.target.value);
+                            }}
+                          />
+                          {customBgColor && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              style={{ height: 24, minWidth: 24 }}
+                              onClick={() => onCustomBgColorChange(undefined)}
+                              title={t(lang, 'cancelBtn')}
+                            >
+                              <X size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </label>
+
+                      <div className="theme-custom-bg-row">
+                        <button
+                          id="btn-upload-custom-bg"
+                          type="button"
+                          className="btn-secondary"
+                          style={{ flex: 1, height: 32, fontSize: 12 }}
+                          onClick={() => bgFileInputRef.current?.click()}
+                        >
+                          <ImageIcon size={13} />
+                          <span>{t(lang, 'themeCustomImage')}</span>
+                        </button>
+                        {customBgImage && (
+                          <button
+                            id="btn-clear-custom-bg"
+                            type="button"
+                            className="icon-btn"
+                            style={{ height: 32, minWidth: 32, border: '1px solid var(--border-strong)' }}
+                            onClick={() => onCustomBgImageChange(undefined)}
+                            title={t(lang, 'themeCustomImageClear')}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      <label className="checkbox-row" style={{ fontSize: 12, paddingTop: 2 }}>
+                        <input
+                          id="toggle-board-signature"
+                          type="checkbox"
+                          checked={showSignature}
+                          onChange={onToggleSignature}
+                        />
+                        <span>{t(lang, 'themeShowSignature')}</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <select
@@ -238,7 +401,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Play size={15} strokeWidth={1.9} />
               </button>
 
-              {/* Mobile Studio Settings Sheet Trigger (Theme, Ratio, Undo/Redo, Sound, Mind Movie) */}
+              {/* Mobile Studio Settings Sheet Trigger (12 Themes, Custom BG, Ratio, Undo/Redo, Sound, Mind Movie) */}
               <div className="mobile-settings-anchor show-mobile-only" ref={settingsRef}>
                 <button
                   id="btn-mobile-settings"
@@ -267,23 +430,51 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
 
                     <div className="mobile-settings-section">
-                      <span className="mobile-settings-label">{t(lang, 'themeLabel')}</span>
+                      <span className="mobile-settings-label">{t(lang, 'themeLabel')} (12)</span>
                       <div className="mobile-themes-row">
                         {BOARD_THEMES.map((theme) => (
                           <button
                             key={theme.id}
                             id={`mobile-theme-${theme.id}`}
                             type="button"
-                            className={`mobile-theme-pill ${themeId === theme.id ? 'active' : ''}`}
-                            onClick={() => onThemeChange(theme.id)}
+                            className={`mobile-theme-pill ${!customBgColor && !customBgImage && themeId === theme.id ? 'active' : ''}`}
+                            onClick={() => {
+                              onCustomBgColorChange(undefined);
+                              onCustomBgImageChange(undefined);
+                              onThemeChange(theme.id);
+                            }}
                           >
                             <span
                               className="theme-dot"
-                              style={{ backgroundColor: theme.swatch, width: 14, height: 14 }}
+                              style={{ backgroundColor: theme.swatch, width: 13, height: 13 }}
                             />
                             <span>{lang === 'tr' ? theme.nameTr : theme.nameEn}</span>
                           </button>
                         ))}
+                      </div>
+
+                      <div className="mobile-custom-bg-row">
+                        <label className="mobile-color-chip">
+                          <span>{t(lang, 'themeCustomColor')}</span>
+                          <input
+                            type="color"
+                            className="theme-color-picker"
+                            value={customBgColor || activeTheme.canvasBg}
+                            onChange={(e) => {
+                              onCustomBgImageChange(undefined);
+                              onCustomBgColorChange(e.target.value);
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ flex: 1, height: 30, fontSize: 11.5, padding: '0 8px' }}
+                          onClick={() => bgFileInputRef.current?.click()}
+                        >
+                          <ImageIcon size={12} />
+                          <span>{t(lang, 'themeCustomImage')}</span>
+                        </button>
                       </div>
                     </div>
 
@@ -350,6 +541,15 @@ export const TopBar: React.FC<TopBarProps> = ({
                         </button>
                       )}
                     </div>
+
+                    <label className="checkbox-row" style={{ fontSize: 12 }}>
+                      <input
+                        type="checkbox"
+                        checked={showSignature}
+                        onChange={onToggleSignature}
+                      />
+                      <span>{t(lang, 'themeShowSignature')}</span>
+                    </label>
 
                     <button
                       id="mobile-btn-mind-movie"

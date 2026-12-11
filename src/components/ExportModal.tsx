@@ -14,6 +14,7 @@ import { renderBoardToDataUrl } from '../utils/geometry';
 import {
   renderBoardToReelsVideo,
   renderWrappedStoryCard,
+  type ReelsPacing,
   type ReelsVideoResult,
 } from '../utils/videoExport';
 
@@ -33,11 +34,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onDownloaded,
 }) => {
   const [tab, setTab] = useState<ExportTab>('png');
-  const [includeSignature, setIncludeSignature] = useState(true);
+  const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState<boolean>(true);
 
   // Reels Video state
+  const [videoPacing, setVideoPacing] = useState<ReelsPacing>('cinematic');
   const [videoProgress, setVideoProgress] = useState<number>(0);
   const [videoRendering, setVideoRendering] = useState<boolean>(false);
   const [videoResult, setVideoResult] = useState<ReelsVideoResult | null>(null);
@@ -83,8 +85,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
   }, [tab, wrappedUrl, state, lang]);
 
-  const handleGenerateVideo = async () => {
+  const handleGenerateVideo = async (overridePacing?: ReelsPacing) => {
     if (videoRendering) return;
+    const chosen = overridePacing || videoPacing;
     setVideoError('');
     setVideoRendering(true);
     setVideoProgress(2);
@@ -92,7 +95,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setVideoResult(null);
 
     try {
-      const res = await renderBoardToReelsVideo(state, lang, (pct) => setVideoProgress(pct));
+      const res = await renderBoardToReelsVideo(
+        state,
+        lang,
+        (pct) => setVideoProgress(pct),
+        chosen
+      );
       setVideoResult(res);
     } catch {
       setVideoError(t(lang, 'exportVideoUnsupported'));
@@ -273,9 +281,43 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video ($0 Local MediaRecorder) */}
           {tab === 'video' && (
             <div className="video-export-stage">
-              <p className="control-hint" style={{ marginBottom: 14 }}>
+              <p className="control-hint" style={{ marginBottom: 12 }}>
                 {t(lang, 'exportVideoDesc')}
               </p>
+
+              {/* Pacing Selector: Fast 8s vs Cinematic 14s */}
+              <div className="video-pacing-bar" role="group" aria-label="Video duration">
+                <button
+                  id="video-pacing-cinematic"
+                  type="button"
+                  className={`shape-btn ${videoPacing === 'cinematic' ? 'active' : ''}`}
+                  disabled={videoRendering}
+                  onClick={() => setVideoPacing('cinematic')}
+                >
+                  {t(lang, 'exportVideoPacingCinematic')}
+                </button>
+                <button
+                  id="video-pacing-fast"
+                  type="button"
+                  className={`shape-btn ${videoPacing === 'fast' ? 'active' : ''}`}
+                  disabled={videoRendering}
+                  onClick={() => setVideoPacing('fast')}
+                >
+                  {t(lang, 'exportVideoPacingFast')}
+                </button>
+                {videoResult && !videoRendering && (
+                  <button
+                    id="btn-regenerate-reels-video"
+                    type="button"
+                    className="btn-secondary"
+                    style={{ height: 34, fontSize: 12, marginLeft: 'auto' }}
+                    onClick={() => handleGenerateVideo(videoPacing)}
+                  >
+                    <Film size={13} />
+                    <span>{t(lang, 'exportVideoRegenerateBtn')}</span>
+                  </button>
+                )}
+              </div>
 
               {videoResult ? (
                 <div className="video-preview-wrap">
@@ -311,7 +353,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         type="button"
                         className="btn-accent"
                         disabled={state.items.length === 0}
-                        onClick={handleGenerateVideo}
+                        onClick={() => handleGenerateVideo()}
                       >
                         <Film size={15} />
                         <span>{t(lang, 'exportVideoGenerateBtn')}</span>

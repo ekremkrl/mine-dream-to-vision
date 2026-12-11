@@ -1,11 +1,14 @@
 import { BOARD_RATIOS, type BoardItem, type BoardState, type Language } from '../types/board';
-import { getThemeById } from '../data/themes';
+import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
   buildStyledImageSurface,
+  computeDecorationTransforms,
+  drawCoverImage,
   drawThemeBackground,
   drawWarpedImage,
+  getTextFontSpec,
   isWarped,
   reflowItemsForRatio,
   renderBoardToDataUrl,
@@ -13,14 +16,20 @@ import {
 import { loadImage } from './storage';
 import { computeDailySky } from './astronomy';
 
+export type ReelsPacing = 'fast' | 'cinematic';
+
 function easeOutBack(x: number): number {
-  const c1 = 1.4;
+  const c1 = 1.35;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
 }
 
 function easeOutCubic(x: number): number {
   return 1 - Math.pow(1 - x, 3);
+}
+
+function easeInOutQuad(x: number): number {
+  return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
 }
 
 function drawTape(
@@ -66,6 +75,7 @@ export interface ReelsVideoResult {
   url: string;
   mimeType: string;
   extension: 'mp4' | 'webm';
+  durationSec: number;
 }
 
 function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'webm' } {
@@ -85,13 +95,15 @@ function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'we
 }
 
 /**
- * Generates an animated 9:16 vertical "2027 Making-Of Story" video (Reels / TikTok / Shorts)
+ * Generates an animated 9:16 vertical 4-Chapter "2027 Making-Of Story" video (Reels / TikTok / Shorts)
  * 100% locally in the browser using Canvas + MediaRecorder ($0 server cost).
+ * Guaranteed 8–14s cinematic pacing with continuous micro-motion so frames never collapse.
  */
 export async function renderBoardToReelsVideo(
   state: BoardState,
   lang: Language,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  pacing: ReelsPacing = 'cinematic'
 ): Promise<ReelsVideoResult> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('MediaRecorder unsupported in this browser');
@@ -102,22 +114,21 @@ export async function renderBoardToReelsVideo(
   const phoneDims = BOARD_RATIOS.phone; // 630 x 1120 -> exact 9:16
   const scaleFactor = outW / phoneDims.width;
 
-  const theme = getThemeById(state.themeId);
+  const theme = resolveBoardTheme(state);
   const reflowed =
     state.ratioId === 'phone'
       ? state.items
       : reflowItemsForRatio(state.items, state.ratioId, 'phone');
 
-  // Put regular items first (by zIndex) and save the user's Self Portrait for the dramatic finale!
+  // Regular items first (by zIndex), saving user's Self Portrait for Chapter 3 grand finale
   const normalItems = reflowed
     .filter((i) => !i.isSelfPortrait)
     .sort((a, b) => a.zIndex - b.zIndex);
   const selfItems = reflowed.filter((i) => i.isSelfPortrait);
   const ordered = [...normalItems, ...selfItems];
 
-  onProgress?.(5);
+  onProgress?.(4);
 
-  // Pre-build offscreen image surfaces once so 30fps animation stays silky smooth
   const preparedImages = new Map<
     string,
     { surface: HTMLCanvasElement; logicalW: number; logicalH: number; warped: boolean }
@@ -145,15 +156,23 @@ export async function renderBoardToReelsVideo(
         // Skip broken image gracefully
       }
     }
-    onProgress?.(5 + Math.round(((i + 1) / Math.max(1, ordered.length)) * 18));
+    onProgress?.(4 + Math.round(((i + 1) / Math.max(1, ordered.length)) * 18));
   }
 
-  // Pre-render static theme background once
+  // Pre-render static theme or custom wallpaper background once
   const bgCanvas = document.createElement('canvas');
   bgCanvas.width = outW;
   bgCanvas.height = outH;
   const bgCtx = bgCanvas.getContext('2d')!;
-  drawThemeBackground(bgCtx, theme, outW, outH);
+  drawThemeBackground(bgCtx, theme, outW, outH, state.customBgColor);
+  if (state.customBgImage) {
+    try {
+      const bgImg = await loadImage(state.customBgImage);
+      drawCoverImage(bgCtx, bgImg, outW, outH);
+    } catch {
+      // Fallback to theme background
+    }
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = outW;
@@ -164,7 +183,7 @@ export async function renderBoardToReelsVideo(
   const { mimeType, extension } = pickSupportedRecorderMime();
   const stream = canvas.captureStream(30);
   const recorder = mimeType
-    ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_600_000 })
+    ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 })
     : new MediaRecorder(stream);
 
   const chunks: BlobPart[] = [];
@@ -172,77 +191,140 @@ export async function renderBoardToReelsVideo(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
+  // 4-Chapter Story Choreography
+  const isCinematic = pacing === 'cinematic';
+  const introDurationMs = isCinematic ? 1900 : 1200;
+  const perItemGapMs = isCinematic
+    ? Math.max(850, Math.min(1350, Math.round(7200 / Math.max(1, normalItems.length))))
+    : Math.max(460, Math.min(780, Math.round(4200 / Math.max(1, normalItems.length))));
+  const itemAnimMs = isCinematic ? 920 : 640;
+
+  const normalRevealSpanMs =
+    normalItems.length > 0 ? (normalItems.length - 1) * perItemGapMs + itemAnimMs : 1200;
+  const selfChapterStartMs = introDurationMs + normalRevealSpanMs + (isCinematic ? 350 : 200);
+  const selfChapterDurMs = selfItems.length > 0 ? (isCinematic ? 2200 : 1450) : 0;
+  const outroStartMs = selfChapterStartMs + selfChapterDurMs;
+  const outroHoldMs = isCinematic ? 2700 : 1850;
+  const totalDurationMs = outroStartMs + outroHoldMs;
+  const durationSec = Math.round(totalDurationMs / 1000);
+
   const donePromise = new Promise<ReelsVideoResult>((resolve, reject) => {
     recorder.onerror = () => reject(new Error('Video recording failed'));
     recorder.onstop = () => {
       const finalType = mimeType || 'video/webm';
       const blob = new Blob(chunks, { type: finalType });
       const url = URL.createObjectURL(blob);
-      resolve({ blob, url, mimeType: finalType, extension });
+      resolve({ blob, url, mimeType: finalType, extension, durationSec });
     };
   });
 
-  // Timeline choreography (total ~8.5 seconds for crisp, snappy Reels pacing)
-  const introDurationMs = 950;
-  const staggerSpanMs = Math.min(4800, Math.max(1800, ordered.length * 520));
-  const itemAnimMs = 680;
-  const outroHoldMs = 2100;
-  const totalDurationMs = introDurationMs + staggerSpanMs + itemAnimMs + outroHoldMs;
-
-  recorder.start(200);
+  recorder.start(150);
   const startTime = performance.now();
 
   const renderFrame = (elapsedMs: number) => {
+    const progress01 = Math.min(1, elapsedMs / Math.max(1, totalDurationMs));
+
     ctx.drawImage(bgCanvas, 0, 0);
 
-    // Subtle editorial intro header in top safe zone (0..160px)
-    const headerAlpha = easeOutCubic(Math.min(1, elapsedMs / 750));
+    // Subtle continuous warm ambient shimmer so MediaRecorder keeps every frame alive
+    const shimmerX = outW * (0.35 + 0.3 * Math.sin(progress01 * Math.PI * 2));
+    const shimmerY = outH * (0.28 + 0.14 * Math.cos(progress01 * Math.PI * 1.5));
+    const amb = ctx.createRadialGradient(shimmerX, shimmerY, 20, shimmerX, shimmerY, 460);
+    amb.addColorStop(0, theme.isDark ? 'rgba(232, 202, 140, 0.08)' : 'rgba(255, 252, 244, 0.24)');
+    amb.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = amb;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header)
+    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 650));
+    const headerLiftP =
+      elapsedMs <= introDurationMs * 0.65
+        ? 0
+        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.65) / (introDurationMs * 0.45)));
+
+    const titleCenterY = 580 + (122 - 580) * headerLiftP;
+    const eyebrowY = titleCenterY - 52;
+    const titleSize = 72 + (46 - 72) * headerLiftP;
+
     ctx.save();
-    ctx.globalAlpha = headerAlpha;
+    ctx.globalAlpha = introFadeIn;
     ctx.fillStyle = theme.mutedInk;
-    ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`MINE · DREAM TO VISION`, outW / 2, 74);
+    ctx.fillText('MINE · DREAM TO VISION', outW / 2, eyebrowY);
 
     ctx.fillStyle = theme.inkColor;
-    ctx.font = '400 50px "Instrument Serif", Georgia, serif';
-    ctx.fillText(state.title || `MINE ${state.year}`, outW / 2, 128);
+    ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
+    ctx.fillText(state.title || `MINE ${state.year}`, outW / 2, titleCenterY, outW - 76);
+
+    // Subtitle visible during Intro Chapter only
+    if (headerLiftP < 0.95) {
+      ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
+      ctx.fillStyle = theme.mutedInk;
+      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+      const subText =
+        lang === 'tr'
+          ? `${state.year} Hayal Panom · ${ordered.length} Vizyon`
+          : `My ${state.year} Vision Board · ${ordered.length} Visuals`;
+      ctx.fillText(subText, outW / 2, titleCenterY + 54);
+    }
     ctx.restore();
 
-    // Scale logical 630x1120 board into 720x1280 video canvas
+    // Subtle Ken Burns gentle breathing scale during Chapter 4 Outro Hold
+    const outroP = elapsedMs > outroStartMs ? Math.min(1, (elapsedMs - outroStartMs) / outroHoldMs) : 0;
+    const boardBreath = 1 + 0.018 * easeInOutQuad(outroP);
+
     ctx.save();
+    ctx.translate(outW / 2, outH / 2);
+    ctx.scale(boardBreath, boardBreath);
+    ctx.translate(-outW / 2, -outH / 2);
     ctx.scale(scaleFactor, scaleFactor);
 
-    const count = ordered.length;
-    for (let idx = 0; idx < count; idx++) {
+    let activeCaption: string | null = null;
+    let activeCaptionAlpha = 0;
+
+    for (let idx = 0; idx < ordered.length; idx++) {
       const item = ordered[idx];
-      const itemStart =
-        introDurationMs +
-        (count > 1 ? (idx / (count - 1)) * staggerSpanMs : 0) +
-        (item.isSelfPortrait ? 280 : 0);
+      const isSelf = Boolean(item.isSelfPortrait);
+      const itemStart = isSelf
+        ? selfChapterStartMs
+        : introDurationMs + idx * perItemGapMs;
+      const dur = isSelf ? Math.min(1300, selfChapterDurMs * 0.65) : itemAnimMs;
 
       if (elapsedMs < itemStart) continue;
 
-      const p = Math.min(1, (elapsedMs - itemStart) / itemAnimMs);
-      const scaleAnim = 0.72 + 0.28 * easeOutBack(p);
-      const alphaAnim = easeOutCubic(Math.min(1, p * 1.4));
-      const yLift = (1 - easeOutCubic(p)) * 34;
+      const p = Math.min(1, (elapsedMs - itemStart) / dur);
+      const scaleAnim = (isSelf ? 0.66 : 0.74) + (isSelf ? 0.34 : 0.26) * easeOutBack(p);
+      const alphaAnim = easeOutCubic(Math.min(1, p * 1.35));
+      const yLift = (1 - easeOutCubic(p)) * (isSelf ? 44 : 30);
+
+      // Track currently landing goal caption pill during Chapters 2 & 3
+      const captionWindow = isSelf ? selfChapterDurMs : perItemGapMs * 0.92;
+      const sinceStart = elapsedMs - itemStart;
+      if (sinceStart >= 0 && sinceStart < captionWindow && (item.goalTitle || isSelf)) {
+        const inA = Math.min(1, sinceStart / 260);
+        const outA = Math.min(1, (captionWindow - sinceStart) / 260);
+        activeCaption = item.goalTitle || (lang === 'tr' ? '2027’nin Başrolü' : 'Stepping Into 2027');
+        activeCaptionAlpha = Math.max(0, Math.min(inA, outA));
+      }
 
       const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
       const visualH = item.height + bottomExtra;
       const cx = item.x + item.width / 2;
       const cy = item.y + visualH / 2 + yLift;
 
-      // Golden bloom behind Self Portrait grand finale
-      if (item.isSelfPortrait) {
+      // Golden breathing bloom behind Self Portrait grand finale (Chapter 3)
+      if (isSelf) {
+        const pulse = 1 + 0.08 * Math.sin((elapsedMs - itemStart) / 360);
         ctx.save();
-        ctx.globalAlpha = alphaAnim * 0.42;
-        const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(item.width, visualH) * 0.85);
+        ctx.globalAlpha = alphaAnim * 0.48;
+        const r = Math.max(item.width, visualH) * 0.92 * pulse;
+        const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, r);
         glow.addColorStop(0, '#E8CA8C');
         glow.addColorStop(1, 'rgba(232, 202, 140, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(cx, cy, Math.max(item.width, visualH) * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -250,7 +332,7 @@ export async function renderBoardToReelsVideo(
       ctx.save();
       ctx.globalAlpha = alphaAnim;
       ctx.translate(cx, cy);
-      ctx.rotate(((item.rotation + (1 - easeOutCubic(p)) * -6) * Math.PI) / 180);
+      ctx.rotate(((item.rotation + (1 - easeOutCubic(p)) * -5.5) * Math.PI) / 180);
       ctx.scale(scaleAnim, scaleAnim);
       ctx.translate(-item.width / 2, -visualH / 2);
 
@@ -270,15 +352,14 @@ export async function renderBoardToReelsVideo(
           }
           ctx.shadowColor = 'transparent';
 
-          const topMidX = ((item.corners[0].x + item.corners[1].x) / 2) * item.width;
-          const topMidY = ((item.corners[0].y + item.corners[1].y) / 2) * visualH;
+          const deco = computeDecorationTransforms(item.corners, item.width, visualH);
           if (item.decoration === 'tape-top') {
-            drawTape(ctx, topMidX, topMidY + 2, 74, 20, -2.5, item.tapeColor);
+            drawTape(ctx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor);
           } else if (item.decoration === 'tape-corners') {
-            drawTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * visualH + 10, 56, 16, -38, item.tapeColor);
-            drawTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * visualH + 10, 56, 16, 38, item.tapeColor);
+            drawTape(ctx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor);
+            drawTape(ctx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor);
           } else if (item.decoration === 'pin') {
-            drawPin(ctx, topMidX, topMidY + 12);
+            drawPin(ctx, deco.pin.x, deco.pin.y);
           }
 
           if (item.isSelfPortrait) {
@@ -330,20 +411,14 @@ export async function renderBoardToReelsVideo(
           ctx.fill();
         }
         const size = item.fontSize || 24;
-        const family =
-          item.fontFamily === 'serif'
-            ? '"Instrument Serif", Georgia, serif'
-            : item.fontFamily === 'handwriting'
-            ? '"Caveat", cursive'
-            : '"Plus Jakarta Sans", sans-serif';
-        ctx.font = `${item.fontFamily === 'sans' ? '600' : '400'} ${size}px ${family}`;
+        const fontSpec = getTextFontSpec(item.fontFamily);
+        ctx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
         ctx.fillStyle =
           item.textColor ||
           (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        // Multi-line word wrap matching 2x PNG export
         const words = item.text.split(' ');
         const lines: string[] = [];
         let current = '';
@@ -371,17 +446,37 @@ export async function renderBoardToReelsVideo(
 
     ctx.restore();
 
-    // Footer mantra & signature reveal near the end
-    const mantraStart = introDurationMs + staggerSpanMs + 250;
-    if (elapsedMs >= mantraStart) {
-      const mp = easeOutCubic(Math.min(1, (elapsedMs - mantraStart) / 700));
+    // Floating Goal Spotlight Pill during Chapters 2 & 3 (before Outro Mantra appears)
+    if (activeCaption && activeCaptionAlpha > 0.02 && elapsedMs < outroStartMs) {
+      ctx.save();
+      ctx.globalAlpha = activeCaptionAlpha;
+      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+      const label = `✦  ${activeCaption}`;
+      const pillW = Math.min(outW - 72, ctx.measureText(label).width + 44);
+      const pillH = 44;
+      const px = (outW - pillW) / 2;
+      const py = outH - 110;
+      ctx.fillStyle = theme.isDark ? 'rgba(248, 244, 236, 0.14)' : 'rgba(24, 24, 27, 0.82)';
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, 22);
+      ctx.fill();
+      ctx.fillStyle = '#FAF6EE';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, outW / 2, py + pillH / 2 + 1, pillW - 28);
+      ctx.restore();
+    }
+
+    // CHAPTER 4: Footer Mantra & Signature Reveal
+    if (elapsedMs >= outroStartMs) {
+      const mp = easeOutCubic(Math.min(1, (elapsedMs - outroStartMs) / 800));
       ctx.save();
       ctx.globalAlpha = mp;
       if (state.personalMantra) {
-        ctx.font = 'italic 26px "Instrument Serif", Georgia, serif';
+        ctx.font = 'italic 28px "Instrument Serif", Georgia, serif';
         ctx.fillStyle = theme.inkColor;
         ctx.textAlign = 'center';
-        ctx.fillText(`“${state.personalMantra}”`, outW / 2, outH - 72, outW - 72);
+        ctx.fillText(`“${state.personalMantra}”`, outW / 2, outH - 76, outW - 72);
       }
       ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = theme.mutedInk;
@@ -389,13 +484,19 @@ export async function renderBoardToReelsVideo(
       ctx.fillText(`MINE · Dream to Vision ${state.year}`, outW / 2, outH - 34);
       ctx.restore();
     }
+
+    // Sleek 3px top Story progress bar (continuously animates every frame -> prevents frame drops)
+    ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(24,24,27,0.1)';
+    ctx.fillRect(24, 18, outW - 48, 3);
+    ctx.fillStyle = theme.isDark ? '#E8CA8C' : '#18181B';
+    ctx.fillRect(24, 18, (outW - 48) * progress01, 3);
   };
 
   await new Promise<void>((resolve) => {
     const tick = () => {
       const elapsed = performance.now() - startTime;
       renderFrame(elapsed);
-      onProgress?.(23 + Math.min(75, Math.round((elapsed / totalDurationMs) * 75)));
+      onProgress?.(22 + Math.min(76, Math.round((elapsed / totalDurationMs) * 76)));
       if (elapsed >= totalDurationMs) {
         resolve();
         return;
@@ -422,7 +523,7 @@ export async function renderWrappedStoryCard(
 ): Promise<string> {
   const W = 1080;
   const H = 1920;
-  const theme = getThemeById(state.themeId);
+  const theme = resolveBoardTheme(state);
   const sky = computeDailySky(new Date());
 
   const boardPngUrl = await renderBoardToDataUrl(state, lang, {
@@ -437,19 +538,16 @@ export async function renderWrappedStoryCard(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
-  // Rich warm editorial background
-  drawThemeBackground(ctx, theme, W, H);
+  drawThemeBackground(ctx, theme, W, H, state.customBgColor);
 
-  // Subtle decorative editorial frame border
   ctx.strokeStyle = theme.isDark ? 'rgba(243,238,227,0.18)' : 'rgba(24,24,27,0.12)';
   ctx.lineWidth = 2;
   ctx.strokeRect(42, 42, W - 84, H - 84);
 
-  // Header
   ctx.fillStyle = theme.mutedInk;
   ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`MINE · DREAM TO VISION`, W / 2, 128);
+  ctx.fillText('MINE · DREAM TO VISION', W / 2, 128);
 
   ctx.fillStyle = theme.inkColor;
   ctx.font = '400 76px "Instrument Serif", Georgia, serif';
@@ -459,10 +557,10 @@ export async function renderWrappedStoryCard(
     218
   );
 
-  // Framed Board Miniature
   const maxBoxW = 920;
   const maxBoxH = 920;
-  const bAspect = (boardImg.naturalWidth || boardImg.width) / Math.max(1, boardImg.naturalHeight || boardImg.height);
+  const bAspect =
+    (boardImg.naturalWidth || boardImg.width) / Math.max(1, boardImg.naturalHeight || boardImg.height);
   let drawW = maxBoxW;
   let drawH = drawW / bAspect;
   if (drawH > maxBoxH) {
@@ -488,7 +586,6 @@ export async function renderWrappedStoryCard(
   ctx.drawImage(boardImg, bx, by, drawW, drawH);
   ctx.restore();
 
-  // Stats Row
   const goalCount = state.items.filter((i) => i.type === 'image').length;
   const achievedCount = state.items.filter((i) => i.achieved).length;
   const doneSteps = state.monthlySteps.filter((s) => s.completed).length;
@@ -524,7 +621,6 @@ export async function renderWrappedStoryCard(
     ctx.fillText(st.label, sx + cardW / 2, statsY + 108);
   });
 
-  // Top Focus Categories pills
   const uniqueCats = Array.from(
     new Set(state.items.map((i) => i.goalCategory).filter(Boolean))
   ).slice(0, 4);
@@ -538,16 +634,16 @@ export async function renderWrappedStoryCard(
     ctx.fillText(labelLine, W / 2, pillY, W - 120);
   }
 
-  // Personal Mantra
   const mantraText =
     state.personalMantra ||
-    (lang === 'tr' ? 'Hayallerimi kendi ellerimle gerçeğe dönüştürüyorum.' : 'Shaping my 2027 vision with calm clarity.');
+    (lang === 'tr'
+      ? 'Hayallerimi kendi ellerimle gerçeğe dönüştürüyorum.'
+      : 'Shaping my 2027 vision with calm clarity.');
   ctx.fillStyle = theme.inkColor;
   ctx.font = 'italic 44px "Instrument Serif", Georgia, serif';
   ctx.textAlign = 'center';
   ctx.fillText(`“${mantraText}”`, W / 2, 1610, W - 150);
 
-  // Subtle Cosmic Sign Badge
   if (state.astro.enabled) {
     const signInfo = ZODIAC_META[state.astro.zodiacSign];
     const moonInfo = ZODIAC_META[sky.moon.sign];
@@ -560,7 +656,6 @@ export async function renderWrappedStoryCard(
     );
   }
 
-  // Brand footer
   ctx.fillStyle = theme.mutedInk;
   ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('ekremkrl.github.io/mine-dream-to-vision', W / 2, 1824);

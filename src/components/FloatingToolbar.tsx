@@ -43,6 +43,7 @@ interface FloatingToolbarProps {
   onResetCorners: () => void;
   onOpenCutout: () => void;
   onOpenGoalModal: () => void;
+  onFocusPolaroidCaption: () => void;
   onUpdateSelected: (patch: Partial<BoardItem>) => void;
   onMoveLayer: (dir: 'up' | 'down') => void;
   onDeleteSelected: () => void;
@@ -67,6 +68,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onResetCorners,
   onOpenCutout,
   onOpenGoalModal,
+  onFocusPolaroidCaption,
   onUpdateSelected,
   onMoveLayer,
   onDeleteSelected,
@@ -202,6 +204,18 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 <Frame size={14} strokeWidth={1.7} />
                 <span>{borderLabel(selectedItem.borderStyle)}</span>
               </button>
+
+              {selectedItem.borderStyle === 'polaroid' && (
+                <button
+                  id="btn-polaroid-caption"
+                  type="button"
+                  className="inspector-btn active-soft"
+                  onClick={onFocusPolaroidCaption}
+                >
+                  <Type size={13} strokeWidth={1.9} />
+                  <span>{t(lang, 'polaroidCaptionBtn')}</span>
+                </button>
+              )}
 
               <button
                 id="btn-toggle-shadow"

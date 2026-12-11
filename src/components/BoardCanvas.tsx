@@ -7,10 +7,16 @@ import {
   type Language,
   type QuadCorners,
 } from '../types/board';
-import { getThemeById } from '../data/themes';
+import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
-import { buildStyledImageSurface, drawWarpedImage, isWarped } from '../utils/geometry';
+import {
+  buildStyledImageSurface,
+  computeDecorationTransforms,
+  drawWarpedImage,
+  getTextFontSpec,
+  isWarped,
+} from '../utils/geometry';
 import { loadImage } from '../utils/storage';
 
 interface WarpedPreviewProps {
@@ -105,6 +111,8 @@ interface BoardCanvasProps {
   selectedId: string | null;
   flippedId: string | null;
   warpMode: boolean;
+  captionFocusId?: string | null;
+  onCaptionFocusHandled?: () => void;
   onSelect: (id: string | null) => void;
   onToggleFlipCard: (id: string | null) => void;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
@@ -120,6 +128,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   selectedId,
   flippedId,
   warpMode,
+  captionFocusId,
+  onCaptionFocusHandled,
   onSelect,
   onToggleFlipCard,
   onUpdateItem,
@@ -149,8 +159,18 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   } | null>(null);
 
   const dims = BOARD_RATIOS[state.ratioId];
-  const theme = getThemeById(state.themeId);
+  const theme = resolveBoardTheme(state);
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+
+  useEffect(() => {
+    if (!captionFocusId) return;
+    const input = document.getElementById(`polaroid-caption-input-${captionFocusId}`) as HTMLInputElement | null;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+    onCaptionFocusHandled?.();
+  }, [captionFocusId, onCaptionFocusHandled]);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -463,13 +483,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         <div
           ref={stageRef}
           id="vision-board-stage"
-          className={`board-stage-frame board-texture-${theme.texture}`}
+          className={`board-stage-frame ${state.customBgColor ? '' : `board-texture-${theme.texture}`}`}
           style={{
             width: dims.width,
             height: dims.height,
             transform: `scale(${scale})`,
             transformOrigin: 'top left',
             color: theme.inkColor,
+            backgroundColor: state.customBgColor || undefined,
           }}
           onPointerDown={(e) => {
             if (e.target === e.currentTarget) {
@@ -478,6 +499,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             }
           }}
         >
+          {/* Optional Custom Wallpaper Background Photo */}
+          {state.customBgImage && (
+            <img
+              src={state.customBgImage}
+              alt=""
+              className="board-custom-bg-img"
+              draggable={false}
+              aria-hidden="true"
+            />
+          )}
+
           {/* Magnetic Snap Alignment Guides */}
           {snapGuideX !== null && (
             <div
@@ -534,6 +566,18 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           )}
 
+          {/* Subtle Corner Watermark & Personal Mantra sit cleanly BEHIND board items */}
+          {state.personalMantra && (
+            <div className="board-mantra-bar" style={{ color: theme.mutedInk }}>
+              “{state.personalMantra}”
+            </div>
+          )}
+          {state.showSignature !== false && (
+            <div className="board-signature" style={{ color: theme.mutedInk }}>
+              MINE · Dream to Vision {state.year}
+            </div>
+          )}
+
           {/* Render All Vision Board Items */}
           {sortedItems.map((item) => {
             const isSelected = selectedId === item.id;
@@ -560,18 +604,45 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 ? 'item-shadow-on'
                 : '';
 
+            // Dynamic corner-tracked tape/pin anchors matching warped quad boundaries 1:1
+            const deco =
+              item.type === 'image'
+                ? computeDecorationTransforms(item.corners, item.width, visualHeight)
+                : null;
+
+            // Smart edge-clamping when 3D card is flipped so backside NEVER clips outside board edges
+            let renderLeft = item.x;
+            let renderTop = item.y;
+            if (isFlipped) {
+              const backW = Math.max(item.width, 252);
+              const backH = Math.max(visualHeight, 264);
+              const pad = 18;
+              const rawCx = item.x + item.width / 2;
+              const rawCy = item.y + visualHeight / 2;
+              const minCx = Math.min(dims.width / 2, backW / 2 + pad);
+              const maxCx = Math.max(dims.width / 2, dims.width - backW / 2 - pad);
+              const minCy = Math.min(dims.height / 2, backH / 2 + pad);
+              const maxCy = Math.max(dims.height / 2, dims.height - backH / 2 - pad);
+              const clampedCx = Math.max(minCx, Math.min(maxCx, rawCx));
+              const clampedCy = Math.max(minCy, Math.min(maxCy, rawCy));
+              renderLeft = Math.round(clampedCx - item.width / 2);
+              renderTop = Math.round(clampedCy - visualHeight / 2);
+            }
+
+            const textFontSpec = item.type === 'text' ? getTextFontSpec(item.fontFamily) : null;
+
             return (
               <div
                 key={item.id}
                 id={`board-item-${item.id}`}
-                className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''}`}
+                className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''} ${isFlipped ? 'is-flipped-item' : ''}`}
                 style={{
-                  left: item.x,
-                  top: item.y,
+                  left: renderLeft,
+                  top: renderTop,
                   width: item.width,
                   height: visualHeight,
                   transform: `rotate(${isFlipped ? 0 : item.rotation}deg)`,
-                  zIndex: isFlipped ? 500 : item.zIndex,
+                  zIndex: isFlipped ? 500 : (item.zIndex || 1) + 4,
                 }}
                 onPointerDown={(e) => startMove(e, item)}
                 onDoubleClick={(e) => {
@@ -583,27 +654,52 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   }
                 }}
               >
-                {/* Decorative Washi Tape (6 Colors) / Push Pin */}
-                {!isFlipped && item.type === 'image' && item.decoration === 'tape-top' && (
+                {/* Decorative Washi Tape (6 Colors) / Push Pin dynamically tracking warped corners */}
+                {!isFlipped && deco && item.type === 'image' && item.decoration === 'tape-top' && (
                   <div
                     className="deco-tape-top"
-                    style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                    style={{
+                      left: deco.topTape.x,
+                      top: deco.topTape.y,
+                      transform: `translate(-50%, -50%) rotate(${deco.topTape.angleDeg}deg)`,
+                      background: tapePalette.fill,
+                      borderColor: tapePalette.border,
+                    }}
                   />
                 )}
-                {!isFlipped && item.type === 'image' && item.decoration === 'tape-corners' && (
+                {!isFlipped && deco && item.type === 'image' && item.decoration === 'tape-corners' && (
                   <>
                     <div
                       className="deco-tape-left"
-                      style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                      style={{
+                        left: deco.leftTape.x,
+                        top: deco.leftTape.y,
+                        transform: `translate(-50%, -50%) rotate(${deco.leftTape.angleDeg}deg)`,
+                        background: tapePalette.fill,
+                        borderColor: tapePalette.border,
+                      }}
                     />
                     <div
                       className="deco-tape-right"
-                      style={{ background: tapePalette.fill, borderColor: tapePalette.border }}
+                      style={{
+                        left: deco.rightTape.x,
+                        top: deco.rightTape.y,
+                        transform: `translate(-50%, -50%) rotate(${deco.rightTape.angleDeg}deg)`,
+                        background: tapePalette.fill,
+                        borderColor: tapePalette.border,
+                      }}
                     />
                   </>
                 )}
-                {!isFlipped && item.type === 'image' && item.decoration === 'pin' && (
-                  <div className="deco-pin" />
+                {!isFlipped && deco && item.type === 'image' && item.decoration === 'pin' && (
+                  <div
+                    className="deco-pin"
+                    style={{
+                      left: deco.pin.x,
+                      top: deco.pin.y,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                  />
                 )}
 
                 {/* Image Item with 3D Flip-the-Photo Backside */}
@@ -642,8 +738,26 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           />
                         )}
 
-                        {item.borderStyle === 'polaroid' && !itemWarped && item.caption && (
-                          <div className="polaroid-caption-line">{item.caption}</div>
+                        {/* Directly click-to-edit Polaroid caption strip */}
+                        {item.borderStyle === 'polaroid' && !itemWarped && !isFlipped && (
+                          <input
+                            id={`polaroid-caption-input-${item.id}`}
+                            type="text"
+                            className={`polaroid-caption-input ${isSelected ? 'is-selected' : ''}`}
+                            value={item.caption || ''}
+                            placeholder={isSelected ? t(lang, 'polaroidInlinePlaceholder') : ''}
+                            maxLength={48}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              onSelect(item.id);
+                            }}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                            onChange={(e) =>
+                              onUpdateItem(item.id, { caption: e.target.value }, false)
+                            }
+                            onBlur={() => onUpdateItem(item.id, {}, true)}
+                            aria-label={t(lang, 'polaroidCaptionBtn')}
+                          />
                         )}
                       </div>
 
@@ -696,8 +810,25 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   </div>
                 )}
 
+                {/* Inline caption input pill for Warped Polaroids when selected */}
+                {!isFlipped && item.type === 'image' && item.borderStyle === 'polaroid' && itemWarped && isSelected && (
+                  <input
+                    id={`polaroid-caption-input-${item.id}`}
+                    type="text"
+                    className="polaroid-warped-caption-editor"
+                    value={item.caption || ''}
+                    placeholder={t(lang, 'polaroidInlinePlaceholder')}
+                    maxLength={48}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onChange={(e) => onUpdateItem(item.id, { caption: e.target.value }, false)}
+                    onBlur={() => onUpdateItem(item.id, {}, true)}
+                    aria-label={t(lang, 'polaroidCaptionBtn')}
+                  />
+                )}
+
                 {/* Text / Affirmation Item Content */}
-                {item.type === 'text' && (
+                {item.type === 'text' && textFontSpec && (
                   <div
                     style={{
                       width: '100%',
@@ -725,14 +856,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           : item.textBg === 'paper'
                           ? '#1C1B18'
                           : theme.inkColor),
-                      fontFamily:
-                        item.fontFamily === 'serif'
-                          ? 'var(--font-serif)'
-                          : item.fontFamily === 'handwriting'
-                          ? 'var(--font-hand)'
-                          : 'var(--font-sans)',
+                      fontFamily: textFontSpec.cssFamily,
                       fontSize: item.fontSize || 28,
-                      fontWeight: item.fontFamily === 'sans' ? 600 : 400,
+                      fontWeight: Number(textFontSpec.weight),
+                      letterSpacing: textFontSpec.letterSpacing,
                       lineHeight: 1.2,
                     }}
                   >
@@ -821,16 +948,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               </div>
             );
           })}
-
-          {/* Personal Mantra & Minimal Signature */}
-          {state.personalMantra && (
-            <div className="board-mantra-bar" style={{ color: theme.mutedInk }}>
-              “{state.personalMantra}”
-            </div>
-          )}
-          <div className="board-signature" style={{ color: theme.mutedInk }}>
-            MINE · Dream to Vision {state.year}
-          </div>
 
           {/* Drag-and-Drop Overlay */}
           {isDraggingFile && (

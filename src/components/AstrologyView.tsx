@@ -3,7 +3,6 @@ import { CalendarPlus, Compass, Eye, EyeOff, Moon, Sparkles } from 'lucide-react
 import type {
   AstroProfile,
   BoardItem,
-  GoalCategory,
   Language,
   ZodiacSignId,
 } from '../types/board';
@@ -65,27 +64,16 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     [astro.birthDate, astro.birthTime, astro.birthCityId]
   );
 
-  const boardCategories = useMemo<GoalCategory[]>(
-    () => items.filter((i) => i.goalCategory).map((i) => i.goalCategory!),
-    [items]
-  );
-
-  const sampleGoalTitles = useMemo<string[]>(
-    () => items.filter((i) => i.goalTitle).map((i) => i.goalTitle!),
-    [items]
-  );
-
   const guidance = useMemo(
     () =>
       generatePersonalizedGuidance(
         sky,
         astro.zodiacSign,
-        boardCategories,
+        items,
         lang,
-        sampleGoalTitles,
         ascendant?.sign
       ),
-    [sky, astro.zodiacSign, boardCategories, lang, sampleGoalTitles, ascendant]
+    [sky, astro.zodiacSign, items, lang, ascendant]
   );
 
   const handleBirthDateChange = (val: string) => {
@@ -302,30 +290,39 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                   </div>
                 </div>
 
-                <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-                  <div>
-                    <strong>{t(lang, 'astroNextNewMoon')}:</strong> {sky.nextNewMoonDate}
+                <div className="lunar-dates-list">
+                  <div className="lunar-date-row">
+                    <span className="lunar-date-label">{t(lang, 'astroNextNewMoon')}</span>
+                    <strong className="lunar-date-val">{sky.nextNewMoonDate}</strong>
                   </div>
-                  <div>
-                    <strong>{t(lang, 'astroNextFullMoon')}:</strong> {sky.nextFullMoonDate}
+                  <div className="lunar-date-row">
+                    <span className="lunar-date-label">{t(lang, 'astroNextFullMoon')}</span>
+                    <strong className="lunar-date-val">{sky.nextFullMoonDate}</strong>
                   </div>
                 </div>
               </section>
             </div>
 
-            {/* Right Column: Personalized Cosmic Alignment Score + Retro Alert + Daily Action */}
+            {/* Right Column: Real Whole-Sign House Transit + Cosmic Alignment Score + Retro Alert + Daily Action */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <section className="astro-hero-card">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                  <div className="astro-eyebrow">{guidance.aspectBadge}</div>
+                  <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
                   <div className="cosmic-score-pill" id="cosmic-alignment-score">
                     <span>{t(lang, 'astroAlignmentScore')}:</span>
                     <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
                   </div>
                 </div>
 
-                <h2 className="astro-headline">{guidance.headline}</h2>
-                <p className="astro-body">{guidance.body}</p>
+                <div className="astro-house-strip" id="astro-house-strip">
+                  <span className="astro-house-pill">{guidance.houseThemeLabel}</span>
+                  <span className="astro-house-system">
+                    {guidance.usedRisingAnchor ? t(lang, 'astroHouseSystemRising') : t(lang, 'astroHouseSystemSun')}
+                  </span>
+                </div>
+
+                <h2 className="astro-headline" id="astro-headline">{guidance.headline}</h2>
+                <p className="astro-body" id="astro-body">{guidance.body}</p>
 
                 {guidance.retroNote && (
                   <div className="astro-retro-banner" id="astro-retro-banner">
@@ -336,6 +333,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>
                   <span
+                    id="astro-lucky-category"
                     style={{
                       padding: '4px 12px',
                       borderRadius: 999,
@@ -354,7 +352,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     <Compass size={14} />
                     <span>{t(lang, 'astroActionTip')}</span>
                   </div>
-                  <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                  <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
                     {guidance.actionTip}
                   </p>
                 </div>

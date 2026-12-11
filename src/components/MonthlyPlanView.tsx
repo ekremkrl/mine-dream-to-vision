@@ -144,36 +144,58 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                 )}
 
                 <div className="step-list">
-                  {monthSteps.map((step) => (
-                    <div key={step.id} className={`step-row ${step.completed ? 'done' : ''}`}>
-                      <button
-                        type="button"
-                        className="step-toggle-area"
-                        onClick={() => onToggleStep(step.id)}
-                      >
-                        <span className={`step-check ${step.completed ? 'checked' : ''}`}>
-                          {step.completed && <Check size={12} strokeWidth={2.8} />}
-                        </span>
-                        <span className="step-text">
-                          <span
-                            className="cat-dot"
-                            style={{ backgroundColor: CATEGORY_LABELS[step.category].color }}
-                          />
-                          {step.title}
-                        </span>
-                      </button>
+                  {monthSteps.map((step) => {
+                    const catInfo = CATEGORY_LABELS[step.category];
+                    const sourceLabel =
+                      step.source === 'board-target'
+                        ? t(lang, 'planBadgeBoardTarget')
+                        : step.source === 'board-prep' || step.source === 'board-review'
+                        ? t(lang, 'planBadgeBoardPrep')
+                        : step.source === 'custom'
+                        ? t(lang, 'planBadgeCustom')
+                        : t(lang, 'planBadgeRhythm');
 
-                      <button
-                        type="button"
-                        className="step-delete-btn"
-                        onClick={() => onDeleteStep(step.id)}
-                        title={t(lang, 'deleteItem')}
-                        aria-label={t(lang, 'deleteItem')}
+                    return (
+                      <div
+                        key={step.id}
+                        className={`step-row ${step.completed ? 'done' : ''}`}
+                        style={{ borderLeftColor: catInfo.color }}
                       >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
+                        <button
+                          type="button"
+                          className="step-toggle-area"
+                          onClick={() => onToggleStep(step.id)}
+                        >
+                          <span className={`step-check ${step.completed ? 'checked' : ''}`}>
+                            {step.completed && <Check size={12} strokeWidth={2.8} />}
+                          </span>
+                          <span className="step-body-col">
+                            <span className="step-text">{step.title}</span>
+                            <span className="step-meta-row">
+                              <span
+                                className="step-source-tag"
+                                style={{ color: catInfo.color }}
+                              >
+                                {catInfo[lang]}
+                              </span>
+                              <span className="step-source-sep">·</span>
+                              <span className="step-source-kind">{sourceLabel}</span>
+                            </span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="step-delete-btn"
+                          onClick={() => onDeleteStep(step.id)}
+                          title={t(lang, 'deleteItem')}
+                          aria-label={t(lang, 'deleteItem')}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <form className="step-add-form" onSubmit={(e) => handleAdd(e, monthNum)}>

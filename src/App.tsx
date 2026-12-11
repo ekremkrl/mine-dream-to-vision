@@ -13,6 +13,7 @@ import {
   type WorkspaceState,
 } from './types/board';
 import { buildSampleBoardItems } from './data/samples';
+import { resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
 import type { EditorialSticker } from './data/stickers';
 import { t } from './i18n/translations';
@@ -111,6 +112,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [warpMode, setWarpMode] = useState(false);
+  const [captionFocusId, setCaptionFocusId] = useState<string | null>(null);
 
   // Modals
   const [showGallery, setShowGallery] = useState(false);
@@ -156,12 +158,22 @@ export function App() {
     }
   }, [lang]);
 
-  // Load persisted workspace (or auto-migrate V1.0 board) on startup
+  // Load persisted workspace (or auto-migrate V1.0/V2.0 board & legacy plan steps) on startup
   useEffect(() => {
+    const initialLang = detectInitialLang();
     loadWorkspaceFromDB()
       .then((saved) => {
         if (saved && saved.boards.length > 0) {
-          setWorkspace(saved);
+          const upgradedBoards = saved.boards.map((b) => {
+            const needsPlanUpgrade =
+              b.monthlySteps.length === 0 || b.monthlySteps.some((s) => !s.source);
+            if (!needsPlanUpgrade) return b;
+            return {
+              ...b,
+              monthlySteps: generateMonthlyPlanFromBoard(b.items, initialLang, b.monthlySteps),
+            };
+          });
+          setWorkspace({ ...saved, boards: upgradedBoards });
         }
       })
       .finally(() => setHydrated(true));
@@ -854,7 +866,15 @@ export function App() {
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenMindMovie={() => setShowMindMovie(true)}
         themeId={state.themeId}
+        customBgColor={state.customBgColor}
+        customBgImage={state.customBgImage}
+        showSignature={state.showSignature !== false}
         onThemeChange={(id: BoardThemeId) => updateActiveBoard((prev) => ({ ...prev, themeId: id }))}
+        onCustomBgColorChange={(color) => updateActiveBoard((prev) => ({ ...prev, customBgColor: color }))}
+        onCustomBgImageChange={(img) => updateActiveBoard((prev) => ({ ...prev, customBgImage: img }))}
+        onToggleSignature={() =>
+          updateActiveBoard((prev) => ({ ...prev, showSignature: prev.showSignature === false }))
+        }
         ratioId={state.ratioId}
         onRatioChange={handleRatioChange}
         showClockGuide={state.showClockSafeZone}
@@ -895,6 +915,8 @@ export function App() {
             selectedId={selectedId}
             flippedId={flippedId}
             warpMode={warpMode}
+            captionFocusId={captionFocusId}
+            onCaptionFocusHandled={() => setCaptionFocusId(null)}
             onSelect={(id) => {
               setSelectedId(id);
               if (id !== selectedId) {
@@ -942,6 +964,12 @@ export function App() {
             }}
             onOpenCutout={() => setShowCutout(true)}
             onOpenGoalModal={() => setShowGoalModal(true)}
+            onFocusPolaroidCaption={() => {
+              if (!selectedItem) return;
+              setFlippedId(null);
+              setWarpMode(false);
+              setCaptionFocusId(selectedItem.id);
+            }}
             onUpdateSelected={(patch) => {
               if (selectedItem) handleUpdateItem(selectedItem.id, patch, true);
             }}
@@ -993,6 +1021,10 @@ export function App() {
           onAddPhoto={handleAddInspirationPhoto}
           onAddSticker={handleAddSticker}
           onAddCustomUrl={handleAddCustomUrl}
+          onAddFiles={(files) => {
+            addUploadedFiles(files);
+            triggerToast(t(lang, 'galleryPasteClipboardSuccess'));
+          }}
           onLoadFullPreset={handleLoadFullSampleBoard}
         />
       )}
@@ -1054,6 +1086,7 @@ export function App() {
       {showAddText && (
         <AddTextModal
           lang={lang}
+          theme={resolveBoardTheme(state)}
           onClose={() => setShowAddText(false)}
           onAdd={handleAddTextItem}
         />

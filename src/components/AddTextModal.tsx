@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { Type, X } from 'lucide-react';
-import type { BoardItem, Language } from '../types/board';
+import type { BoardItem, Language, TextFontFamily } from '../types/board';
+import type { BoardTheme } from '../data/themes';
 import { t } from '../i18n/translations';
+import { getTextFontSpec } from '../utils/geometry';
 
 interface AddTextModalProps {
   lang: Language;
+  theme: BoardTheme;
   onClose: () => void;
   onAdd: (payload: {
     text: string;
-    fontFamily: NonNullable<BoardItem['fontFamily']>;
+    fontFamily: TextFontFamily;
     textBg: NonNullable<BoardItem['textBg']>;
     textColor?: string;
     fontSize?: number;
@@ -24,25 +27,47 @@ const TEXT_COLORS = [
   { id: 'forest', value: '#3E5B45', swatch: '#3E5B45' },
 ];
 
-export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd }) => {
+const FONT_OPTIONS: readonly [TextFontFamily, 'fontSerif' | 'fontSans' | 'fontHand' | 'fontMono' | 'fontDisplay'][] = [
+  ['serif', 'fontSerif'],
+  ['sans', 'fontSans'],
+  ['handwriting', 'fontHand'],
+  ['mono', 'fontMono'],
+  ['display', 'fontDisplay'],
+];
+
+export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose, onAdd }) => {
   const [text, setText] = useState('');
-  const [fontFamily, setFontFamily] = useState<NonNullable<BoardItem['fontFamily']>>('serif');
+  const [fontFamily, setFontFamily] = useState<TextFontFamily>('serif');
   const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>('paper');
   const [textColor, setTextColor] = useState<string>('');
   const [sizePreset, setSizePreset] = useState<'sm' | 'md' | 'lg'>('md');
 
   const sizeMap = { sm: 20, md: 28, lg: 36 };
+  const activeFont = getTextFontSpec(fontFamily);
+  const computedFontSize =
+    fontFamily === 'handwriting'
+      ? sizeMap[sizePreset] + 5
+      : fontFamily === 'mono'
+      ? Math.max(15, sizeMap[sizePreset] - 5)
+      : sizeMap[sizePreset];
+
+  const resolvedColor =
+    textColor ||
+    (textBg === 'dark' ? '#FAF9F6' : textBg === 'paper' ? '#1C1B18' : theme.inkColor);
+
+  const previewText =
+    text.trim() ||
+    (lang === 'tr' ? '2027 benim sakin büyüme yılım.' : '2027 is my year of calm momentum.');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    const baseSize = sizeMap[sizePreset];
     onAdd({
       text: text.trim(),
       fontFamily,
       textBg,
       textColor: textColor || undefined,
-      fontSize: fontFamily === 'handwriting' ? baseSize + 5 : baseSize,
+      fontSize: computedFontSize,
     });
   };
 
@@ -56,11 +81,44 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Live WYSIWYG Preview tinted with the user's active board surface */}
+          <div className="field-group">
+            <span className="field-label">{t(lang, 'textLivePreview')}</span>
+            <div
+              id="note-live-preview-stage"
+              className="note-live-preview-stage"
+              style={{ backgroundColor: theme.canvasBg }}
+            >
+              <div
+                id="note-live-preview-card"
+                className="note-live-preview-card"
+                style={{
+                  background:
+                    textBg === 'paper'
+                      ? '#FFFFFF'
+                      : textBg === 'dark'
+                      ? '#18181B'
+                      : 'transparent',
+                  boxShadow:
+                    textBg !== 'none' ? '0 8px 20px rgba(24, 22, 18, 0.14)' : 'none',
+                  color: resolvedColor,
+                  fontFamily: activeFont.cssFamily,
+                  fontWeight: Number(activeFont.weight),
+                  letterSpacing: activeFont.letterSpacing,
+                  fontSize: Math.min(34, computedFontSize),
+                  opacity: text.trim() ? 1 : 0.72,
+                }}
+              >
+                {previewText}
+              </div>
+            </div>
+          </div>
+
           <textarea
             id="note-text-input"
             className="textarea-input"
-            rows={3}
+            rows={2}
             placeholder={t(lang, 'textPlaceholder')}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -69,24 +127,26 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, onClose, onAdd
 
           <div className="field-group">
             <span className="field-label">Font</span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(
-                [
-                  ['serif', 'fontSerif'],
-                  ['sans', 'fontSans'],
-                  ['handwriting', 'fontHand'],
-                ] as const
-              ).map(([id, key]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`shape-btn ${fontFamily === id ? 'active' : ''}`}
-                  style={{ flex: 1 }}
-                  onClick={() => setFontFamily(id)}
-                >
-                  {t(lang, key)}
-                </button>
-              ))}
+            <div className="note-font-grid">
+              {FONT_OPTIONS.map(([id, key]) => {
+                const spec = getTextFontSpec(id);
+                return (
+                  <button
+                    key={id}
+                    id={`font-opt-${id}`}
+                    type="button"
+                    className={`shape-btn note-font-btn ${fontFamily === id ? 'active' : ''}`}
+                    style={{
+                      fontFamily: spec.cssFamily,
+                      fontWeight: Number(spec.weight),
+                      fontSize: id === 'handwriting' ? 17 : id === 'mono' ? 11.5 : 14.5,
+                    }}
+                    onClick={() => setFontFamily(id)}
+                  >
+                    {t(lang, key)}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

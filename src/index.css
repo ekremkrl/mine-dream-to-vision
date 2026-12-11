@@ -34,6 +34,8 @@
   --font-serif: 'Instrument Serif', Georgia, serif;
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-hand: 'Caveat', cursive;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Playfair Display', Georgia, serif;
 
   /* Radii & Spacing */
   --radius-sm: 8px;
@@ -513,6 +515,76 @@ button:disabled {
   background-position: 12px 18px, 34px 9px, 0 0;
 }
 
+.board-texture-dotgrid {
+  background-color: #fbf7ea;
+  background-image:
+    radial-gradient(rgba(98, 86, 68, 0.24) 1.1px, transparent 0),
+    linear-gradient(155deg, #fcf8ec 0%, #f3ecd8 100%);
+  background-size: 24px 24px, 100% 100%;
+}
+
+.board-texture-blush {
+  background-color: #f6eae7;
+  background-image:
+    radial-gradient(rgba(148, 98, 92, 0.065) 1px, transparent 0),
+    linear-gradient(150deg, #f8eeeb 0%, #ecd9d4 100%);
+  background-size: 20px 20px, 100% 100%;
+}
+
+.board-texture-stone {
+  background-color: #e7e2d9;
+  background-image:
+    radial-gradient(rgba(105, 96, 84, 0.09) 1.2px, transparent 0),
+    repeating-linear-gradient(12deg, rgba(255, 252, 244, 0.09) 0 2px, transparent 2px 14px),
+    linear-gradient(145deg, #ebe6dd 0%, #d8d1c4 100%);
+  background-size: 17px 17px, 100% 100%, 100% 100%;
+}
+
+.board-texture-mist {
+  background-color: #e5ecf0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(52, 74, 92, 0.032) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, rgba(52, 74, 92, 0.032) 0 1px, transparent 1px 8px),
+    linear-gradient(155deg, #ebf1f5 0%, #d4e0e7 100%);
+}
+
+.board-texture-velvet {
+  background-color: #2b221d;
+  background-image:
+    radial-gradient(circle at 50% 34%, rgba(255, 240, 218, 0.08), transparent 62%),
+    radial-gradient(rgba(255, 245, 232, 0.04) 1px, transparent 0),
+    linear-gradient(150deg, #2f2520 0%, #1d1613 100%);
+  background-size: 100% 100%, 22px 22px, 100% 100%;
+}
+
+.board-texture-matcha {
+  background-color: #202d24;
+  background-image:
+    radial-gradient(circle at 50% 35%, rgba(232, 244, 232, 0.07), transparent 62%),
+    radial-gradient(rgba(235, 245, 235, 0.035) 1px, transparent 0),
+    linear-gradient(155deg, #243329 0%, #17211a 100%);
+  background-size: 100% 100%, 24px 24px, 100% 100%;
+}
+
+.board-texture-wine {
+  background-color: #3a1d24;
+  background-image:
+    radial-gradient(circle at 50% 35%, rgba(255, 232, 236, 0.08), transparent 62%),
+    radial-gradient(rgba(255, 238, 240, 0.04) 1px, transparent 0),
+    linear-gradient(155deg, #412129 0%, #271217 100%);
+  background-size: 100% 100%, 22px 22px, 100% 100%;
+}
+
+.board-custom-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 0;
+}
+
 /* Lock Screen Clock Safe-Zone Guide (9:16 Phone Ratio) */
 .clock-safe-guide {
   position: absolute;
@@ -662,6 +734,10 @@ button:disabled {
     drop-shadow(0 8px 14px rgba(24, 21, 16, 0.2));
 }
 
+.board-item.is-flipped-item {
+  transition: left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .polaroid-caption-line {
   position: absolute;
   left: 10px;
@@ -678,12 +754,61 @@ button:disabled {
   pointer-events: none;
 }
 
-/* Washi Tape & Push Pin */
+.polaroid-caption-input {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 5px;
+  height: 30px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: 20px;
+  line-height: 1;
+  color: #2c2823;
+  outline: none;
+  cursor: text;
+  user-select: text;
+  z-index: 8;
+  transition: background var(--transition-fast);
+}
+
+.polaroid-caption-input::placeholder {
+  color: rgba(120, 112, 100, 0.56);
+  font-size: 17px;
+}
+
+.polaroid-caption-input.is-selected:hover,
+.polaroid-caption-input:focus {
+  background: rgba(24, 24, 27, 0.045);
+}
+
+.polaroid-warped-caption-editor {
+  position: absolute;
+  left: 50%;
+  bottom: -36px;
+  transform: translateX(-50%);
+  width: 190px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-hand);
+  font-size: 17px;
+  text-align: center;
+  color: #2c2823;
+  outline: none;
+  user-select: text;
+  z-index: 26;
+}
+
+/* Washi Tape & Push Pin (positioned dynamically via warped corner math) */
 .deco-tape-top {
   position: absolute;
-  top: -10px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-2.5deg);
   width: 74px;
   height: 20px;
   background: rgba(238, 229, 210, 0.78);
@@ -695,9 +820,6 @@ button:disabled {
 
 .deco-tape-left {
   position: absolute;
-  top: -4px;
-  left: -14px;
-  transform: rotate(-38deg);
   width: 56px;
   height: 16px;
   background: rgba(238, 229, 210, 0.78);
@@ -708,9 +830,6 @@ button:disabled {
 
 .deco-tape-right {
   position: absolute;
-  top: -4px;
-  right: -14px;
-  transform: rotate(38deg);
   width: 56px;
   height: 16px;
   background: rgba(238, 229, 210, 0.78);
@@ -721,9 +840,6 @@ button:disabled {
 
 .deco-pin {
   position: absolute;
-  top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
   width: 15px;
   height: 15px;
   border-radius: 50%;
@@ -869,7 +985,7 @@ button:disabled {
   font-size: 20px;
   opacity: 0.78;
   pointer-events: none;
-  z-index: 15;
+  z-index: 2;
 }
 
 .board-signature {
@@ -879,9 +995,9 @@ button:disabled {
   font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  opacity: 0.52;
+  opacity: 0.48;
   pointer-events: none;
-  z-index: 15;
+  z-index: 1;
 }
 
 /* ==========================================================================
@@ -2781,16 +2897,49 @@ button:disabled {
   border-color: rgba(75, 107, 80, 0.35);
 }
 
+.step-row {
+  border-left: 3px solid transparent;
+  padding-left: 10px;
+}
+
 .step-toggle-area {
   flex: 1;
   display: flex;
   align-items: flex-start;
   gap: 9px;
   text-align: left;
+  min-width: 0;
+}
+
+.step-body-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.step-meta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.step-source-tag {
+  font-weight: 600;
+}
+
+.step-source-sep {
+  opacity: 0.4;
+}
+
+.step-source-kind {
+  color: var(--ink-muted);
 }
 
 .step-delete-btn {
-  opacity: 0.38;
+  opacity: 0;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -2803,12 +2952,294 @@ button:disabled {
 
 .step-row:hover .step-delete-btn,
 .step-delete-btn:focus {
-  opacity: 0.9;
+  opacity: 0.88;
+}
+
+@media (hover: none) {
+  .step-delete-btn {
+    opacity: 0.45;
+  }
 }
 
 .step-delete-btn:hover {
   background: rgba(158, 56, 50, 0.14);
   color: var(--stamp-red);
+}
+
+/* ==========================================================================
+   V2.1 — Theme Picker Popover, Live Note Preview, Astrology Houses & Pacing
+   ========================================================================== */
+
+.inspector-btn.active-soft {
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+}
+
+.theme-popover-anchor {
+  position: relative;
+}
+
+.theme-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+}
+
+.theme-picker-trigger:hover,
+.theme-picker-trigger.active {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.theme-trigger-swatch {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(24, 22, 18, 0.22);
+  flex-shrink: 0;
+}
+
+.theme-picker-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 344px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: fadeIn 140ms ease;
+}
+
+.theme-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.theme-tile-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-app);
+  transition: all var(--transition-fast);
+}
+
+.theme-tile-btn:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.theme-tile-btn.active {
+  border-color: var(--ink-primary);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--ink-primary);
+}
+
+.theme-tile-swatch {
+  width: 100%;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid rgba(24, 22, 18, 0.14);
+}
+
+.theme-tile-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.theme-custom-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.theme-custom-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.theme-custom-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.theme-color-picker {
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.theme-custom-bg-row,
+.mobile-custom-bg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.mobile-settings-popover {
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+}
+
+/* AddTextModal Live WYSIWYG Preview & 5-Font Picker */
+.note-live-preview-stage {
+  min-height: 116px;
+  padding: 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.note-live-preview-card {
+  max-width: 100%;
+  padding: 12px 20px;
+  border-radius: 4px;
+  text-align: center;
+  line-height: 1.22;
+  word-break: break-word;
+  transition: all 140ms ease;
+}
+
+.note-font-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.note-font-btn {
+  padding: 8px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Desktop Inspiration Gallery Pills: wrap cleanly so ALL categories + Minimal Stickers are visible */
+@media (min-width: 769px) {
+  .inspiration-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+}
+
+/* Astrology V2.1: Non-wrapping Lunar Date Rows & Whole-Sign House Badge */
+.lunar-dates-list {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.lunar-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lunar-date-label {
+  color: var(--ink-secondary);
+}
+
+.lunar-date-val {
+  color: var(--ink-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.astro-house-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.astro-house-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  background: rgba(243, 238, 227, 0.12);
+  border: 1px solid rgba(212, 191, 151, 0.28);
+  color: #f3e6cc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.astro-house-system {
+  font-size: 11px;
+  color: rgba(243, 238, 227, 0.56);
+}
+
+/* Export Modal Reels Pacing Selector */
+.video-pacing-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.video-pacing-bar .shape-btn {
+  padding: 7px 14px;
 }
 
 /* ==========================================================================
@@ -3048,5 +3479,9 @@ button:disabled {
     max-width: calc(100vw - 28px);
     text-align: center;
     font-size: 12px;
+  }
+
+  .note-font-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

@@ -7,8 +7,9 @@ import {
   type BorderStyle,
   type Language,
   type QuadCorners,
+  type TextFontFamily,
 } from '../types/board';
-import { getThemeById, type BoardTheme } from '../data/themes';
+import { resolveBoardTheme, type BoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { t } from '../i18n/translations';
 import { loadImage } from './storage';
@@ -20,6 +21,129 @@ export function isWarped(corners: QuadCorners): boolean {
       Math.abs(pt.x - DEFAULT_CORNERS[idx].x) > eps ||
       Math.abs(pt.y - DEFAULT_CORNERS[idx].y) > eps
   );
+}
+
+/**
+ * Shared typography mapping used consistently by Live Canvas, AddTextModal preview,
+ * 2x PNG export, and 9:16 Reels video export.
+ */
+export function getTextFontSpec(fontFamily?: TextFontFamily): {
+  cssFamily: string;
+  canvasFamily: string;
+  weight: string;
+  letterSpacing: string;
+} {
+  switch (fontFamily) {
+    case 'serif':
+      return {
+        cssFamily: 'var(--font-serif)',
+        canvasFamily: '"Instrument Serif", Georgia, serif',
+        weight: '400',
+        letterSpacing: '0em',
+      };
+    case 'handwriting':
+      return {
+        cssFamily: 'var(--font-hand)',
+        canvasFamily: '"Caveat", cursive',
+        weight: '500',
+        letterSpacing: '0em',
+      };
+    case 'mono':
+      return {
+        cssFamily: 'var(--font-mono)',
+        canvasFamily: '"JetBrains Mono", monospace',
+        weight: '500',
+        letterSpacing: '0.02em',
+      };
+    case 'display':
+      return {
+        cssFamily: 'var(--font-display)',
+        canvasFamily: '"Playfair Display", Georgia, serif',
+        weight: '700',
+        letterSpacing: '-0.015em',
+      };
+    case 'sans':
+    default:
+      return {
+        cssFamily: 'var(--font-sans)',
+        canvasFamily: '"Plus Jakarta Sans", sans-serif',
+        weight: '600',
+        letterSpacing: '-0.01em',
+      };
+  }
+}
+
+export interface DecorationPlacement {
+  topTape: { x: number; y: number; angleDeg: number };
+  leftTape: { x: number; y: number; angleDeg: number };
+  rightTape: { x: number; y: number; angleDeg: number };
+  pin: { x: number; y: number };
+}
+
+/**
+ * Computes exact pixel anchors & angles for washi tapes and push pins so they stay
+ * physically stuck to warped 4-corner boundaries across Live Canvas, PNG, and Video.
+ */
+export function computeDecorationTransforms(
+  corners: QuadCorners,
+  width: number,
+  visualH: number
+): DecorationPlacement {
+  const tl = { x: corners[0].x * width, y: corners[0].y * visualH };
+  const tr = { x: corners[1].x * width, y: corners[1].y * visualH };
+  const br = { x: corners[2].x * width, y: corners[2].y * visualH };
+  const bl = { x: corners[3].x * width, y: corners[3].y * visualH };
+
+  const unit = (ax: number, ay: number, bx: number, by: number, fbX: number, fbY: number) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-3) return { x: fbX, y: fbY };
+    return { x: dx / len, y: dy / len };
+  };
+
+  // Top edge direction & center
+  const topDir = unit(tl.x, tl.y, tr.x, tr.y, 1, 0);
+  const topAngleDeg = (Math.atan2(topDir.y, topDir.x) * 180) / Math.PI;
+  const topMidX = (tl.x + tr.x) / 2;
+  const topMidY = (tl.y + tr.y) / 2;
+
+  // Inward perpendicular to top edge (points into photo body)
+  const topInward = { x: -topDir.y, y: topDir.x };
+
+  // Left corner bisector (between TL->TR and TL->BL)
+  const leftDown = unit(tl.x, tl.y, bl.x, bl.y, 0, 1);
+  const leftBis = unit(0, 0, topDir.x + leftDown.x, topDir.y + leftDown.y, 0.707, 0.707);
+  // Tape runs perpendicular to the corner bisector across the corner tip
+  const leftTapeAngle = (Math.atan2(leftBis.y, leftBis.x) * 180) / Math.PI - 90;
+
+  // Right corner bisector (between TR->TL and TR->BR)
+  const topRev = { x: -topDir.x, y: -topDir.y };
+  const rightDown = unit(tr.x, tr.y, br.x, br.y, 0, 1);
+  const rightBis = unit(0, 0, topRev.x + rightDown.x, topRev.y + rightDown.y, -0.707, 0.707);
+  const rightTapeAngle = (Math.atan2(rightBis.y, rightBis.x) * 180) / Math.PI + 90;
+
+  return {
+    topTape: {
+      x: topMidX + topInward.x * 1,
+      y: topMidY + topInward.y * 1,
+      angleDeg: topAngleDeg - 2.5,
+    },
+    leftTape: {
+      x: tl.x + leftBis.x * 11,
+      y: tl.y + leftBis.y * 11,
+      angleDeg: leftTapeAngle,
+    },
+    rightTape: {
+      x: tr.x + rightBis.x * 11,
+      y: tr.y + rightBis.y * 11,
+      angleDeg: rightTapeAngle,
+    },
+    pin: {
+      x: topMidX + topInward.x * 11,
+      y: topMidY + topInward.y * 11,
+    },
+  };
 }
 
 /**
@@ -305,14 +429,21 @@ export function drawWarpedImage(
 }
 
 /**
- * Draws the subtle theme surface texture onto an export canvas.
+ * Draws the subtle theme surface texture onto an export canvas (supports all 12 themes + custom color).
  */
 export function drawThemeBackground(
   ctx: CanvasRenderingContext2D,
   theme: BoardTheme,
   width: number,
-  height: number
+  height: number,
+  customBgColor?: string
 ) {
+  if (customBgColor) {
+    ctx.fillStyle = customBgColor;
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+
   const grad = ctx.createLinearGradient(0, 0, width, height);
   grad.addColorStop(0, theme.canvasBg);
   grad.addColorStop(1, theme.canvasAccent);
@@ -335,6 +466,16 @@ export function drawThemeBackground(
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (theme.texture === 'dotgrid') {
+    ctx.fillStyle = 'rgba(98, 86, 68, 0.22)';
+    const step = 24;
+    for (let y = step; y < height; y += step) {
+      for (let x = step; x < width; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   } else if (theme.texture === 'cork') {
     for (let i = 0; i < 1800; i++) {
       const x = rand() * width;
@@ -344,33 +485,70 @@ export function drawThemeBackground(
       ctx.fillStyle = rand() > 0.5 ? 'rgba(92, 62, 34, 0.11)' : 'rgba(255, 240, 215, 0.12)';
       ctx.fillRect(x, y, w, h);
     }
-  } else if (theme.texture === 'linen') {
-    ctx.strokeStyle = 'rgba(70, 88, 72, 0.045)';
+  } else if (theme.texture === 'linen' || theme.texture === 'mist') {
+    ctx.strokeStyle = theme.texture === 'mist' ? 'rgba(54, 76, 94, 0.045)' : 'rgba(70, 88, 72, 0.045)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < width; x += 6) {
+    for (let x = 0; x < width; x += 7) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-    for (let y = 0; y < height; y += 6) {
+    for (let y = 0; y < height; y += 7) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
       ctx.stroke();
     }
+  } else if (theme.texture === 'stone') {
+    for (let i = 0; i < 1600; i++) {
+      const x = rand() * width;
+      const y = rand() * height;
+      const w = rand() * 8 + 2;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(110, 102, 90, 0.055)' : 'rgba(255, 252, 245, 0.09)';
+      ctx.fillRect(x, y, w, 1.5);
+    }
+  } else if (theme.texture === 'velvet' || theme.texture === 'matcha' || theme.texture === 'wine') {
+    // Soft editorial radial spotlight + fine matte grain
+    const spot = ctx.createRadialGradient(width * 0.5, height * 0.35, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    spot.addColorStop(0, 'rgba(255, 244, 224, 0.075)');
+    spot.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < 1200; i++) {
+      const x = rand() * width;
+      const y = rand() * height;
+      ctx.fillStyle = `rgba(255, 248, 236, ${rand() * 0.04})`;
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
   } else {
-    const count = theme.texture === 'kraft' ? 1400 : 800;
+    const count = theme.texture === 'kraft' ? 1400 : 850;
     for (let i = 0; i < count; i++) {
       const x = rand() * width;
       const y = rand() * height;
       ctx.fillStyle =
         theme.texture === 'kraft'
           ? `rgba(110, 82, 54, ${rand() * 0.08})`
+          : theme.texture === 'blush'
+          ? `rgba(148, 98, 92, ${rand() * 0.05})`
           : `rgba(80, 75, 65, ${rand() * 0.04})`;
       ctx.fillRect(x, y, rand() * 2 + 1, rand() * 2 + 1);
     }
   }
+}
+
+export function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  width: number,
+  height: number
+) {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = Math.max(width / iw, height / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh);
 }
 
 function drawWashiTape(
@@ -413,7 +591,7 @@ function drawPushPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
 
 /**
  * Renders the complete MINE board at 2x Retina quality for download or preview,
- * preserving die-cut stickers, warped Polaroid/minimal frames, tapes, stamps, and mantras.
+ * preserving die-cut stickers, warped Polaroid/minimal frames, dynamic corner tapes, stamps, and mantras.
  */
 export async function renderBoardToDataUrl(
   state: BoardState,
@@ -422,7 +600,7 @@ export async function renderBoardToDataUrl(
 ): Promise<string> {
   const scale = options.scale ?? 2;
   const dims = BOARD_RATIOS[state.ratioId];
-  const theme = getThemeById(state.themeId);
+  const theme = resolveBoardTheme(state);
 
   const canvas = document.createElement('canvas');
   canvas.width = dims.width * scale;
@@ -431,7 +609,27 @@ export async function renderBoardToDataUrl(
   if (!ctx) throw new Error('Canvas 2D unavailable');
 
   ctx.scale(scale, scale);
-  drawThemeBackground(ctx, theme, dims.width, dims.height);
+  drawThemeBackground(ctx, theme, dims.width, dims.height, state.customBgColor);
+
+  if (state.customBgImage) {
+    try {
+      const bgImg = await loadImage(state.customBgImage);
+      drawCoverImage(ctx, bgImg, dims.width, dims.height);
+    } catch {
+      // Fallback to theme background if custom bg fails
+    }
+  }
+
+  // Draw signature subtly BEHIND items so it never obscures photos placed near the corner
+  if (options.includeSignature !== false && state.showSignature !== false) {
+    ctx.save();
+    ctx.font = '500 12px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = theme.mutedInk;
+    ctx.globalAlpha = 0.65;
+    ctx.textAlign = 'right';
+    ctx.fillText(`MINE · Dream to Vision ${state.year}`, dims.width - 26, dims.height - 20);
+    ctx.restore();
+  }
 
   const sorted = [...state.items].sort((a, b) => a.zIndex - b.zIndex);
 
@@ -450,7 +648,6 @@ export async function renderBoardToDataUrl(
         const img = await loadImage(item.src);
         const warped = isWarped(item.corners);
 
-        // Composite the framed / sticker card onto a crisp offscreen surface
         const styled = buildStyledImageSurface(img, item.width, item.height, {
           borderStyle: item.borderStyle,
           caption: item.caption,
@@ -469,7 +666,6 @@ export async function renderBoardToDataUrl(
         }
 
         if (warped) {
-          // Render warped card to an intermediate canvas first so drop shadow wraps cleanly around the entire mesh
           const pad = 120;
           const warpCanvas = document.createElement('canvas');
           warpCanvas.width = Math.round((styled.logicalWidth + pad * 2) * scale);
@@ -485,7 +681,7 @@ export async function renderBoardToDataUrl(
               styled.logicalHeight,
               item.corners,
               14,
-              false // flipX already applied inside styled.canvas
+              false
             );
             ctx.drawImage(
               warpCanvas,
@@ -505,18 +701,17 @@ export async function renderBoardToDataUrl(
           );
         }
 
-        // Decorations
+        // Dynamic warped-corner Decorations (1:1 parity with Live BoardCanvas)
         ctx.shadowColor = 'transparent';
-        const topMidX = ((item.corners[0].x + item.corners[1].x) / 2) * item.width;
-        const topMidY = ((item.corners[0].y + item.corners[1].y) / 2) * visualH;
+        const deco = computeDecorationTransforms(item.corners, item.width, visualH);
 
         if (item.decoration === 'tape-top') {
-          drawWashiTape(ctx, topMidX, topMidY + 2, 74, 20, -2.5, item.tapeColor);
+          drawWashiTape(ctx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor);
         } else if (item.decoration === 'tape-corners') {
-          drawWashiTape(ctx, item.corners[0].x * item.width + 12, item.corners[0].y * visualH + 10, 56, 16, -38, item.tapeColor);
-          drawWashiTape(ctx, item.corners[1].x * item.width - 12, item.corners[1].y * visualH + 10, 56, 16, 38, item.tapeColor);
+          drawWashiTape(ctx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor);
+          drawWashiTape(ctx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor);
         } else if (item.decoration === 'pin') {
-          drawPushPin(ctx, topMidX, topMidY + 12);
+          drawPushPin(ctx, deco.pin.x, deco.pin.y);
         }
 
         // Self portrait badge
@@ -584,13 +779,8 @@ export async function renderBoardToDataUrl(
       ctx.shadowColor = 'transparent';
 
       const size = item.fontSize || 28;
-      const family =
-        item.fontFamily === 'serif'
-          ? '"Instrument Serif", Georgia, serif'
-          : item.fontFamily === 'handwriting'
-          ? '"Caveat", cursive'
-          : '"Plus Jakarta Sans", sans-serif';
-      ctx.font = `${item.fontFamily === 'sans' ? '600' : '400'} ${size}px ${family}`;
+      const fontSpec = getTextFontSpec(item.fontFamily);
+      ctx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
       ctx.fillStyle =
         item.textColor ||
         (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
@@ -629,16 +819,6 @@ export async function renderBoardToDataUrl(
     ctx.fillStyle = theme.mutedInk;
     ctx.textAlign = 'left';
     ctx.fillText(`“${state.personalMantra}”`, 28, dims.height - 22);
-    ctx.restore();
-  }
-
-  if (options.includeSignature !== false) {
-    ctx.save();
-    ctx.font = '500 12px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = theme.mutedInk;
-    ctx.globalAlpha = 0.72;
-    ctx.textAlign = 'right';
-    ctx.fillText(`MINE · Dream to Vision ${state.year}`, dims.width - 26, dims.height - 20);
     ctx.restore();
   }
 

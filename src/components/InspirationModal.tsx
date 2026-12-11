@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Link2, Plus, Search, Sparkles, Sticker, X } from 'lucide-react';
+import { Check, ClipboardPaste, Link2, Plus, Search, Sparkles, Sticker, X } from 'lucide-react';
 import type { Language } from '../types/board';
 import {
   INSPIRATION_CATALOG,
@@ -17,12 +17,59 @@ import { loadImage } from '../utils/storage';
 
 type GalleryCollectionOrStickers = InspirationCollectionId | 'stickers';
 
+/**
+ * Resolves user-pasted URLs smartly:
+ * - Extracts `imgurl` param from Google Images redirect URLs
+ * - Converts Pexels photo page links directly into fast Pexels CDN image links
+ * - Detects search/social HTML pages (Google Search, Pinterest, Instagram) for clear guidance
+ */
+function resolveSmartImageUrl(raw: string): { kind: 'ok'; url: string } | { kind: 'search_page' } {
+  const trimmed = raw.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+
+    // Google Images redirect URL containing direct `imgurl` query parameter
+    const imgurlParam = parsed.searchParams.get('imgurl');
+    if (imgurlParam && /^https?:\/\//i.test(imgurlParam)) {
+      return { kind: 'ok', url: imgurlParam };
+    }
+
+    // Pexels photo page: https://www.pexels.com/photo/some-slug-1234567/
+    if (host.includes('pexels.com') && !host.startsWith('images.')) {
+      const m = parsed.pathname.match(/(\d+)\/?$/);
+      if (m) {
+        const id = m[1];
+        return {
+          kind: 'ok',
+          url: `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=1000`,
+        };
+      }
+    }
+
+    // Common non-image HTML search / social pages users accidentally copy from the address bar
+    if (
+      (host.includes('google.') && (parsed.pathname.startsWith('/search') || parsed.pathname.startsWith('/url'))) ||
+      (host.includes('pinterest.') && parsed.pathname.startsWith('/pin')) ||
+      (host.includes('instagram.com') && !parsed.pathname.match(/\.(jpe?g|png|webp)$/i)) ||
+      (host.includes('bing.com') && parsed.pathname.includes('/images/search'))
+    ) {
+      return { kind: 'search_page' };
+    }
+
+    return { kind: 'ok', url: trimmed };
+  } catch {
+    return { kind: 'ok', url: trimmed };
+  }
+}
+
 interface InspirationModalProps {
   lang: Language;
   onClose: () => void;
   onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
   onAddSticker: (sticker: EditorialSticker, dataUrl: string) => void;
   onAddCustomUrl: (url: string, aspect: number) => void;
+  onAddFiles: (files: File[]) => void;
   onLoadFullPreset: () => void;
 }
 
@@ -32,6 +79,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   onAddPhoto,
   onAddSticker,
   onAddCustomUrl,
+  onAddFiles,
   onLoadFullPreset,
 }) => {
   const [collection, setCollection] = useState<GalleryCollectionOrStickers>('all');
@@ -95,20 +143,54 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
   };
 
+  const handlePasteFromClipboard = async () => {
+    setUrlError('');
+    try {
+      if (navigator.clipboard && 'read' in navigator.clipboard) {
+        const items = await navigator.clipboard.read();
+        const files: File[] = [];
+        for (const clipItem of items) {
+          const imgType = clipItem.types.find((tp) => tp.startsWith('image/'));
+          if (imgType) {
+            const blob = await clipItem.getType(imgType);
+            files.push(new File([blob], `pasted-${Date.now()}.png`, { type: imgType }));
+          }
+        }
+        if (files.length > 0) {
+          onAddFiles(files);
+          setShowUrlBar(false);
+          onClose();
+          return;
+        }
+      }
+      setUrlError(t(lang, 'galleryPasteClipboardEmpty'));
+    } catch {
+      setUrlError(t(lang, 'galleryPasteClipboardEmpty'));
+    }
+  };
+
   const handleCustomUrlSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = customUrl.trim();
     if (!trimmed) return;
-    setUrlLoading(true);
     setUrlError('');
+
+    const resolved = resolveSmartImageUrl(trimmed);
+    if (resolved.kind === 'search_page') {
+      setUrlError(t(lang, 'galleryUrlSearchPageHint'));
+      return;
+    }
+
+    setUrlLoading(true);
     try {
-      const img = await loadImage(trimmed);
-      const aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
-      onAddCustomUrl(trimmed, aspect);
+      const img = await loadImage(resolved.url);
+      const aspect =
+        (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+      onAddCustomUrl(resolved.url, aspect);
       setCustomUrl('');
       setShowUrlBar(false);
     } catch {
-      setUrlError(t(lang, 'galleryCustomUrlError'));
+      setUrlError(t(lang, 'galleryUrlSearchPageHint'));
     } finally {
       setUrlLoading(false);
     }
@@ -191,6 +273,21 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   setCustomUrl(e.target.value);
                   setUrlError('');
                 }}
+                onPaste={(e) => {
+                  const files: File[] = [];
+                  for (const clip of Array.from(e.clipboardData?.items || [])) {
+                    if (clip.type.startsWith('image/')) {
+                      const f = clip.getAsFile();
+                      if (f) files.push(f);
+                    }
+                  }
+                  if (files.length > 0) {
+                    e.preventDefault();
+                    onAddFiles(files);
+                    setShowUrlBar(false);
+                    onClose();
+                  }
+                }}
                 required
               />
               <button
@@ -201,6 +298,15 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               >
                 <Plus size={14} />
                 <span>{t(lang, 'galleryCustomUrlAdd')}</span>
+              </button>
+              <button
+                id="btn-paste-clipboard-img"
+                type="button"
+                className="btn-secondary"
+                onClick={handlePasteFromClipboard}
+              >
+                <ClipboardPaste size={14} />
+                <span>{t(lang, 'galleryPasteClipboardBtn')}</span>
               </button>
               {urlError && <p className="inspiration-url-error">{urlError}</p>}
             </form>

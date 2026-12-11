@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { BOARD_RATIOS, type BoardState, type Language } from '../types/board';
-import { getThemeById } from '../data/themes';
+import { resolveBoardTheme } from '../data/themes';
 import { t } from '../i18n/translations';
 
 interface BoardsModalProps {
@@ -151,7 +151,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
           <div className="boards-list">
             {boards.map((board) => {
               const isActive = board.id === activeBoardId;
-              const theme = getThemeById(board.themeId);
+              const theme = resolveBoardTheme(board);
               const ratio = BOARD_RATIOS[board.ratioId];
 
               return (

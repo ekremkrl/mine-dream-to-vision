@@ -1,5 +1,5 @@
 import * as Astronomy from 'astronomy-engine';
-import type { GoalCategory, Language, ZodiacSignId } from '../types/board';
+import type { BoardItem, GoalCategory, Language, ZodiacSignId } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations';
 
 const ZODIAC_ORDER: ZodiacSignId[] = [
@@ -26,17 +26,21 @@ export interface AstroCity {
   utcOffsetHours: number;
 }
 
+/** Clean city display names (no truncated UTC suffix); UTC offsets stay exact in math */
 export const ASTRO_CITIES: AstroCity[] = [
-  { id: 'istanbul', labelTr: 'İstanbul (UTC+3)', labelEn: 'Istanbul (UTC+3)', lat: 41.0082, lon: 28.9784, utcOffsetHours: 3 },
-  { id: 'ankara', labelTr: 'Ankara (UTC+3)', labelEn: 'Ankara (UTC+3)', lat: 39.9334, lon: 32.8597, utcOffsetHours: 3 },
-  { id: 'izmir', labelTr: 'İzmir (UTC+3)', labelEn: 'Izmir (UTC+3)', lat: 38.4237, lon: 27.1428, utcOffsetHours: 3 },
-  { id: 'london', labelTr: 'Londra (UTC+0)', labelEn: 'London (UTC+0)', lat: 51.5074, lon: -0.1278, utcOffsetHours: 0 },
-  { id: 'paris', labelTr: 'Paris (UTC+1)', labelEn: 'Paris (UTC+1)', lat: 48.8566, lon: 2.3522, utcOffsetHours: 1 },
-  { id: 'berlin', labelTr: 'Berlin (UTC+1)', labelEn: 'Berlin (UTC+1)', lat: 52.52, lon: 13.405, utcOffsetHours: 1 },
-  { id: 'newyork', labelTr: 'New York (UTC-5)', labelEn: 'New York (UTC-5)', lat: 40.7128, lon: -74.006, utcOffsetHours: -5 },
-  { id: 'losangeles', labelTr: 'Los Angeles (UTC-8)', labelEn: 'Los Angeles (UTC-8)', lat: 34.0522, lon: -118.2437, utcOffsetHours: -8 },
-  { id: 'dubai', labelTr: 'Dubai (UTC+4)', labelEn: 'Dubai (UTC+4)', lat: 25.2048, lon: 55.2708, utcOffsetHours: 4 },
-  { id: 'tokyo', labelTr: 'Tokyo (UTC+9)', labelEn: 'Tokyo (UTC+9)', lat: 35.6762, lon: 139.6503, utcOffsetHours: 9 },
+  { id: 'istanbul', labelTr: 'İstanbul', labelEn: 'Istanbul', lat: 41.0082, lon: 28.9784, utcOffsetHours: 3 },
+  { id: 'ankara', labelTr: 'Ankara', labelEn: 'Ankara', lat: 39.9334, lon: 32.8597, utcOffsetHours: 3 },
+  { id: 'izmir', labelTr: 'İzmir', labelEn: 'Izmir', lat: 38.4237, lon: 27.1428, utcOffsetHours: 3 },
+  { id: 'antalya', labelTr: 'Antalya', labelEn: 'Antalya', lat: 36.8969, lon: 30.7133, utcOffsetHours: 3 },
+  { id: 'bursa', labelTr: 'Bursa', labelEn: 'Bursa', lat: 40.1885, lon: 29.061, utcOffsetHours: 3 },
+  { id: 'london', labelTr: 'Londra', labelEn: 'London', lat: 51.5074, lon: -0.1278, utcOffsetHours: 0 },
+  { id: 'paris', labelTr: 'Paris', labelEn: 'Paris', lat: 48.8566, lon: 2.3522, utcOffsetHours: 1 },
+  { id: 'berlin', labelTr: 'Berlin', labelEn: 'Berlin', lat: 52.52, lon: 13.405, utcOffsetHours: 1 },
+  { id: 'amsterdam', labelTr: 'Amsterdam', labelEn: 'Amsterdam', lat: 52.3676, lon: 4.9041, utcOffsetHours: 1 },
+  { id: 'newyork', labelTr: 'New York', labelEn: 'New York', lat: 40.7128, lon: -74.006, utcOffsetHours: -5 },
+  { id: 'losangeles', labelTr: 'Los Angeles', labelEn: 'Los Angeles', lat: 34.0522, lon: -118.2437, utcOffsetHours: -8 },
+  { id: 'dubai', labelTr: 'Dubai', labelEn: 'Dubai', lat: 25.2048, lon: 55.2708, utcOffsetHours: 4 },
+  { id: 'tokyo', labelTr: 'Tokyo', labelEn: 'Tokyo', lat: 35.6762, lon: 139.6503, utcOffsetHours: 9 },
 ];
 
 export interface PlanetPosition {
@@ -68,6 +72,10 @@ export interface DailySkySnapshot {
 export interface PersonalizedBoardGuidance {
   luckyCategory: GoalCategory;
   alignmentScore: number; // 72..98 cosmic harmony score
+  moonHouse: number; // 1..12 real whole-sign transit house
+  jupiterHouse: number; // 1..12 real whole-sign transit house
+  houseThemeLabel: string; // e.g. "6. Ev · Sağlık & Günlük Rutin"
+  usedRisingAnchor: boolean;
   headline: string;
   body: string;
   actionTip: string;
@@ -95,7 +103,6 @@ function computeGeoPlanetWithRetro(body: Astronomy.Body, date: Date): PlanetPosi
   const nextDate = new Date(date.getTime() + 24 * 3600 * 1000);
   const lonNow = Astronomy.Ecliptic(Astronomy.GeoVector(body, date, true)).elon;
   const lonNext = Astronomy.Ecliptic(Astronomy.GeoVector(body, nextDate, true)).elon;
-  // Shortest signed angular delta in [-180, +180]
   let delta = ((lonNext - lonNow + 540) % 360) - 180;
   if (delta < -180) delta += 360;
   return lonToPlanetPosition(lonNow, delta < 0);
@@ -119,13 +126,12 @@ export function computeAscendantSign(
   const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - city.utcOffsetHours * 3600 * 1000;
   const utcDate = new Date(utcMs);
 
-  const gstHours = Astronomy.SiderealTime(utcDate); // Greenwich Apparent Sidereal Time (hours)
+  const gstHours = Astronomy.SiderealTime(utcDate);
   const lstDeg = (((gstHours * 15 + city.lon) % 360) + 360) % 360;
   const lstRad = (lstDeg * Math.PI) / 180;
   const latRad = (city.lat * Math.PI) / 180;
-  const epsRad = (23.4392911 * Math.PI) / 180; // Earth axial tilt
+  const epsRad = (23.4392911 * Math.PI) / 180;
 
-  // Standard spherical astronomy Ascendant formula
   const num = -Math.cos(lstRad);
   const den = Math.sin(lstRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad);
   let ascDeg = (Math.atan2(num, den) * 180) / Math.PI;
@@ -276,58 +282,238 @@ const SIGN_ELEMENT: Record<ZodiacSignId, 'fire' | 'earth' | 'air' | 'water'> = {
   cancer: 'water', scorpio: 'water', pisces: 'water',
 };
 
-const ELEMENT_TO_AFFINITY_CATEGORY: Record<'fire' | 'earth' | 'air' | 'water', GoalCategory[]> = {
-  fire: ['career', 'travel', 'wellness'],
-  earth: ['finance', 'career', 'wellness'],
-  air: ['growth', 'travel', 'career'],
-  water: ['love', 'wellness', 'growth'],
+/**
+ * Traditional Whole-Sign Astrological Houses (1..12).
+ * Each sign experiences today's real Moon & Jupiter positions in a DIFFERENT house!
+ */
+interface HouseTransitProfile {
+  category: GoalCategory;
+  nameTr: string;
+  nameEn: string;
+  headlineWaxingTr: string;
+  headlineWaningTr: string;
+  headlineWaxingEn: string;
+  headlineWaningEn: string;
+  insightTr: string;
+  insightEn: string;
+  actionTr: string;
+  actionEn: string;
+}
+
+const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
+  1: {
+    category: 'growth',
+    nameTr: '1. Ev · Kişisel Atılım & Duruş',
+    nameEn: '1st House · Identity & Initiative',
+    headlineWaxingTr: 'Sahne senin: kişisel duruşun ve cesaretin zirvede',
+    headlineWaningTr: 'Kendi ritmine dönme ve kişisel sınırlarını netleştirme günü',
+    headlineWaxingEn: 'Spotlight on you: personal magnetism and fresh initiative peak',
+    headlineWaningEn: 'Recenter your personal rhythm and sharpen your boundaries',
+    insightTr: 'Ay kendi burcundan (1. Ev) geçerken sezgilerin ve dış dünyadaki varlığın doğrudan güçleniyor; başkalarının onayını beklemeden kendi ilk hamleni başlatabilirsin.',
+    insightEn: 'With the Moon moving directly through your 1st House, your intuition and presence sharpen — initiate what matters most without waiting for permission.',
+    actionTr: 'Bugün tamamen kendi vizyonuna hizmet eden 1 cesur kararı ertelemeden uygula veya kişisel görünürlüğünü artıracak bir adım at.',
+    actionEn: 'Act on one bold decision today that serves your personal vision directly, without overthinking outside opinions.',
+  },
+  2: {
+    category: 'finance',
+    nameTr: '2. Ev · Gelir, Özdeğer & Kazanç',
+    nameEn: '2nd House · Income, Value & Wealth',
+    headlineWaxingTr: 'Maddi kazanç, özdeğer ve somut kaynaklar hareketleniyor',
+    headlineWaningTr: 'Bütçeyi sadeleştirme ve finansal sağlamlık kazanma penceresi',
+    headlineWaxingEn: 'Momentum opens around income, self-worth, and tangible assets',
+    headlineWaningEn: 'A grounding window to simplify spending and strengthen cash flow',
+    insightTr: 'Ay 2. Evinde ilerlerken odağın somut değer üretmeye, gelir kanallarına ve sahip olduğun kaynakları akıllıca büyütmeye çevriliyor.',
+    insightEn: 'The Moon activating your 2nd House puts practical focus on earning power, pricing your worth clearly, and building steady financial security.',
+    actionTr: 'Gelir-gider tablonu 10 dakikada gözden geçir, gereksiz bir harcamayı kes veya birikim/yatırım hedefin için otomatik bir aktarım tanımla.',
+    actionEn: 'Spend 10 focused minutes reviewing your monthly numbers and automate one concrete transfer toward your 2027 wealth target.',
+  },
+  3: {
+    category: 'growth',
+    nameTr: '3. Ev · İletişim, Öğrenme & Fikirler',
+    nameEn: '3rd House · Ideas, Writing & Learning',
+    headlineWaxingTr: 'Zihnin keskin: konuşmalar, öğrenme ve yeni fikirler akıyor',
+    headlineWaningTr: 'Zihinsel gürültüyü azaltıp tek bir beceriye odaklanma zamanı',
+    headlineWaxingEn: 'Sharp mind: outreach, writing, and rapid learning flow effortlessly',
+    headlineWaningEn: 'Clear mental clutter and focus deeply on one essential skill',
+    insightTr: 'Ay 3. Evinden geçerken iletişim kanalların açık; ertelediğin bir e-posta, kısa bir öğrenme bloğu veya yaratıcı bir beyin fırtınası bugün beklenenden hızlı karşılık bulabilir.',
+    insightEn: 'With the Moon lighting up your 3rd House, conversations, pitches, and study sessions carry extra clarity and momentum.',
+    actionTr: 'Aklında bekleyen o mesajı veya teklifi bugün gönder; akşamına da 30 dakikalık kesintisiz bir okuma/öğrenme bloğu ekle.',
+    actionEn: 'Send the message or pitch you have been drafting, and protect a distraction-free 30-minute learning block today.',
+  },
+  4: {
+    category: 'love',
+    nameTr: '4. Ev · Yuva, Kökler & İçsel Huzur',
+    nameEn: '4th House · Home, Roots & Sanctuary',
+    headlineWaxingTr: 'Yaşam alanını ve içsel huzurunu güçlendirme günü',
+    headlineWaningTr: 'Evinde sadeleşme ve duygusal alanını dinlendirme zamanı',
+    headlineWaxingEn: 'Build warmth, beauty, and deep grounding in your home sanctuary',
+    headlineWaningEn: 'Declutter your physical space and restore emotional calm',
+    insightTr: 'Ay 4. Evinde konumlanırken dış dünyanın hızından çok yaşam alanındaki huzur, aile bağları ve duygusal güven zeminin ön plana çıkıyor.',
+    insightEn: 'The Moon traversing your 4th House draws attention inward to your living environment, roots, and what genuinely makes you feel safe and restored.',
+    actionTr: 'Evinde seni yoran tek bir köşeyi bugün 15 dakikada ferahlat veya sevdiklerinle sakin, telefonsuz bir akşam sohbeti ayarla.',
+    actionEn: 'Spend 15 minutes refreshing one corner of your home or share an unhurried, phone-free evening with someone close to your heart.',
+  },
+  5: {
+    category: 'love',
+    nameTr: '5. Ev · Yaratıcılık, Aşk & Yaşam Keyfi',
+    nameEn: '5th House · Creativity, Romance & Joy',
+    headlineWaxingTr: 'Yaratıcı kıvılcım, romantizm ve yaşam keyfi yükseliyor',
+    headlineWaningTr: 'Sana gerçekten keyif veren hobileri ve tutkunları hatırlama günü',
+    headlineWaxingEn: 'Creative spark, romance, and joyful self-expression take the lead',
+    headlineWaningEn: 'Reconnect with the playful pursuits that genuinely light you up',
+    insightTr: 'Ay 5. Evinden geçerken kalpten gelen üretimler, estetik dokunuşlar ve aşk/sosyal paylaşımlar doğal bir çekim kazanıyor.',
+    insightEn: 'With the Moon in your 5th House, playful creativity, romantic warmth, and artistic inspiration flow much more naturally.',
+    actionTr: 'Bugün sadece görev değil keyif için 30 dakika ayır: yaratıcı bir fikrini eskizle veya değer verdiğin birine beklenmedik sıcak bir jest yap.',
+    actionEn: 'Carve out 30 joyful minutes purely for creation or affection — sketch a passion idea or surprise someone you care about.',
+  },
+  6: {
+    category: 'wellness',
+    nameTr: '6. Ev · Sağlık, Rutin & İş Disiplini',
+    nameEn: '6th House · Health, Habits & Daily Craft',
+    headlineWaxingTr: 'Günlük rutinlerin ve beden enerjin için altın düzen penceresi',
+    headlineWaningTr: 'Seni yoran alışkanlıkları eleyip günlük ritmini sadeleştirme günü',
+    headlineWaxingEn: 'Golden rhythm for upgrading daily habits, vitality, and workflow',
+    headlineWaningEn: 'Streamline draining routines and restore calm bodily balance',
+    insightTr: 'Ay 6. Evinde ilerlerken büyük sıçramalardan çok küçük günlük disiplinler, uyku-hareket dengesi ve masandaki işleri pürüzsüzleştirmek sana en büyük kazancı getirir.',
+    insightEn: 'The Moon in your 6th House rewards quiet precision — small upgrades in movement, nutrition, and daily systems compound rapidly now.',
+    actionTr: 'Bugün bedenine iyi gelecek 30 dakikalık bir yürüyüş/esneme bloğunu takvime kilitle ve yarım kalmış 2 küçük işi tek oturuşta kapat.',
+    actionEn: 'Lock a 30-minute walk or mobility session into your day and clear 2 small nagging tasks off your list in one focused sprint.',
+  },
+  7: {
+    category: 'love',
+    nameTr: '7. Ev · İlişkiler, Ortaklıklar & Denge',
+    nameEn: '7th House · Partnerships & Harmony',
+    headlineWaxingTr: 'İkili ilişkilerde ve iş ortaklıklarında uyumlu kapılar açılıyor',
+    headlineWaningTr: 'İlişkilerde net iletişim ve karşılıklı denge kurma zamanı',
+    headlineWaxingEn: 'Supportive alignment opens for partnerships and meaningful alliances',
+    headlineWaningEn: 'Bring honest clarity and mutual balance to key one-on-one ties',
+    insightTr: 'Ay tam karşıt açıda (7. Ev) hareket ederken tek başına yüklenmek yerine doğru insanlarla iş birliği yapmak, dinlemek ve açık anlaşmalar kurmak önünü açıyor.',
+    insightEn: 'With the Moon lighting up your 7th House, progress arrives through thoughtful collaboration, listening deeply, and clear mutual agreements.',
+    actionTr: 'İlişkinde veya iş ortaklığında beklentini nazik ve açık bir dille paylaş; birlikte bir plan netleştir.',
+    actionEn: 'Reach out for an open, constructive conversation with a partner or collaborator and align on one shared next step.',
+  },
+  8: {
+    category: 'finance',
+    nameTr: '8. Ev · Yatırım, Ortak Kaynaklar & Dönüşüm',
+    nameEn: '8th House · Investments & Deep Transformation',
+    headlineWaxingTr: 'Stratejik finans, uzun vadeli yatırım ve derin dönüşüm odakta',
+    headlineWaningTr: 'Eski yükleri ve gizli finansal sızıntıları temizleme penceresi',
+    headlineWaxingEn: 'Sharp focus on long-term wealth strategy and deep personal renewal',
+    headlineWaningEn: 'Release outdated attachments and plug hidden financial leaks',
+    insightTr: 'Ay 8. Evinden geçerken yüzeysel detaylardan çok uzun vadeli strateji, ortak finans/yatırım kararları ve seni tutan eski kalıpları geride bırakma gücü artıyor.',
+    insightEn: 'The Moon in your 8th House favors strategic thinking around shared resources, long-term compounding, and letting go of habits you have outgrown.',
+    actionTr: 'Uzun vadeli finansal planını, borç/abonelik dengeni veya yatırım hedefini sakin kafayla 15 dakika incele ve net 1 iyileştirme yap.',
+    actionEn: 'Review long-term investments, subscriptions, or shared commitments for 15 minutes and make one decisive streamlining upgrade.',
+  },
+  9: {
+    category: 'travel',
+    nameTr: '9. Ev · Seyahat, Vizyon & Yeni Ufuklar',
+    nameEn: '9th House · Travel, Horizons & Big Vision',
+    headlineWaxingTr: 'Uzak rotalar, yeni ufuklar ve büyük vizyonun genişliyor',
+    headlineWaningTr: 'Büyük resme kuş bakışı bakıp rotanı netleştirme zamanı',
+    headlineWaxingEn: 'Horizons expand: travel dreams, global opportunities, and big vision shine',
+    headlineWaningEn: 'Zoom out to the big picture and refine your long-range compass',
+    insightTr: 'Ay 9. Evinde yükselirken günlük rutinin dışına çıkmak, uluslararası fırsatlar, yeni şehirler ve ufkunu açan eğitim/deneyimler güçlü destek görüyor.',
+    insightEn: 'With the Moon illuminating your 9th House, travel planning, global connections, and expansive big-picture learning receive a strong tailwind.',
+    actionTr: 'Hayalindeki rota için uçuş/tarih alarmı kur, vize/bütçe notunu aç ya da ufkunu genişletecek bir uluslararası kaynağa göz at.',
+    actionEn: 'Set a flight alert for your dream destination, sketch a 3-day travel outline, or explore one international opportunity today.',
+  },
+  10: {
+    category: 'career',
+    nameTr: '10. Ev · Kariyer, Görünürlük & Zirve',
+    nameEn: '10th House · Career, Reputation & Mastery',
+    headlineWaxingTr: 'Kariyerinde ve profesyonel görünürlüğünde yükseliş penceresi',
+    headlineWaningTr: 'İş hedeflerinde öncelikleri ayıklayıp yüksek etkiye odaklanma günü',
+    headlineWaxingEn: 'Career momentum peaks: step forward and showcase your mastery',
+    headlineWaningEn: 'Prune low-impact busywork and protect your flagship career goal',
+    insightTr: 'Ay haritanın tepe noktasında (10. Ev) parlıyor; bugün attığın profesyonel adımlar, sunduğun fikirler ve liderlik duruşun normalden çok daha görünür olur.',
+    insightEn: 'The Moon culminates at the top of your chart (10th House), amplifying your professional credibility, leadership, and public impact.',
+    actionTr: 'Bugün 25 dakikanı en yüksek getirili kariyer hamlesine ayır: kritik bir projeyi ilerlet, teklif gönder veya çalışmanı görünür kıl.',
+    actionEn: 'Dedicate 25 uninterrupted minutes to your highest-impact career move: ship a deliverable, send a bold pitch, or showcase a win.',
+  },
+  11: {
+    category: 'career',
+    nameTr: '11. Ev · Hayaller, Topluluk & Gelecek Ağı',
+    nameEn: '11th House · Dreams, Network & Future Alliances',
+    headlineWaxingTr: 'Gelecek hayallerin ve doğru insan ağı bugün birbirini çekiyor',
+    headlineWaningTr: 'Vizyonuna hizmet etmeyen kalabalıklardan arınıp ekibini netleştirme günü',
+    headlineWaxingEn: 'Future aspirations and supportive community connections align',
+    headlineWaningEn: 'Curate your circle and align your long-term wishes with real allies',
+    insightTr: 'Ay 11. Evinde (umutlar ve topluluk evi) ilerlerken vizyonunu paylaşmak, ilham veren insanlarla bağ kurmak ve uzun vadeli planına destek bulmak kolaylaşıyor.',
+    insightEn: 'Moving through your 11th House of aspirations and alliances, the Moon favors sharing your goals with inspiring peers and planting future collaborations.',
+    actionTr: 'Sana ilham veren 1 kişiye veya topluluğa bugün kısa bir mesaj yaz; uzun vadeli bir fikrini paylaşarak kapı arala.',
+    actionEn: 'Message one inspiring peer or collaborator today and share an idea you want to build over the coming year.',
+  },
+  12: {
+    category: 'wellness',
+    nameTr: '12. Ev · Dinlenme, Sezgi & Zihinsel Arınma',
+    nameEn: '12th House · Rest, Intuition & Quiet Reset',
+    headlineWaxingTr: 'Sessiz sezgi güçleniyor: perde arkasında sakin hazırlık zamanı',
+    headlineWaningTr: 'Zihinsel arınma, derin dinlenme ve şifa için mükemmel kapanış',
+    headlineWaxingEn: 'Quiet intuition deepens: prepare calmly behind the scenes',
+    headlineWaningEn: 'Deep mental declutter, rest, and restorative closure',
+    insightTr: 'Ay 12. Evinde dinlenme ve bilinçaltı alanında; bugün kendini aşırı zorlamak yerine ekranı erken bırakmak, iç sesini dinlemek ve yarınki atılım için enerji toplamak en akıllıca strateji.',
+    insightEn: 'With the Moon in your reflective 12th House, your sharpest edge today is stillness — step back from noise, rest deeply, and let creative clarity surface.',
+    actionTr: 'Bu akşam ekranı 45 dakika erken kapat, kısa bir yürüyüş veya 5 dakikalık nefes/günlük rutiniyle zihnini tamamen boşalt.',
+    actionEn: 'Log off screens 45 minutes early tonight and reset with a quiet walk, breathwork, or 5 minutes of unhurried journaling.',
+  },
 };
 
+function computeWholeSignHouse(planetSign: ZodiacSignId, anchorSign: ZodiacSignId): number {
+  const pIdx = ZODIAC_ORDER.indexOf(planetSign);
+  const aIdx = ZODIAC_ORDER.indexOf(anchorSign);
+  return ((pIdx - aIdx + 12) % 12) + 1;
+}
+
 /**
- * Links TODAY's real planetary transits, retrograde status & Moon phase directly
- * to the user's Sun sign (and optional Ascendant) AND the actual goals on their Vision Board.
+ * Links TODAY's real planetary transits (astronomy-engine) via real Whole-Sign Houses
+ * (1st–12th House relative to the user's Rising or Sun sign) directly to matching Vision Board goals.
  */
 export function generatePersonalizedGuidance(
   sky: DailySkySnapshot,
   userSign: ZodiacSignId,
-  boardCategories: GoalCategory[],
+  items: BoardItem[],
   lang: Language,
-  sampleGoalTitles: string[],
   ascendantSign?: ZodiacSignId | null
 ): PersonalizedBoardGuidance {
+  const anchorSign = ascendantSign || userSign;
+  const usedRisingAnchor = Boolean(ascendantSign);
+
+  const moonHouse = computeWholeSignHouse(sky.moon.sign, anchorSign);
+  const jupiterHouse = computeWholeSignHouse(sky.jupiter.sign, anchorSign);
+  const houseProfile = HOUSE_PROFILES[moonHouse];
+  const luckyCategory = houseProfile.category;
+
   const moonElement = SIGN_ELEMENT[sky.moon.sign];
   const userElement = SIGN_ELEMENT[userSign];
   const jupiterElement = SIGN_ELEMENT[sky.jupiter.sign];
-  const preferred = ELEMENT_TO_AFFINITY_CATEGORY[moonElement];
-
-  const uniqueCats: GoalCategory[] = boardCategories.length > 0
-    ? Array.from(new Set(boardCategories))
-    : ['career', 'wellness', 'travel'];
-
-  const luckyCategory =
-    preferred.find((c) => uniqueCats.includes(c)) ||
-    uniqueCats[Math.floor(sky.moon.longitude / 30) % uniqueCats.length];
-
-  const userSignLabel = ZODIAC_META[userSign][lang];
-  const moonSignLabel = ZODIAC_META[sky.moon.sign][lang];
-  const venusSignLabel = ZODIAC_META[sky.venus.sign][lang];
-  const jupiterSignLabel = ZODIAC_META[sky.jupiter.sign][lang];
-  const catLabel = CATEGORY_LABELS[luckyCategory][lang];
-  const focusGoal = sampleGoalTitles[0];
-
   const sameElement = moonElement === userElement;
   const jupHarmonic = jupiterElement === userElement;
   const isWaxing = sky.moonPhaseDeg < 180;
 
-  // Deterministic Cosmic Alignment Score (76..97)
-  let score = 80;
-  if (sameElement) score += 9;
+  // Match a board goal strictly from the SAME luckyCategory (never contradict the headline!)
+  const matchedGoal = items.find(
+    (it) => it.goalTitle && it.goalCategory === luckyCategory && !it.isSelfPortrait
+  );
+  const hasMatchedCategory = Boolean(matchedGoal);
+
+  // Deterministic Cosmic Alignment Score varying realistically by sign, house, & transits (74..97)
+  let score = 77;
+  if (sameElement) score += 8;
   if (jupHarmonic) score += 6;
-  if (isWaxing) score += 3;
-  if (boardCategories.length >= 3) score += 2;
+  if ([1, 5, 9, 10, 11].includes(moonHouse)) score += 4;
+  if ([1, 2, 5, 9, 10, 11].includes(jupiterHouse)) score += 3;
+  if (isWaxing) score += 2;
+  if (hasMatchedCategory) score += 3;
   if (sky.mercury.isRetrograde) score -= 4;
-  if (ascendantSign && SIGN_ELEMENT[ascendantSign] === moonElement) score += 3;
+  if (usedRisingAnchor) score += 2;
   const alignmentScore = Math.max(72, Math.min(98, score));
+
+  const userSignLabel = ZODIAC_META[userSign][lang];
+  const anchorSignLabel = ZODIAC_META[anchorSign][lang];
+  const moonSignLabel = ZODIAC_META[sky.moon.sign][lang];
+  const jupiterSignLabel = ZODIAC_META[sky.jupiter.sign][lang];
+  const catLabel = CATEGORY_LABELS[luckyCategory][lang];
 
   let retroNote: string | undefined;
   if (sky.mercury.isRetrograde) {
@@ -347,77 +533,60 @@ export function generatePersonalizedGuidance(
         : `✦ Reflective retrograde energy active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — great time to refine board priorities.`;
   }
 
-  const ascSnippet =
-    ascendantSign
-      ? lang === 'tr'
-        ? ` Yükselen ${ZODIAC_META[ascendantSign].tr} yerleşimin bugünkü odağını dış dünyaya daha görünür kılıyor.`
-        : ` Your ${ZODIAC_META[ascendantSign].en} Rising amplifies how visibly you express this intention today.`
-      : '';
-
   if (lang === 'tr') {
-    const aspectBadge = sameElement
-      ? `Ay ${moonSignLabel} · ${userSignLabel} ile Uyumlu Akış`
-      : `Ay ${moonSignLabel} · Venüs ${venusSignLabel} Geçişi`;
+    const aspectBadge = usedRisingAnchor
+      ? `Yükselen ${anchorSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`
+      : `${userSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`;
 
-    const headline = isWaxing
-      ? `${catLabel} alanında ivme ve fırsat penceresi açık`
-      : `${catLabel} hedefinde sadeleşme ve netlik zamanı`;
+    const headline = isWaxing ? houseProfile.headlineWaxingTr : houseProfile.headlineWaningTr;
 
-    const goalSnippet = focusGoal
-      ? ` Özellikle panondaki “${focusGoal}” hedefin bugün güçlü bir destek alıyor.`
-      : '';
+    const goalSentence = matchedGoal
+      ? ` Panondaki “${matchedGoal.goalTitle}” (${catLabel}) hedefin bu transit tarafından doğrudan destekleniyor.`
+      : ` Panonda ${catLabel} alanına yeni bir niyet görseli veya küçük bir adım eklemek için verimli bir gün.`;
 
-    const body = `Bugün Ay ${moonSignLabel} burcunda (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct}) ve Jüpiter ${jupiterSignLabel} geçişinde. ${userSignLabel} enerjin için gökyüzü, panondaki ${catLabel} odağında küçük ama cesur bir hamle yapmanı kolaylaştırıyor.${goalSnippet}${ascSnippet} ${sky.moonEnergyTr}`;
+    const jupSentence = ` Jüpiter ise ${jupiterSignLabel} burcunda ${jupiterHouse}. Evinden uzun vadeli büyüme rüzgarı estiriyor.`;
 
-    const actionMap: Record<GoalCategory, string> = {
-      career: 'Bugün 25 dakikanı ayırıp ertelediğin bir iş/proje mesajını gönder veya portföyünden bir detayı iyileştir.',
-      finance: 'Bu ayki nakit akışını 10 dakikada gözden geçir ve 2027 hedefin için otomatik bir birikim/yatırım adımı tanımla.',
-      wellness: 'Ekranı 30 dakika erken bırakıp bedenini esneten kısa bir yürüyüş veya nefes rutiniyle günü mühürle.',
-      travel: 'Gitmek istediğin rota için uçuş/tarih alarmı kur veya hayalindeki yerin 3 günlük taslak rotasını not al.',
-      love: 'Değer verdiğin birine beklenmedik sıcak bir mesaj at veya yaşam alanındaki tek bir köşeyi ferahlat.',
-      growth: 'Yeni bir beceri veya kitap için takviminde bu haftaya 2 sabit saatlik öğrenme bloğu kilitle.',
-    };
+    const body = `${houseProfile.insightTr}${goalSentence}${jupSentence} (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct} — ${sky.moonEnergyTr})`;
 
     return {
       luckyCategory,
       alignmentScore,
+      moonHouse,
+      jupiterHouse,
+      houseThemeLabel: houseProfile.nameTr,
+      usedRisingAnchor,
       headline,
       body,
-      actionTip: actionMap[luckyCategory],
+      actionTip: houseProfile.actionTr,
       aspectBadge,
       retroNote,
     };
   }
 
-  const aspectBadge = sameElement
-    ? `Moon in ${moonSignLabel} · Harmonic Flow for ${userSignLabel}`
-    : `Moon in ${moonSignLabel} · Venus in ${venusSignLabel}`;
+  const aspectBadge = usedRisingAnchor
+    ? `${anchorSignLabel} Rising · Moon in ${moonHouse}H (${moonSignLabel})`
+    : `${userSignLabel} · Moon in ${moonHouse}H (${moonSignLabel})`;
 
-  const headline = isWaxing
-    ? `Momentum & opportunity window opens in ${catLabel}`
-    : `Clarity & refinement window in ${catLabel}`;
+  const headline = isWaxing ? houseProfile.headlineWaxingEn : houseProfile.headlineWaningEn;
 
-  const goalSnippet = focusGoal
-    ? ` Your board goal “${focusGoal}” is especially well-supported today.`
-    : '';
+  const goalSentence = matchedGoal
+    ? ` Your vision board goal “${matchedGoal.goalTitle}” (${catLabel}) is directly illuminated by today’s transit.`
+    : ` It’s an auspicious day to nurture your ${catLabel} intentions or pin a fresh visual for this life area.`;
 
-  const body = `Today the Moon moves through ${moonSignLabel} (${sky.moonPhaseNameEn}, ${sky.moonIlluminationPct}% lit) while Jupiter transits ${jupiterSignLabel}. For your ${userSignLabel} rhythm, this alignment highlights ${catLabel} on your vision board.${goalSnippet}${ascSnippet} ${sky.moonEnergyEn}`;
+  const jupSentence = ` Meanwhile, Jupiter in ${jupiterSignLabel} expands your ${jupiterHouse}H over the longer arc.`;
 
-  const actionMapEn: Record<GoalCategory, string> = {
-    career: 'Block 25 focused minutes today to send one bold pitch, outreach message, or ship a small piece of work.',
-    finance: 'Spend 10 calm minutes reviewing your monthly numbers and automate one small transfer toward your 2027 target.',
-    wellness: 'Step away from screens 30 minutes early and anchor your day with a brisk walk or mobility session.',
-    travel: 'Set a flight alert for your dream destination or sketch a simple 3-day itinerary note.',
-    love: 'Send an unexpected thoughtful note to someone who matters, or refresh one quiet corner of your home.',
-    growth: 'Protect two non-negotiable learning hours on your calendar this week for a skill on your board.',
-  };
+  const body = `${houseProfile.insightEn}${goalSentence}${jupSentence} (${sky.moonPhaseNameEn}, ${sky.moonIlluminationPct}% lit — ${sky.moonEnergyEn})`;
 
   return {
     luckyCategory,
     alignmentScore,
+    moonHouse,
+    jupiterHouse,
+    houseThemeLabel: houseProfile.nameEn,
+    usedRisingAnchor,
     headline,
     body,
-    actionTip: actionMapEn[luckyCategory],
+    actionTip: houseProfile.actionEn,
     aspectBadge,
     retroNote,
   };

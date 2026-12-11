@@ -2,7 +2,19 @@ export type Language = 'tr' | 'en';
 
 export type ActiveTab = 'studio' | 'plan' | 'astrology';
 
-export type BoardThemeId = 'minimalist' | 'warm-paper' | 'corkboard' | 'soft-linen' | 'starlight';
+export type BoardThemeId =
+  | 'minimalist'
+  | 'warm-paper'
+  | 'corkboard'
+  | 'soft-linen'
+  | 'blush-atelier'
+  | 'travertine'
+  | 'cream-grid'
+  | 'coastal-mist'
+  | 'espresso-velvet'
+  | 'deep-matcha'
+  | 'burgundy-wine'
+  | 'starlight';
 
 export type BoardRatioId = 'desktop' | 'phone' | 'poster';
 
@@ -19,6 +31,8 @@ export type DecorationStyle = 'none' | 'tape-top' | 'tape-corners' | 'pin';
 export type TapeColorId = 'cream' | 'kraft' | 'sage' | 'rose' | 'gold' | 'ink';
 
 export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
+
+export type TextFontFamily = 'serif' | 'sans' | 'handwriting' | 'mono' | 'display';
 
 export interface QuadPoint {
   x: number; // normalized around [0..1] relative to item width
@@ -61,7 +75,7 @@ export interface BoardItem {
   caption?: string;
   /** Text item properties */
   text?: string;
-  fontFamily?: 'serif' | 'sans' | 'handwriting';
+  fontFamily?: TextFontFamily;
   textColor?: string;
   textBg?: 'none' | 'paper' | 'dark';
   fontSize?: number;
@@ -76,6 +90,8 @@ export interface BoardItem {
   warmHarmony?: boolean;
 }
 
+export type MonthlyStepSource = 'board-prep' | 'board-target' | 'board-review' | 'rhythm' | 'custom';
+
 export interface MonthlyActionStep {
   id: string;
   month: number; // 1..12
@@ -83,6 +99,7 @@ export interface MonthlyActionStep {
   title: string;
   completed: boolean;
   linkedItemId?: string;
+  source?: MonthlyStepSource;
 }
 
 export interface AstroProfile {
@@ -113,6 +130,12 @@ export interface BoardState {
   year: number;
   updatedAt: string;
   themeId: BoardThemeId;
+  /** Optional custom solid background hex color overriding the selected theme fill */
+  customBgColor?: string;
+  /** Optional custom background wallpaper image data URL */
+  customBgImage?: string;
+  /** Whether to show the subtle bottom-right MINE watermark on live canvas (default true) */
+  showSignature?: boolean;
   ratioId: BoardRatioId;
   items: BoardItem[];
   showClockSafeZone: boolean;
