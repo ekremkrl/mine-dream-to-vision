@@ -1,12 +1,373 @@
-import type { BoardState, WorkspaceState } from '../types/board';
+import {
+  BOARD_RATIOS,
+  DEFAULT_CORNERS,
+  type BoardFilterId,
+  type BoardItem,
+  type BoardRatioId,
+  type BoardState,
+  type BoardThemeId,
+  type BorderStyle,
+  type DecorationStyle,
+  type GoalCategory,
+  type MonthlyActionStep,
+  type QuadCorners,
+  type TapeColorId,
+  type TextFontFamily,
+  type TimeCapsuleLetter,
+  type WorkspaceState,
+  type ZodiacSignId,
+} from '../types/board';
 
+// Keep DB_NAME unchanged so all existing user boards migrate seamlessly with zero data loss
 const DB_NAME = 'myvision_studio_db';
 const STORE_NAME = 'boards';
 const LEGACY_BOARD_KEY = 'active_board_v1';
-const WORKSPACE_KEY = 'workspace_v2';
+const LEGACY_WORKSPACE_KEY = 'workspace_v2';
+const WORKSPACE_META_KEY = 'workspace_meta_v3';
+const boardKey = (id: string) => `board_v3_${id}`;
+
+const VALID_THEMES = new Set<BoardThemeId>([
+  'minimalist',
+  'warm-paper',
+  'corkboard',
+  'soft-linen',
+  'blush-atelier',
+  'travertine',
+  'cream-grid',
+  'coastal-mist',
+  'espresso-velvet',
+  'deep-matcha',
+  'burgundy-wine',
+  'starlight',
+]);
+
+const VALID_FILTERS = new Set<BoardFilterId>([
+  'none',
+  'portra',
+  'editorial-bw',
+  'soft-pastel',
+  'cinema',
+]);
+
+const VALID_RATIOS = new Set<BoardRatioId>(Object.keys(BOARD_RATIOS) as BoardRatioId[]);
+
+const VALID_CATEGORIES = new Set<GoalCategory>([
+  'career',
+  'finance',
+  'wellness',
+  'travel',
+  'love',
+  'growth',
+]);
+
+const VALID_DECORATIONS = new Set<DecorationStyle>(['none', 'tape-top', 'tape-corners', 'pin']);
+const VALID_TAPE_COLORS = new Set<TapeColorId>(['cream', 'kraft', 'sage', 'rose', 'gold', 'ink']);
+const VALID_BORDERS = new Set<BorderStyle>(['none', 'minimal', 'polaroid', 'sticker']);
+const VALID_FONTS = new Set<TextFontFamily>(['serif', 'sans', 'handwriting', 'mono', 'display']);
+const VALID_ZODIAC = new Set<ZodiacSignId>([
+  'aries',
+  'taurus',
+  'gemini',
+  'cancer',
+  'leo',
+  'virgo',
+  'libra',
+  'scorpio',
+  'sagittarius',
+  'capricorn',
+  'aquarius',
+  'pisces',
+]);
+
+const SAFE_HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Validates and sanitizes image URLs before storing, rendering, or injecting into CSS.
+ * Blocks SVG script payloads (`data:image/svg+xml` unless explicitly internal stickers),
+ * `javascript:`, `http://` mixed content, and malformed URLs.
+ */
+export function sanitizeImageSrc(
+  raw: unknown,
+  options: { allowSvgSticker?: boolean } = {}
+): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  // Raster data URLs (PNG / JPEG / WebP / GIF / AVIF) — always safe
+  if (/^data:image\/(png|jpe?g|webp|gif|avif);base64,[a-zA-Z0-9+/=\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Only allow internal SVG data URLs on stickers after rejecting any script/event attributes
+  if (options.allowSvgSticker && /^data:image\/svg\+xml/i.test(trimmed)) {
+    const decoded = decodeURIComponent(trimmed);
+    if (!/<script|on[a-z]+\s*=|javascript:|foreignObject/i.test(decoded)) {
+      return trimmed;
+    }
+    return undefined;
+  }
+
+  // Same-origin relative asset paths (e.g. ./samples/villa.jpg or /mine-dream-to-vision/samples/...)
+  if (/^(\.\/|\/(?!\/))[^"'<>\\\s]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Strict HTTPS external URLs only
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** Safely wraps a sanitized URL for CSS `backgroundImage: url("...")` without injection risk */
+export function toSafeCssUrl(raw: unknown): string | undefined {
+  const safe = sanitizeImageSrc(raw);
+  if (!safe) return undefined;
+  const escaped = safe.replace(/["\\()]/g, encodeURIComponent);
+  return `url("${escaped}")`;
+}
+
+function finiteNum(val: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeCorners(raw: unknown): QuadCorners {
+  if (!Array.isArray(raw) || raw.length !== 4) {
+    return DEFAULT_CORNERS.map((p) => ({ ...p })) as QuadCorners;
+  }
+  const out = raw.map((pt, idx) => {
+    const def = DEFAULT_CORNERS[idx];
+    if (!pt || typeof pt !== 'object') return { ...def };
+    const p = pt as Record<string, unknown>;
+    return {
+      x: finiteNum(p.x, def.x, -0.5, 1.5),
+      y: finiteNum(p.y, def.y, -0.5, 1.5),
+    };
+  });
+  return out as QuadCorners;
+}
+
+function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const type = r.type === 'text' ? 'text' : r.type === 'image' ? 'image' : null;
+  if (!type) return null;
+
+  const isSticker = Boolean(r.isSticker);
+  const src = type === 'image' ? sanitizeImageSrc(r.src, { allowSvgSticker: isSticker }) : undefined;
+  if (type === 'image' && !src) return null;
+
+  const origCandidate =
+    type === 'image' ? sanitizeImageSrc(r.originalSrc, { allowSvgSticker: isSticker }) : undefined;
+  // Deduplicate originalSrc when identical to src to save 50% RAM & IndexedDB storage
+  const originalSrc = origCandidate && origCandidate !== src ? origCandidate : undefined;
+
+  const achievedPhotoSrc = sanitizeImageSrc(r.achievedPhotoSrc);
+  const goalCategory =
+    typeof r.goalCategory === 'string' && VALID_CATEGORIES.has(r.goalCategory as GoalCategory)
+      ? (r.goalCategory as GoalCategory)
+      : undefined;
+
+  return {
+    id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, 80) : `item-${Date.now()}-${idx}`,
+    type,
+    x: finiteNum(r.x, 80, -2000, 4000),
+    y: finiteNum(r.y, 80, -2000, 4000),
+    width: finiteNum(r.width, type === 'text' ? 260 : 200, 40, 2000),
+    height: finiteNum(r.height, type === 'text' ? 92 : 200, 32, 2000),
+    rotation: finiteNum(r.rotation, 0, -360, 360),
+    zIndex: finiteNum(r.zIndex, idx + 1, 0, 10000),
+    src,
+    originalSrc,
+    corners: sanitizeCorners(r.corners),
+    flipX: Boolean(r.flipX),
+    decoration:
+      typeof r.decoration === 'string' && VALID_DECORATIONS.has(r.decoration as DecorationStyle)
+        ? (r.decoration as DecorationStyle)
+        : 'none',
+    tapeColor:
+      typeof r.tapeColor === 'string' && VALID_TAPE_COLORS.has(r.tapeColor as TapeColorId)
+        ? (r.tapeColor as TapeColorId)
+        : undefined,
+    borderStyle:
+      typeof r.borderStyle === 'string' && VALID_BORDERS.has(r.borderStyle as BorderStyle)
+        ? (r.borderStyle as BorderStyle)
+        : 'none',
+    shadow: r.shadow !== false,
+    locked: Boolean(r.locked),
+    isSticker,
+    caption: typeof r.caption === 'string' ? r.caption.slice(0, 80) : undefined,
+    text: type === 'text' && typeof r.text === 'string' ? r.text.slice(0, 500) : undefined,
+    fontFamily:
+      typeof r.fontFamily === 'string' && VALID_FONTS.has(r.fontFamily as TextFontFamily)
+        ? (r.fontFamily as TextFontFamily)
+        : undefined,
+    textColor:
+      typeof r.textColor === 'string' && SAFE_HEX_RE.test(r.textColor) ? r.textColor : undefined,
+    textBg:
+      r.textBg === 'paper' || r.textBg === 'dark' || r.textBg === 'none' ? r.textBg : undefined,
+    fontSize:
+      r.fontSize !== undefined ? finiteNum(r.fontSize, 26, 12, 72) : undefined,
+    goalTitle: typeof r.goalTitle === 'string' ? r.goalTitle.slice(0, 140) : undefined,
+    goalWhy: typeof r.goalWhy === 'string' ? r.goalWhy.slice(0, 1000) : undefined,
+    goalCategory,
+    targetMonth:
+      r.targetMonth !== undefined ? Math.round(finiteNum(r.targetMonth, 1, 1, 12)) : undefined,
+    achieved: Boolean(r.achieved),
+    achievedPhotoSrc,
+    achievedDate:
+      typeof r.achievedDate === 'string' && ISO_DATE_RE.test(r.achievedDate)
+        ? r.achievedDate
+        : undefined,
+    achievedNote: typeof r.achievedNote === 'string' ? r.achievedNote.slice(0, 200) : undefined,
+    isSelfPortrait: Boolean(r.isSelfPortrait),
+    warmHarmony: Boolean(r.warmHarmony),
+  };
+}
+
+function sanitizeStep(raw: unknown, idx: number): MonthlyActionStep | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.title !== 'string' || !r.title.trim()) return null;
+  const category =
+    typeof r.category === 'string' && VALID_CATEGORIES.has(r.category as GoalCategory)
+      ? (r.category as GoalCategory)
+      : 'growth';
+  const validSources = ['board-prep', 'board-target', 'board-review', 'rhythm', 'custom'] as const;
+  const source =
+    typeof r.source === 'string' && (validSources as readonly string[]).includes(r.source)
+      ? (r.source as MonthlyActionStep['source'])
+      : undefined;
+
+  return {
+    id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, 80) : `step-${idx}`,
+    month: Math.round(finiteNum(r.month, 1, 1, 12)),
+    category,
+    title: r.title.slice(0, 240),
+    completed: Boolean(r.completed),
+    linkedItemId: typeof r.linkedItemId === 'string' ? r.linkedItemId.slice(0, 80) : undefined,
+    source,
+  };
+}
+
+function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.message !== 'string' || !r.message.trim()) return undefined;
+  const unlockDate =
+    typeof r.unlockDate === 'string' && ISO_DATE_RE.test(r.unlockDate)
+      ? r.unlockDate
+      : '2028-01-01';
+  const sealedAt =
+    typeof r.sealedAt === 'string' && !Number.isNaN(Date.parse(r.sealedAt))
+      ? r.sealedAt
+      : new Date().toISOString();
+  const openedAt =
+    typeof r.openedAt === 'string' && !Number.isNaN(Date.parse(r.openedAt))
+      ? r.openedAt
+      : undefined;
+  const promises = Array.isArray(r.promises)
+    ? r.promises.filter((p): p is string => typeof p === 'string' && Boolean(p.trim())).slice(0, 5)
+    : undefined;
+  return {
+    message: r.message.slice(0, 8000),
+    unlockDate,
+    sealedAt,
+    openedAt,
+    promises: promises && promises.length > 0 ? promises : undefined,
+  };
+}
+
+function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallbackId: string): BoardState {
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const items = rawItems
+    .slice(0, 200)
+    .map((it, idx) => sanitizeBoardItem(it, idx))
+    .filter((it): it is BoardItem => it !== null);
+
+  const rawSteps = Array.isArray(raw.monthlySteps) ? raw.monthlySteps : [];
+  const monthlySteps = rawSteps
+    .slice(0, 300)
+    .map((st, idx) => sanitizeStep(st, idx))
+    .filter((st): st is MonthlyActionStep => st !== null);
+
+  const rawAstro = (raw.astro && typeof raw.astro === 'object' ? raw.astro : {}) as Record<
+    string,
+    unknown
+  >;
+  const zodiacSign =
+    typeof rawAstro.zodiacSign === 'string' && VALID_ZODIAC.has(rawAstro.zodiacSign as ZodiacSignId)
+      ? (rawAstro.zodiacSign as ZodiacSignId)
+      : 'sagittarius';
+
+  return {
+    id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : fallbackId,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.slice(0, 80) : 'MINE 2027',
+    year: Math.round(finiteNum(raw.year, 2027, 2020, 2100)),
+    updatedAt:
+      typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
+        ? raw.updatedAt
+        : new Date().toISOString(),
+    themeId:
+      typeof raw.themeId === 'string' && VALID_THEMES.has(raw.themeId as BoardThemeId)
+        ? (raw.themeId as BoardThemeId)
+        : 'minimalist',
+    boardFilter:
+      typeof raw.boardFilter === 'string' && VALID_FILTERS.has(raw.boardFilter as BoardFilterId)
+        ? (raw.boardFilter as BoardFilterId)
+        : 'none',
+    customBgColor:
+      typeof raw.customBgColor === 'string' && SAFE_HEX_RE.test(raw.customBgColor)
+        ? raw.customBgColor
+        : undefined,
+    customBgImage: sanitizeImageSrc(raw.customBgImage),
+    showSignature: raw.showSignature ?? true,
+    ratioId:
+      typeof raw.ratioId === 'string' && VALID_RATIOS.has(raw.ratioId as BoardRatioId)
+        ? (raw.ratioId as BoardRatioId)
+        : 'desktop',
+    items,
+    showClockSafeZone: raw.showClockSafeZone ?? true,
+    soundEnabled: raw.soundEnabled ?? true,
+    sealedAt: typeof raw.sealedAt === 'string' ? raw.sealedAt : undefined,
+    personalMantra:
+      typeof raw.personalMantra === 'string' ? raw.personalMantra.slice(0, 200) : undefined,
+    timeCapsule: sanitizeTimeCapsule(raw.timeCapsule),
+    monthlySteps,
+    astro: {
+      enabled: rawAstro.enabled !== false,
+      birthDate:
+        typeof rawAstro.birthDate === 'string' && ISO_DATE_RE.test(rawAstro.birthDate)
+          ? rawAstro.birthDate
+          : '',
+      birthTime:
+        typeof rawAstro.birthTime === 'string' && /^\d{2}:\d{2}$/.test(rawAstro.birthTime)
+          ? rawAstro.birthTime
+          : '',
+      birthCityId:
+        typeof rawAstro.birthCityId === 'string' && rawAstro.birthCityId.trim()
+          ? rawAstro.birthCityId.slice(0, 40)
+          : 'istanbul',
+      zodiacSign,
+    },
+  };
+}
+
+/** Singleton cached IndexedDB connection — avoids leaking connections on every auto-save */
+let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -14,49 +375,99 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
+  return dbPromise;
 }
 
-function normalizeBoard(raw: Partial<BoardState> & { items: BoardState['items'] }, fallbackId: string): BoardState {
+interface WorkspaceMetaV3 {
+  activeBoardId: string;
+  boardIds: string[];
+}
+
+export interface SaveWorkspaceResult {
+  ok: boolean;
+  quotaExceeded?: boolean;
+}
+
+/**
+ * Strips redundant `originalSrc` duplicates before persisting and writes each board
+ * under its own IDB key (`board_v3_<id>`) alongside a tiny `workspace_meta_v3` index.
+ * Avoids rewriting untouched boards and surfaces QuotaExceededError cleanly.
+ */
+function compactBoardForStorage(board: BoardState): BoardState {
   return {
-    id: raw.id || fallbackId,
-    title: raw.title || 'MINE 2027',
-    year: raw.year || 2027,
-    updatedAt: raw.updatedAt || new Date().toISOString(),
-    themeId: raw.themeId || 'minimalist',
-    boardFilter: raw.boardFilter || 'none',
-    customBgColor: raw.customBgColor,
-    customBgImage: raw.customBgImage,
-    showSignature: raw.showSignature ?? true,
-    ratioId: raw.ratioId || 'desktop',
-    items: Array.isArray(raw.items) ? raw.items : [],
-    showClockSafeZone: raw.showClockSafeZone ?? true,
-    soundEnabled: raw.soundEnabled ?? true,
-    sealedAt: raw.sealedAt,
-    personalMantra: raw.personalMantra,
-    timeCapsule: raw.timeCapsule,
-    monthlySteps: Array.isArray(raw.monthlySteps) ? raw.monthlySteps : [],
-    astro: raw.astro || {
-      enabled: true,
-      birthDate: '',
-      zodiacSign: 'sagittarius',
-    },
+    ...board,
+    items: board.items.map((it) =>
+      it.originalSrc && it.originalSrc === it.src ? { ...it, originalSrc: undefined } : it
+    ),
   };
 }
 
-export async function saveWorkspaceToDB(workspace: WorkspaceState): Promise<void> {
+const lastSavedStampByBoard = new Map<string, string>();
+
+export async function saveWorkspaceToDB(
+  workspace: WorkspaceState,
+  options: { forceAll?: boolean } = {}
+): Promise<SaveWorkspaceResult> {
   try {
     const db = await openDB();
+    const meta: WorkspaceMetaV3 = {
+      activeBoardId: workspace.activeBoardId,
+      boardIds: workspace.boards.map((b) => b.id),
+    };
+
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(workspace, WORKSPACE_KEY);
-      tx.oncomplete = () => resolve();
+      const store = tx.objectStore(STORE_NAME);
+      store.put(meta, WORKSPACE_META_KEY);
+
+      for (const board of workspace.boards) {
+        const prevStamp = lastSavedStampByBoard.get(board.id);
+        if (options.forceAll || prevStamp !== board.updatedAt) {
+          store.put(compactBoardForStorage(board), boardKey(board.id));
+        }
+      }
+
+      // Remove deleted board entries cleanly
+      const activeSet = new Set(meta.boardIds);
+      for (const cachedId of Array.from(lastSavedStampByBoard.keys())) {
+        if (!activeSet.has(cachedId)) {
+          store.delete(boardKey(cachedId));
+          lastSavedStampByBoard.delete(cachedId);
+        }
+      }
+
+      tx.oncomplete = () => {
+        for (const board of workspace.boards) {
+          lastSavedStampByBoard.set(board.id, board.updatedAt);
+        }
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
     });
-  } catch {
-    // Fallback silent ignore if IndexedDB is unavailable in restricted mode
+
+    return { ok: true };
+  } catch (err) {
+    const isQuota =
+      err instanceof DOMException &&
+      (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+    return { ok: false, quotaExceeded: isQuota };
   }
 }
 
@@ -66,70 +477,159 @@ export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
     return await new Promise<WorkspaceState | null>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
-      const req = store.get(WORKSPACE_KEY);
 
-      req.onsuccess = () => {
-        const ws = req.result as WorkspaceState | undefined;
-        if (ws && Array.isArray(ws.boards) && ws.boards.length > 0) {
-          const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
-          const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
-          resolve({
-            activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
-            boards: normalizedBoards,
+      const metaReq = store.get(WORKSPACE_META_KEY);
+      metaReq.onsuccess = () => {
+        const meta = metaReq.result as WorkspaceMetaV3 | undefined;
+        if (meta && Array.isArray(meta.boardIds) && meta.boardIds.length > 0) {
+          const loaded: (BoardState | null)[] = new Array(meta.boardIds.length).fill(null);
+          let remaining = meta.boardIds.length;
+          meta.boardIds.forEach((id, idx) => {
+            const bReq = store.get(boardKey(id));
+            bReq.onsuccess = () => {
+              const raw = bReq.result as Partial<BoardState> | undefined;
+              if (raw) {
+                const norm = normalizeBoard(raw, id);
+                loaded[idx] = norm;
+                lastSavedStampByBoard.set(norm.id, norm.updatedAt);
+              }
+              remaining -= 1;
+              if (remaining === 0) {
+                const boards = loaded.filter((b): b is BoardState => b !== null);
+                if (boards.length > 0) {
+                  const activeExists = boards.some((b) => b.id === meta.activeBoardId);
+                  resolve({
+                    activeBoardId: activeExists ? meta.activeBoardId : boards[0].id,
+                    boards,
+                  });
+                } else {
+                  resolve(null);
+                }
+              }
+            };
+            bReq.onerror = () => {
+              remaining -= 1;
+              if (remaining === 0) {
+                const boards = loaded.filter((b): b is BoardState => b !== null);
+                resolve(boards.length > 0 ? { activeBoardId: boards[0].id, boards } : null);
+              }
+            };
           });
           return;
         }
 
-        // Seamless migration from V1.0 single-board persistence
-        const legacyReq = store.get(LEGACY_BOARD_KEY);
-        legacyReq.onsuccess = () => {
-          const legacy = legacyReq.result as BoardState | undefined;
-          if (legacy && Array.isArray(legacy.items)) {
-            const migrated = normalizeBoard(legacy, 'board-main-2027');
+        // Seamless migration from V2 monolithic workspace_v2 key
+        const v2Req = store.get(LEGACY_WORKSPACE_KEY);
+        v2Req.onsuccess = () => {
+          const ws = v2Req.result as WorkspaceState | undefined;
+          if (ws && Array.isArray(ws.boards) && ws.boards.length > 0) {
+            const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
+            const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
             resolve({
-              activeBoardId: migrated.id,
-              boards: [migrated],
+              activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
+              boards: normalizedBoards,
             });
-          } else {
-            resolve(null);
+            return;
           }
+
+          // Seamless migration from V1 single-board persistence
+          const legacyReq = store.get(LEGACY_BOARD_KEY);
+          legacyReq.onsuccess = () => {
+            const legacy = legacyReq.result as BoardState | undefined;
+            if (legacy && Array.isArray(legacy.items)) {
+              const migrated = normalizeBoard(legacy, 'board-main-2027');
+              resolve({
+                activeBoardId: migrated.id,
+                boards: [migrated],
+              });
+            } else {
+              resolve(null);
+            }
+          };
+          legacyReq.onerror = () => resolve(null);
         };
-        legacyReq.onerror = () => resolve(null);
+        v2Req.onerror = () => resolve(null);
       };
-      req.onerror = () => reject(req.error);
+      metaReq.onerror = () => reject(metaReq.error);
     });
   } catch {
     return null;
   }
 }
 
+/**
+ * Triggers a Safari-safe Blob file download with delayed ObjectURL revocation (4s)
+ * so iOS Safari never aborts the download stream before reading.
+ */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Checks whether the current browser supports native Web Share API for files (iOS Safari / Android Chrome).
+ */
+export function canNativeShareFile(mimeType: string, filename = 'mine.png'): boolean {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
+    const probe = new File([new Uint8Array([0])], filename, { type: mimeType });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shares a Blob via native OS share sheet (Instagram Story / WhatsApp / Save to Photos)
+ * or falls back cleanly to a Blob download on desktop/unsupported browsers.
+ */
+export async function shareOrDownloadBlob(
+  blob: Blob,
+  filename: string,
+  title: string
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  try {
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title });
+      return 'shared';
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return 'cancelled';
+    }
+  }
+  triggerBlobDownload(blob, filename);
+  return 'downloaded';
+}
+
 export function exportBoardToJsonFile(board: BoardState): void {
   const payload = {
     app: 'MINE — Dream to Vision',
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
-    board,
+    board: compactBoardForStorage(board),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
   const safeName = (board.title || 'mine-2027')
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/gi, '-')
     .replace(/^-+|-+$/g, '');
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeName || 'mine-2027'}.mine.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `${safeName || 'mine-2027'}.mine.json`);
 }
 
 export function parseImportedBoardJson(text: string): BoardState | null {
   try {
+    if (!text || text.length > 50_000_000) return null;
     const parsed = JSON.parse(text);
     const candidate = parsed?.board && Array.isArray(parsed.board.items) ? parsed.board : parsed;
-    if (!candidate || !Array.isArray(candidate.items)) return null;
+    if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.items)) return null;
     return normalizeBoard(
       {
         ...candidate,
@@ -143,45 +643,89 @@ export function parseImportedBoardJson(text: string): BoardState | null {
   }
 }
 
+/** Fast sampled scan to check whether a drawn image canvas actually contains transparent pixels */
+function canvasHasTransparency(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
+  try {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const stride = Math.max(4, Math.floor((w * h) / 2500)) * 4;
+    for (let i = 3; i < data.length; i += stride) {
+      if (data[i] < 248) return true;
+    }
+    // Also check the 4 corners explicitly
+    const cornerOffsets = [3, (w - 1) * 4 + 3, (h - 1) * w * 4 + 3, (h * w - 1) * 4 + 3];
+    for (const off of cornerOffsets) {
+      if (off >= 0 && off < data.length && data[off] < 248) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Reads an uploaded image file and optimizes its max dimension (up to 1400px)
- * while preserving transparency if PNG/WebP, keeping canvas & IndexedDB fast.
+ * Decodes an uploaded image via ObjectURL (avoiding 2x FileReader base64 RAM bloat),
+ * resizes to `maxDimension`, and encodes intelligently:
+ * - Opaque photos (including opaque PNG/WebP) -> crisp JPEG 0.88 (10-25x smaller & 100% iOS Safari native)
+ * - Transparent images -> WebP if browser encodes WebP, otherwise PNG (iOS Safari fallback)
  */
 export function fileToOptimizedDataUrl(
   file: File,
   maxDimension = 1400
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        let { width, height } = img;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let width = img.naturalWidth || img.width;
+        let height = img.naturalHeight || img.height;
         if (width > maxDimension || height > maxDimension) {
           const ratio = Math.min(maxDimension / width, maxDimension / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
+
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) {
-          resolve({ dataUrl: reader.result as string, width, height });
+          URL.revokeObjectURL(objUrl);
+          reject(new Error('Canvas context unavailable'));
           return;
         }
+
         ctx.drawImage(img, 0, 0, width, height);
-        const keepPng = file.type === 'image/png' || file.type === 'image/webp';
-        const dataUrl = keepPng
-          ? canvas.toDataURL('image/png')
-          : canvas.toDataURL('image/jpeg', 0.9);
+        const mayHaveAlpha =
+          file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif';
+        const hasAlpha = mayHaveAlpha && canvasHasTransparency(ctx, width, height);
+
+        let dataUrl: string;
+        if (!hasAlpha) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+        } else {
+          // Probe WebP encoding (iOS Safari silently returns PNG for image/webp)
+          const webpAttempt = canvas.toDataURL('image/webp', 0.9);
+          dataUrl = webpAttempt.startsWith('data:image/webp')
+            ? webpAttempt
+            : canvas.toDataURL('image/png');
+        }
+
+        // Release GPU backing buffer immediately for iOS Safari canvas limits
+        canvas.width = 0;
+        canvas.height = 0;
+        URL.revokeObjectURL(objUrl);
         resolve({ dataUrl, width, height });
-      };
-      img.onerror = () => reject(new Error('Invalid image'));
-      img.src = reader.result as string;
+      } catch (e) {
+        URL.revokeObjectURL(objUrl);
+        reject(e);
+      }
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('Invalid image'));
+    };
+    img.src = objUrl;
   });
 }
 

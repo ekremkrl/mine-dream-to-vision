@@ -60,7 +60,13 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'goalModalTitle')}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <form className="modal-card compact" id="goal-note-modal" onSubmit={handleSubmit}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'goalModalTitle')}</h2>

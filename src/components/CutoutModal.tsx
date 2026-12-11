@@ -50,9 +50,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const refineWorkRef = useRef<HTMLCanvasElement | null>(null);
   const origPatternCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastBrushPtRef = useRef<Point2D | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
 
   const [mode, setMode] = useState<CutMode>('scissors');
   const [imgReady, setImgReady] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>(item.src || sourceUrl);
   const [resultAspect, setResultAspect] = useState<number>(item.width / Math.max(1, item.height));
 
@@ -82,14 +84,33 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       .then((img) => {
         if (!cancelled) {
           origImgRef.current = img;
+          setImgError(false);
           setImgReady(true);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setImgError(true);
+      });
     return () => {
       cancelled = true;
     };
   }, [sourceUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
+      if (refineWorkRef.current) {
+        refineWorkRef.current.width = 0;
+        refineWorkRef.current.height = 0;
+        refineWorkRef.current = null;
+      }
+      if (origPatternCanvasRef.current) {
+        origPatternCanvasRef.current.width = 0;
+        origPatternCanvasRef.current.height = 0;
+        origPatternCanvasRef.current = null;
+      }
+    };
+  }, []);
 
   // Prepare offscreen Refine Brush work canvas synced with current cutout
   const initRefineCanvas = useCallback(async () => {
@@ -110,6 +131,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     const rw = Math.max(64, Math.round(iw * fit));
     const rh = Math.max(64, Math.round(ih * fit));
 
+    if (refineWorkRef.current) {
+      refineWorkRef.current.width = 0;
+      refineWorkRef.current.height = 0;
+    }
     const work = document.createElement('canvas');
     work.width = rw;
     work.height = rh;
@@ -117,6 +142,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     refineWorkRef.current = work;
 
     // Matching original photo sized to the work canvas for seamless Restore brushing
+    if (origPatternCanvasRef.current) {
+      origPatternCanvasRef.current.width = 0;
+      origPatternCanvasRef.current.height = 0;
+    }
     const origCanvas = document.createElement('canvas');
     origCanvas.width = rw;
     origCanvas.height = rh;
@@ -162,10 +191,14 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     const ch = Math.max(120, Math.round(ih * fit));
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = cw * dpr;
-    canvas.height = ch * dpr;
-    canvas.style.width = `${cw}px`;
-    canvas.style.height = `${ch}px`;
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = `${cw}px`;
+      canvas.style.height = `${ch}px`;
+    }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -403,6 +436,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     playSnipSound(soundEnabled);
   };
 
+  const scheduleDebounced = (fn: () => void, ms = 150) => {
+    if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = window.setTimeout(fn, ms);
+  };
+
   const runAutoTear = () => {
     if (!origImgRef.current) return;
     const res = applyTornPaperCutout(origImgRef.current, { roughness, whiteRim: paperRim });
@@ -411,16 +449,16 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     playSnipSound(soundEnabled);
   };
 
-  const runShapeCut = (shape: CutoutShapeId, captionText = polaroidCaption) => {
+  const runShapeCut = (shape: CutoutShapeId, captionText = polaroidCaption, silent = false) => {
     setSelectedShape(shape);
     if (!origImgRef.current) return;
     const res = applyShapeCutout(origImgRef.current, shape, captionText);
     setPreviewUrl(res.dataUrl);
     setResultAspect(res.width / Math.max(1, res.height));
-    playSnipSound(soundEnabled);
+    if (!silent) playSnipSound(soundEnabled);
   };
 
-  const runSmartBg = (tol = tolerance, fth = feather, seeds = extraSeeds) => {
+  const runSmartBg = (tol = tolerance, fth = feather, seeds = extraSeeds, silent = false) => {
     if (!origImgRef.current) return;
     const res = applySmartBackgroundRemoval(origImgRef.current, {
       tolerance: tol,
@@ -431,7 +469,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     });
     setPreviewUrl(res.dataUrl);
     setResultAspect(res.width / Math.max(1, res.height));
-    playSnipSound(soundEnabled);
+    if (!silent) playSnipSound(soundEnabled);
   };
 
   const resetOriginal = () => {
@@ -439,7 +477,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     setPreviewUrl(sourceUrl);
     setDrawPoints([]);
     setExtraSeeds([]);
-    refineWorkRef.current = null;
+    if (refineWorkRef.current) {
+      refineWorkRef.current.width = 0;
+      refineWorkRef.current.height = 0;
+      refineWorkRef.current = null;
+    }
     setResultAspect(
       (origImgRef.current.naturalWidth || origImgRef.current.width) /
         Math.max(1, origImgRef.current.naturalHeight || origImgRef.current.height)
@@ -447,7 +489,13 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'cutTitle')}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className="modal-card" id="cutout-studio-modal">
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'cutTitle')}</h2>
@@ -521,22 +569,30 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
           <div className="cutout-workspace">
             <div className="cutout-canvas-wrap">
-              <canvas
-                ref={canvasRef}
-                id="cutout-interactive-canvas"
-                className="cutout-stage-canvas"
-                style={{
-                  cursor:
-                    mode === 'scissors' || mode === 'torn' || mode === 'refine'
-                      ? 'crosshair'
-                      : mode === 'smart-bg'
-                      ? 'cell'
-                      : 'default',
-                }}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-              />
+              {imgError ? (
+                <div style={{ padding: '32px 20px', textAlign: 'center', maxWidth: 340 }}>
+                  <p className="control-hint" style={{ color: 'var(--stamp-red)', lineHeight: 1.55 }}>
+                    {t(lang, 'cutoutImageError')}
+                  </p>
+                </div>
+              ) : (
+                <canvas
+                  ref={canvasRef}
+                  id="cutout-interactive-canvas"
+                  className="cutout-stage-canvas"
+                  style={{
+                    cursor:
+                      mode === 'scissors' || mode === 'torn' || mode === 'refine'
+                        ? 'crosshair'
+                        : mode === 'smart-bg'
+                        ? 'cell'
+                        : 'default',
+                  }}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                />
+              )}
             </div>
 
             <div className="cutout-controls">
@@ -561,6 +617,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                     id="btn-auto-tear"
                     type="button"
                     className="btn-primary"
+                    disabled={imgError}
                     onClick={runAutoTear}
                   >
                     <Sparkles size={14} />
@@ -611,6 +668,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                         id={`shape-opt-${shapeId}`}
                         type="button"
                         className={`shape-btn ${selectedShape === shapeId ? 'active' : ''}`}
+                        disabled={imgError}
                         onClick={() => runShapeCut(shapeId)}
                       >
                         {t(lang, labelKey)}
@@ -625,8 +683,9 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                         placeholder={t(lang, 'polaroidCaptionPlaceholder')}
                         value={polaroidCaption}
                         onChange={(e) => {
-                          setPolaroidCaption(e.target.value);
-                          runShapeCut('polaroid', e.target.value);
+                          const val = e.target.value;
+                          setPolaroidCaption(val);
+                          scheduleDebounced(() => runShapeCut('polaroid', val, true), 160);
                         }}
                       />
                     </div>
@@ -641,6 +700,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                     id="btn-auto-bg-remove"
                     type="button"
                     className="btn-primary"
+                    disabled={imgError}
                     onClick={() => runSmartBg()}
                   >
                     <Eraser size={14} />
@@ -661,7 +721,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                       onChange={(e) => {
                         const v = parseInt(e.target.value, 10);
                         setTolerance(v);
-                        runSmartBg(v, feather, extraSeeds);
+                        scheduleDebounced(() => runSmartBg(v, feather, extraSeeds, true), 150);
                       }}
                     />
                   </div>
@@ -680,7 +740,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                       onChange={(e) => {
                         const v = parseInt(e.target.value, 10);
                         setFeather(v);
-                        runSmartBg(tolerance, v, extraSeeds);
+                        scheduleDebounced(() => runSmartBg(tolerance, v, extraSeeds, true), 150);
                       }}
                     />
                   </div>
@@ -733,6 +793,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 id="btn-cut-reset"
                 type="button"
                 className="btn-secondary"
+                disabled={imgError}
                 onClick={resetOriginal}
                 style={{ marginTop: 8 }}
               >
@@ -751,7 +812,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             id="btn-apply-cutout"
             type="button"
             className="btn-primary"
+            disabled={imgError || !imgReady}
             onClick={async () => {
+              const appliedCaption =
+                mode === 'shape' && selectedShape === 'polaroid' ? polaroidCaption : item.caption;
               if (mode === 'smart-bg' || mode === 'refine') {
                 try {
                   const finalImg = await loadImage(previewUrl);
@@ -760,10 +824,12 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   c.height = finalImg.naturalHeight || finalImg.height;
                   c.getContext('2d')!.drawImage(finalImg, 0, 0);
                   const cropped = cropToOpaqueBounds(c, 6);
+                  c.width = 0;
+                  c.height = 0;
                   onApply({
                     dataUrl: cropped.dataUrl,
                     aspect: cropped.width / Math.max(1, cropped.height),
-                    caption: selectedShape === 'polaroid' ? polaroidCaption : item.caption,
+                    caption: appliedCaption,
                     borderStyle: 'none',
                   });
                   return;
@@ -774,7 +840,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               onApply({
                 dataUrl: previewUrl,
                 aspect: resultAspect,
-                caption: selectedShape === 'polaroid' ? polaroidCaption : item.caption,
+                caption: appliedCaption,
                 borderStyle: 'none',
               });
             }}

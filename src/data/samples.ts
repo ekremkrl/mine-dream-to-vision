@@ -67,17 +67,55 @@ export const DEMO_PORTRAIT_SRC = `${BASE}samples/portrait.jpg`;
  * and a clear focal center reserved for the "Final Step: Add Yourself" portrait.
  */
 export function buildSampleBoardItems(boardWidth: number, boardHeight: number, lang: 'tr' | 'en'): BoardItem[] {
-  const isPhone = boardHeight > boardWidth;
-  const scale = isPhone ? 0.68 : 1;
+  const ratio = boardWidth / Math.max(1, boardHeight);
+  const isPhone = ratio < 0.7;
+  const isPoster = ratio >= 0.7 && ratio < 0.92;
+  const isSquare = ratio >= 0.92 && ratio < 1.2;
+
+  const layout = isPhone
+    ? {
+        title: { x: Math.round((boardWidth - 266) / 2), y: 232, w: 266, h: 48, fontSize: 20 },
+        villa: { x: 26, y: 294, w: 158, h: 210 },
+        studio: { x: 326, y: 298, w: 184, h: 138 },
+        wellness: { x: 32, y: 528, w: 158, h: 210 },
+        travel: { x: 316, y: 492, w: 184, h: 184 },
+        freedom: { x: 146, y: 748, w: 236, h: 174 },
+      }
+    : isPoster
+    ? {
+        title: { x: Math.round((boardWidth - 370) / 2), y: 44, w: 370, h: 66, fontSize: 28 },
+        villa: { x: 58, y: 156, w: 248, h: 330 },
+        studio: { x: 356, y: 196, w: 246, h: 186 },
+        wellness: { x: 656, y: 156, w: 248, h: 330 },
+        travel: { x: 84, y: 616, w: 256, h: 256 },
+        freedom: { x: 564, y: 668, w: 320, h: 240 },
+      }
+    : isSquare
+    ? {
+        title: { x: Math.round((boardWidth - 370) / 2), y: 34, w: 370, h: 66, fontSize: 28 },
+        villa: { x: 54, y: 122, w: 224, h: 298 },
+        studio: { x: 356, y: 146, w: 238, h: 180 },
+        wellness: { x: 722, y: 122, w: 224, h: 298 },
+        travel: { x: 84, y: 524, w: 236, h: 236 },
+        freedom: { x: 626, y: 566, w: 306, h: 228 },
+      }
+    : {
+        title: { x: 415, y: 28, w: 370, h: 68, fontSize: 28 },
+        villa: { x: 58, y: 58, w: 230, h: 306 },
+        studio: { x: 306, y: 122, w: 234, h: 176 },
+        wellness: { x: 904, y: 62, w: 232, h: 310 },
+        travel: { x: 108, y: 418, w: 236, h: 236 },
+        freedom: { x: 816, y: 458, w: 296, h: 222 },
+      };
 
   const items: BoardItem[] = [
     {
       id: 'preset-title',
       type: 'text',
-      x: isPhone ? 120 : 415,
-      y: isPhone ? 155 : 28,
-      width: Math.round(370 * scale),
-      height: Math.round(68 * scale),
+      x: layout.title.x,
+      y: layout.title.y,
+      width: layout.title.w,
+      height: layout.title.h,
       rotation: 0,
       zIndex: 6,
       corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
@@ -87,17 +125,17 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
       text: lang === 'tr' ? '2027 — Sakin, cesur ve özgür.' : '2027 — Calm, bold & free.',
       fontFamily: 'serif',
       textBg: 'paper',
-      fontSize: isPhone ? 22 : 28,
+      fontSize: layout.title.fontSize,
       goalCategory: 'growth',
       targetMonth: 1,
     },
     {
       id: 'preset-villa',
       type: 'image',
-      x: isPhone ? 34 : 58,
-      y: isPhone ? 235 : 58,
-      width: Math.round(230 * scale),
-      height: Math.round(306 * scale),
+      x: layout.villa.x,
+      y: layout.villa.y,
+      width: layout.villa.w,
+      height: layout.villa.h,
       rotation: -3.2,
       zIndex: 1,
       originalSrc: `${BASE}samples/villa.jpg`,
@@ -113,10 +151,10 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
     {
       id: 'preset-studio',
       type: 'image',
-      x: isPhone ? 255 : 306,
-      y: isPhone ? 250 : 122,
-      width: Math.round(234 * scale),
-      height: Math.round(176 * scale),
+      x: layout.studio.x,
+      y: layout.studio.y,
+      width: layout.studio.w,
+      height: layout.studio.h,
       rotation: -1.8,
       zIndex: 2,
       originalSrc: `${BASE}samples/studio.jpg`,
@@ -133,10 +171,10 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
     {
       id: 'preset-wellness',
       type: 'image',
-      x: isPhone ? 36 : 904,
-      y: isPhone ? 520 : 62,
-      width: Math.round(232 * scale),
-      height: Math.round(310 * scale),
+      x: layout.wellness.x,
+      y: layout.wellness.y,
+      width: layout.wellness.w,
+      height: layout.wellness.h,
       rotation: 2.8,
       zIndex: 3,
       originalSrc: `${BASE}samples/wellness.jpg`,
@@ -152,10 +190,10 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
     {
       id: 'preset-travel',
       type: 'image',
-      x: isPhone ? 310 : 108,
-      y: isPhone ? 560 : 418,
-      width: Math.round(236 * scale),
-      height: Math.round(236 * scale),
+      x: layout.travel.x,
+      y: layout.travel.y,
+      width: layout.travel.w,
+      height: layout.travel.h,
       rotation: 3.4,
       zIndex: 4,
       originalSrc: `${BASE}samples/travel.jpg`,
@@ -172,10 +210,10 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
     {
       id: 'preset-freedom',
       type: 'image',
-      x: isPhone ? 120 : 816,
-      y: isPhone ? 810 : 458,
-      width: Math.round(296 * scale),
-      height: Math.round(222 * scale),
+      x: layout.freedom.x,
+      y: layout.freedom.y,
+      width: layout.freedom.w,
+      height: layout.freedom.h,
       rotation: -2.2,
       zIndex: 5,
       originalSrc: `${BASE}samples/freedom.jpg`,

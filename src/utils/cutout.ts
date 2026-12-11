@@ -51,8 +51,10 @@ export function cropToOpaqueBounds(source: HTMLCanvasElement, pad = 6): { dataUr
   const octx = out.getContext('2d');
   if (!octx) return { dataUrl: source.toDataURL('image/png'), width, height };
   octx.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
-
-  return { dataUrl: out.toDataURL('image/png'), width: sw, height: sh };
+  const dataUrl = out.toDataURL('image/png');
+  out.width = 0;
+  out.height = 0;
+  return { dataUrl, width: sw, height: sh };
 }
 
 /**
@@ -73,7 +75,10 @@ export function applyFreehandScissorsCutout(
   const pts = normalizedPoints.map((p) => ({ x: p.x * w, y: p.y * h }));
   if (pts.length < 3) {
     ctx.drawImage(img, 0, 0, w, h);
-    return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+    return { dataUrl, width: w, height: h };
   }
 
   const buildSmoothPath = (targetCtx: CanvasRenderingContext2D) => {
@@ -103,7 +108,10 @@ export function applyFreehandScissorsCutout(
   ctx.drawImage(img, 0, 0, w, h);
   ctx.restore();
 
-  return cropToOpaqueBounds(canvas, paperRim ? 14 : 4);
+  const res = cropToOpaqueBounds(canvas, paperRim ? 14 : 4);
+  canvas.width = 0;
+  canvas.height = 0;
+  return res;
 }
 
 /**
@@ -199,7 +207,10 @@ export function applyTornPaperCutout(
   ctx.drawImage(img, 0, 0, w, h);
   ctx.restore();
 
-  return cropToOpaqueBounds(canvas, 6);
+  const res = cropToOpaqueBounds(canvas, 6);
+  canvas.width = 0;
+  canvas.height = 0;
+  return res;
 }
 
 function buildRectanglePerimeterPoints(w: number, h: number, margin: number): Point2D[] {
@@ -252,7 +263,10 @@ export function applyShapeCutout(
       ctx.fillText(polaroidCaption.trim(), outW / 2, size + pad + bottomPad * 0.52, outW - pad * 2);
     }
 
-    return { dataUrl: canvas.toDataURL('image/png'), width: outW, height: outH };
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+    return { dataUrl, width: outW, height: outH };
   }
 
   const canvas = document.createElement('canvas');
@@ -305,7 +319,10 @@ export function applyShapeCutout(
   ctx.drawImage(img, 0, 0, w, h);
   ctx.restore();
 
-  return cropToOpaqueBounds(canvas, 4);
+  const res = cropToOpaqueBounds(canvas, 4);
+  canvas.width = 0;
+  canvas.height = 0;
+  return res;
 }
 
 /**
@@ -347,6 +364,8 @@ export function applySmartBackgroundRemoval(
 
   const visited = new Uint8Array(w * h);
   const alphaMask = new Uint8Array(w * h).fill(255);
+  // Single reusable BFS queue shared across all border & interior seeds (~3.6 MB max vs 360 MB churn!)
+  const queue = new Int32Array(w * h);
 
   const colorDist = (r1: number, g1: number, b1: number, r2: number, g2: number, b2: number) => {
     const rm = (r1 + r2) * 0.5;
@@ -367,7 +386,6 @@ export function applySmartBackgroundRemoval(
     const bg = data[baseOffset + 1];
     const bb = data[baseOffset + 2];
 
-    const queue = new Int32Array(w * h);
     let head = 0;
     let tail = 0;
     queue[tail++] = startIdx;
@@ -407,21 +425,49 @@ export function applySmartBackgroundRemoval(
         continue;
       }
 
-      const neighbors = [
-        x > 0 ? idx - 1 : -1,
-        x < w - 1 ? idx + 1 : -1,
-        y > 0 ? idx - w : -1,
-        y < h - 1 ? idx + w : -1,
-      ];
+      const n0 = x > 0 ? idx - 1 : -1;
+      const n1 = x < w - 1 ? idx + 1 : -1;
+      const n2 = y > 0 ? idx - w : -1;
+      const n3 = y < h - 1 ? idx + w : -1;
 
-      for (const nIdx of neighbors) {
-        if (nIdx < 0 || visited[nIdx]) continue;
-        const nOff = nIdx * 4;
-        const dStep = colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]);
-        const dSeed = colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb);
-        if (dSeed <= softOuter && dStep <= effTol * 0.42 + 5) {
-          visited[nIdx] = 1;
-          queue[tail++] = nIdx;
+      if (n0 >= 0 && !visited[n0]) {
+        const nOff = n0 * 4;
+        if (
+          colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb) <= softOuter &&
+          colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]) <= effTol * 0.42 + 5
+        ) {
+          visited[n0] = 1;
+          queue[tail++] = n0;
+        }
+      }
+      if (n1 >= 0 && !visited[n1]) {
+        const nOff = n1 * 4;
+        if (
+          colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb) <= softOuter &&
+          colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]) <= effTol * 0.42 + 5
+        ) {
+          visited[n1] = 1;
+          queue[tail++] = n1;
+        }
+      }
+      if (n2 >= 0 && !visited[n2]) {
+        const nOff = n2 * 4;
+        if (
+          colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb) <= softOuter &&
+          colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]) <= effTol * 0.42 + 5
+        ) {
+          visited[n2] = 1;
+          queue[tail++] = n2;
+        }
+      }
+      if (n3 >= 0 && !visited[n3]) {
+        const nOff = n3 * 4;
+        if (
+          colorDist(data[nOff], data[nOff + 1], data[nOff + 2], br, bg, bb) <= softOuter &&
+          colorDist(r, g, b, data[nOff], data[nOff + 1], data[nOff + 2]) <= effTol * 0.42 + 5
+        ) {
+          visited[n3] = 1;
+          queue[tail++] = n3;
         }
       }
     }
@@ -478,7 +524,13 @@ export function applySmartBackgroundRemoval(
 
   ctx.putImageData(imgData, 0, 0);
   if (options.crop === false) {
-    return { dataUrl: canvas.toDataURL('image/png'), width: w, height: h };
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+    return { dataUrl, width: w, height: h };
   }
-  return cropToOpaqueBounds(canvas, 6);
+  const cropped = cropToOpaqueBounds(canvas, 6);
+  canvas.width = 0;
+  canvas.height = 0;
+  return cropped;
 }

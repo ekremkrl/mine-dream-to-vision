@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   Download,
@@ -31,7 +31,7 @@ import {
 import { BOARD_THEMES, getThemeById } from '../data/themes';
 import { t } from '../i18n/translations';
 import { BOARD_FILTERS, extractBoardColorDna, type BoardColorDna } from '../utils/colorDna';
-import { fileToOptimizedDataUrl } from '../utils/storage';
+import { fileToOptimizedDataUrl, toSafeCssUrl } from '../utils/storage';
 
 interface TopBarProps {
   lang: Language;
@@ -108,9 +108,23 @@ export const TopBar: React.FC<TopBarProps> = ({
   const settingsRef = useRef<HTMLDivElement | null>(null);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const latestItemsRef = useRef<BoardItem[]>(items);
+
+  useEffect(() => {
+    latestItemsRef.current = items;
+  }, [items]);
 
   const activeTheme = getThemeById(themeId);
   const activeSwatch = customBgColor || activeTheme.swatch;
+
+  const itemsImageSignature = useMemo(
+    () =>
+      items
+        .filter((i) => i.type === 'image' && i.src)
+        .map((i) => `${i.id}:${i.src?.length ?? 0}:${i.src?.slice(-20) ?? ''}:${i.warmHarmony ? 1 : 0}`)
+        .join('|'),
+    [items]
+  );
 
   useEffect(() => {
     if (!showMobileSettings && !showThemePopover) return;
@@ -126,11 +140,11 @@ export const TopBar: React.FC<TopBarProps> = ({
     return () => document.removeEventListener('mousedown', onOutside);
   }, [showMobileSettings, showThemePopover]);
 
-  // Extract real 5-color 2027 Color DNA on-device whenever Theme or Mobile Settings popover opens
+  // Extract real 5-color 2027 Color DNA on-device ONLY when popover opens or image sources / filter change (never on drag)
   useEffect(() => {
     if (!showThemePopover && !showMobileSettings) return;
     let cancelled = false;
-    extractBoardColorDna(items, boardFilter)
+    extractBoardColorDna(latestItemsRef.current, boardFilter)
       .then((dna) => {
         if (!cancelled) setColorDna(dna);
       })
@@ -138,7 +152,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [showThemePopover, showMobileSettings, items, boardFilter]);
+  }, [showThemePopover, showMobileSettings, itemsImageSignature, boardFilter]);
 
   const handleUploadCustomBg = async (file: File) => {
     try {
@@ -253,7 +267,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     className="theme-trigger-swatch"
                     style={{
                       backgroundColor: activeSwatch,
-                      backgroundImage: customBgImage ? `url(${customBgImage})` : undefined,
+                      backgroundImage: toSafeCssUrl(customBgImage),
                       backgroundSize: 'cover',
                     }}
                   />

@@ -6,6 +6,7 @@ import {
   Film,
   Image as ImageIcon,
   Laptop,
+  Share2,
   Smartphone,
   Sparkles,
   SplitSquareVertical,
@@ -20,14 +21,20 @@ import {
   type Language,
 } from '../types/board';
 import { t } from '../i18n/translations';
-import { renderBoardToDataUrl } from '../utils/geometry';
-import { fileToOptimizedDataUrl } from '../utils/storage';
+import { renderBoardToBlob } from '../utils/geometry';
+import {
+  canNativeShareFile,
+  fileToOptimizedDataUrl,
+  shareOrDownloadBlob,
+  triggerBlobDownload,
+} from '../utils/storage';
 import {
   renderBeforeAfterStoryCard,
   renderBoardToReelsVideo,
   renderWrappedStoryCard,
   type ReelsPacing,
   type ReelsVideoResult,
+  type RenderedImageBlob,
 } from '../utils/videoExport';
 
 export type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped' | 'before-after';
@@ -67,18 +74,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return 'laptop';
   });
   const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
-  const [previewUrl, setPreviewUrl] = useState<string>('');
-  const [rendering, setRendering] = useState<boolean>(true);
+  const [previewRecord, setPreviewRecord] = useState<(RenderedImageBlob & { key: string }) | null>(null);
 
-  // Reels Video state
+  // Reels Video state (cancellable via AbortController)
   const [videoPacing, setVideoPacing] = useState<ReelsPacing>('cinematic');
   const [videoProgress, setVideoProgress] = useState<number>(0);
   const [videoRendering, setVideoRendering] = useState<boolean>(false);
   const [videoResult, setVideoResult] = useState<ReelsVideoResult | null>(null);
   const [videoError, setVideoError] = useState<string>('');
+  const videoAbortRef = useRef<AbortController | null>(null);
 
-  // 2027 Wrapped Story Card state
-  const [wrappedUrl, setWrappedUrl] = useState<string>('');
+  // 2027 Wrapped Story Card state (keyed ObjectURL Blob — zero multi-MB base64 DOM bloat)
+  const [wrappedRecord, setWrappedRecord] = useState<(RenderedImageBlob & { key: string }) | null>(null);
 
   // V2.2: Before / After ("Dreamed It -> Lived It") Story Card state
   const eligibleItems = useMemo(
@@ -96,7 +103,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return eligibleItems[0]?.id || '';
   });
   const [demoPreviewSrc, setDemoPreviewSrc] = useState<string>('');
-  const [beforeAfterUrl, setBeforeAfterUrl] = useState<string>('');
+  const [beforeAfterResult, setBeforeAfterResult] = useState<RenderedImageBlob | null>(null);
   const baFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeBaItem = useMemo(
@@ -104,72 +111,184 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     [eligibleItems, selectedBaId]
   );
 
+  // Local debounced memory note so typing NEVER triggers full board PNG re-render!
+  const [baNoteOverride, setBaNoteOverride] = useState<{ id: string; value: string } | null>(null);
+  const [debouncedBaNoteOverride, setDebouncedBaNoteOverride] = useState<{ id: string; value: string } | null>(null);
+
+  const baNoteDraft =
+    baNoteOverride && activeBaItem && baNoteOverride.id === activeBaItem.id
+      ? baNoteOverride.value
+      : activeBaItem?.achievedNote || '';
+
+  const activeDebouncedNote =
+    debouncedBaNoteOverride && activeBaItem && debouncedBaNoteOverride.id === activeBaItem.id
+      ? debouncedBaNoteOverride.value
+      : activeBaItem?.achievedNote || '';
+
+  useEffect(() => {
+    if (!baNoteOverride) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedBaNoteOverride(baNoteOverride);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [baNoteOverride]);
+
   const effectiveRealPhoto = activeBaItem?.achievedPhotoSrc || demoPreviewSrc;
+  const isEmptyBoard = state.items.length === 0;
 
+  // Board visual signature excluding Before/After note edits so typing doesn't re-render 2x board PNG!
+  const latestStateRef = useRef(state);
   useEffect(() => {
+    latestStateRef.current = state;
+  }, [state]);
+
+  const boardVisualKey = useMemo(
+    () =>
+      [
+        state.id,
+        state.ratioId,
+        state.themeId,
+        state.boardFilter || 'none',
+        state.customBgColor || '',
+        state.customBgImage?.length || 0,
+        state.personalMantra || '',
+        state.items
+          .map(
+            (i) =>
+              `${i.id}:${i.x}:${i.y}:${i.width}:${i.height}:${i.rotation}:${i.zIndex}:${i.borderStyle}:${i.decoration}:${i.tapeColor || ''}:${i.achieved ? 1 : 0}:${i.caption || ''}:${i.text || ''}:${i.src?.length || 0}`
+          )
+          .join('|'),
+      ].join('::'),
+    [state]
+  );
+
+  const previewKey = `${boardVisualKey}::${lang}::${includeSignature ? 1 : 0}`;
+  const wrappedKey = `${boardVisualKey}::${lang}`;
+  const previewResult = !isEmptyBoard && previewRecord?.key === previewKey ? previewRecord : null;
+  const rendering = !isEmptyBoard && !previewResult;
+  const wrappedResult = !isEmptyBoard && wrappedRecord?.key === wrappedKey ? wrappedRecord : null;
+
+  // Render full 2x PNG via Blob ObjectURL (fast, low-RAM, Safari-safe)
+  useEffect(() => {
+    if (isEmptyBoard) return;
     let cancelled = false;
-    renderBoardToDataUrl(state, lang, { scale: 2, includeSignature })
-      .then((url) => {
-        if (!cancelled) {
-          setPreviewUrl(url);
-          setRendering(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setRendering(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [state, lang, includeSignature]);
 
-  useEffect(() => {
-    return () => {
-      if (videoResult?.url) URL.revokeObjectURL(videoResult.url);
-    };
-  }, [videoResult]);
-
-  // Lazy-render 2027 Wrapped Story Card
-  useEffect(() => {
-    if (tab !== 'wrapped' || wrappedUrl) return;
-    let cancelled = false;
-    renderWrappedStoryCard(state, lang)
-      .then((url) => {
-        if (!cancelled) setWrappedUrl(url);
+    renderBoardToBlob(latestStateRef.current, lang, { scale: 2, includeSignature })
+      .then((blob) => {
+        if (cancelled) return;
+        const producedUrl = URL.createObjectURL(blob);
+        setPreviewRecord((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { key: previewKey, blob, url: producedUrl };
+        });
       })
       .catch(() => {});
+
     return () => {
       cancelled = true;
     };
-  }, [tab, wrappedUrl, state, lang]);
+  }, [previewKey, lang, includeSignature, isEmptyBoard]);
 
-  // Render Before / After Story Card whenever selected item or real photo changes
+  // Revoke ObjectURLs & abort running video render on unmount
+  useEffect(() => {
+    return () => {
+      videoAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const url = previewRecord?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [previewRecord?.url]);
+
+  useEffect(() => {
+    const url = videoResult?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [videoResult?.url]);
+
+  useEffect(() => {
+    const url = wrappedRecord?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [wrappedRecord?.url]);
+
+  useEffect(() => {
+    const url = beforeAfterResult?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [beforeAfterResult?.url]);
+
+  // Lazy-render 2027 Wrapped Story Card & automatically invalidate when board/ratio changes
+  useEffect(() => {
+    if (tab !== 'wrapped' || isEmptyBoard) return;
+    let cancelled = false;
+
+    renderWrappedStoryCard(latestStateRef.current, lang)
+      .then((res) => {
+        if (cancelled) {
+          URL.revokeObjectURL(res.url);
+          return;
+        }
+        setWrappedRecord((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { key: wrappedKey, ...res };
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, wrappedKey, lang, isEmptyBoard]);
+
+  // Render Before / After Story Card (debounced on note text)
   useEffect(() => {
     if (tab !== 'before-after' || !activeBaItem || !effectiveRealPhoto) {
       return;
     }
     let cancelled = false;
+
     renderBeforeAfterStoryCard({
-      state,
-      item: activeBaItem,
+      state: latestStateRef.current,
+      item: { ...activeBaItem, achievedNote: activeDebouncedNote },
       realPhotoSrc: effectiveRealPhoto,
       lang,
     })
-      .then((url) => {
-        if (!cancelled) setBeforeAfterUrl(url);
+      .then((res) => {
+        if (cancelled) {
+          URL.revokeObjectURL(res.url);
+          return;
+        }
+        setBeforeAfterResult(res);
       })
       .catch(() => {});
+
     return () => {
       cancelled = true;
     };
-  }, [tab, activeBaItem, effectiveRealPhoto, state, lang]);
+  }, [
+    tab,
+    activeBaItem,
+    activeDebouncedNote,
+    effectiveRealPhoto,
+    state.themeId,
+    state.boardFilter,
+    state.customBgColor,
+    lang,
+  ]);
 
   const handleUploadRealMoment = async (file: File) => {
     if (!activeBaItem) return;
     try {
       const res = await fileToOptimizedDataUrl(file, 1400);
       setDemoPreviewSrc('');
-      setBeforeAfterUrl('');
+      setBeforeAfterResult(null);
       onUpdateItem(
         activeBaItem.id,
         {
@@ -187,84 +306,154 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleUseDemoBeforeAfter = () => {
     if (!activeBaItem) return;
     const altItem = eligibleItems.find((i) => i.id !== activeBaItem.id && i.src) || activeBaItem;
-    setBeforeAfterUrl('');
+    setBeforeAfterResult(null);
     setDemoPreviewSrc(altItem.src || '');
   };
 
   const handleGenerateVideo = async (overridePacing?: ReelsPacing) => {
-    if (videoRendering) return;
+    if (videoRendering || isEmptyBoard) return;
     const chosen = overridePacing || videoPacing;
+    videoAbortRef.current?.abort();
+    const controller = new AbortController();
+    videoAbortRef.current = controller;
+
     setVideoError('');
     setVideoRendering(true);
     setVideoProgress(2);
-    if (videoResult?.url) URL.revokeObjectURL(videoResult.url);
     setVideoResult(null);
 
     try {
       const res = await renderBoardToReelsVideo(
-        state,
+        latestStateRef.current,
         lang,
-        (pct) => setVideoProgress(pct),
-        chosen
+        (pct) => {
+          if (!controller.signal.aborted) setVideoProgress(pct);
+        },
+        chosen,
+        controller.signal
       );
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(res.url);
+        return;
+      }
       setVideoResult(res);
-    } catch {
-      setVideoError(t(lang, 'exportVideoUnsupported'));
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (!controller.signal.aborted) {
+        setVideoError(t(lang, 'exportVideoUnsupported'));
+      }
     } finally {
-      setVideoRendering(false);
+      if (!controller.signal.aborted) {
+        setVideoRendering(false);
+      }
     }
   };
 
+  const handleClose = () => {
+    videoAbortRef.current?.abort();
+    onClose();
+  };
+
   const handleDownloadPng = () => {
-    if (!previewUrl) return;
-    const link = document.createElement('a');
-    link.href = previewUrl;
-    link.download = `MINE-DreamToVision-${state.year}-${state.ratioId}.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!previewResult) return;
+    triggerBlobDownload(previewResult.blob, `MINE-DreamToVision-${state.year}-${state.ratioId}.png`);
     onDownloaded();
+  };
+
+  const handleSharePng = async () => {
+    if (!previewResult) return;
+    const outcome = await shareOrDownloadBlob({
+      blob: previewResult.blob,
+      filename: `MINE-DreamToVision-${state.year}-${state.ratioId}.png`,
+      title: `MINE ${state.year}`,
+    });
+    if (outcome !== 'cancelled') {
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : undefined);
+    }
   };
 
   const handleDownloadVideo = () => {
     if (!videoResult) return;
-    const link = document.createElement('a');
-    link.href = videoResult.url;
-    link.download = `MINE-${state.year}-Reels-Story.${videoResult.extension}`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    triggerBlobDownload(videoResult.blob, `MINE-${state.year}-Reels-Story.${videoResult.extension}`);
     onDownloaded(t(lang, 'exportVideoDownloaded'));
   };
 
+  const handleShareVideo = async () => {
+    if (!videoResult) return;
+    const outcome = await shareOrDownloadBlob({
+      blob: videoResult.blob,
+      filename: `MINE-${state.year}-Reels-Story.${videoResult.extension}`,
+      title: `MINE ${state.year} Reels`,
+    });
+    if (outcome !== 'cancelled') {
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
+    }
+  };
+
   const handleDownloadWrapped = () => {
-    if (!wrappedUrl) return;
-    const link = document.createElement('a');
-    link.href = wrappedUrl;
-    link.download = `MINE-${state.year}-Wrapped-Story.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!wrappedResult) return;
+    triggerBlobDownload(wrappedResult.blob, `MINE-${state.year}-Wrapped-Story.png`);
     onDownloaded(t(lang, 'exportWrappedDownloaded'));
   };
 
+  const handleShareWrapped = async () => {
+    if (!wrappedResult) return;
+    const outcome = await shareOrDownloadBlob({
+      blob: wrappedResult.blob,
+      filename: `MINE-${state.year}-Wrapped-Story.png`,
+      title: `MINE ${state.year} Wrapped`,
+    });
+    if (outcome !== 'cancelled') {
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportWrappedDownloaded'));
+    }
+  };
+
   const handleDownloadBeforeAfter = () => {
-    if (!beforeAfterUrl) return;
-    const link = document.createElement('a');
-    link.href = beforeAfterUrl;
-    link.download = `MINE-${state.year}-Dreamed-vs-Lived.png`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (!beforeAfterResult) return;
+    triggerBlobDownload(beforeAfterResult.blob, `MINE-${state.year}-Dreamed-vs-Lived.png`);
     onDownloaded(t(lang, 'beforeAfterDownloaded'));
   };
 
+  const handleShareBeforeAfter = async () => {
+    if (!beforeAfterResult) return;
+    const outcome = await shareOrDownloadBlob({
+      blob: beforeAfterResult.blob,
+      filename: `MINE-${state.year}-Dreamed-vs-Lived.png`,
+      title: `MINE ${state.year}`,
+    });
+    if (outcome !== 'cancelled') {
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'beforeAfterDownloaded'));
+    }
+  };
+
+  const canShareCurrent =
+    (tab === 'png' || tab === 'mockup')
+      ? Boolean(previewResult && canNativeShareFile(previewResult.blob, 'mine.png'))
+      : tab === 'video'
+      ? Boolean(videoResult && canNativeShareFile(videoResult.blob, `mine.${videoResult.extension}`))
+      : tab === 'wrapped'
+      ? Boolean(wrappedResult && canNativeShareFile(wrappedResult.blob, 'mine.png'))
+      : Boolean(beforeAfterResult && canNativeShareFile(beforeAfterResult.blob, 'mine.png'));
+
+  const handleNativeShareCurrent = () => {
+    if (tab === 'png' || tab === 'mockup') handleSharePng();
+    else if (tab === 'video') handleShareVideo();
+    else if (tab === 'wrapped') handleShareWrapped();
+    else handleShareBeforeAfter();
+  };
+
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'exportTitle')}
+      onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
+    >
       <div className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'exportTitle')}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">
             <X size={18} />
           </button>
         </div>
@@ -341,13 +530,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </p>
 
               <div className="export-preview-stage">
-                {rendering || !previewUrl ? (
+                {isEmptyBoard ? (
+                  <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
+                    {t(lang, 'exportEmptyBoardHint')}
+                  </span>
+                ) : rendering || !previewResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr' ? 'Yüksek kalite görsel hazırlanıyor...' : 'Rendering 2x high-resolution PNG...'}
                   </span>
                 ) : (
                   <img
-                    src={previewUrl}
+                    src={previewResult.url}
                     alt="Exported vision board preview"
                     className="export-preview-img"
                   />
@@ -359,7 +552,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   type="checkbox"
                   checked={includeSignature}
                   onChange={(e) => {
-                    setRendering(true);
                     setIncludeSignature(e.target.checked);
                   }}
                 />
@@ -406,12 +598,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </button>
                 </div>
 
-                {!previewUrl ? (
+                {isEmptyBoard ? (
+                  <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
+                    {t(lang, 'exportEmptyBoardHint')}
+                  </span>
+                ) : !previewResult ? (
                   <span className="control-hint" style={{ padding: 48 }}>...</span>
                 ) : mockupDevice === 'phone' ? (
                   <div className="phone-mockup-frame" id="phone-lockscreen-mockup">
                     <div className="phone-mockup-island" />
-                    <img src={previewUrl} alt="Phone lock screen preview" className="phone-mockup-wallpaper" />
+                    <img src={previewResult.url} alt="Phone lock screen preview" className="phone-mockup-wallpaper" />
                     <div className="phone-mockup-clock">
                       <div className="phone-mockup-date">
                         {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
@@ -423,7 +619,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 ) : mockupDevice === 'tablet' ? (
                   <div className="tablet-mockup-frame" id="tablet-ipad-mockup">
                     <div className="tablet-mockup-camera" />
-                    <img src={previewUrl} alt="Tablet lock screen preview" className="tablet-mockup-wallpaper" />
+                    <img src={previewResult.url} alt="Tablet lock screen preview" className="tablet-mockup-wallpaper" />
                     <div className="tablet-mockup-clock">
                       <div className="tablet-mockup-date">
                         {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
@@ -436,11 +632,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <div className="laptop-mockup-wrap" id="laptop-desktop-mockup">
                     <div className="laptop-mockup-lid">
                       <div className="laptop-mockup-menubar">
-                        <span></span>
+                        <span className="laptop-menubar-dots" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
                         <span>MINE {state.year}</span>
                         <span>09:41</span>
                       </div>
-                      <img src={previewUrl} alt="Desktop wallpaper preview" className="laptop-mockup-wallpaper" />
+                      <img src={previewResult.url} alt="Desktop wallpaper preview" className="laptop-mockup-wallpaper" />
                       <div className="laptop-mockup-dock">
                         <span /><span /><span /><span /><span />
                       </div>
@@ -458,7 +658,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       className="btn-secondary"
                       style={{ height: 30, fontSize: 12, padding: '0 12px', whiteSpace: 'nowrap' }}
                       onClick={() => {
-                        setRendering(true);
                         onRatioChange(idealRatioId);
                       }}
                     >
@@ -474,7 +673,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             );
           })()}
 
-          {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video */}
+          {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video (Mediabunny H.264 MP4) */}
           {tab === 'video' && (
             <div className="video-export-stage">
               <p className="control-hint" style={{ marginBottom: 12 }}>
@@ -516,6 +715,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               {videoResult ? (
                 <div className="video-preview-wrap">
+                  <span className="video-format-badge" id="reels-format-badge">
+                    {videoResult.extension.toUpperCase()} · {videoResult.engine === 'webcodecs-mp4' ? 'H.264 Reels Ready' : 'WebM'}
+                  </span>
                   <video
                     id="reels-preview-video"
                     src={videoResult.url}
@@ -541,13 +743,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   ) : (
                     <>
                       <p style={{ margin: '6px 0 12px', fontSize: 13, color: 'var(--ink-secondary)', maxWidth: 380 }}>
-                        {t(lang, 'exportVideoReadyHint')}
+                        {isEmptyBoard ? t(lang, 'exportEmptyBoardHint') : t(lang, 'exportVideoReadyHint')}
                       </p>
                       <button
                         id="btn-generate-reels-video"
                         type="button"
                         className="btn-accent"
-                        disabled={state.items.length === 0}
+                        disabled={isEmptyBoard}
                         onClick={() => handleGenerateVideo()}
                       >
                         <Film size={15} />
@@ -572,14 +774,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {t(lang, 'exportWrappedDesc')}
               </p>
               <div className="export-preview-stage">
-                {!wrappedUrl ? (
+                {isEmptyBoard ? (
+                  <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
+                    {t(lang, 'exportEmptyBoardHint')}
+                  </span>
+                ) : !wrappedResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr' ? '2027 Özet Kartı & Renk DNA’n hazırlanıyor...' : 'Crafting your 2027 Story Card & Color DNA...'}
                   </span>
                 ) : (
                   <img
                     id="wrapped-story-preview"
-                    src={wrappedUrl}
+                    src={wrappedResult.url}
                     alt="2027 Vision Story Summary Card"
                     className="export-preview-img"
                     style={{ maxHeight: 400 }}
@@ -624,7 +830,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         onClick={() => {
                           setSelectedBaId(it.id);
                           setDemoPreviewSrc('');
-                          setBeforeAfterUrl('');
+                          setBeforeAfterResult(null);
                         }}
                       >
                         <img src={it.src} alt="" className="ba-item-chip-thumb" />
@@ -636,7 +842,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     ))}
                   </div>
 
-                  {/* Upload real photo + inline memory note controls */}
+                  {/* Upload real photo + debounced inline memory note controls */}
                   {activeBaItem && (
                     <div className="ba-controls-bar">
                       <button
@@ -673,10 +879,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         className="text-input"
                         style={{ flex: 1, minWidth: 180, height: 36, padding: '0 11px', fontSize: 12.5 }}
                         placeholder={t(lang, 'beforeAfterNotePlaceholder')}
-                        value={activeBaItem.achievedNote || ''}
-                        onChange={(e) => {
-                          setBeforeAfterUrl('');
-                          onUpdateItem(activeBaItem.id, { achievedNote: e.target.value }, false);
+                        value={baNoteDraft}
+                        onChange={(e) =>
+                          setBaNoteOverride({ id: activeBaItem.id, value: e.target.value })
+                        }
+                        onBlur={() => {
+                          if (baNoteDraft !== (activeBaItem.achievedNote || '')) {
+                            onUpdateItem(activeBaItem.id, { achievedNote: baNoteDraft }, true);
+                          }
                         }}
                       />
                     </div>
@@ -691,14 +901,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           {t(lang, 'beforeAfterEmptyHint')}
                         </p>
                       </div>
-                    ) : !beforeAfterUrl ? (
+                    ) : !beforeAfterResult ? (
                       <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                         {lang === 'tr' ? 'Önce / Sonra Story kartın hazırlanıyor...' : 'Crafting your Before / After Story card...'}
                       </span>
                     ) : (
                       <img
                         id="before-after-story-preview"
-                        src={beforeAfterUrl}
+                        src={beforeAfterResult.url}
                         alt="Dreamed It vs Lived It Story Card"
                         className="export-preview-img"
                         style={{ maxHeight: 390 }}
@@ -712,61 +922,75 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         <div className="modal-footer modal-footer-responsive">
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          <button type="button" className="btn-secondary" onClick={handleClose}>
             {t(lang, 'cancelBtn')}
           </button>
 
-          {(tab === 'png' || tab === 'mockup') && (
-            <button
-              id="btn-download-png"
-              type="button"
-              className="btn-primary"
-              disabled={!previewUrl || rendering}
-              onClick={handleDownloadPng}
-            >
-              <Download size={15} />
-              <span>{t(lang, 'exportDownloadBtn')}</span>
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
+            {canShareCurrent && (
+              <button
+                id="btn-share-export"
+                type="button"
+                className="btn-accent"
+                onClick={handleNativeShareCurrent}
+              >
+                <Share2 size={15} />
+                <span>{t(lang, 'shareNativeBtn')}</span>
+              </button>
+            )}
 
-          {tab === 'video' && (
-            <button
-              id="btn-download-reels"
-              type="button"
-              className="btn-primary"
-              disabled={!videoResult || videoRendering}
-              onClick={handleDownloadVideo}
-            >
-              <Download size={15} />
-              <span>{t(lang, 'exportVideoDownloadBtn')}</span>
-            </button>
-          )}
+            {(tab === 'png' || tab === 'mockup') && (
+              <button
+                id="btn-download-png"
+                type="button"
+                className="btn-primary"
+                disabled={!previewResult || rendering || isEmptyBoard}
+                onClick={handleDownloadPng}
+              >
+                <Download size={15} />
+                <span>{t(lang, 'exportDownloadBtn')}</span>
+              </button>
+            )}
 
-          {tab === 'wrapped' && (
-            <button
-              id="btn-download-wrapped"
-              type="button"
-              className="btn-primary"
-              disabled={!wrappedUrl}
-              onClick={handleDownloadWrapped}
-            >
-              <Download size={15} />
-              <span>{t(lang, 'exportWrappedDownloadBtn')}</span>
-            </button>
-          )}
+            {tab === 'video' && (
+              <button
+                id="btn-download-reels"
+                type="button"
+                className="btn-primary"
+                disabled={!videoResult || videoRendering || isEmptyBoard}
+                onClick={handleDownloadVideo}
+              >
+                <Download size={15} />
+                <span>{t(lang, 'exportVideoDownloadBtn')}</span>
+              </button>
+            )}
 
-          {tab === 'before-after' && (
-            <button
-              id="btn-download-before-after"
-              type="button"
-              className="btn-primary"
-              disabled={!beforeAfterUrl}
-              onClick={handleDownloadBeforeAfter}
-            >
-              <Download size={15} />
-              <span>{t(lang, 'beforeAfterDownloadBtn')}</span>
-            </button>
-          )}
+            {tab === 'wrapped' && (
+              <button
+                id="btn-download-wrapped"
+                type="button"
+                className="btn-primary"
+                disabled={!wrappedResult || isEmptyBoard}
+                onClick={handleDownloadWrapped}
+              >
+                <Download size={15} />
+                <span>{t(lang, 'exportWrappedDownloadBtn')}</span>
+              </button>
+            )}
+
+            {tab === 'before-after' && (
+              <button
+                id="btn-download-before-after"
+                type="button"
+                className="btn-primary"
+                disabled={!beforeAfterResult}
+                onClick={handleDownloadBeforeAfter}
+              >
+                <Download size={15} />
+                <span>{t(lang, 'beforeAfterDownloadBtn')}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -38,7 +38,9 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onExportIcsToast,
 }) => {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [draftCategories, setDraftCategories] = useState<Record<number, GoalCategory>>({});
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+  const allCategories = Object.keys(CATEGORY_LABELS) as GoalCategory[];
 
   const totalSteps = steps.length;
   const doneSteps = steps.filter((s) => s.completed).length;
@@ -48,7 +50,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
     e.preventDefault();
     const val = (drafts[month] || '').trim();
     if (!val) return;
-    onAddStep(month, val, 'growth');
+    onAddStep(month, val, draftCategories[month] || 'growth');
     setDrafts((prev) => ({ ...prev, [month]: '' }));
   };
 
@@ -145,7 +147,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
 
                 <div className="step-list">
                   {monthSteps.map((step) => {
-                    const catInfo = CATEGORY_LABELS[step.category];
+                    const catInfo = CATEGORY_LABELS[step.category] || CATEGORY_LABELS.growth;
                     const sourceLabel =
                       step.source === 'board-target'
                         ? t(lang, 'planBadgeBoardTarget')
@@ -200,12 +202,31 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
 
                 <form className="step-add-form" onSubmit={(e) => handleAdd(e, monthNum)}>
                   <input
+                    id={`plan-add-input-${monthNum}`}
                     type="text"
                     className="step-add-input"
                     placeholder={t(lang, 'planAddStepPlaceholder')}
                     value={drafts[monthNum] || ''}
                     onChange={(e) => setDrafts((prev) => ({ ...prev, [monthNum]: e.target.value }))}
                   />
+                  <select
+                    id={`plan-add-cat-${monthNum}`}
+                    className="step-cat-select"
+                    value={draftCategories[monthNum] || 'growth'}
+                    onChange={(e) =>
+                      setDraftCategories((prev) => ({
+                        ...prev,
+                        [monthNum]: e.target.value as GoalCategory,
+                      }))
+                    }
+                    aria-label={t(lang, 'planCustomCategoryLabel')}
+                  >
+                    {allCategories.map((catId) => (
+                      <option key={catId} value={catId}>
+                        {CATEGORY_LABELS[catId][lang]}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="submit"
                     className="icon-btn"

@@ -30,6 +30,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const nativeCameraRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef<boolean>(true);
 
   const [rawSrc, setRawSrc] = useState<string>('');
   const [processedSrc, setProcessedSrc] = useState<string>('');
@@ -49,11 +50,15 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-    setCameraActive(false);
+    if (mountedRef.current) {
+      setCameraActive(false);
+    }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -83,10 +88,17 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
         },
         audio: false,
       });
+      // Critical leak guard: if modal closed while permission dialog was open, stop hardware immediately!
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraActive(true);
     } catch {
-      setCameraError(t(lang, 'selfCameraError'));
+      if (mountedRef.current) {
+        setCameraError(t(lang, 'selfCameraError'));
+      }
     }
   };
 
@@ -100,13 +112,19 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
 
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, w, h);
 
-    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    canvas.width = 0;
+    canvas.height = 0;
     stopCamera();
     setRawSrc(capturedDataUrl);
   };
@@ -114,40 +132,46 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   useEffect(() => {
     if (!rawSrc) return;
     let cancelled = false;
+    const delay = portraitStyle === 'cutout' ? 140 : 0;
 
-    loadImage(rawSrc)
-      .then((img) => {
-        if (cancelled) return;
-        if (portraitStyle === 'cutout') {
-          const res = applySmartBackgroundRemoval(img, {
-            tolerance: bgTolerance,
-            feather: 8,
-            autoBorders: true,
-          });
-          setProcessedSrc(res.dataUrl);
-          setAspect(res.width / Math.max(1, res.height));
-        } else if (portraitStyle === 'arch') {
-          const res = applyShapeCutout(img, 'arch');
-          setProcessedSrc(res.dataUrl);
-          setAspect(res.width / Math.max(1, res.height));
-        } else if (portraitStyle === 'polaroid') {
-          const res = applyShapeCutout(img, 'polaroid', t(lang, 'selfBadge'));
-          setProcessedSrc(res.dataUrl);
-          setAspect(res.width / Math.max(1, res.height));
-        } else {
-          setProcessedSrc(rawSrc);
-          setAspect((img.naturalWidth || img.width) / Math.max(1, img.naturalHeight || img.height));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setProcessedSrc(rawSrc);
-      })
-      .finally(() => {
-        if (!cancelled) setProcessing(false);
-      });
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setProcessing(true);
+      loadImage(rawSrc)
+        .then((img) => {
+          if (cancelled) return;
+          if (portraitStyle === 'cutout') {
+            const res = applySmartBackgroundRemoval(img, {
+              tolerance: bgTolerance,
+              feather: 8,
+              autoBorders: true,
+            });
+            setProcessedSrc(res.dataUrl);
+            setAspect(res.width / Math.max(1, res.height));
+          } else if (portraitStyle === 'arch') {
+            const res = applyShapeCutout(img, 'arch');
+            setProcessedSrc(res.dataUrl);
+            setAspect(res.width / Math.max(1, res.height));
+          } else if (portraitStyle === 'polaroid') {
+            const res = applyShapeCutout(img, 'polaroid', t(lang, 'selfBadge'));
+            setProcessedSrc(res.dataUrl);
+            setAspect(res.width / Math.max(1, res.height));
+          } else {
+            setProcessedSrc(rawSrc);
+            setAspect((img.naturalWidth || img.width) / Math.max(1, img.naturalHeight || img.height));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setProcessedSrc(rawSrc);
+        })
+        .finally(() => {
+          if (!cancelled) setProcessing(false);
+        });
+    }, delay);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [rawSrc, portraitStyle, bgTolerance, lang]);
 
@@ -174,7 +198,13 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   ];
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && handleClose()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'selfTitle')}
+      onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
+    >
       <div className="modal-card" id="self-finale-modal" style={{ maxWidth: 720 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'selfTitle')}</h2>

@@ -12,10 +12,16 @@ import {
   isWarped,
   reflowItemsForRatio,
   renderBoardToDataUrl,
+  wrapTextLines,
 } from './geometry';
 import { loadImage } from './storage';
 import { computeDailySky } from './astronomy';
-import { extractBoardColorDna, resolveItemCssFilter } from './colorDna';
+import {
+  applyCssFilterFallbackPixels,
+  extractBoardColorDna,
+  resolveItemCssFilter,
+  supportsCanvasFilter,
+} from './colorDna';
 
 export type ReelsPacing = 'fast' | 'cinematic';
 
@@ -77,6 +83,12 @@ export interface ReelsVideoResult {
   mimeType: string;
   extension: 'mp4' | 'webm';
   durationSec: number;
+  engine: 'webcodecs-mp4' | 'mediarecorder';
+}
+
+export interface RenderedImageBlob {
+  blob: Blob;
+  url: string;
 }
 
 function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'webm' } {
@@ -97,17 +109,24 @@ function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'we
 
 /**
  * Generates an animated 9:16 vertical 4-Chapter "2027 Making-Of Story" video (Reels / TikTok / Shorts)
- * 100% locally in the browser using Canvas + MediaRecorder ($0 server cost).
- * Guaranteed 8–14s cinematic pacing with continuous micro-motion so frames never collapse.
+ * 100% locally in the browser ($0 server cost):
+ * - Primary engine: Mediabunny + WebCodecs hardware-accelerated H.264 `.mp4` (5–10x faster than realtime,
+ *   Instagram/TikTok/iOS Photos ready, immune to tab-switch throttling, abortable).
+ * - Automatic fallback: Canvas + MediaRecorder for legacy browsers lacking WebCodecs VideoEncoder.
  */
 export async function renderBoardToReelsVideo(
   state: BoardState,
   lang: Language,
   onProgress?: (pct: number) => void,
-  pacing: ReelsPacing = 'cinematic'
+  pacing: ReelsPacing = 'cinematic',
+  signal?: AbortSignal
 ): Promise<ReelsVideoResult> {
-  if (typeof MediaRecorder === 'undefined') {
-    throw new Error('MediaRecorder unsupported in this browser');
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
   }
 
   const outW = 720;
@@ -135,7 +154,27 @@ export async function renderBoardToReelsVideo(
     { surface: HTMLCanvasElement; logicalW: number; logicalH: number; warped: boolean }
   >();
 
+  const cleanupResources = (bgCanvas?: HTMLCanvasElement, mainCanvas?: HTMLCanvasElement) => {
+    for (const prep of preparedImages.values()) {
+      prep.surface.width = 0;
+      prep.surface.height = 0;
+    }
+    preparedImages.clear();
+    if (bgCanvas) {
+      bgCanvas.width = 0;
+      bgCanvas.height = 0;
+    }
+    if (mainCanvas) {
+      mainCanvas.width = 0;
+      mainCanvas.height = 0;
+    }
+  };
+
   for (let i = 0; i < ordered.length; i++) {
+    if (signal?.aborted) {
+      cleanupResources();
+      throw new DOMException('Aborted', 'AbortError');
+    }
     const item = ordered[i];
     if (item.type === 'image' && item.src) {
       try {
@@ -180,18 +219,10 @@ export async function renderBoardToReelsVideo(
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D unavailable');
-
-  const { mimeType, extension } = pickSupportedRecorderMime();
-  const stream = canvas.captureStream(30);
-  const recorder = mimeType
-    ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 })
-    : new MediaRecorder(stream);
-
-  const chunks: BlobPart[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-  };
+  if (!ctx) {
+    cleanupResources(bgCanvas, canvas);
+    throw new Error('Canvas 2D unavailable');
+  }
 
   // 4-Chapter Story Choreography
   const isCinematic = pacing === 'cinematic';
@@ -209,19 +240,6 @@ export async function renderBoardToReelsVideo(
   const outroHoldMs = isCinematic ? 2800 : 1900;
   const totalDurationMs = outroStartMs + outroHoldMs;
   const durationSec = Math.round(totalDurationMs / 1000);
-
-  const donePromise = new Promise<ReelsVideoResult>((resolve, reject) => {
-    recorder.onerror = () => reject(new Error('Video recording failed'));
-    recorder.onstop = () => {
-      const finalType = mimeType || 'video/webm';
-      const blob = new Blob(chunks, { type: finalType });
-      const url = URL.createObjectURL(blob);
-      resolve({ blob, url, mimeType: finalType, extension, durationSec });
-    };
-  });
-
-  recorder.start(150);
-  const startTime = performance.now();
 
   const renderFrame = (elapsedMs: number) => {
     const progress01 = Math.min(1, elapsedMs / Math.max(1, totalDurationMs));
@@ -433,21 +451,7 @@ export async function renderBoardToReelsVideo(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        const words = item.text.split(' ');
-        const lines: string[] = [];
-        let current = '';
-        const maxW = Math.max(40, item.width - 32);
-        for (const word of words) {
-          const test = current ? `${current} ${word}` : word;
-          if (ctx.measureText(test).width > maxW && current) {
-            lines.push(current);
-            current = word;
-          } else {
-            current = test;
-          }
-        }
-        if (current) lines.push(current);
-
+        const lines = wrapTextLines(ctx, item.text, item.width - 32);
         const lineH = size * 1.24;
         const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
         lines.forEach((line, lIdx) => {
@@ -499,32 +503,163 @@ export async function renderBoardToReelsVideo(
       ctx.restore();
     }
 
-    // Sleek 3px top Story progress bar (continuously animates every frame -> prevents frame drops)
+    // Sleek 3px top Story progress bar
     ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(24,24,27,0.1)';
     ctx.fillRect(24, 18, outW - 48, 3);
     ctx.fillStyle = theme.isDark ? '#E8CA8C' : '#18181B';
     ctx.fillRect(24, 18, (outW - 48) * progress01, 3);
   };
 
-  await new Promise<void>((resolve) => {
-    const tick = () => {
-      const elapsed = performance.now() - startTime;
-      renderFrame(elapsed);
-      onProgress?.(22 + Math.min(76, Math.round((elapsed / totalDurationMs) * 76)));
-      if (elapsed >= totalDurationMs) {
-        resolve();
-        return;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+  try {
+    // PRIMARY ENGINE: Mediabunny + WebCodecs VideoEncoder -> 5-10x faster genuine H.264 .mp4!
+    if (typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined') {
+      try {
+        const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, QUALITY_HIGH, canEncodeVideo } =
+          await import('mediabunny');
+        const supportsAvc = await canEncodeVideo('avc', { width: outW, height: outH });
 
-  recorder.stop();
-  stream.getTracks().forEach((tr) => tr.stop());
-  const result = await donePromise;
-  onProgress?.(100);
-  return result;
+        if (supportsAvc) {
+          const fps = 30;
+          const totalFrames = Math.max(60, Math.ceil((totalDurationMs / 1000) * fps));
+          const frameDurSec = 1 / fps;
+          const frameDurMs = 1000 / fps;
+
+          const target = new BufferTarget();
+          const output = new Output({
+            format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+            target,
+          });
+          const videoSource = new CanvasSource(canvas, {
+            codec: 'avc',
+            bitrate: QUALITY_HIGH,
+          });
+          output.addVideoTrack(videoSource, { frameRate: fps });
+          await output.start();
+
+          for (let f = 0; f < totalFrames; f++) {
+            if (signal?.aborted) {
+              await output.cancel().catch(() => {});
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            renderFrame(f * frameDurMs);
+            await videoSource.add(
+              f * frameDurSec,
+              frameDurSec,
+              f % (fps * 2) === 0 ? { keyFrame: true } : undefined
+            );
+            if (f % 4 === 0 || f === totalFrames - 1) {
+              onProgress?.(22 + Math.min(76, Math.round(((f + 1) / totalFrames) * 76)));
+            }
+          }
+
+          videoSource.close();
+          await output.finalize();
+
+          if (signal?.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+
+          const buffer = target.buffer;
+          if (!buffer) throw new Error('MP4 buffer missing');
+          const blob = new Blob([buffer], { type: 'video/mp4' });
+          const url = URL.createObjectURL(blob);
+          onProgress?.(100);
+          return {
+            blob,
+            url,
+            mimeType: 'video/mp4',
+            extension: 'mp4',
+            durationSec,
+            engine: 'webcodecs-mp4',
+          };
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw err;
+        }
+        // Gracefully fall through to MediaRecorder fallback on unsupported hardware encoders
+      }
+    }
+
+    // FALLBACK ENGINE: Real-time Canvas + MediaRecorder (with AbortSignal safety)
+    if (typeof MediaRecorder === 'undefined') {
+      throw new Error('Video recording unsupported in this browser');
+    }
+
+    const { mimeType, extension } = pickSupportedRecorderMime();
+    const stream = canvas.captureStream(30);
+    const recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 })
+      : new MediaRecorder(stream);
+
+    const chunks: BlobPart[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const donePromise = new Promise<ReelsVideoResult>((resolve, reject) => {
+      recorder.onerror = () => reject(new Error('Video recording failed'));
+      recorder.onstop = () => {
+        if (signal?.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'));
+          return;
+        }
+        const finalType = mimeType || 'video/webm';
+        const blob = new Blob(chunks, { type: finalType });
+        const url = URL.createObjectURL(blob);
+        resolve({
+          blob,
+          url,
+          mimeType: finalType,
+          extension,
+          durationSec,
+          engine: 'mediarecorder',
+        });
+      };
+    });
+
+    recorder.start(150);
+    const startTime = performance.now();
+
+    await new Promise<void>((resolve, reject) => {
+      let rafId = 0;
+      const onAbort = () => {
+        cancelAnimationFrame(rafId);
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore
+          }
+        }
+        stream.getTracks().forEach((tr) => tr.stop());
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+
+      const tick = () => {
+        if (signal?.aborted) return;
+        const elapsed = performance.now() - startTime;
+        renderFrame(elapsed);
+        onProgress?.(22 + Math.min(76, Math.round((elapsed / totalDurationMs) * 76)));
+        if (elapsed >= totalDurationMs) {
+          signal?.removeEventListener('abort', onAbort);
+          resolve();
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    });
+
+    if (recorder.state !== 'inactive') recorder.stop();
+    stream.getTracks().forEach((tr) => tr.stop());
+    const result = await donePromise;
+    onProgress?.(100);
+    return result;
+  } finally {
+    cleanupResources(bgCanvas, canvas);
+  }
 }
 
 /**
@@ -534,7 +669,10 @@ export async function renderBoardToReelsVideo(
 export async function renderWrappedStoryCard(
   state: BoardState,
   lang: Language
-): Promise<string> {
+): Promise<RenderedImageBlob> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
+  }
   const W = 1080;
   const H = 1920;
   const theme = resolveBoardTheme(state);
@@ -701,7 +839,15 @@ export async function renderWrappedStoryCard(
   ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('ekremkrl.github.io/mine-dream-to-vision', W / 2, 1834);
 
-  return canvas.toDataURL('image/png');
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Wrapped encode failed'))), 'image/png');
+    });
+    return { blob, url: URL.createObjectURL(blob) };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
@@ -713,7 +859,10 @@ export async function renderBeforeAfterStoryCard(options: {
   item: BoardItem;
   realPhotoSrc: string;
   lang: Language;
-}): Promise<string> {
+}): Promise<RenderedImageBlob> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
+  }
   const { state, item, realPhotoSrc, lang } = options;
   const W = 1080;
   const H = 1920;
@@ -748,7 +897,9 @@ export async function renderBeforeAfterStoryCard(options: {
     W - 110
   );
 
-  // Helper to draw a cover-cropped Polaroid card at an angle
+  const canFilter = supportsCanvasFilter();
+
+  // Helper to draw a cover-cropped Polaroid card at an angle (Safari filter-safe!)
   const drawPolaroidMemory = async (cfg: {
     src: string;
     cx: number;
@@ -764,6 +915,31 @@ export async function renderBeforeAfterStoryCard(options: {
     cssFilter?: string;
   }) => {
     const img = await loadImage(cfg.src);
+    const pad = 26;
+    const bottomFooter = 112;
+    const photoW = cfg.cardW - pad * 2;
+    const photoH = cfg.cardH - pad - bottomFooter;
+    const px = -cfg.cardW / 2 + pad;
+    const py = -cfg.cardH / 2 + pad;
+
+    const photoCanvas = document.createElement('canvas');
+    photoCanvas.width = photoW;
+    photoCanvas.height = photoH;
+    const pCtx = photoCanvas.getContext('2d', { willReadFrequently: !canFilter });
+    if (pCtx) {
+      if (cfg.cssFilter && canFilter) pCtx.filter = cfg.cssFilter;
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const sc = Math.max(photoW / iw, photoH / ih);
+      const dw = iw * sc;
+      const dh = ih * sc;
+      pCtx.drawImage(img, (photoW - dw) / 2, (photoH - dh) / 2, dw, dh);
+      pCtx.filter = 'none';
+      if (cfg.cssFilter && !canFilter) {
+        applyCssFilterFallbackPixels(pCtx, 0, 0, photoW, photoH, cfg.cssFilter);
+      }
+    }
+
     ctx.save();
     ctx.translate(cfg.cx, cfg.cy);
     ctx.rotate((cfg.angleDeg * Math.PI) / 180);
@@ -778,26 +954,9 @@ export async function renderBeforeAfterStoryCard(options: {
     ctx.fill();
     ctx.shadowColor = 'transparent';
 
-    // Photo window inside Polaroid
-    const pad = 26;
-    const bottomFooter = 112;
-    const photoW = cfg.cardW - pad * 2;
-    const photoH = cfg.cardH - pad - bottomFooter;
-    const px = -cfg.cardW / 2 + pad;
-    const py = -cfg.cardH / 2 + pad;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(px, py, photoW, photoH);
-    ctx.clip();
-    if (cfg.cssFilter) ctx.filter = cfg.cssFilter;
-    const iw = img.naturalWidth || img.width || 1;
-    const ih = img.naturalHeight || img.height || 1;
-    const sc = Math.max(photoW / iw, photoH / ih);
-    const dw = iw * sc;
-    const dh = ih * sc;
-    ctx.drawImage(img, px + (photoW - dw) / 2, py + (photoH - dh) / 2, dw, dh);
-    ctx.restore();
+    ctx.drawImage(photoCanvas, px, py, photoW, photoH);
+    photoCanvas.width = 0;
+    photoCanvas.height = 0;
 
     // Top Washi Tape
     drawTape(ctx, 0, -cfg.cardH / 2 + 4, 152, 36, -2.5, cfg.tapeColor || 'cream');
@@ -923,5 +1082,13 @@ export async function renderBeforeAfterStoryCard(options: {
   ctx.textAlign = 'center';
   ctx.fillText('MINE · Dream to Vision · ekremkrl.github.io/mine-dream-to-vision', W / 2, 1836);
 
-  return canvas.toDataURL('image/png');
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Before/After encode failed'))), 'image/png');
+    });
+    return { blob, url: URL.createObjectURL(blob) };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

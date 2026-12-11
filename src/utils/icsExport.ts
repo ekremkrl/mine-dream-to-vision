@@ -1,18 +1,39 @@
 import type { BoardItem, Language, TimeCapsuleLetter } from '../types/board';
 import type { DailySkySnapshot } from './astronomy';
+import { triggerBlobDownload } from './storage';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(dateIso: string): boolean {
+  if (!ISO_DATE_RE.test(dateIso)) return false;
+  const d = new Date(`${dateIso}T12:00:00Z`);
+  return !Number.isNaN(d.getTime());
+}
 
 function formatIcsDate(dateIso: string): string {
   return dateIso.replace(/-/g, '');
 }
 
 function nextDayIso(dateIso: string): string {
+  if (!isValidIsoDate(dateIso)) return '2028-01-02';
   const d = new Date(`${dateIso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 
+/** Escapes RFC 5545 text fields and strips CR/LF injection sequences (\r, \n) */
 function escapeIcs(text: string): string {
-  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n');
+}
+
+function sanitizeUid(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80);
 }
 
 /**
@@ -31,6 +52,7 @@ export function downloadMineCalendarIcs(options: {
   timeCapsule?: TimeCapsuleLetter;
 }): void {
   const { lang, boardTitle, year, items, sky, timeCapsule } = options;
+  const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -41,10 +63,10 @@ export function downloadMineCalendarIcs(options: {
   ];
 
   const pushAllDayEvent = (uid: string, dateIso: string, summary: string, description: string) => {
-    if (!dateIso || dateIso.length < 10) return;
+    if (!isValidIsoDate(dateIso)) return;
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${uid}@mine-dream-to-vision`,
+      `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
       `DTSTAMP:${nowStamp}`,
       `DTSTART;VALUE=DATE:${formatIcsDate(dateIso)}`,
       `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(dateIso))}`,
@@ -54,7 +76,7 @@ export function downloadMineCalendarIcs(options: {
     );
   };
 
-  if (sky?.nextNewMoonDate) {
+  if (sky?.nextNewMoonDate && isValidIsoDate(sky.nextNewMoonDate)) {
     pushAllDayEvent(
       `new-moon-${sky.nextNewMoonDate}`,
       sky.nextNewMoonDate,
@@ -65,7 +87,7 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  if (sky?.nextFullMoonDate) {
+  if (sky?.nextFullMoonDate && isValidIsoDate(sky.nextFullMoonDate)) {
     pushAllDayEvent(
       `full-moon-${sky.nextFullMoonDate}`,
       sky.nextFullMoonDate,
@@ -76,7 +98,7 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  if (timeCapsule?.unlockDate) {
+  if (timeCapsule?.unlockDate && isValidIsoDate(timeCapsule.unlockDate)) {
     pushAllDayEvent(
       `capsule-${timeCapsule.unlockDate}`,
       timeCapsule.unlockDate,
@@ -90,7 +112,7 @@ export function downloadMineCalendarIcs(options: {
   const goalItems = items.filter((i) => i.goalTitle && i.targetMonth);
   for (const item of goalItems) {
     const m = String(Math.max(1, Math.min(12, item.targetMonth || 1))).padStart(2, '0');
-    const dateIso = `${year}-${m}-01`;
+    const dateIso = `${safeYear}-${m}-01`;
     pushAllDayEvent(
       `goal-${item.id}`,
       dateIso,
@@ -105,26 +127,19 @@ export function downloadMineCalendarIcs(options: {
 
   if (lines.length <= 5) {
     pushAllDayEvent(
-      `kickoff-${year}`,
-      `${year}-01-01`,
+      `kickoff-${safeYear}`,
+      `${safeYear}-01-01`,
       lang === 'tr' ? `✦ ${boardTitle} Başlangıç Günü` : `✦ ${boardTitle} Kickoff Day`,
       lang === 'tr'
-        ? '2027 Vision Board hedeflerini gözden geçir.'
-        : 'Review your 2027 Vision Board goals.'
+        ? `${safeYear} Vision Board hedeflerini gözden geçir.`
+        : `Review your ${safeYear} Vision Board goals.`
     );
   }
 
   lines.push('END:VCALENDAR');
 
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `MINE-${year}-Calendar.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `MINE-${safeYear}-Calendar.ics`);
 }
 
 /**
@@ -135,6 +150,7 @@ export function downloadTimeCapsuleIcs(
   boardTitle: string,
   lang: Language
 ): void {
+  const safeUnlockDate = isValidIsoDate(capsule.unlockDate) ? capsule.unlockDate : '2028-01-01';
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const summary =
     lang === 'tr'
@@ -152,10 +168,10 @@ export function downloadTimeCapsuleIcs(
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:mine-capsule-${capsule.unlockDate}@mine-dream-to-vision`,
+    `UID:mine-capsule-${sanitizeUid(safeUnlockDate)}@mine-dream-to-vision`,
     `DTSTAMP:${nowStamp}`,
-    `DTSTART;VALUE=DATE:${formatIcsDate(capsule.unlockDate)}`,
-    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(capsule.unlockDate))}`,
+    `DTSTART;VALUE=DATE:${formatIcsDate(safeUnlockDate)}`,
+    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(safeUnlockDate))}`,
     `SUMMARY:${escapeIcs(summary)}`,
     `DESCRIPTION:${escapeIcs(desc)}`,
     'END:VEVENT',
@@ -163,12 +179,5 @@ export function downloadTimeCapsuleIcs(
   ];
 
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `MINE-TimeCapsule-${capsule.unlockDate}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `MINE-TimeCapsule-${safeUnlockDate}.ics`);
 }

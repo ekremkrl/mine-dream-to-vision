@@ -17,26 +17,43 @@ import { loadImage } from '../utils/storage';
 
 type GalleryCollectionOrStickers = InspirationCollectionId | 'stickers';
 
+function hostMatches(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 /**
- * Resolves user-pasted URLs smartly:
- * - Extracts `imgurl` param from Google Images redirect URLs
+ * Resolves user-pasted URLs smartly & securely:
+ * - Enforces strict `https:` protocol whitelist (blocks data:image/svg+xml, javascript:, http:, blob:)
+ * - Extracts `imgurl` param from Google Images redirect URLs (also verified https:)
  * - Converts Pexels photo page links directly into fast Pexels CDN image links
- * - Detects search/social HTML pages (Google Search, Pinterest, Instagram) for clear guidance
+ * - Detects search/social HTML pages (Google Search, Pinterest, Instagram, Bing) via exact host checks
  */
-function resolveSmartImageUrl(raw: string): { kind: 'ok'; url: string } | { kind: 'search_page' } {
+function resolveSmartImageUrl(
+  raw: string
+): { kind: 'ok'; url: string } | { kind: 'search_page' } | { kind: 'invalid' } {
   const trimmed = raw.trim();
   try {
     const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') {
+      return { kind: 'invalid' };
+    }
     const host = parsed.hostname.toLowerCase();
 
     // Google Images redirect URL containing direct `imgurl` query parameter
     const imgurlParam = parsed.searchParams.get('imgurl');
-    if (imgurlParam && /^https?:\/\//i.test(imgurlParam)) {
-      return { kind: 'ok', url: imgurlParam };
+    if (imgurlParam) {
+      try {
+        const inner = new URL(imgurlParam);
+        if (inner.protocol === 'https:') {
+          return { kind: 'ok', url: inner.href };
+        }
+      } catch {
+        return { kind: 'invalid' };
+      }
     }
 
     // Pexels photo page: https://www.pexels.com/photo/some-slug-1234567/
-    if (host.includes('pexels.com') && !host.startsWith('images.')) {
+    if (hostMatches(host, 'pexels.com') && host !== 'images.pexels.com') {
       const m = parsed.pathname.match(/(\d+)\/?$/);
       if (m) {
         const id = m[1];
@@ -48,18 +65,20 @@ function resolveSmartImageUrl(raw: string): { kind: 'ok'; url: string } | { kind
     }
 
     // Common non-image HTML search / social pages users accidentally copy from the address bar
+    const isGoogleHost = /^(www\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
+    const isPinterestHost = /^(www\.)?pinterest\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
     if (
-      (host.includes('google.') && (parsed.pathname.startsWith('/search') || parsed.pathname.startsWith('/url'))) ||
-      (host.includes('pinterest.') && parsed.pathname.startsWith('/pin')) ||
-      (host.includes('instagram.com') && !parsed.pathname.match(/\.(jpe?g|png|webp)$/i)) ||
-      (host.includes('bing.com') && parsed.pathname.includes('/images/search'))
+      (isGoogleHost && (parsed.pathname.startsWith('/search') || parsed.pathname.startsWith('/url'))) ||
+      (isPinterestHost && parsed.pathname.startsWith('/pin')) ||
+      (hostMatches(host, 'instagram.com') && !parsed.pathname.match(/\.(jpe?g|png|webp)$/i)) ||
+      (hostMatches(host, 'bing.com') && parsed.pathname.includes('/images/search'))
     ) {
       return { kind: 'search_page' };
     }
 
-    return { kind: 'ok', url: trimmed };
+    return { kind: 'ok', url: parsed.href };
   } catch {
-    return { kind: 'ok', url: trimmed };
+    return { kind: 'invalid' };
   }
 }
 
@@ -164,8 +183,12 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         }
       }
       setUrlError(t(lang, 'galleryPasteClipboardEmpty'));
-    } catch {
-      setUrlError(t(lang, 'galleryPasteClipboardEmpty'));
+    } catch (err) {
+      if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+        setUrlError(t(lang, 'galleryPasteClipboardDenied'));
+      } else {
+        setUrlError(t(lang, 'galleryPasteClipboardEmpty'));
+      }
     }
   };
 
@@ -176,6 +199,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     setUrlError('');
 
     const resolved = resolveSmartImageUrl(trimmed);
+    if (resolved.kind === 'invalid') {
+      setUrlError(t(lang, 'galleryUrlInvalid'));
+      return;
+    }
     if (resolved.kind === 'search_page') {
       setUrlError(t(lang, 'galleryUrlSearchPageHint'));
       return;
@@ -190,7 +217,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       setCustomUrl('');
       setShowUrlBar(false);
     } catch {
-      setUrlError(t(lang, 'galleryUrlSearchPageHint'));
+      setUrlError(t(lang, 'galleryCustomUrlError'));
     } finally {
       setUrlLoading(false);
     }
@@ -199,6 +226,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   return (
     <div
       className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'galleryTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="modal-card inspiration-modal" id="inspiration-gallery-modal">

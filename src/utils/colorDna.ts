@@ -68,6 +68,122 @@ export function resolveItemCssFilter(
   return undefined;
 }
 
+let cachedCanvasFilterSupport: boolean | null = null;
+
+/**
+ * Probes whether CanvasRenderingContext2D.filter actually modifies pixels in this browser
+ * (Safari < 18 / some iOS WebKit builds silently ignore ctx.filter assignments).
+ */
+export function supportsCanvasFilter(): boolean {
+  if (cachedCanvasFilterSupport !== null) return cachedCanvasFilterSupport;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 2;
+    c.height = 2;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx || typeof ctx.filter !== 'string') {
+      cachedCanvasFilterSupport = false;
+      return false;
+    }
+    ctx.filter = 'grayscale(1)';
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 0, 2, 2);
+    const px = ctx.getImageData(0, 0, 1, 1).data;
+    c.width = 0;
+    c.height = 0;
+    // Pure red #ff0000 under grayscale(1) must become gray (r === g === b)
+    cachedCanvasFilterSupport = Math.abs(px[0] - px[1]) < 5 && px[0] < 200;
+    return cachedCanvasFilterSupport;
+  } catch {
+    cachedCanvasFilterSupport = false;
+    return false;
+  }
+}
+
+/**
+ * Fast deterministic pixel-level CSS filter fallback for browsers lacking ctx.filter.
+ * Supports contrast(), saturate(), sepia(), brightness(), and grayscale() used by MINE presets.
+ */
+export function applyCssFilterFallbackPixels(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  cssFilter: string
+): void {
+  if (!cssFilter || cssFilter === 'none') return;
+  const rx = Math.max(0, Math.floor(x));
+  const ry = Math.max(0, Math.floor(y));
+  const rw = Math.max(1, Math.min(ctx.canvas.width - rx, Math.round(width)));
+  const rh = Math.max(1, Math.min(ctx.canvas.height - ry, Math.round(height)));
+
+  const parseNum = (name: string, def: number) => {
+    const m = cssFilter.match(new RegExp(`${name}\\(([0-9.]+)\\)`));
+    return m ? Number(m[1]) : def;
+  };
+
+  const contrast = parseNum('contrast', 1);
+  const saturate = parseNum('saturate', 1);
+  const sepia = parseNum('sepia', 0);
+  const brightness = parseNum('brightness', 1);
+  const grayscale = parseNum('grayscale', 0);
+
+  try {
+    const imgData = ctx.getImageData(rx, ry, rw, rh);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      let r = d[i];
+      let g = d[i + 1];
+      let b = d[i + 2];
+
+      // Brightness
+      if (brightness !== 1) {
+        r *= brightness;
+        g *= brightness;
+        b *= brightness;
+      }
+      // Contrast
+      if (contrast !== 1) {
+        r = (r - 128) * contrast + 128;
+        g = (g - 128) * contrast + 128;
+        b = (b - 128) * contrast + 128;
+      }
+      // Grayscale
+      if (grayscale > 0) {
+        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = r + (l - r) * grayscale;
+        g = g + (l - g) * grayscale;
+        b = b + (l - b) * grayscale;
+      }
+      // Saturate
+      if (saturate !== 1) {
+        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = l + (r - l) * saturate;
+        g = l + (g - l) * saturate;
+        b = l + (b - l) * saturate;
+      }
+      // Sepia
+      if (sepia > 0) {
+        const sr = 0.393 * r + 0.769 * g + 0.189 * b;
+        const sg = 0.349 * r + 0.686 * g + 0.168 * b;
+        const sb = 0.272 * r + 0.534 * g + 0.131 * b;
+        r = r + (sr - r) * sepia;
+        g = g + (sg - g) * sepia;
+        b = b + (sb - b) * sepia;
+      }
+
+      d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+      d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+      d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    }
+    ctx.putImageData(imgData, rx, ry);
+  } catch {
+    // Ignore tainted cross-origin canvases gracefully
+  }
+}
+
 export interface ColorSwatch {
   hex: string;
   r: number;
@@ -241,13 +357,19 @@ export async function extractBoardColorDna(
   const filterCss = getBoardFilterPreset(boardFilter).cssFilter;
 
   if (ctx) {
+    const canFilter = supportsCanvasFilter();
     for (const item of imageItems) {
       try {
         const img = await loadImage(item.src!);
         ctx.clearRect(0, 0, 24, 24);
-        ctx.filter = filterCss || 'none';
+        if (filterCss && canFilter) {
+          ctx.filter = filterCss;
+        }
         ctx.drawImage(img, 0, 0, 24, 24);
         ctx.filter = 'none';
+        if (filterCss && !canFilter) {
+          applyCssFilterFallbackPixels(ctx, 0, 0, 24, 24, filterCss);
+        }
         const data = ctx.getImageData(0, 0, 24, 24).data;
         for (let p = 0; p < data.length; p += 12) {
           const a = data[p + 3];
@@ -265,6 +387,8 @@ export async function extractBoardColorDna(
       }
     }
   }
+  canvas.width = 0;
+  canvas.height = 0;
 
   if (samples.length < 5) {
     const fallback: ColorSwatch[] = [

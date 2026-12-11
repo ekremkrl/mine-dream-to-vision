@@ -12,7 +12,11 @@ import {
 import { resolveBoardTheme, type BoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { t } from '../i18n/translations';
-import { resolveItemCssFilter } from './colorDna';
+import {
+  applyCssFilterFallbackPixels,
+  resolveItemCssFilter,
+  supportsCanvasFilter,
+} from './colorDna';
 import { loadImage } from './storage';
 
 export function isWarped(corners: QuadCorners): boolean {
@@ -230,6 +234,7 @@ export function buildStyledImageSurface(
     warmHarmony?: boolean;
     cssFilter?: string;
     dpr?: number;
+    reuseCanvas?: HTMLCanvasElement;
   }
 ): { canvas: HTMLCanvasElement; logicalWidth: number; logicalHeight: number } {
   const dpr = options.dpr ?? 2;
@@ -242,20 +247,34 @@ export function buildStyledImageSurface(
   const logicalWidth = Math.max(10, width + (isSticker ? pad * 2 : 0));
   const logicalHeight = Math.max(10, height + bottomExtra + (isSticker ? pad * 2 : 0));
 
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(logicalWidth * dpr);
-  canvas.height = Math.round(logicalHeight * dpr);
-  const ctx = canvas.getContext('2d');
+  const targetW = Math.round(logicalWidth * dpr);
+  const targetH = Math.round(logicalHeight * dpr);
+  const canvas = options.reuseCanvas || document.createElement('canvas');
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext('2d', { willReadFrequently: !supportsCanvasFilter() });
   if (!ctx) return { canvas, logicalWidth, logicalHeight };
 
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, logicalWidth, logicalHeight);
 
-  const drawSourceImg = (targetCtx: CanvasRenderingContext2D, dx: number, dy: number, dw: number, dh: number) => {
+  const effectiveFilter =
+    options.cssFilter || (options.warmHarmony ? 'contrast(1.03) saturate(1.04) sepia(0.08)' : '');
+  const canFilter = supportsCanvasFilter();
+
+  const drawSourceImg = (
+    targetCtx: CanvasRenderingContext2D,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number,
+    applyFilter = true
+  ) => {
     targetCtx.save();
-    if (options.cssFilter) {
-      targetCtx.filter = options.cssFilter;
-    } else if (options.warmHarmony) {
-      targetCtx.filter = 'contrast(1.03) saturate(1.04) sepia(0.08)';
+    if (applyFilter && effectiveFilter && canFilter) {
+      targetCtx.filter = effectiveFilter;
     }
     if (options.flipX) {
       targetCtx.translate(dx + dw, dy);
@@ -265,6 +284,10 @@ export function buildStyledImageSurface(
       targetCtx.drawImage(img, dx, dy, dw, dh);
     }
     targetCtx.restore();
+
+    if (applyFilter && effectiveFilter && !canFilter) {
+      applyCssFilterFallbackPixels(targetCtx, dx * dpr, dy * dpr, dw * dpr, dh * dpr, effectiveFilter);
+    }
   };
 
   if (isMinimal || isPolaroid) {
@@ -294,7 +317,7 @@ export function buildStyledImageSurface(
     const sCtx = sil.getContext('2d');
     if (sCtx) {
       sCtx.scale(dpr, dpr);
-      drawSourceImg(sCtx, 0, 0, width, height);
+      drawSourceImg(sCtx, 0, 0, width, height, false);
       sCtx.globalCompositeOperation = 'source-in';
       sCtx.fillStyle = '#FFFFFF';
       sCtx.fillRect(0, 0, width, height);
@@ -313,6 +336,8 @@ export function buildStyledImageSurface(
         );
       }
     }
+    sil.width = 0;
+    sil.height = 0;
     drawSourceImg(ctx, pad, pad, width, height);
     return { canvas, logicalWidth, logicalHeight };
   }
@@ -593,17 +618,47 @@ function drawPushPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
   ctx.restore();
 }
 
-/**
- * Renders the complete MINE board at 2x Retina quality for download or preview,
- * preserving die-cut stickers, warped Polaroid/minimal frames, dynamic corner tapes, stamps, and mantras.
- */
-export async function renderBoardToDataUrl(
+export function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const safeMaxW = Math.max(40, maxWidth);
+  const paragraphs = text.replace(/\r\n/g, '\n').split('\n');
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push('');
+      continue;
+    }
+    let current = '';
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (ctx.measureText(test).width > safeMaxW && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
+async function renderBoardToCanvas(
   state: BoardState,
   lang: Language,
   options: { scale?: number; includeSignature?: boolean } = {}
-): Promise<string> {
+): Promise<HTMLCanvasElement> {
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => {});
+  }
+
   const scale = options.scale ?? 2;
-  const dims = BOARD_RATIOS[state.ratioId];
+  const dims = BOARD_RATIOS[state.ratioId] || BOARD_RATIOS.desktop;
   const theme = resolveBoardTheme(state);
 
   const canvas = document.createElement('canvas');
@@ -696,6 +751,8 @@ export async function renderBoardToDataUrl(
               styled.logicalHeight + pad * 2
             );
           }
+          warpCanvas.width = 0;
+          warpCanvas.height = 0;
         } else {
           ctx.drawImage(
             styled.canvas,
@@ -705,6 +762,10 @@ export async function renderBoardToDataUrl(
             styled.logicalHeight
           );
         }
+
+        // Release per-item offscreen GPU buffer immediately (iOS Safari canvas budget safety)
+        styled.canvas.width = 0;
+        styled.canvas.height = 0;
 
         // Dynamic warped-corner Decorations (1:1 parity with Live BoardCanvas)
         ctx.shadowColor = 'transparent';
@@ -792,21 +853,7 @@ export async function renderBoardToDataUrl(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const words = item.text.split(' ');
-      const lines: string[] = [];
-      let current = '';
-      const maxW = item.width - padX * 2;
-      for (const word of words) {
-        const test = current ? `${current} ${word}` : word;
-        if (ctx.measureText(test).width > maxW && current) {
-          lines.push(current);
-          current = word;
-        } else {
-          current = test;
-        }
-      }
-      if (current) lines.push(current);
-
+      const lines = wrapTextLines(ctx, item.text, item.width - padX * 2);
       const lineH = size * 1.24;
       const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
       lines.forEach((line, idx) => {
@@ -827,9 +874,43 @@ export async function renderBoardToDataUrl(
     ctx.restore();
   }
 
-  return canvas.toDataURL('image/png');
+  return canvas;
 }
 
-export function getItemBoundingRatio(item: BoardItem): number {
-  return item.width / Math.max(1, item.height);
+/**
+ * Renders the complete MINE board as a crisp PNG Blob (preferred for downloads,
+ * ObjectURL previews, and Web Share API — avoids multi-MB base64 DOM bloat).
+ */
+export async function renderBoardToBlob(
+  state: BoardState,
+  lang: Language,
+  options: { scale?: number; includeSignature?: boolean } = {}
+): Promise<Blob> {
+  const canvas = await renderBoardToCanvas(state, lang, options);
+  try {
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG encode failed'))), 'image/png');
+    });
+    return blob;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/**
+ * Renders the complete MINE board as a Data URL (used by Mind Movie & Wrapped thumbnail composition).
+ */
+export async function renderBoardToDataUrl(
+  state: BoardState,
+  lang: Language,
+  options: { scale?: number; includeSignature?: boolean } = {}
+): Promise<string> {
+  const canvas = await renderBoardToCanvas(state, lang, options);
+  try {
+    return canvas.toDataURL('image/png');
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

@@ -72,7 +72,13 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'textModalTitle')}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <form className="modal-card compact" id="add-text-modal" onSubmit={handleSubmit}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'textModalTitle')}</h2>

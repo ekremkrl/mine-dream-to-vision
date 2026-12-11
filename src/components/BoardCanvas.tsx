@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Camera, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
+import { Award, Camera, ImageOff, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
 import {
   BOARD_RATIOS,
   type BoardItem,
@@ -32,7 +32,7 @@ interface WarpedPreviewProps {
   cssFilter?: string;
 }
 
-const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
+const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
   src,
   width,
   height,
@@ -44,6 +44,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
   cssFilter,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const surfaceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string>('');
 
@@ -62,10 +63,25 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
     };
   }, [src]);
 
+  // Release cached offscreen canvas on unmount
+  useEffect(() => {
+    return () => {
+      if (surfaceCanvasRef.current) {
+        surfaceCanvasRef.current.width = 0;
+        surfaceCanvasRef.current.height = 0;
+        surfaceCanvasRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const img = imgRef.current;
     if (!canvas || !img || loadedSrc !== src) return;
+
+    if (!surfaceCanvasRef.current) {
+      surfaceCanvasRef.current = document.createElement('canvas');
+    }
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const styled = buildStyledImageSurface(img, width, height, {
@@ -75,16 +91,21 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
       warmHarmony,
       cssFilter,
       dpr,
+      reuseCanvas: surfaceCanvasRef.current,
     });
 
     const pad = 120;
     const totalW = Math.ceil(styled.logicalWidth + pad * 2);
     const totalH = Math.ceil(styled.logicalHeight + pad * 2);
+    const targetW = Math.round(totalW * dpr);
+    const targetH = Math.round(totalH * dpr);
 
-    canvas.width = totalW * dpr;
-    canvas.height = totalH * dpr;
-    canvas.style.width = `${totalW}px`;
-    canvas.style.height = `${totalH}px`;
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = `${totalW}px`;
+      canvas.style.height = `${totalH}px`;
+    }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -107,7 +128,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
       }}
     />
   );
-};
+});
 
 interface BoardCanvasProps {
   state: BoardState;
@@ -146,12 +167,20 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const itemElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [scale, setScale] = useState(1);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [brokenImgIds, setBrokenImgIds] = useState<Record<string, boolean>>({});
+
+  // Local draft states so warp dragging & text editing NEVER trigger App re-renders or corrupt Undo!
+  const [warpDraft, setWarpDraft] = useState<{ id: string; corners: QuadCorners } | null>(null);
+  const [captionDraft, setCaptionDraft] = useState<{ id: string; value: string } | null>(null);
+  const [backDraft, setBackDraft] = useState<{ id: string; title: string; why: string } | null>(null);
 
   // Magnetic Snap Alignment Guides
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
   const [snapGuideY, setSnapGuideY] = useState<number | null>(null);
+  const lastGuideRef = useRef<{ x: number | null; y: number | null }>({ x: null, y: null });
 
   // Active pointers per item for mobile Two-Finger Pinch-to-Zoom & Rotate
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -162,11 +191,25 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     origW: number;
     origH: number;
     origRot: number;
+    lastW: number;
+    lastH: number;
+    lastRot: number;
   } | null>(null);
 
   const dims = BOARD_RATIOS[state.ratioId];
   const theme = resolveBoardTheme(state);
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+  const isCompactScale = scale < 0.72;
+
+  const commitBackDraft = (item: BoardItem) => {
+    if (!backDraft || backDraft.id !== item.id) return;
+    const titleChanged = backDraft.title !== (item.goalTitle || '');
+    const whyChanged = backDraft.why !== (item.goalWhy || '');
+    if (titleChanged || whyChanged) {
+      onUpdateItem(item.id, { goalTitle: backDraft.title, goalWhy: backDraft.why }, true);
+    }
+    setBackDraft(null);
+  };
 
   useEffect(() => {
     if (!captionFocusId) return;
@@ -242,9 +285,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return { x: snappedX, y: snappedY, guideX, guideY };
   };
 
-  // Drag Item + Mobile Two-Finger Pinch & Rotate
+  // Zero-re-render 60fps Drag Item + Mobile Two-Finger Pinch & Rotate (commits ONCE on pointerup for exact Undo!)
   const startMove = (e: React.PointerEvent, item: BoardItem) => {
-    // Allow interactive typing on flipped backside without hijacking drag
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -261,6 +303,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     onSelect(item.id);
     if (item.locked) return;
 
+    const el = itemElRefs.current.get(item.id);
+
     // Track multi-touch pointers for 2-finger pinch resize & rotate on touchscreens
     if (e.pointerType === 'touch') {
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -275,6 +319,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           origW: item.width,
           origH: item.height,
           origRot: item.rotation,
+          lastW: item.width,
+          lastH: item.height,
+          lastRot: item.rotation,
         };
       }
     }
@@ -283,7 +330,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const startY = e.clientY;
     const origX = item.x;
     const origY = item.y;
+    const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
     let moved = false;
+    let lastX = origX;
+    let lastY = origY;
+    let rafId = 0;
 
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerType === 'touch' && activeTouchesRef.current.has(ev.pointerId)) {
@@ -297,8 +348,19 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           const nextH = Math.max(48, Math.min(dims.height * 0.92, Math.round(pinchGestureRef.current.origH * ratio)));
           const degDelta = ((curAngle - pinchGestureRef.current.startAngle) * 180) / Math.PI;
           const nextRot = Math.round((pinchGestureRef.current.origRot + degDelta) * 10) / 10;
+          pinchGestureRef.current.lastW = nextW;
+          pinchGestureRef.current.lastH = nextH;
+          pinchGestureRef.current.lastRot = nextRot;
           moved = true;
-          onUpdateItem(item.id, { width: nextW, height: nextH, rotation: nextRot }, false);
+
+          if (el) {
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(() => {
+              el.style.width = `${nextW}px`;
+              el.style.height = `${isPolaroid ? nextH + 40 : nextH}px`;
+              el.style.transform = `rotate(${nextRot}deg)`;
+            });
+          }
           return;
         }
       }
@@ -308,31 +370,60 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true;
       const snapped = computeSnappedPos(item, Math.round(origX + dx), Math.round(origY + dy));
-      setSnapGuideX(snapped.guideX);
-      setSnapGuideY(snapped.guideY);
-      onUpdateItem(item.id, { x: snapped.x, y: snapped.y }, false);
+      lastX = snapped.x;
+      lastY = snapped.y;
+
+      if (lastGuideRef.current.x !== snapped.guideX) {
+        lastGuideRef.current.x = snapped.guideX;
+        setSnapGuideX(snapped.guideX);
+      }
+      if (lastGuideRef.current.y !== snapped.guideY) {
+        lastGuideRef.current.y = snapped.guideY;
+        setSnapGuideY(snapped.guideY);
+      }
+
+      if (el) {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          el.style.left = `${lastX}px`;
+          el.style.top = `${lastY}px`;
+        });
+      }
     };
 
     const onUp = (ev: PointerEvent) => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      setSnapGuideX(null);
-      setSnapGuideY(null);
+
+      if (lastGuideRef.current.x !== null) {
+        lastGuideRef.current.x = null;
+        setSnapGuideX(null);
+      }
+      if (lastGuideRef.current.y !== null) {
+        lastGuideRef.current.y = null;
+        setSnapGuideY(null);
+      }
 
       if (ev.pointerType === 'touch') {
         activeTouchesRef.current.delete(ev.pointerId);
         if (activeTouchesRef.current.size < 2 && pinchGestureRef.current) {
+          const finalPinch = pinchGestureRef.current;
           pinchGestureRef.current = null;
-          if (moved) onUpdateItem(item.id, {}, true);
+          if (moved) {
+            onUpdateItem(
+              item.id,
+              { width: finalPinch.lastW, height: finalPinch.lastH, rotation: finalPinch.lastRot },
+              true
+            );
+          }
           return;
         }
       }
 
-      if (moved) {
-        const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-        const snapped = computeSnappedPos(item, Math.round(origX + dx), Math.round(origY + dy));
-        onUpdateItem(item.id, { x: snapped.x, y: snapped.y }, true);
+      if (moved && (lastX !== origX || lastY !== origY)) {
+        onUpdateItem(item.id, { x: lastX, y: lastY }, true);
       }
     };
 
@@ -341,7 +432,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  // Resize Item (maintains proportion unless Shift is held)
+  // Zero-re-render 60fps Resize Item (commits ONCE on pointerup for exact Undo!)
   const startResize = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
@@ -350,32 +441,43 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const origW = item.width;
     const origH = item.height;
     const aspect = origW / Math.max(1, origH);
+    const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
+    const el = itemElRefs.current.get(item.id);
+    let lastW = origW;
+    let lastH = origH;
+    let rafId = 0;
 
     const onMove = (ev: PointerEvent) => {
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      const nextW = Math.max(68, Math.round(origW + dx));
-      const nextH = ev.shiftKey
+      lastW = Math.max(68, Math.round(origW + dx));
+      lastH = ev.shiftKey
         ? Math.max(48, Math.round(origH + dy))
-        : Math.max(48, Math.round(nextW / aspect));
-      onUpdateItem(item.id, { width: nextW, height: nextH }, false);
+        : Math.max(48, Math.round(lastW / aspect));
+      if (el) {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          el.style.width = `${lastW}px`;
+          el.style.height = `${isPolaroid ? lastH + 40 : lastH}px`;
+        });
+      }
     };
 
-    const onUp = (ev: PointerEvent) => {
+    const onUp = () => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      const nextW = Math.max(68, Math.round(origW + dx));
-      const nextH = ev.shiftKey
-        ? Math.max(48, Math.round(origH + dy))
-        : Math.max(48, Math.round(nextW / aspect));
-      onUpdateItem(item.id, { width: nextW, height: nextH }, true);
+      window.removeEventListener('pointercancel', onUp);
+      if (lastW !== origW || lastH !== origH) {
+        onUpdateItem(item.id, { width: lastW, height: lastH }, true);
+      }
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
-  // Rotate Item
+  // Zero-re-render 60fps Rotate Item with consistent 90-degree snap on BOTH move & pointerup
   const startRotate = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
@@ -386,36 +488,59 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const centerY = stageRect.top + (item.y + item.height / 2) * scale;
     const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
     const origRot = item.rotation;
+    const el = itemElRefs.current.get(item.id);
+    let lastRot = origRot;
+    let rafId = 0;
 
-    const onMove = (ev: PointerEvent) => {
+    const computeSnappedRot = (ev: PointerEvent) => {
       const currAngle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
       let deg = origRot + ((currAngle - startAngle) * 180) / Math.PI;
-      if (Math.abs(deg % 90) < 2.2) deg = Math.round(deg / 90) * 90;
-      onUpdateItem(item.id, { rotation: Math.round(deg * 10) / 10 }, false);
+      const mod90 = ((deg % 90) + 90) % 90;
+      if (mod90 < 2.2 || mod90 > 87.8) {
+        deg = Math.round(deg / 90) * 90;
+      }
+      return Math.round(deg * 10) / 10;
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      lastRot = computeSnappedRot(ev);
+      if (el) {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          el.style.transform = `rotate(${lastRot}deg)`;
+        });
+      }
     };
 
     const onUp = (ev: PointerEvent) => {
+      if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      const currAngle = Math.atan2(ev.clientY - centerY, ev.clientX - centerX);
-      const deg = origRot + ((currAngle - startAngle) * 180) / Math.PI;
-      onUpdateItem(item.id, { rotation: Math.round(deg * 10) / 10 }, true);
+      window.removeEventListener('pointercancel', onUp);
+      const finalRot = computeSnappedRot(ev);
+      if (finalRot !== origRot) {
+        onUpdateItem(item.id, { rotation: finalRot }, true);
+      }
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
-  // Free 4-Corner Perspective / Shape Warping
+  // Free 4-Corner Perspective / Shape Warping (local draft during drag, atomic commit ONCE on pointerup!)
   const startCornerWarp = (e: React.PointerEvent, item: BoardItem, cornerIndex: 0 | 1 | 2 | 3) => {
     if (item.locked) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
-    const origCorner = { ...item.corners[cornerIndex] };
+    const origCorners = item.corners.map((p) => ({ ...p })) as QuadCorners;
+    const origCorner = { ...origCorners[cornerIndex] };
     const rad = (-item.rotation * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
+    let latestCorners: QuadCorners = origCorners;
+    let moved = false;
 
     const calcCorners = (ev: PointerEvent): QuadCorners => {
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
@@ -424,27 +549,34 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const nx = Math.max(-0.45, Math.min(1.45, origCorner.x + localDx / item.width));
       const ny = Math.max(-0.45, Math.min(1.45, origCorner.y + localDy / item.height));
       const next: QuadCorners = [
-        { ...item.corners[0] },
-        { ...item.corners[1] },
-        { ...item.corners[2] },
-        { ...item.corners[3] },
+        { ...origCorners[0] },
+        { ...origCorners[1] },
+        { ...origCorners[2] },
+        { ...origCorners[3] },
       ];
       next[cornerIndex] = { x: +nx.toFixed(3), y: +ny.toFixed(3) };
       return next;
     };
 
     const onMove = (ev: PointerEvent) => {
-      onUpdateItem(item.id, { corners: calcCorners(ev) }, false);
+      moved = true;
+      latestCorners = calcCorners(ev);
+      setWarpDraft({ id: item.id, corners: latestCorners });
     };
 
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      onUpdateItem(item.id, { corners: calcCorners(ev) }, true);
+      window.removeEventListener('pointercancel', onUp);
+      setWarpDraft(null);
+      if (moved) {
+        onUpdateItem(item.id, { corners: calcCorners(ev) }, true);
+      }
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -465,6 +597,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   };
 
   const sortedItems = [...state.items].sort((a, b) => a.zIndex - b.zIndex);
+  const mobileFlippedItem =
+    isCompactScale && flippedId
+      ? state.items.find((i) => i.id === flippedId && i.type === 'image') || null
+      : null;
 
   return (
     <div
@@ -490,14 +626,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           ref={stageRef}
           id="vision-board-stage"
           className={`board-stage-frame ${state.customBgColor ? '' : `board-texture-${theme.texture}`}`}
-          style={{
-            width: dims.width,
-            height: dims.height,
-            transform: `scale(${scale})`,
-            transformOrigin: 'top left',
-            color: theme.inkColor,
-            backgroundColor: state.customBgColor || undefined,
-          }}
+          style={
+            {
+              width: dims.width,
+              height: dims.height,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+              color: theme.inkColor,
+              backgroundColor: state.customBgColor || undefined,
+              '--board-scale': scale,
+            } as React.CSSProperties
+          }
           onPointerDown={(e) => {
             if (e.target === e.currentTarget) {
               onSelect(null);
@@ -518,18 +657,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
           {/* Magnetic Snap Alignment Guides */}
           {snapGuideX !== null && (
-            <div
-              className="snap-guide-v"
-              style={{ left: snapGuideX }}
-              aria-hidden="true"
-            />
+            <div className="snap-guide-v" style={{ left: snapGuideX }} aria-hidden="true" />
           )}
           {snapGuideY !== null && (
-            <div
-              className="snap-guide-h"
-              style={{ top: snapGuideY }}
-              aria-hidden="true"
-            />
+            <div className="snap-guide-h" style={{ top: snapGuideY }} aria-hidden="true" />
           )}
 
           {/* Lock Screen Clock Safe-Zone Guide (Phone 9:16) */}
@@ -539,36 +670,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
               </div>
               <div className="clock-safe-time">09:41</div>
-            </div>
-          )}
-
-          {/* Empty Canvas Call-to-Action */}
-          {state.items.length === 0 && (
-            <div className="empty-board-prompt">
-              <div className="empty-board-card">
-                <h1 className="empty-board-title">{t(lang, 'emptyTitle')}</h1>
-                <p className="empty-board-desc">{t(lang, 'emptyDesc')}</p>
-                <div className="empty-board-actions">
-                  <button
-                    id="empty-upload-btn"
-                    type="button"
-                    className="btn-primary"
-                    onClick={onTriggerUpload}
-                  >
-                    <ImagePlus size={15} strokeWidth={1.8} />
-                    <span>{t(lang, 'emptyUploadCta')}</span>
-                  </button>
-                  <button
-                    id="empty-sample-btn"
-                    type="button"
-                    className="btn-secondary"
-                    onClick={onLoadSampleBoard}
-                  >
-                    <Sparkles size={15} strokeWidth={1.8} />
-                    <span>{t(lang, 'emptySampleCta')}</span>
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
@@ -587,8 +688,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           {/* Render All Vision Board Items */}
           {sortedItems.map((item) => {
             const isSelected = selectedId === item.id;
-            const isFlipped = flippedId === item.id && item.type === 'image';
-            const itemWarped = item.type === 'image' && isWarped(item.corners);
+            const isFlipped = !isCompactScale && flippedId === item.id && item.type === 'image';
+            const activeCorners = warpDraft?.id === item.id ? warpDraft.corners : item.corners;
+            const itemWarped = item.type === 'image' && isWarped(activeCorners);
             const showWarpHandles = isSelected && warpMode && item.type === 'image' && !item.locked && !isFlipped;
             const tapePalette = getTapeColors(item.tapeColor);
 
@@ -613,10 +715,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             // Dynamic corner-tracked tape/pin anchors matching warped quad boundaries 1:1
             const deco =
               item.type === 'image'
-                ? computeDecorationTransforms(item.corners, item.width, visualHeight)
+                ? computeDecorationTransforms(activeCorners, item.width, visualHeight)
                 : null;
 
-            // Smart edge-clamping synchronized 1:1 with rendered .flip-card-back dimensions
+            // Smart edge-clamping synchronized 1:1 with rendered .flip-card-back dimensions (Desktop 3D flip)
             const backW = Math.min(dims.width - 32, Math.max(item.width, 286));
             const backH = Math.min(dims.height - 32, Math.max(visualHeight, 316));
             let renderLeft = item.x;
@@ -636,10 +738,21 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             }
 
             const textFontSpec = item.type === 'text' ? getTextFontSpec(item.fontFamily) : null;
+            const currentCaptionValue =
+              captionDraft?.id === item.id ? captionDraft.value : item.caption || '';
+            const currentBackTitle =
+              backDraft?.id === item.id ? backDraft.title : item.goalTitle || '';
+            const currentBackWhy =
+              backDraft?.id === item.id ? backDraft.why : item.goalWhy || '';
+            const isBrokenImg = Boolean(brokenImgIds[item.id]);
 
             return (
               <div
                 key={item.id}
+                ref={(node) => {
+                  if (node) itemElRefs.current.set(item.id, node);
+                  else itemElRefs.current.delete(item.id);
+                }}
                 id={`board-item-${item.id}`}
                 className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''} ${isFlipped ? 'is-flipped-item' : ''}`}
                 style={{
@@ -654,7 +767,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   if (item.type === 'image') {
-                    onToggleFlipCard(isFlipped ? null : item.id);
+                    onToggleFlipCard(flippedId === item.id ? null : item.id);
                   } else {
                     onDoubleClickItem(item);
                   }
@@ -708,20 +821,24 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   />
                 )}
 
-                {/* Image Item with 3D Flip-the-Photo Backside */}
+                {/* Image Item with 3D Flip-the-Photo Backside (Desktop) */}
                 {item.type === 'image' && item.src && (
                   <div className={`flip-card-scene ${isFlipped ? 'is-flipped' : ''}`}>
                     <div className="flip-card-inner">
                       {/* Front Face */}
                       <div className={`flip-card-front ${frameClass} ${effectClass}`}>
-                        {itemWarped ? (
+                        {isBrokenImg ? (
+                          <div className="broken-img-placeholder">
+                            <ImageOff size={22} strokeWidth={1.6} />
+                          </div>
+                        ) : itemWarped ? (
                           <WarpedImageCanvas
                             src={item.src}
                             width={item.width}
                             height={item.height}
-                            corners={item.corners}
+                            corners={activeCorners}
                             borderStyle={item.borderStyle}
-                            caption={item.caption}
+                            caption={currentCaptionValue}
                             flipX={item.flipX}
                             warmHarmony={item.warmHarmony}
                             cssFilter={resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker)}
@@ -730,7 +847,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           <img
                             src={item.src}
                             alt={item.goalTitle || 'Vision item'}
+                            crossOrigin={/^https?:\/\//i.test(item.src) ? 'anonymous' : undefined}
                             draggable={false}
+                            onError={() =>
+                              setBrokenImgIds((prev) => ({ ...prev, [item.id]: true }))
+                            }
                             style={{
                               width: '100%',
                               height: '100%',
@@ -743,30 +864,35 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           />
                         )}
 
-                        {/* Directly click-to-edit Polaroid caption strip */}
+                        {/* Directly click-to-edit Polaroid caption strip (atomic Undo on blur!) */}
                         {item.borderStyle === 'polaroid' && !itemWarped && !isFlipped && (
                           <input
                             id={`polaroid-caption-input-${item.id}`}
                             type="text"
                             className={`polaroid-caption-input ${isSelected ? 'is-selected' : ''}`}
-                            value={item.caption || ''}
+                            value={currentCaptionValue}
                             placeholder={isSelected ? t(lang, 'polaroidInlinePlaceholder') : ''}
                             maxLength={48}
+                            readOnly={Boolean(item.locked)}
                             onPointerDown={(e) => {
                               e.stopPropagation();
                               onSelect(item.id);
                             }}
                             onDoubleClick={(e) => e.stopPropagation()}
-                            onChange={(e) =>
-                              onUpdateItem(item.id, { caption: e.target.value }, false)
-                            }
-                            onBlur={() => onUpdateItem(item.id, {}, true)}
+                            onFocus={() => setCaptionDraft({ id: item.id, value: item.caption || '' })}
+                            onChange={(e) => setCaptionDraft({ id: item.id, value: e.target.value })}
+                            onBlur={() => {
+                              if (captionDraft?.id === item.id && captionDraft.value !== (item.caption || '')) {
+                                onUpdateItem(item.id, { caption: captionDraft.value }, true);
+                              }
+                              setCaptionDraft(null);
+                            }}
                             aria-label={t(lang, 'polaroidCaptionBtn')}
                           />
                         )}
                       </div>
 
-                      {/* 3D Cream Paper Backside (Write Why This Dream Matters + Before/After) */}
+                      {/* Desktop 3D Cream Paper Backside */}
                       <div
                         className="flip-card-back"
                         id={`flip-back-${item.id}`}
@@ -780,7 +906,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           <button
                             type="button"
                             className="flip-back-close"
-                            onClick={() => onToggleFlipCard(null)}
+                            onClick={() => {
+                              commitBackDraft(item);
+                              onToggleFlipCard(null);
+                            }}
                           >
                             {t(lang, 'flipFrontBtn')}
                           </button>
@@ -790,15 +919,21 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           type="text"
                           className="flip-back-title-input"
                           placeholder={t(lang, 'goalTitlePlaceholder')}
-                          value={item.goalTitle || ''}
-                          onChange={(e) => onUpdateItem(item.id, { goalTitle: e.target.value }, false)}
+                          value={currentBackTitle}
+                          onChange={(e) =>
+                            setBackDraft({ id: item.id, title: e.target.value, why: currentBackWhy })
+                          }
+                          onBlur={() => commitBackDraft(item)}
                         />
 
                         <textarea
                           className="flip-back-why-input"
                           placeholder={t(lang, 'flipWhyPlaceholder')}
-                          value={item.goalWhy || ''}
-                          onChange={(e) => onUpdateItem(item.id, { goalWhy: e.target.value }, false)}
+                          value={currentBackWhy}
+                          onChange={(e) =>
+                            setBackDraft({ id: item.id, title: currentBackTitle, why: e.target.value })
+                          }
+                          onBlur={() => commitBackDraft(item)}
                         />
 
                         <div className="flip-back-actions-row">
@@ -828,7 +963,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                             <button
                               type="button"
                               className="flip-back-ba-btn"
-                              onClick={() => onOpenBeforeAfter(item.id)}
+                              onClick={() => {
+                                commitBackDraft(item);
+                                onOpenBeforeAfter(item.id);
+                              }}
                               title={t(lang, 'beforeAfterCardShortcut')}
                             >
                               <Camera size={13} />
@@ -842,18 +980,24 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 )}
 
                 {/* Inline caption input pill for Warped Polaroids when selected */}
-                {!isFlipped && item.type === 'image' && item.borderStyle === 'polaroid' && itemWarped && isSelected && (
+                {!isFlipped && item.type === 'image' && item.borderStyle === 'polaroid' && itemWarped && isSelected && !item.locked && (
                   <input
                     id={`polaroid-caption-input-${item.id}`}
                     type="text"
                     className="polaroid-warped-caption-editor"
-                    value={item.caption || ''}
+                    value={currentCaptionValue}
                     placeholder={t(lang, 'polaroidInlinePlaceholder')}
                     maxLength={48}
                     onPointerDown={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
-                    onChange={(e) => onUpdateItem(item.id, { caption: e.target.value }, false)}
-                    onBlur={() => onUpdateItem(item.id, {}, true)}
+                    onFocus={() => setCaptionDraft({ id: item.id, value: item.caption || '' })}
+                    onChange={(e) => setCaptionDraft({ id: item.id, value: e.target.value })}
+                    onBlur={() => {
+                      if (captionDraft?.id === item.id && captionDraft.value !== (item.caption || '')) {
+                        onUpdateItem(item.id, { caption: captionDraft.value }, true);
+                      }
+                      setCaptionDraft(null);
+                    }}
                     aria-label={t(lang, 'polaroidCaptionBtn')}
                   />
                 )}
@@ -869,6 +1013,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       alignItems: 'center',
                       justifyContent: 'center',
                       textAlign: 'center',
+                      whiteSpace: 'pre-wrap',
                       borderRadius: 4,
                       background:
                         item.textBg === 'paper'
@@ -920,25 +1065,25 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   <div className="goal-dot-tag">{item.goalTitle}</div>
                 )}
 
-                {/* Standard Transform Handles (Resize + Rotate) */}
+                {/* Standard Transform Handles (Counter-scaled with 44px touch hit-area!) */}
                 {isSelected && !showWarpHandles && !item.locked && !isFlipped && (
                   <>
                     <div
                       className="handle-rotate"
                       onPointerDown={(e) => startRotate(e, item)}
-                      title="Rotate"
+                      title={t(lang, 'rotateHandleTitle')}
                     >
                       <RotateCw size={11} strokeWidth={2.2} />
                     </div>
                     <div
                       className="handle-resize"
                       onPointerDown={(e) => startResize(e, item)}
-                      title="Resize"
+                      title={t(lang, 'resizeHandleTitle')}
                     />
                   </>
                 )}
 
-                {/* Interactive 4-Corner Free Warp Handles */}
+                {/* Interactive 4-Corner Free Warp Handles (Counter-scaled with 44px touch hit-area!) */}
                 {showWarpHandles && (
                   <>
                     <svg
@@ -953,7 +1098,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       }}
                     >
                       <polygon
-                        points={item.corners
+                        points={activeCorners
                           .map((c) => `${c.x * item.width + 120},${c.y * visualHeight + 120}`)
                           .join(' ')}
                         fill="none"
@@ -968,8 +1113,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         id={`warp-handle-${idx}`}
                         className="warp-corner-handle"
                         style={{
-                          left: `${item.corners[idx].x * 100}%`,
-                          top: `${item.corners[idx].y * 100}%`,
+                          left: `${activeCorners[idx].x * 100}%`,
+                          top: `${activeCorners[idx].y * 100}%`,
                         }}
                         onPointerDown={(e) => startCornerWarp(e, item, idx)}
                       />
@@ -989,6 +1134,150 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           )}
         </div>
       </div>
+
+      {/* Viewport-Level Native 1:1 Empty Canvas Onboarding Overlay (full 44px+ buttons on mobile!) */}
+      {state.items.length === 0 && (
+        <div
+          className="empty-board-prompt"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="empty-board-card">
+            <h1 className="empty-board-title">{t(lang, 'emptyTitle')}</h1>
+            <p className="empty-board-desc">{t(lang, 'emptyDesc')}</p>
+            <div className="empty-board-actions">
+              <button
+                id="empty-upload-btn"
+                type="button"
+                className="btn-primary"
+                onClick={onTriggerUpload}
+              >
+                <ImagePlus size={15} strokeWidth={1.8} />
+                <span>{t(lang, 'emptyUploadCta')}</span>
+              </button>
+              <button
+                id="empty-sample-btn"
+                type="button"
+                className="btn-secondary"
+                onClick={onLoadSampleBoard}
+              >
+                <Sparkles size={15} strokeWidth={1.8} />
+                <span>{t(lang, 'emptySampleCta')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Native 1:1 Cream-Paper Backside Sheet (when canvas scale < 0.72) */}
+      {mobileFlippedItem && (
+        <div
+          className="mobile-flip-sheet-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) {
+              commitBackDraft(mobileFlippedItem);
+              onToggleFlipCard(null);
+            }
+          }}
+        >
+          <div
+            className="mobile-flip-sheet"
+            id={`flip-back-${mobileFlippedItem.id}`}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="flip-back-head">
+              <span>
+                {mobileFlippedItem.targetMonth
+                  ? `${months[(mobileFlippedItem.targetMonth - 1) % 12]} ${state.year}`
+                  : `${state.year}`}
+              </span>
+              <button
+                type="button"
+                className="flip-back-close"
+                onClick={() => {
+                  commitBackDraft(mobileFlippedItem);
+                  onToggleFlipCard(null);
+                }}
+              >
+                {t(lang, 'flipFrontBtn')}
+              </button>
+            </div>
+
+            <input
+              type="text"
+              className="flip-back-title-input"
+              placeholder={t(lang, 'goalTitlePlaceholder')}
+              value={backDraft?.id === mobileFlippedItem.id ? backDraft.title : mobileFlippedItem.goalTitle || ''}
+              onChange={(e) =>
+                setBackDraft({
+                  id: mobileFlippedItem.id,
+                  title: e.target.value,
+                  why: backDraft?.id === mobileFlippedItem.id ? backDraft.why : mobileFlippedItem.goalWhy || '',
+                })
+              }
+              onBlur={() => commitBackDraft(mobileFlippedItem)}
+            />
+
+            <textarea
+              className="flip-back-why-input"
+              placeholder={t(lang, 'flipWhyPlaceholder')}
+              value={backDraft?.id === mobileFlippedItem.id ? backDraft.why : mobileFlippedItem.goalWhy || ''}
+              onChange={(e) =>
+                setBackDraft({
+                  id: mobileFlippedItem.id,
+                  title: backDraft?.id === mobileFlippedItem.id ? backDraft.title : mobileFlippedItem.goalTitle || '',
+                  why: e.target.value,
+                })
+              }
+              onBlur={() => commitBackDraft(mobileFlippedItem)}
+            />
+
+            <div className="flip-back-actions-row">
+              <button
+                type="button"
+                className={`flip-back-stamp-btn ${mobileFlippedItem.achieved ? 'stamped' : ''}`}
+                onClick={() =>
+                  onUpdateItem(
+                    mobileFlippedItem.id,
+                    {
+                      achieved: !mobileFlippedItem.achieved,
+                      achievedDate: !mobileFlippedItem.achieved
+                        ? mobileFlippedItem.achievedDate || new Date().toISOString().slice(0, 10)
+                        : mobileFlippedItem.achievedDate,
+                    },
+                    true
+                  )
+                }
+              >
+                <Award size={14} />
+                <span>
+                  {mobileFlippedItem.achieved ? t(lang, 'achievedStamp') : t(lang, 'flipStampCta')}
+                </span>
+              </button>
+
+              {!mobileFlippedItem.isSticker && (
+                <button
+                  type="button"
+                  className="flip-back-ba-btn"
+                  onClick={() => {
+                    commitBackDraft(mobileFlippedItem);
+                    onOpenBeforeAfter(mobileFlippedItem.id);
+                  }}
+                >
+                  <Camera size={14} />
+                  <span>
+                    {mobileFlippedItem.achievedPhotoSrc
+                      ? t(lang, 'beforeAfterCardShortcut')
+                      : t(lang, 'beforeAfterAddProofMini')}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

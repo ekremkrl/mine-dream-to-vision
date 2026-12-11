@@ -77,21 +77,23 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onOpenAddText,
   onOpenSelfFinale,
 }) => {
+  const isLocked = Boolean(selectedItem?.locked);
+
   const nextDeco = () => {
-    if (!selectedItem) return;
+    if (!selectedItem || selectedItem.locked) return;
     const idx = DECO_CYCLE.indexOf(selectedItem.decoration);
     onUpdateSelected({ decoration: DECO_CYCLE[(idx + 1) % DECO_CYCLE.length] });
   };
 
   const nextTapeColor = () => {
-    if (!selectedItem) return;
+    if (!selectedItem || selectedItem.locked) return;
     const idx = TAPE_PALETTE.findIndex((p) => p.id === (selectedItem.tapeColor || 'cream'));
     const next = TAPE_PALETTE[(idx + 1) % TAPE_PALETTE.length];
     onUpdateSelected({ tapeColor: next.id });
   };
 
   const nextBorder = () => {
-    if (!selectedItem) return;
+    if (!selectedItem || selectedItem.locked) return;
     const idx = BORDER_CYCLE.indexOf(selectedItem.borderStyle);
     onUpdateSelected({ borderStyle: BORDER_CYCLE[(idx + 1) % BORDER_CYCLE.length] });
   };
@@ -128,7 +130,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className="inspector-btn"
                 onClick={onOpenCutout}
-                disabled={selectedItem.locked}
+                disabled={isLocked}
               >
                 <Scissors size={14} strokeWidth={1.8} />
                 <span>{t(lang, 'cutoutBtn')}</span>
@@ -139,13 +141,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className={`inspector-btn ${warpMode ? 'active' : ''}`}
                 onClick={onToggleWarp}
-                disabled={selectedItem.locked}
+                disabled={isLocked}
               >
                 <Move size={14} strokeWidth={1.8} />
                 <span>{warpMode ? t(lang, 'warpDone') : t(lang, 'warpBtn')}</span>
               </button>
 
-              {isWarped(selectedItem.corners) && !selectedItem.locked && (
+              {isWarped(selectedItem.corners) && !isLocked && (
                 <button
                   id="btn-warp-reset"
                   type="button"
@@ -175,6 +177,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className="inspector-btn"
                 onClick={nextDeco}
+                disabled={isLocked}
               >
                 <Pin size={14} strokeWidth={1.7} />
                 <span>{decoLabel(selectedItem.decoration)}</span>
@@ -186,6 +189,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   type="button"
                   className="inspector-btn"
                   onClick={nextTapeColor}
+                  disabled={isLocked}
                   title={lang === 'tr' ? currentTape.labelTr : currentTape.labelEn}
                 >
                   <span
@@ -200,6 +204,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className="inspector-btn"
                 onClick={nextBorder}
+                disabled={isLocked}
               >
                 <Frame size={14} strokeWidth={1.7} />
                 <span>{borderLabel(selectedItem.borderStyle)}</span>
@@ -211,6 +216,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   type="button"
                   className="inspector-btn active-soft"
                   onClick={onFocusPolaroidCaption}
+                  disabled={isLocked}
                 >
                   <Type size={13} strokeWidth={1.9} />
                   <span>{t(lang, 'polaroidCaptionBtn')}</span>
@@ -221,7 +227,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 id="btn-toggle-shadow"
                 type="button"
                 className={`inspector-btn ${selectedItem.shadow ? 'active' : ''}`}
-                onClick={() => onUpdateSelected({ shadow: !selectedItem.shadow })}
+                onClick={() => !isLocked && onUpdateSelected({ shadow: !selectedItem.shadow })}
+                disabled={isLocked}
               >
                 <Layers size={14} strokeWidth={1.7} />
                 <span>{t(lang, 'shadowToggle')}</span>
@@ -231,7 +238,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 id="btn-flip-h"
                 type="button"
                 className="inspector-btn"
-                onClick={() => onUpdateSelected({ flipX: !selectedItem.flipX })}
+                onClick={() => !isLocked && onUpdateSelected({ flipX: !selectedItem.flipX })}
+                disabled={isLocked}
                 title={t(lang, 'flipHorizontal')}
               >
                 <FlipHorizontal2 size={14} strokeWidth={1.7} />
@@ -266,6 +274,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             type="button"
             className="inspector-btn"
             onClick={() => onMoveLayer('up')}
+            disabled={isLocked}
             title={t(lang, 'bringForward')}
           >
             <ArrowUpToLine size={14} strokeWidth={1.7} />
@@ -275,6 +284,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             type="button"
             className="inspector-btn"
             onClick={() => onMoveLayer('down')}
+            disabled={isLocked}
             title={t(lang, 'sendBackward')}
           >
             <ArrowDownToLine size={14} strokeWidth={1.7} />
@@ -295,6 +305,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             type="button"
             className="inspector-btn danger"
             onClick={onDeleteSelected}
+            disabled={isLocked}
             title={t(lang, 'deleteItem')}
           >
             <Trash2 size={14} strokeWidth={1.8} />

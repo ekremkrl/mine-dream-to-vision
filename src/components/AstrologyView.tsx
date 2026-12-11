@@ -125,7 +125,10 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               onClick={() => onChangeAstro({ enabled: !astro.enabled })}
             >
               {astro.enabled ? <EyeOff size={14} /> : <Eye size={14} />}
-              <span>{t(lang, 'astroToggleLabel')}: {astro.enabled ? 'ON' : 'OFF'}</span>
+              <span>
+                {t(lang, 'astroToggleLabel')}:{' '}
+                {astro.enabled ? t(lang, 'astroStatusOn') : t(lang, 'astroStatusOff')}
+              </span>
             </button>
           </div>
         </div>

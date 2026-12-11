@@ -3,10 +3,12 @@ import {
   ArrowLeft,
   Award,
   CalendarPlus,
+  Download,
   Feather,
   Lock,
   MailOpen,
   RotateCcw,
+  ShieldAlert,
   Sparkles,
 } from 'lucide-react';
 import type { BoardState, Language, TimeCapsuleLetter } from '../types/board';
@@ -21,6 +23,7 @@ interface TimeCapsuleViewProps {
   onOpenCapsule: () => void;
   onResetCapsule: () => void;
   onCalendarDownloaded: () => void;
+  onExportBackup: () => void;
 }
 
 function addDaysIso(days: number): string {
@@ -51,6 +54,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onOpenCapsule,
   onResetCapsule,
   onCalendarDownloaded,
+  onExportBackup,
 }) => {
   const capsule = state.timeCapsule;
   const [message, setMessage] = useState(capsule?.message || '');
@@ -327,6 +331,25 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
                       </button>
                     ))}
+                </div>
+
+                {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click .mine.json backup */}
+                <div className="capsule-safeguard-box" id="capsule-safeguard-box">
+                  <div className="capsule-safeguard-head">
+                    <ShieldAlert size={15} strokeWidth={1.8} />
+                    <strong>{t(lang, 'capsuleSafeguardTitle')}</strong>
+                  </div>
+                  <p className="capsule-safeguard-desc">{t(lang, 'capsuleSafeguardDesc')}</p>
+                  <button
+                    id="btn-capsule-backup-json"
+                    type="button"
+                    className="btn-secondary"
+                    style={{ height: 34, fontSize: 12 }}
+                    onClick={onExportBackup}
+                  >
+                    <Download size={13} />
+                    <span>{t(lang, 'capsuleBackupBtn')}</span>
+                  </button>
                 </div>
               </div>
             )}

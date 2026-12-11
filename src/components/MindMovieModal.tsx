@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import type { BoardState, Language } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
-import { renderBoardToDataUrl } from '../utils/geometry';
+import { resolveItemCssFilter } from '../utils/colorDna';
+import { renderBoardToBlob } from '../utils/geometry';
 
 interface MindMovieModalProps {
   state: BoardState;
@@ -26,6 +27,7 @@ interface CinemaSlide {
   title: string;
   subtitle?: string;
   isFinale?: boolean;
+  cssFilter?: string;
 }
 
 /**
@@ -42,28 +44,35 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   const audioCtxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
 
-  // Render full board snapshot for the grand finale slide
+  // Render full board snapshot for the grand finale slide (skip when board is empty!)
   useEffect(() => {
+    if (state.items.length === 0) return;
     let cancelled = false;
-    renderBoardToDataUrl(state, lang, { scale: 1.5, includeSignature: true })
-      .then((url) => {
-        if (!cancelled) setBoardSnap(url);
+    let objUrl = '';
+    renderBoardToBlob(state, lang, { scale: 1.5, includeSignature: true })
+      .then((blob) => {
+        if (cancelled) return;
+        objUrl = URL.createObjectURL(blob);
+        setBoardSnap(objUrl);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
     };
   }, [state, lang]);
 
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
 
   const slides = useMemo<CinemaSlide[]>(() => {
+    if (state.items.length === 0) return [];
     const imgItems = state.items
       .filter((i) => i.type === 'image' && i.src && !i.isSticker)
       .sort((a, b) => (a.isSelfPortrait ? 1 : b.isSelfPortrait ? -1 : a.zIndex - b.zIndex));
 
     const list: CinemaSlide[] = imgItems.map((item) => {
-      const cat = item.goalCategory ? CATEGORY_LABELS[item.goalCategory][lang] : '2027';
+      const catInfo = item.goalCategory ? CATEGORY_LABELS[item.goalCategory] : null;
+      const cat = catInfo ? catInfo[lang] : '2027';
       const monthStr = item.targetMonth ? months[(item.targetMonth - 1) % 12] : '';
       return {
         id: item.id,
@@ -80,10 +89,11 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
               : 'You Are the Main Character of 2027'
             : state.title),
         subtitle: item.goalWhy,
+        cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
       };
     });
 
-    if (boardSnap) {
+    if (boardSnap && state.items.length > 0) {
       list.push({
         id: 'finale-full-board',
         src: boardSnap,
@@ -250,6 +260,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
                 src={current.src}
                 alt={current.title}
                 className={playing ? 'ken-burns-active' : ''}
+                style={current.cssFilter ? { filter: current.cssFilter } : undefined}
               />
             </div>
 

@@ -43,17 +43,22 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   const activeBoard = boards.find((b) => b.id === activeBoardId) || boards[0];
   const [titleInput, setTitleInput] = useState(activeBoard?.title || 'MINE 2027');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   const handleSwitch = (board: BoardState) => {
     onSelectBoard(board.id);
     setTitleInput(board.title);
     setConfirmClear(false);
+    setConfirmDeleteId(null);
   };
 
   return (
     <div
       className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'boardsTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div className="modal-card" id="boards-manager-modal" style={{ maxWidth: 680 }}>
@@ -152,7 +157,8 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
             {boards.map((board) => {
               const isActive = board.id === activeBoardId;
               const theme = resolveBoardTheme(board);
-              const ratio = BOARD_RATIOS[board.ratioId];
+              const ratio = BOARD_RATIOS[board.ratioId] || BOARD_RATIOS.desktop;
+              const isConfirmingDelete = confirmDeleteId === board.id;
 
               return (
                 <div
@@ -186,17 +192,32 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                     </div>
                   </button>
 
-                  {boards.length > 1 && (
-                    <button
-                      id={`delete-board-${board.id}`}
-                      type="button"
-                      className="icon-btn danger-icon"
-                      title={t(lang, 'boardDeleteBtn')}
-                      onClick={() => onDeleteBoard(board.id)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
+                  {boards.length > 1 &&
+                    (!isConfirmingDelete ? (
+                      <button
+                        id={`delete-board-${board.id}`}
+                        type="button"
+                        className="icon-btn danger-icon"
+                        title={t(lang, 'boardDeleteBtn')}
+                        onClick={() => setConfirmDeleteId(board.id)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    ) : (
+                      <button
+                        id={`confirm-delete-board-${board.id}`}
+                        type="button"
+                        className="btn-danger"
+                        style={{ height: 32, padding: '0 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          onDeleteBoard(board.id);
+                        }}
+                      >
+                        <Trash2 size={13} />
+                        <span>{t(lang, 'boardDeleteConfirm')}</span>
+                      </button>
+                    ))}
                 </div>
               );
             })}

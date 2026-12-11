@@ -1,7 +1,7 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
   "dependencies": {
     "astronomy-engine": "^2.1.19",
     "lucide-react": "^1.89.0",
+    "mediabunny": "^1.66.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
