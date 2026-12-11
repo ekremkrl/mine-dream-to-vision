@@ -5339,8 +5339,28 @@ button:disabled {
 }
 
 .topbar-right .pill-select {
-  max-width: 174px;
+  max-width: 146px;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 1480px) and (min-width: 769px) {
+  .topbar {
+    padding: 0 12px;
+  }
+
+  .topbar-right {
+    gap: 4px;
+  }
+
+  .topbar-right .icon-btn {
+    min-width: 30px;
+    padding: 0 6px;
+  }
+
+  .segmented-btn {
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
 }
 
 .step-add-bottom-row {
