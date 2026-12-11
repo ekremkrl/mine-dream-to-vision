@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  CalendarPlus,
   Compass,
   Eye,
   EyeOff,
@@ -23,7 +22,8 @@ import {
   getCountryByCode,
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
-import { downloadMineCalendarIcs } from '../utils/icsExport';
+import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface AstrologyViewProps {
   lang: Language;
@@ -32,7 +32,7 @@ interface AstrologyViewProps {
   year: number;
   items: BoardItem[];
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
-  onExportIcsToast: () => void;
+  onExportIcsToast: (customMessage?: string) => void;
 }
 
 const MoonPhaseGraphic: React.FC<{ phaseDeg: number }> = ({ phaseDeg }) => {
@@ -67,6 +67,18 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
 }) => {
   const [nowDate] = useState(() => new Date());
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
+  const upcomingSkyEvent = useMemo(
+    () =>
+      getUpcomingBoardCalendarEvent({
+        lang,
+        boardTitle,
+        year,
+        items,
+        sky,
+        preferSky: true,
+      }),
+    [lang, boardTitle, year, items, sky]
+  );
 
   const initialCityObj = getCityById(astro.birthCityId || detectDefaultCityId(lang));
 
@@ -160,18 +172,14 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {astro.enabled && natal && !isEditingProfile && (
-              <button
+              <CalendarAddMenu
                 id="btn-astro-export-ics"
-                type="button"
-                className="btn-secondary"
-                onClick={() => {
-                  downloadMineCalendarIcs({ lang, boardTitle, year, items, sky });
-                  onExportIcsToast();
-                }}
-              >
-                <CalendarPlus size={14} />
-                <span>{t(lang, 'calendarExportIcsBtn')}</span>
-              </button>
+                lang={lang}
+                mode="series"
+                singleEvent={upcomingSkyEvent}
+                onDownloadIcs={() => downloadMineCalendarIcs({ lang, boardTitle, year, items, sky })}
+                onActionToast={onExportIcsToast}
+              />
             )}
 
             <button

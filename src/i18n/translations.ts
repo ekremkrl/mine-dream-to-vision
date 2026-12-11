@@ -294,8 +294,7 @@ export const translations = {
     astroBirthCity: 'Doğum Şehri',
     astroAscendantLabel: 'Yükselen Burcun',
     astroAlignmentScore: 'Kozmik Uyum',
-    calendarExportIcsBtn: 'Takvime Ekle (.ics)',
-    calendarExportIcsToast: '2027 Yeni Ay & Hedef Takvimi (.ics) indirildi!',
+    calendarExportIcsToast: 'Takvim dosyası (.ics) indirildi!',
     planToggleAchievedHint: 'Tıkla: Panoda GERÇEKLEŞTİ mührünü aç/kapat',
 
     // V2.1 — Themes, Live Note Preview, Polaroid Inline Caption, Smart URL, Houses, Reels Pacing
@@ -353,7 +352,6 @@ export const translations = {
     capsuleCountdownLabel: 'Açılışa Kalan Süre',
     capsuleDaysUnit: 'Gün',
     capsuleHoursUnit: 'Saat',
-    capsuleCalendarBtn: 'Açılış Tarihini Takvime Ekle (.ics)',
     capsuleBreakEarlyBtn: 'Mührü Erken Kır',
     capsuleBreakConfirmBtn: 'Mührü Kır & Aç',
     capsuleReadyToOpenBtn: 'Zamanı Geldi — Balmumu Mührü Kır!',
@@ -710,8 +708,7 @@ export const translations = {
     astroBirthCity: 'Birth City',
     astroAscendantLabel: 'Your Rising Sign',
     astroAlignmentScore: 'Cosmic Flow',
-    calendarExportIcsBtn: 'Add to Calendar (.ics)',
-    calendarExportIcsToast: '2027 Lunar & Goal Calendar (.ics) downloaded!',
+    calendarExportIcsToast: 'Calendar file (.ics) downloaded!',
     planToggleAchievedHint: 'Click to toggle ACHIEVED stamp on your board',
 
     // V2.1 — Themes, Live Note Preview, Polaroid Inline Caption, Smart URL, Houses, Reels Pacing
@@ -769,7 +766,6 @@ export const translations = {
     capsuleCountdownLabel: 'Time Remaining',
     capsuleDaysUnit: 'Days',
     capsuleHoursUnit: 'Hours',
-    capsuleCalendarBtn: 'Add Unlock Day to Calendar (.ics)',
     capsuleBreakEarlyBtn: 'Break Seal Early',
     capsuleBreakConfirmBtn: 'Break Wax Seal & Open',
     capsuleReadyToOpenBtn: 'Unlock Day Arrived — Break Wax Seal!',

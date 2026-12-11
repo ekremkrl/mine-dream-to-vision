@@ -1342,12 +1342,12 @@ export function App() {
             onMoveGoalItemMonth={handleMoveGoalItemMonth}
             onToggleBoardItemAchieved={handleToggleBoardItemAchieved}
             onRegeneratePlan={handleRegeneratePlan}
-            onExportIcsToast={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
+            onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
         </Suspense>
       )}
 
-      {/* TAB 3: Optional Daily Sky Guide, Retrogrades, Ascendant & .ics Calendar Export */}
+      {/* TAB 3: Optional Daily Sky Guide, Retrogrades, Ascendant & Universal Calendar Export */}
       {activeTab === 'astrology' && (
         <Suspense fallback={lazyFallback}>
           <AstrologyView
@@ -1357,7 +1357,7 @@ export function App() {
             year={state.year}
             items={state.items}
             onChangeAstro={handleChangeAstro}
-            onExportIcsToast={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
+            onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
         </Suspense>
       )}
@@ -1392,7 +1392,7 @@ export function App() {
             onResetCapsule={() => {
               updateActiveBoard((prev) => ({ ...prev, timeCapsule: undefined }));
             }}
-            onCalendarDownloaded={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
+            onCalendarDownloaded={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
             onExportBackup={() => exportBoardToJsonFile(state)}
           />
         </Suspense>

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Award, CalendarPlus, Check, GripVertical, Plus, RefreshCw, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Award, Check, GripVertical, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   BoardItem,
   GoalCategory,
@@ -8,7 +8,8 @@ import type {
 } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { computeDailySky } from '../utils/astronomy';
-import { downloadMineCalendarIcs } from '../utils/icsExport';
+import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface MonthlyPlanViewProps {
   lang: Language;
@@ -23,7 +24,7 @@ interface MonthlyPlanViewProps {
   onMoveGoalItemMonth: (itemId: string, targetMonth: number) => void;
   onToggleBoardItemAchieved: (itemId: string) => void;
   onRegeneratePlan: () => void;
-  onExportIcsToast: () => void;
+  onExportIcsToast: (customMessage?: string) => void;
 }
 
 type DragPayload =
@@ -45,6 +46,20 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onRegeneratePlan,
   onExportIcsToast,
 }) => {
+  const [nowDate] = useState(() => new Date());
+  const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
+  const upcomingCalendarEvent = useMemo(
+    () =>
+      getUpcomingBoardCalendarEvent({
+        lang,
+        boardTitle,
+        year,
+        items,
+        sky,
+      }),
+    [lang, boardTitle, year, items, sky]
+  );
+
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [draftCategories, setDraftCategories] = useState<Record<number, GoalCategory>>({});
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -157,24 +172,22 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
             <p className="editorial-sub">{t(lang, 'planHeaderSub')}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
+            <CalendarAddMenu
               id="btn-plan-export-ics"
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
+              lang={lang}
+              mode="series"
+              singleEvent={upcomingCalendarEvent}
+              onDownloadIcs={() =>
                 downloadMineCalendarIcs({
                   lang,
                   boardTitle,
                   year,
                   items,
-                  sky: computeDailySky(new Date()),
-                });
-                onExportIcsToast();
-              }}
-            >
-              <CalendarPlus size={14} strokeWidth={1.8} />
-              <span>{t(lang, 'calendarExportIcsBtn')}</span>
-            </button>
+                  sky,
+                })
+              }
+              onActionToast={onExportIcsToast}
+            />
 
             <button
               id="btn-sync-plan"

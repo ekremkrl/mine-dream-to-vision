@@ -87,7 +87,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isTr ? 'MINE — Kullanım Rehberi' : 'MINE — Studio Guide'}
+      aria-label={isTr ? 'MINE Stüdyo Rehberi' : 'MINE Studio Guide'}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} className="modal-card guide-modal" id="guide-modal">
@@ -95,11 +95,16 @@ export const GuideModal: React.FC<GuideModalProps> = ({
           <div className="guide-head-title-wrap">
             <span className="guide-head-eyebrow">
               <BookOpen size={12} />
-              <span>{isTr ? 'MINE · KULLANIM REHBERİ' : 'MINE · STUDIO GUIDE'}</span>
+              <span>{isTr ? 'MINE · DREAM TO VISION' : 'MINE · DREAM TO VISION'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'Hayalden Vizyona: Ne Nerede, Nasıl Kullanılır?' : 'Dream to Vision: Everything You Can Do'}
+              {isTr ? 'MINE Stüdyo Rehberi' : 'MINE Studio Guide'}
             </h2>
+            <p className="guide-head-sub">
+              {isTr
+                ? 'Vizyon panondan aylık planına, tüm araçlar tek bakışta.'
+                : 'From vision board to monthly roadmap, every tool at a glance.'}
+            </p>
           </div>
           <button
             id="btn-close-guide"
@@ -130,73 +135,73 @@ export const GuideModal: React.FC<GuideModalProps> = ({
         </div>
 
         <div ref={scrollBodyRef} className="modal-body guide-modal-body">
-          {/* SECTION 1: OVERVIEW & PHILOSOPHY */}
+          {/* SECTION 1: OVERVIEW & BRAND MANIFESTO */}
           {section === 'overview' && (
             <div className="guide-section" id="guide-section-overview">
               <div className="guide-hero-banner">
                 <p className="guide-hero-lead">
                   {isTr
-                    ? 'MINE; hayallerini kalıplaşmış dijital şablonlara sıkıştırmak yerine makasla kesip fiziksel bir panoya iğneliyormuş gibi tasarlaman, 12 aylık somut adımlara dökmen ve yıl boyu takip etmen için tasarlandı.'
-                    : 'MINE is a calm, tactile vision board studio — built so you can cut, frame, and pin dreams like real archival paper, turn them into a 12-month action plan, and follow your progress all year.'}
+                    ? 'Görselleştir, planla, gerçekleştir. MINE; hedeflediğin hayatı kendi estetiğinle kurguladığın, her ay somut adımlarla ilerlediğin ve yıl sonunda dönüp baktığın kişisel stüdyondur.'
+                    : 'Visualize, plan, realize. MINE is your personal studio for composing the life you envision, moving forward with concrete monthly steps, and looking back at everything you achieved.'}
                 </p>
                 <div className="guide-trust-pills">
                   <span className="guide-trust-pill">
                     <Sparkles size={12} />
-                    <span>{isTr ? '%100 Ücretsiz & Sınırsız' : '100% Free & Unlimited'}</span>
+                    <span>{isTr ? 'Tamamen Ücretsiz' : '100% Free'}</span>
                   </span>
                   <span className="guide-trust-pill">
                     <ShieldCheck size={12} />
-                    <span>{isTr ? 'Hesap / Giriş Gerektirmez' : 'No Account Required'}</span>
+                    <span>{isTr ? 'Üyelik Gerektirmez' : 'No Account Required'}</span>
                   </span>
                   <span className="guide-trust-pill">
                     <Lock size={12} />
-                    <span>{isTr ? 'Veriler Yalnızca Cihazında' : '100% On-Device Privacy'}</span>
+                    <span>{isTr ? 'Yalnızca Cihazında Saklanır' : 'Private & On-Device'}</span>
                   </span>
                 </div>
               </div>
 
               <h3 className="guide-subhead">
-                {isTr ? '4 Adımda İlk Vizyon Panonu Oluştur' : 'Create Your First Vision Board in 4 Steps'}
+                {isTr ? '4 Adımda Kişisel Stüdyo Akışı' : 'Your 4-Step Studio Flow'}
               </h3>
 
               <div className="guide-steps-grid">
                 <div className="guide-step-card">
                   <span className="guide-step-num">01</span>
-                  <strong>{isTr ? 'Görsellerini Ekle & Kes' : 'Add & Cut Your Visuals'}</strong>
+                  <strong>{isTr ? 'Kompozisyonunu Kur' : 'Compose Your Board'}</strong>
                   <p>
                     {isTr
-                      ? 'Kendi fotoğraflarını yükle, panodan Ctrl+V ile yapıştır veya 115+ ücretsiz ilham görselinden seç. Makas, yırtık kağıt, şekil içi kadraj veya akıllı arka plan silme ile istediğin gibi şekillendir.'
-                      : 'Upload your own photos, paste via Ctrl+V, or pick from 115+ free curated visuals. Shape them with freehand scissors, torn paper, interactive shape framing, or smart background removal.'}
+                      ? 'Fotoğraflarını yükle, panodan Ctrl+V ile yapıştır veya 115+ seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi kendi estetiğine göre işle.'
+                      : 'Upload photos, paste via Ctrl+V, or curate from 115+ editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and on-device background removal.'}
                   </p>
                 </div>
 
                 <div className="guide-step-card">
                   <span className="guide-step-num">02</span>
-                  <strong>{isTr ? 'Kendini Panona Yerleştir' : 'Place Yourself Inside'}</strong>
+                  <strong>{isTr ? 'Kendini Vizyonuna Dahil Et' : 'Place Yourself Inside'}</strong>
                   <p>
                     {isTr
-                      ? 'Alt çubuktaki “Son Adım: Kendini Ekle” ile kamerandan anlık çekim yap veya fotoğrafını seç; arka planı cihazında temizle, yıl mantranı yaz ve kendini vizyonunun merkezine koy.'
-                      : 'Tap “Final Step: Place Yourself” to snap a photo with your camera or upload one, clean its background locally, write your personal mantra, and place yourself at the center.'}
+                      ? 'Kameranla anlık fotoğraf çek veya galerinden seç. Arka planı tek tıkla temizle, film tonunu panona eşitle ve yılın kişisel mantrasıyla panonun merkezine yerleş.'
+                      : 'Capture a live portrait or choose a photo. Clean the background in one click, match your board’s warm film harmony, and anchor the composition with your personal mantra.'}
                   </p>
                 </div>
 
                 <div className="guide-step-card">
                   <span className="guide-step-num">03</span>
-                  <strong>{isTr ? 'Aylık Plan & Gökyüzünü Bağla' : 'Connect Plan & Live Sky'}</strong>
+                  <strong>{isTr ? 'Hedeflerini Yıla Yay' : 'Map Your Year'}</strong>
                   <p>
                     {isTr
-                      ? 'Fotoğraflarına çift tıklayıp hedef adı, kategori ve hedef ay ekle. Aylık Plan otomatik oluşsun; Gökyüzü sekmesinde doğum bilgilerinle gerçek haritanı ve günlük pano rehberini aç.'
-                      : 'Double-click any photo to flip it and attach a goal title, why-note, and target month. Your 12-month plan syncs automatically, and the Sky tab computes your personal ephemeris.'}
+                      ? 'Görsellerine çift tıklayıp hedef başlığı, niyet notu ve hedef ay belirle. 12 aylık planın otomatik kurulsun; Google, Apple veya Outlook takvimine tek tıkla aktar.'
+                      : 'Double-click any visual to set its goal title, intention note, and target month. Your 12-month roadmap builds automatically and exports seamlessly to Google, Apple, or Outlook Calendar.'}
                   </p>
                 </div>
 
                 <div className="guide-step-card">
                   <span className="guide-step-num">04</span>
-                  <strong>{isTr ? 'İndir, Paylaş & Mühürle' : 'Export, Share & Seal'}</strong>
+                  <strong>{isTr ? 'Dışa Aktar & Geleceğe Mühürle' : 'Export & Seal for the Future'}</strong>
                   <p>
                     {isTr
-                      ? 'Duvar kağıdı (PC/Telefon), 9:16 Wrapped Story veya MP4 Reels videosu indir. Mektup sekmesinde gelecekteki kendine şifreli veya mutlak kilitli balmumu zaman kapsülü bırak.'
-                      : 'Export crisp 2× wallpapers, 9:16 Wrapped Stories, Before/After cards, or H.264 MP4 Reels videos — then seal a wax-locked Time Capsule letter to your future self.'}
+                      ? 'Duvar kağıdı, 9:16 Wrapped Story veya MP4 Reels videosu oluştur. Yıl sonunda açmak üzere gelecekteki kendine balmumu mühürlü bir zaman kapsülü bırak.'
+                      : 'Render crisp 2× wallpapers, 9:16 Wrapped Stories, or H.264 MP4 Reels — then seal a wax-locked Time Capsule letter waiting for your future self.'}
                   </p>
                 </div>
               </div>
@@ -208,8 +213,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
             <div className="guide-section" id="guide-section-spaces">
               <p className="guide-intro-note">
                 {isTr
-                  ? 'Üst menüdeki 4 sekme birbiriyle canlı bağlantılı çalışır. Her kartın altından ilgili alana doğrudan geçebilirsin:'
-                  : 'The 4 top navigation spaces stay synced together in real time. Jump straight into any space below:'}
+                  ? 'Üst menüdeki dört alan tek bir bütün olarak birlikte çalışır. Dilediğin alana doğrudan geçebilirsin:'
+                  : 'All four spaces stay synchronized in real time. Jump directly into any workspace below:'}
               </p>
 
               <div className="guide-cards-2">
@@ -217,11 +222,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <div className="guide-space-icon">
                     <LayoutGrid size={18} />
                   </div>
-                  <h3>{isTr ? '1. Stüdyo (Vizyon Panosu)' : '1. Studio (Vision Board)'}</h3>
+                  <h3>{isTr ? '1. Stüdyo' : '1. Studio'}</h3>
                   <p>
                     {isTr
-                      ? '12 editoryal tema, özel arka plan rengi veya duvar kağıdı, 5 analog film tonu ve 2027 Renk DNA analizi. Çoklu pano oluşturabilir, tüm oranlara (16:10, 9:16, 1:1, 4:5, 4:3) akıllı yeniden yerleşimle geçebilirsin.'
-                      : '12 tactile themes, custom background colors/images, 5 analog film tones, live Color DNA extraction, multi-board management, and smart auto-reflow across 5 aspect ratios.'}
+                      ? '12 editoryal tema, özel arka plan rengi ve fotoğrafı, 5 analog film tonu ve canlı 2027 Renk DNA’sı. Çoklu pano oluşturabilir, tüm ekran oranlarına (16:10, 9:16, 1:1, 4:5, 4:3) akıllı hizalamayla geçebilirsin.'
+                      : '12 editorial themes, custom backgrounds, 5 analog film tones, and live Color DNA analysis. Manage unlimited boards and switch seamlessly across 5 aspect ratios.'}
                   </p>
                   <button
                     id="guide-jump-studio"
@@ -229,7 +234,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     className="guide-jump-btn"
                     onClick={() => jumpToTab('studio')}
                   >
-                    <span>{isTr ? 'Stüdyoya Git' : 'Open Studio'}</span>
+                    <span>{isTr ? 'Stüdyoyu Aç' : 'Open Studio'}</span>
                     <ArrowRight size={13} />
                   </button>
                 </article>
@@ -238,11 +243,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <div className="guide-space-icon">
                     <CalendarCheck2 size={18} />
                   </div>
-                  <h3>{isTr ? '2. Aylık Plan (12 Aylık Yol Haritası)' : '2. Monthly Plan (12-Month Roadmap)'}</h3>
+                  <h3>{isTr ? '2. Aylık Plan' : '2. Monthly Plan'}</h3>
                   <p>
                     {isTr
-                      ? 'Panondaki hedeflerden hazırlık, aksiyon ve değerlendirme adımları çıkarır. Eylemleri ve hedef rozetlerini aylar arasında sürükle-bırak ile taşıyabilir, tek tıkla panonda “GERÇEKLEŞTİ” mührü basabilir ve .ics olarak takvimine ekleyebilirsin.'
-                      : 'Builds prep, target, and review milestones from your board goals. Drag & drop steps or goal chips across months, sync “ACHIEVED” stamps two-way with your board, and export .ics reminders.'}
+                      ? 'Panondaki hedefleri hazırlık, uygulama ve değerlendirme adımlarına dönüştürür. Eylemleri ve hedef rozetlerini aylar arasında sürükle-bırak ile düzenle, tamamlananları panonla anlık eşitle ve Google, Apple veya Outlook takvimine ekle.'
+                      : 'Turns board goals into structured prep, action, and review steps. Drag and drop milestones across months, sync “ACHIEVED” stamps with your board, and add directly to Google, Apple, or Outlook Calendar.'}
                   </p>
                   <button
                     id="guide-jump-plan"
@@ -250,7 +255,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     className="guide-jump-btn"
                     onClick={() => jumpToTab('plan')}
                   >
-                    <span>{isTr ? 'Aylık Plana Git' : 'Open Monthly Plan'}</span>
+                    <span>{isTr ? 'Aylık Planı Aç' : 'Open Monthly Plan'}</span>
                     <ArrowRight size={13} />
                   </button>
                 </article>
@@ -259,11 +264,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <div className="guide-space-icon">
                     <MoonStar size={18} />
                   </div>
-                  <h3>{isTr ? '3. Gökyüzü (Canlı Efemeris & Harita)' : '3. Live Sky & Personal Chart'}</h3>
+                  <h3>{isTr ? '3. Gökyüzü' : '3. Live Sky'}</h3>
                   <p>
                     {isTr
-                      ? 'Hazır burç kalıbı yok: 39 ülke (Türkiye’nin 81 ili + dünya şehirleri) ve tarihsel yaz/kış saati desteğiyle cihazında gerçek astronomik Güneş, Ay ve Yükselen burcunu hesaplar; Whole-Sign ev geçişine göre panona özel günlük odak sunar.'
-                      : 'No preset templates: calculates your astronomical Sun, Moon & Rising locally across 39 countries with historical IANA DST offsets, plus Whole-Sign transit guidance tailored to your board.'}
+                      ? '39 ülke ve tarihsel saat dilimi (DST) hassasiyetiyle cihazında gerçek astronomik efemeris hesabı yapar. Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu çıkarır; güncel Ay fazı ve ev geçişlerini hedeflerinle ilişkilendirir.'
+                      : 'Runs real astronomical ephemeris locally across 39 countries with historical IANA DST accuracy. Calculates your Sun, Moon & Rising chart and aligns daily lunar transits with your board.'}
                   </p>
                   <button
                     id="guide-jump-astrology"
@@ -271,7 +276,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     className="guide-jump-btn"
                     onClick={() => jumpToTab('astrology')}
                   >
-                    <span>{isTr ? 'Gökyüzüne Git' : 'Open Live Sky'}</span>
+                    <span>{isTr ? 'Gökyüzünü Aç' : 'Open Live Sky'}</span>
                     <ArrowRight size={13} />
                   </button>
                 </article>
@@ -280,11 +285,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <div className="guide-space-icon">
                     <Feather size={18} />
                   </div>
-                  <h3>{isTr ? '4. Mektup (2027 Zaman Kapsülü)' : '4. Letter (Time Capsule)'}</h3>
+                  <h3>{isTr ? '4. Mektup (Zaman Kapsülü)' : '4. Letter (Time Capsule)'}</h3>
                   <p>
                     {isTr
-                      ? 'Gelecekteki kendine mektup yazıp seçtiğin tarihe kadar balmumuyla mühürle. Erken kırmaya karşı Güçlü Şifre (tuzlu SHA-256) veya Mutlak Zaman Kilidi seç; açılış anında 3D balmumu kırılma seremonisini yaşa.'
-                      : 'Write a letter to your future self and seal it under crimson wax. Protect it with a Strong Passcode (salted SHA-256) or Strict Date-Only Lock, add an .ics reminder, and enjoy a 3D wax-crack unsealing ceremony.'}
+                      ? 'Gelecekteki kendine mektup yazıp seçtiğin tarihe kadar balmumuyla mühürle. Tuzlu SHA-256 şifre koruması veya Mutlak Zaman Kilidi belirle, açılış gününü tüm takvimlerine ekle ve açılışta 3D balmumu seremonisini yaşa.'
+                      : 'Write to your future self and seal it under crimson wax. Choose salted SHA-256 passcode protection or a Strict Date-Only Lock, add unlock day to any calendar, and experience the 3D unsealing ceremony.'}
                   </p>
                   <button
                     id="guide-jump-capsule"
@@ -292,7 +297,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     className="guide-jump-btn"
                     onClick={() => jumpToTab('capsule')}
                   >
-                    <span>{isTr ? 'Mektuba Git' : 'Open Time Capsule'}</span>
+                    <span>{isTr ? 'Mektubu Aç' : 'Open Time Capsule'}</span>
                     <ArrowRight size={13} />
                   </button>
                 </article>
@@ -300,39 +305,39 @@ export const GuideModal: React.FC<GuideModalProps> = ({
             </div>
           )}
 
-          {/* SECTION 3: STUDIO TOOLS & HIDDEN SUPERPOWERS */}
+          {/* SECTION 3: STUDIO TOOLS */}
           {section === 'studio' && (
             <div className="guide-section" id="guide-section-studio">
               <div className="guide-cards-2">
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Scissors size={16} />
-                    <strong>{isTr ? 'Kes & Şekillendir Stüdyosu (5 Araç)' : 'Cut & Shape Studio (5 Tools)'}</strong>
+                    <strong>{isTr ? 'Kes & Şekillendir Stüdyosu' : 'Cut & Shape Studio'}</strong>
                   </div>
                   <ul className="guide-bullet-list">
                     <li>
                       <strong>{isTr ? 'Serbest Makas:' : 'Freehand Scissors:'}</strong>{' '}
                       {isTr
-                        ? 'Fotoğrafın etrafını çiz; köşede açılan 2.2× büyüteç ile milimetrik kesim yap.'
-                        : 'Trace around any subject with a live 2.2× precision magnifier loupe.'}
+                        ? 'Çizim sırasında açılan 2.2× büyüteç merceği ile yüksek hassasiyetli kesim.'
+                        : 'Precision freehand tracing assisted by a live 2.2× magnifier loupe.'}
                     </li>
                     <li>
                       <strong>{isTr ? 'Yırtık Kağıt:' : 'Torn Paper:'}</strong>{' '}
                       {isTr
-                        ? 'Tek tıkla veya çizerek beyaz lifli dergi kağıdı kenarı oluştur, pürüzlülüğünü ayarla.'
-                        : 'Auto-tear or trace fibrous magazine edges with adjustable roughness.'}
+                        ? 'Ayarlanabilir doku pürüzlülüğü ile organik dergi kağıdı kenarı.'
+                        : 'Organic fibrous magazine edges with adjustable tear roughness.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Şekiller + Canlı Kadraj:' : 'Shapes + Live Reframe:'}</strong>{' '}
+                      <strong>{isTr ? 'Şekiller & Canlı Kadraj:' : 'Shapes & Live Reframe:'}</strong>{' '}
                       {isTr
-                        ? 'Kemer, Polaroid, Daire, Kalp, Yuvarlak veya Organik seç — fotoğrafı şeklin içinde sürükleyip gezdir ve %100–%260 yakınlaştır!'
-                        : 'Pick Arch, Polaroid, Circle, Heart, Rounded, or Organic — drag directly inside the mask and zoom 100%–260% to frame perfectly.'}
+                        ? 'Kemer, Polaroid, Daire, Kalp, Yuvarlak veya Organik maske içinde fotoğrafı sürükleyip gezdir, %100–%260 yakınlaştır.'
+                        : 'Drag and zoom (100%–260%) directly inside Arch, Polaroid, Circle, Heart, Rounded, or Organic masks.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Akıllı Arka Plan Sil + Fırça:' : 'Smart BG Removal + Refine:'}</strong>{' '}
+                      <strong>{isTr ? 'Arka Plan Sil & İnce Fırça:' : 'Smart BG & Refine Brush:'}</strong>{' '}
                       {isTr
-                        ? 'Tamamen cihaz içinde arka planı temizle, kalan boşluklara tıkla ve İnce Fırça ile rötuş yap.'
-                        : 'Remove backgrounds locally on-device, click interior pockets to clear, and polish edges with Erase/Restore brush.'}
+                        ? 'Cihaz içi otomatik arka plan temizliği, iç boşluk seçimi ve Sil / Geri Getir rötuşu.'
+                        : 'On-device background removal, interior tap-to-clear, and Erase/Restore brush refinement.'}
                     </li>
                   </ul>
                 </div>
@@ -340,32 +345,32 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Move size={16} />
-                    <strong>{isTr ? 'Fiziksel Pano Dokunuşları' : 'Tactile Physical Board Controls'}</strong>
+                    <strong>{isTr ? 'Kompozisyon & Katman Kontrolü' : 'Composition & Layer Control'}</strong>
                   </div>
                   <ul className="guide-bullet-list">
                     <li>
-                      <strong>{isTr ? '4-Köşe Bükme:' : '4-Corner Warp:'}</strong>{' '}
+                      <strong>{isTr ? '4-Köşe Perspektif Bükme:' : '4-Corner Perspective Warp:'}</strong>{' '}
                       {isTr
-                        ? 'Köşeleri serbestçe çekip perspektif ver; bant ve raptiyeler bükülen kenarlara canlı yapışık kalır.'
-                        : 'Warp any corner freely in perspective while tapes and push pins dynamically track the edges.'}
+                        ? 'Her köşeyi bağımsız şekillendir; bant ve raptiyeler kenar açısını otomatik takip eder.'
+                        : 'Shape any corner in perspective while tapes and pins dynamically follow the edges.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Bant, Raptiye & Polaroid:' : 'Tapes, Pins & Polaroid:'}</strong>{' '}
+                      <strong>{isTr ? 'Bant, Raptiye & Çerçeveler:' : 'Tapes, Pins & Frames:'}</strong>{' '}
                       {isTr
-                        ? '6 renk washi bant, pirinç raptiye, minimal çerçeve, beyaz sticker konturu ve Polaroid el yazısı alt notu ekle.'
-                        : 'Cycle 6 washi tape colors, push pins, minimal/sticker frames, and editable handwritten Polaroid captions.'}
+                        ? '6 renk washi bant, pirinç raptiye, minimal çerçeve, sticker konturu ve el yazısı Polaroid notu.'
+                        : '6 washi tape tones, brass push pins, minimal & sticker borders, and handwritten Polaroid captions.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Fiziksel Çerçeve & Kilit:' : 'Physical Rim & Layer Lock:'}</strong>{' '}
+                      <strong>{isTr ? 'Çerçeve Sınırı & Katman Kilidi:' : 'Board Bounds & Layer Lock:'}</strong>{' '}
                       {isTr
-                        ? 'Görseller pano sınırının dışına taşmaz; beğendiğin öğeyi kilitleyip yanlışlıkla hareket/silinmeyi engelle.'
-                        : 'Photos stay cleanly inside the physical board frame; lock finished layers against accidental edits or deletion.'}
+                        ? 'Öğeler pano sınırları içinde dengeli kalır; kilitlenen katmanlar yanlışlıkla değiştirilemez veya silinemez.'
+                        : 'Items remain neatly bounded inside the board frame; locked layers stay protected from accidental edits.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Notlar & Tipografi:' : 'Typography & Notes:'}</strong>{' '}
+                      <strong>{isTr ? 'Tipografi & Olumlamalar:' : 'Typography & Affirmations:'}</strong>{' '}
                       {isTr
-                        ? '5 font, 3 kart stili ve özel renklerle olumlama ekle; sonradan çift tıklayıp stilini canlı değiştir.'
-                        : 'Add affirmations with 5 fonts, 3 card styles, and custom colors — double-click anytime to restyle live.'}
+                        ? '5 editoryal font, 3 kart stili ve özel renkler; herhangi bir nota çift tıklayarak canlı düzenle.'
+                        : '5 editorial fonts, 3 card styles, and custom color palettes — double-click any note to restyle live.'}
                     </li>
                   </ul>
                 </div>
@@ -373,12 +378,12 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Repeat2 size={16} />
-                    <strong>{isTr ? '3D Kart Arkası & “Gerçekleşti” Mührü' : '3D Card Flip & “ACHIEVED” Stamp'}</strong>
+                    <strong>{isTr ? '3D Kart Arkası & Gerçekleşti Mührü' : '3D Card Back & ACHIEVED Stamp'}</strong>
                   </div>
                   <p className="guide-card-copy">
                     {isTr
-                      ? 'Herhangi bir görsele çift tıkla (veya üst bardan “Kartı Çevir”e bas): arkasına hedef adını ve “Neden Önemli?” notunu yaz. Hayalin gerçekleştiğinde kırmızı mührü basıp “Yaşadığım Anı Ekle” ile gerçek fotoğrafını yükleyebilirsin!'
-                      : 'Double-click any photo (or tap “Flip Card”) to write its goal title and “Why It Matters” note on the back. When it comes true, stamp it ACHIEVED and attach your real-life proof photo!'}
+                      ? 'Her görselin arkasına çift tıklayarak hedef başlığı ve “Neden Önemli?” notu ekleyebilirsin. Hedefin gerçekleştiğinde GERÇEKLEŞTİ mührünü bas ve yaşadığın anın fotoğrafını yükleyerek Hayal → Gerçek kartını hazırla.'
+                      : 'Double-click any visual to reveal its back for goal titles and intention notes. When a dream comes true, stamp it ACHIEVED and attach your real-life photo to build a Dream → Real story card.'}
                   </p>
                 </div>
 
@@ -389,8 +394,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   </div>
                   <p className="guide-card-copy">
                     {isTr
-                      ? 'Alt çubuktaki bronz butona bas: kameranla anlık fotoğraf çek veya galerinden seç, tek tıkla arka planını temizle, sıcak pano tonunu eşitle ve yılın kişisel mantrasını ekleyerek panonu tamamla.'
-                      : 'Tap the bronze dock button to capture a live selfie or pick a photo, auto-cut the background, harmonize warm tones, and crown your board with your personal year mantra.'}
+                      ? 'Kameranla anlık çekim yap veya galerinden seç. Arka planı cihazında temizle, film tonu uyumunu eşitle ve yılın kişisel mantrasını ekleyerek kompozisyonunu tamamla.'
+                      : 'Capture directly from your camera or upload a portrait. Remove the background on-device, harmonize warm tones, and crown your board with your year mantra.'}
                   </p>
                 </div>
               </div>
@@ -402,8 +407,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
             <div className="guide-section" id="guide-section-export">
               <p className="guide-intro-note">
                 {isTr
-                  ? 'Sağ üstteki “İndir / Kaydet” menüsünden panonu 5 farklı profesyonel formatta dışa aktarabilir, oynat ikonuyla tam ekran Sinema modunu açabilirsin:'
-                  : 'Open “Export / Save” in the top-right bar to render your board in 5 crisp formats, or press Play for fullscreen Mind Movie:'}
+                  ? 'Sağ üstteki “İndir / Kaydet” menüsünden tüm çıktı formatlarına, oynat ikonuyla tam ekran Sinema moduna ulaşabilirsin:'
+                  : 'Open “Export / Save” in the top bar for all render formats, or tap Play for fullscreen Mind Movie:'}
               </p>
 
               <div className="guide-export-grid">
@@ -413,7 +418,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? '2× Yüksek Çözünürlük PNG' : '2× Retina PNG Wallpaper'}</strong>
                     <p>
                       {isTr
-                        ? 'Masaüstü (16:10), Telefon Kilit Ekranı (9:16 — 09:41 saat boşluklu), Kare (1:1), Poster (4:5) ve Tablet (4:3).'
+                        ? 'Masaüstü (16:10), Telefon Kilit Ekranı (9:16 — 09:41 saat güvenlik alanlı), Kare (1:1), Poster (4:5) ve Tablet (4:3).'
                         : 'Desktop (16:10), Phone Lock Screen (9:16 with 09:41 safe zone), Square (1:1), Poster (4:5), and Tablet (4:3).'}
                     </p>
                   </div>
@@ -422,11 +427,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Smartphone size={16} />
                   <div>
-                    <strong>{isTr ? 'Çoklu Cihaz Mockup Önizleme' : 'Multi-Device Mockup Preview'}</strong>
+                    <strong>{isTr ? 'Çoklu Cihaz Mockup' : 'Multi-Device Mockup'}</strong>
                     <p>
                       {isTr
-                        ? 'Panonun iPhone, MacBook ve iPad ekranlarında nasıl duracağını anlık gör ve mockup olarak indir.'
-                        : 'Preview your finished board framed inside realistic Phone, Laptop, and Tablet mockups.'}
+                        ? 'Panonun telefon, bilgisayar ve tablet ekranındaki duruşunu canlı önizle ve sunum görseli olarak kaydet.'
+                        : 'Preview your finished board inside crisp Phone, Laptop, and Tablet frames and save ready-to-share mockups.'}
                     </p>
                   </div>
                 </div>
@@ -437,8 +442,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? '9:16 Wrapped Story Kartı' : '9:16 Wrapped Story Card'}</strong>
                     <p>
                       {isTr
-                        ? 'Odak kategorilerin, 2027 Renk DNA paletin ve hedef özetinle Instagram Story’e hazır kart.'
-                        : 'Shareable Instagram Story summary featuring your focus themes, Color DNA palette, and mantra.'}
+                        ? 'Odak kategorilerin, 2027 Renk DNA paletin ve kişisel mantranla paylaşmaya hazır dikey özet kartı.'
+                        : 'Editorial vertical summary featuring your core themes, Color DNA swatches, and personal mantra.'}
                     </p>
                   </div>
                 </div>
@@ -449,8 +454,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? 'Hayal → Gerçek (Before / After)' : 'Dream → Real (Before / After)'}</strong>
                     <p>
                       {isTr
-                        ? 'Panondaki hayal görseliyle gerçekleşen anı fotoğrafını tarih ve notunla tek Story kartında birleştir.'
-                        : 'Pair your original board visual with your real-life achieved photo, date, and celebration note.'}
+                        ? 'Panondaki hayal görselini gerçekleşen anı fotoğrafın, tarih ve kısa notunla tek Story kartında birleştir.'
+                        : 'Pair your original vision visual with your real-life moment, date, and reflection note in one Story card.'}
                     </p>
                   </div>
                 </div>
@@ -461,8 +466,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? 'MP4 Reels Videosu (H.264)' : 'MP4 Reels Video (H.264)'}</strong>
                     <p>
                       {isTr
-                        ? 'Instagram Reels, TikTok ve iOS Fotoğraflar uyumlu, 3 tempo seçenekli (Hızlı / Dengeli / Sinematik) 9:16 MP4 video.'
-                        : 'Instagram Reels, TikTok & iOS Photos compatible 9:16 MP4 video with 3 pacing presets.'}
+                        ? 'Instagram Reels, TikTok ve iOS Fotoğraflar ile tam uyumlu, 3 tempo seçenekli (Hızlı / Dengeli / Sinematik) 9:16 MP4.'
+                        : 'Instagram Reels, TikTok, and iOS Photos compatible 9:16 H.264 MP4 video with 3 pacing styles.'}
                     </p>
                   </div>
                 </div>
@@ -470,11 +475,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Play size={16} />
                   <div>
-                    <strong>{isTr ? 'Sinema (Mind Movie) & Hızlı Paylaş' : 'Mind Movie & Native Share'}</strong>
+                    <strong>{isTr ? 'Sinema Modu & Tüm Takvimler' : 'Mind Movie & Universal Calendars'}</strong>
                     <p>
                       {isTr
-                        ? 'Üstteki ▶ ikonuyla tam ekran görselleştirme slaytı başlat; telefonda tek tıkla WhatsApp / Story paylaşım menüsünü aç.'
-                        : 'Tap ▶ in the top bar for a calm fullscreen visualization slideshow, or share directly via mobile Web Share.'}
+                        ? 'Tam ekran görselleştirme slaytı başlat; Aylık Plan, Gökyüzü ve Mektup tarihlerini Google, Apple, Outlook ve Yahoo Takvim’e tek tıkla ekle.'
+                        : 'Launch a calm fullscreen slideshow; send Plan, Sky, and Time Capsule dates to Google, Apple, Outlook, or Yahoo Calendar.'}
                     </p>
                   </div>
                 </div>
@@ -489,7 +494,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Keyboard size={16} />
-                    <strong>{isTr ? 'Klavye Kısayolları (PC / Mac)' : 'Keyboard Shortcuts (Desktop)'}</strong>
+                    <strong>{isTr ? 'Masaüstü Kısayolları' : 'Desktop Shortcuts'}</strong>
                   </div>
                   <div className="guide-kbd-list">
                     <div className="guide-kbd-row">
@@ -505,7 +510,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                       <kbd>Ctrl / ⌘ + D</kbd>
                     </div>
                     <div className="guide-kbd-row">
-                      <span>{isTr ? 'Panodan Görsel Yapıştır' : 'Paste Image from Clipboard'}</span>
+                      <span>{isTr ? 'Panodan Görsel Yapıştır' : 'Paste Image'}</span>
                       <kbd>Ctrl / ⌘ + V</kbd>
                     </div>
                     <div className="guide-kbd-row">
@@ -513,15 +518,15 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                       <kbd>Delete / Backspace</kbd>
                     </div>
                     <div className="guide-kbd-row">
-                      <span>{isTr ? 'Serbest Oran Boyutlandır' : 'Free-Aspect Resize'}</span>
+                      <span>{isTr ? 'Serbest Oran Boyutlandırma' : 'Free-Aspect Resize'}</span>
                       <kbd>Shift + {isTr ? 'Köşe Çek' : 'Drag Corner'}</kbd>
                     </div>
                     <div className="guide-kbd-row">
-                      <span>{isTr ? 'Kartı Çevir / Notu Stillendir' : 'Flip Card / Style Note'}</span>
+                      <span>{isTr ? 'Kart Arkası / Yazı Stili' : 'Card Back / Text Style'}</span>
                       <kbd>{isTr ? 'Çift Tık' : 'Double-Click'}</kbd>
                     </div>
                     <div className="guide-kbd-row">
-                      <span>{isTr ? 'Açık Pencereyi Kapat' : 'Close Modal / Popover'}</span>
+                      <span>{isTr ? 'Açık Pencereyi Kapat' : 'Close Modal'}</span>
                       <kbd>Esc</kbd>
                     </div>
                   </div>
@@ -530,32 +535,32 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Smartphone size={16} />
-                    <strong>{isTr ? 'Mobil & Dokunmatik Hareketler' : 'Mobile & Touch Gestures'}</strong>
+                    <strong>{isTr ? 'Dokunmatik & Mobil Kullanım' : 'Touch & Mobile Gestures'}</strong>
                   </div>
                   <ul className="guide-bullet-list">
                     <li>
-                      <strong>{isTr ? 'Tek Parmakla Taşı:' : '1-Finger Drag:'}</strong>{' '}
+                      <strong>{isTr ? 'Tek Parmakla Yerleştir:' : '1-Finger Move:'}</strong>{' '}
                       {isTr
-                        ? 'Fotoğrafları pano içinde sürükle; merkez çizgilerine manyetik hizalanır.'
-                        : 'Drag items smoothly with magnetic center alignment guides.'}
+                        ? 'Görselleri manyetik hizalama çizgileriyle akıcı biçimde konumlandır.'
+                        : 'Position visuals smoothly with magnetic alignment guides.'}
                     </li>
                     <li>
                       <strong>{isTr ? '2 Parmakla Büyüt & Döndür:' : '2-Finger Pinch & Rotate:'}</strong>{' '}
                       {isTr
-                        ? 'İki parmağınla seçili fotoğrafı doğal şekilde büyüt, küçült veya çevir.'
-                        : 'Pinch and twist with two fingers on touchscreens to scale and rotate naturally.'}
+                        ? 'Dokunmatik ekranda iki parmakla ölçekleme ve açıyı aynı anda ayarla.'
+                        : 'Scale and rotate selected items simultaneously on touchscreens.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Çift Dokunuş (Kart Arkası):' : 'Double-Tap Back Sheet:'}</strong>{' '}
+                      <strong>{isTr ? 'Çift Dokunuş (Mobil Kart Arkası):' : 'Double-Tap Back Sheet:'}</strong>{' '}
                       {isTr
-                        ? 'Telefonda görsele çift dokununca tam okunaklı alt sayfa açılır.'
-                        : 'Double-tap any photo on mobile to open the full-size bottom-sheet card editor.'}
+                        ? 'Görsele çift dokunarak tam ekran uyumlu alt panelden hedef ve kanıt fotoğrafı düzenle.'
+                        : 'Double-tap any visual to edit goals and proof photos in a crisp mobile bottom sheet.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Hızlı Ay Değiştir:' : 'Quick Month Move:'}</strong>{' '}
+                      <strong>{isTr ? 'Hızlı Ay Taşıma:' : 'Quick Month Switch:'}</strong>{' '}
                       {isTr
-                        ? 'Aylık Plan’da her adımın sağındaki kısa ay kutusundan tek dokunuşla ay değiştirebilirsin.'
-                        : 'Tap the compact month pill on any Monthly Plan step to move it across months on touchscreens.'}
+                        ? 'Aylık Plan’daki her adımın yanındaki kısa ay kutusuyla adımları tek dokunuşta başka aya aktar.'
+                        : 'Move any Monthly Plan step across months in one tap using its compact month selector.'}
                     </li>
                   </ul>
                 </div>
@@ -570,20 +575,20 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-callout-card">
                   <div className="guide-feature-head">
                     <Smartphone size={16} />
-                    <strong>{isTr ? 'Telefona Uygulama Gibi Kur (PWA)' : 'Install Like a Native App (PWA)'}</strong>
+                    <strong>{isTr ? 'Ana Ekrana Ekle (Uygulama Deneyimi)' : 'Install to Home Screen (PWA)'}</strong>
                   </div>
                   <ul className="guide-bullet-list">
                     <li>
                       <strong>iPhone (Safari):</strong>{' '}
                       {isTr
-                        ? 'Alt bardaki Paylaş (↑) ikonuna bas → “Ana Ekrana Ekle” de. Tam ekran çalışır ve verilerin kalıcı korunur.'
-                        : 'Tap Share (↑) at the bottom → “Add to Home Screen”. Runs fullscreen and protects local storage.'}
+                        ? 'Paylaş (↑) → “Ana Ekrana Ekle”. Tam ekran uygulama gibi açılır ve yerel hafızan korunur.'
+                        : 'Share (↑) → “Add to Home Screen” for a fullscreen app feel and persistent storage.'}
                     </li>
                     <li>
                       <strong>Android (Chrome):</strong>{' '}
                       {isTr
-                        ? 'Sağ üstteki ⋮ menüsüne bas → “Ana ekrana ekle / Uygulamayı yükle” de.'
-                        : 'Tap the ⋮ menu → “Install app” / “Add to Home screen”.'}
+                        ? '⋮ Menüsü → “Uygulamayı yükle” veya “Ana ekrana ekle”.'
+                        : '⋮ Menu → “Install app” or “Add to Home screen”.'}
                     </li>
                   </ul>
                 </div>
@@ -591,12 +596,12 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-callout-card">
                   <div className="guide-feature-head">
                     <FolderArchive size={16} />
-                    <strong>{isTr ? 'Yedekleme & Cihazlar Arası Taşıma' : 'Backup & Move Across Devices'}</strong>
+                    <strong>{isTr ? 'Yedekleme & Cihaz Değiştirme' : 'Backup & Cross-Device Transfer'}</strong>
                   </div>
                   <p className="guide-card-copy">
                     {isTr
-                      ? 'Sol üstteki Pano adına (veya Zaman Kapsülü altındaki Yedek butonuna) basıp “.mine.json Dışa Aktar” ile tüm panonu, hedeflerini ve mektubunu tek dosyada sakla. Başka bir bilgisayarda veya telefonda “İçe Aktar” ile kaldığın yerden devam et.'
-                      : 'Click the Board title at top-left (or Backup inside Time Capsule) to export a single .mine.json archive containing your visuals, plan, and letter. Import it on any device anytime.'}
+                      ? 'Üst bardaki pano adına (veya Zaman Kapsülü altındaki Yedek butonuna) tıklayarak tüm görsellerini, planını ve mektubunu tek bir .mine.json dosyasında yedekleyebilir; herhangi bir cihazda “İçe Aktar” ile eksiksiz açabilirsin.'
+                      : 'Export a single .mine.json archive from the board menu (or Time Capsule safeguard) containing your visuals, roadmap, and letter — then import it on any other device.'}
                   </p>
                 </div>
               </div>
@@ -608,38 +613,38 @@ export const GuideModal: React.FC<GuideModalProps> = ({
 
               <div className="guide-faq-list">
                 <details className="guide-faq-item" open>
-                  <summary>{isTr ? 'Fotoğraflarım veya mektubum bir sunucuya yükleniyor mu?' : 'Are my photos or letters uploaded to a server?'}</summary>
+                  <summary>{isTr ? 'Fotoğraflarım veya mektubum bir sunucuya gönderiliyor mu?' : 'Are my photos or letters uploaded anywhere?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Yüklediğin fotoğraflar, arka plan silme işlemleri, doğum haritası hesaplamaları, MP4 video üretimi ve Zaman Kapsülü şifrelemesi %100 senin cihazında (tarayıcı içinde) çalışır. Verilerin yalnızca kendi tarayıcının yerel hafızasında (IndexedDB) saklanır.'
-                      : 'Never. Photo cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule SHA-256 hashing all run 100% locally in your browser and stay in your device’s IndexedDB.'}
+                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi tamamen kendi cihazında çalışır. Verilerin yalnızca tarayıcının yerel hafızasında (IndexedDB) saklanır.'
+                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule hashing run 100% locally and remain inside your browser’s IndexedDB.'}
                   </p>
                 </details>
 
                 <details className="guide-faq-item">
-                  <summary>{isTr ? 'iPhone Safari’de 7 gün girmezsem verilerim silinir mi?' : 'Can iOS Safari clear data after 7 days?'}</summary>
+                  <summary>{isTr ? 'iPhone Safari’de 7 gün girmezsem verilerim silinir mi?' : 'Can iOS Safari clear site data after 7 days?'}</summary>
                   <p>
                     {isTr
-                      ? 'Safari, Ana Ekrana eklenmemiş web sitelerine 7 gün girilmediğinde yerel depolamayı temizleyebilir. Bunu kesin olarak önlemek için MINE’ı Ana Ekrana eklemeni ve önemli panoların / 2027 mektubun için bir kez .mine.json yedeği indirmeni öneririz.'
-                      : 'iOS Safari can purge browser storage for non-installed sites after 7 days of inactivity. Adding MINE to your Home Screen and saving a .mine.json backup keeps your boards and Time Capsule permanently safe.'}
+                      ? 'iOS Safari, Ana Ekrana eklenmemiş web sitelerinde 7 gün boyunca ziyaret edilmezse yerel depolamayı temizleyebilir. Verilerini ve Zaman Kapsülünü kalıcı güvenceye almak için MINE’ı Ana Ekrana eklemeni ve .mine.json yedeğini indirmeni öneririz.'
+                      : 'iOS Safari may clear browser storage for non-installed websites after 7 days of inactivity. Adding MINE to your Home Screen and saving a .mine.json backup keeps your boards and Time Capsule permanently safe.'}
                   </p>
                 </details>
 
                 <details className="guide-faq-item">
-                  <summary>{isTr ? 'Uygulama tamamen ücretsiz mi? Filigran veya sınır var mı?' : 'Is MINE completely free? Are there limits?'}</summary>
+                  <summary>{isTr ? 'Tüm özellikler ücretsiz ve sınırsız mı?' : 'Are all features free and unlimited?'}</summary>
                   <p>
                     {isTr
-                      ? 'Evet, tüm stüdyo araçları, 115+ ilham görseli, MP4 Reels videosu, gerçek astroloji hesabı ve çoklu pano oluşturma tamamen ücretsiz ve sınırsızdır. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
-                      : 'Yes — every tool, 115+ visuals, MP4 Reels export, live ephemeris, and unlimited boards are 100% free. You can even toggle off the subtle corner signature inside the Theme menu.'}
+                      ? 'Evet. Tüm kesim araçları, 115+ ilham görseli, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
+                      : 'Yes — every studio tool, 115+ curated visuals, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
                   </p>
                 </details>
 
                 <details className="guide-faq-item">
-                  <summary>{isTr ? 'Zaman Kapsülü şifremi unutursam mektubum sonsuza kadar kilitli mi kalır?' : 'What if I forget my Time Capsule early-break passcode?'}</summary>
+                  <summary>{isTr ? 'Zaman Kapsülü şifremi unutursam mektubum kilitli mi kalır?' : 'What if I forget my Time Capsule early-break passcode?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır! Güçlü şifre yalnızca açılış tarihinden ÖNCE mührü erken kırmak istersen sorulur. Seçtiğin açılış günü geldiğinde mektubun şifre istemeden doğrudan balmumu kırılma seremonisiyle açılır.'
-                      : 'Not at all! Your passcode is only required if you try to break the seal BEFORE the unlock date. Once unlock day arrives, your letter opens directly without needing the passcode.'}
+                      ? 'Hayır. Şifre yalnızca seçtiğin açılış tarihinden önce mührü erken kırmak istediğinde gereklidir. Açılış günü geldiğinde mektubun şifre sormadan doğrudan açılır.'
+                      : 'No. Your passcode is only required if you choose to break the seal before unlock day. Once the unlock date arrives, your letter opens directly without a passcode.'}
                   </p>
                 </details>
               </div>

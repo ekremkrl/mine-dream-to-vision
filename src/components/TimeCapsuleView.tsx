@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
-  CalendarPlus,
   Check,
   Download,
   Eye,
@@ -19,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { BoardState, Language, TimeCapsuleLetter } from '../types/board';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
-import { downloadTimeCapsuleIcs } from '../utils/icsExport';
+import { downloadTimeCapsuleIcs, getTimeCapsuleCalendarEvent } from '../utils/icsExport';
 import {
   hashCapsulePasscode,
   validatePasscodeStrength,
@@ -27,6 +26,7 @@ import {
 } from '../utils/capsuleCrypto';
 import { playWaxCrackSound } from '../utils/sound';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface TimeCapsuleViewProps {
   state: BoardState;
@@ -35,7 +35,7 @@ interface TimeCapsuleViewProps {
   onSealCapsule: (capsule: TimeCapsuleLetter) => void;
   onOpenCapsule: () => void;
   onResetCapsule: () => void;
-  onCalendarDownloaded: () => void;
+  onCalendarDownloaded: (customMessage?: string) => void;
   onExportBackup: () => void;
 }
 
@@ -226,6 +226,11 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
     });
   };
 
+  const capsuleCalendarEvent = useMemo(
+    () => (capsule ? getTimeCapsuleCalendarEvent(capsule, state.title, lang) : null),
+    [capsule, state.title, lang]
+  );
+
   const isLocked = Boolean(capsule && !capsule.openedAt);
   const isOpened = Boolean(capsule && capsule.openedAt);
   const isStrictLocked = capsule?.lockMode === 'strict';
@@ -247,19 +252,15 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
             <p className="editorial-sub">{t(lang, 'capsuleWriteSub')}</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {isLocked && capsule && (
-              <button
+            {isLocked && capsule && capsuleCalendarEvent && (
+              <CalendarAddMenu
                 id="btn-capsule-header-ics"
-                type="button"
-                className="btn-secondary"
-                onClick={() => {
-                  downloadTimeCapsuleIcs(capsule, state.title, lang);
-                  onCalendarDownloaded();
-                }}
-              >
-                <CalendarPlus size={14} />
-                <span>{t(lang, 'capsuleCalendarBtn')}</span>
-              </button>
+                lang={lang}
+                mode="single"
+                singleEvent={capsuleCalendarEvent}
+                onDownloadIcs={() => downloadTimeCapsuleIcs(capsule, state.title, lang)}
+                onActionToast={onCalendarDownloaded}
+              />
             )}
             <button
               id="btn-capsule-back-studio"
@@ -524,18 +525,17 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     )}
 
                     <div className="capsule-vault-actions">
-                      <button
-                        id="btn-capsule-add-ics"
-                        type="button"
-                        className="btn-secondary"
-                        onClick={() => {
-                          downloadTimeCapsuleIcs(capsule, state.title, lang);
-                          onCalendarDownloaded();
-                        }}
-                      >
-                        <CalendarPlus size={14} />
-                        <span>{t(lang, 'capsuleCalendarBtn')}</span>
-                      </button>
+                      {capsuleCalendarEvent && (
+                        <CalendarAddMenu
+                          id="btn-capsule-add-ics"
+                          lang={lang}
+                          mode="single"
+                          align="left"
+                          singleEvent={capsuleCalendarEvent}
+                          onDownloadIcs={() => downloadTimeCapsuleIcs(capsule, state.title, lang)}
+                          onActionToast={onCalendarDownloaded}
+                        />
+                      )}
 
                       {/* Passcode-Protected Early Break */}
                       {!countdown.ready && hasPasscodeLock && !showUnlockPrompt && (

@@ -4,6 +4,15 @@ import { triggerBlobDownload } from './storage';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+export const GOOGLE_CALENDAR_IMPORT_URL =
+  'https://calendar.google.com/calendar/u/0/r/settings/export';
+
+export interface CalendarEventPayload {
+  title: string;
+  dateIso: string; // YYYY-MM-DD
+  description: string;
+}
+
 function isValidIsoDate(dateIso: string): boolean {
   if (!ISO_DATE_RE.test(dateIso)) return false;
   const d = new Date(`${dateIso}T12:00:00Z`);
@@ -36,12 +45,146 @@ function sanitizeUid(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80);
 }
 
+function safeDateOrFallback(dateIso: string, fallback = '2027-01-01'): string {
+  return isValidIsoDate(dateIso) ? dateIso : fallback;
+}
+
+/** Builds a direct 1-click Google Calendar all-day event link */
+export function buildGoogleCalendarUrl(event: CalendarEventPayload): string {
+  const start = safeDateOrFallback(event.dateIso);
+  const end = nextDayIso(start);
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: event.title,
+    dates: `${formatIcsDate(start)}/${formatIcsDate(end)}`,
+    details: event.description,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/** Builds a direct 1-click Outlook.com / Microsoft 365 all-day event link */
+export function buildOutlookCalendarUrl(event: CalendarEventPayload): string {
+  const start = safeDateOrFallback(event.dateIso);
+  const end = nextDayIso(start);
+  const params = new URLSearchParams({
+    rru: 'addevent',
+    path: '/calendar/action/compose',
+    subject: event.title,
+    startdt: start,
+    enddt: end,
+    allday: 'true',
+    body: event.description,
+  });
+  return `https://outlook.live.com/calendar/0/action/compose?${params.toString()}`;
+}
+
+/** Builds a direct 1-click Yahoo Calendar all-day event link */
+export function buildYahooCalendarUrl(event: CalendarEventPayload): string {
+  const start = safeDateOrFallback(event.dateIso);
+  const end = nextDayIso(start);
+  const params = new URLSearchParams({
+    v: '60',
+    title: event.title,
+    st: formatIcsDate(start),
+    et: formatIcsDate(end),
+    dur: 'allday',
+    desc: event.description,
+  });
+  return `https://calendar.yahoo.com/?${params.toString()}`;
+}
+
+/** Builds the canonical calendar event payload for a sealed Time Capsule unlock date */
+export function getTimeCapsuleCalendarEvent(
+  capsule: TimeCapsuleLetter,
+  boardTitle: string,
+  lang: Language
+): CalendarEventPayload {
+  const safeUnlockDate = safeDateOrFallback(capsule.unlockDate, '2028-01-01');
+  return {
+    dateIso: safeUnlockDate,
+    title:
+      lang === 'tr'
+        ? `💌 MINE Zaman Kapsülünü Aç — ${boardTitle}`
+        : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
+    description:
+      lang === 'tr'
+        ? 'Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve balmumu mührü kır.'
+        : 'Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal.',
+  };
+}
+
+/**
+ * Selects the nearest upcoming milestone (board goal checkpoint or New Moon ritual)
+ * for direct 1-click Google / Outlook / Yahoo Calendar single-event links.
+ */
+export function getUpcomingBoardCalendarEvent(options: {
+  lang: Language;
+  boardTitle: string;
+  year: number;
+  items: BoardItem[];
+  sky?: DailySkySnapshot;
+  preferSky?: boolean;
+}): CalendarEventPayload {
+  const { lang, boardTitle, year, items, sky, preferSky } = options;
+  const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const skyEvent: CalendarEventPayload | null =
+    sky?.nextNewMoonDate && isValidIsoDate(sky.nextNewMoonDate)
+      ? {
+          dateIso: sky.nextNewMoonDate,
+          title:
+            lang === 'tr'
+              ? `🌑 Yeni Ay Niyet Ritüeli — ${boardTitle}`
+              : `🌑 New Moon Intention Ritual — ${boardTitle}`,
+          description:
+            lang === 'tr'
+              ? 'MINE vizyon panona göz at, yeni ay niyetini belirle ve bu ayın ilk somut adımını netleştir.'
+              : 'Review your MINE vision board, set your New Moon intention, and pick this month’s first concrete move.',
+        }
+      : null;
+
+  const goalEvents: CalendarEventPayload[] = items
+    .filter((i) => i.goalTitle && i.targetMonth)
+    .map((item) => {
+      const m = String(Math.max(1, Math.min(12, item.targetMonth || 1))).padStart(2, '0');
+      return {
+        dateIso: `${safeYear}-${m}-01`,
+        title:
+          lang === 'tr'
+            ? `✦ MINE Hedef Kontrolü: ${item.goalTitle}`
+            : `✦ MINE Goal Check-in: ${item.goalTitle}`,
+        description:
+          item.goalWhy ||
+          (lang === 'tr'
+            ? `${boardTitle} panondaki bu hedef için aylık adımlarını gözden geçir.`
+            : `Review your monthly steps for this goal on your ${boardTitle} board.`),
+      };
+    })
+    .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+
+  const nextGoal = goalEvents.find((ev) => ev.dateIso >= todayIso) || goalEvents[0] || null;
+
+  if (preferSky && skyEvent) return skyEvent;
+  if (nextGoal) return nextGoal;
+  if (skyEvent) return skyEvent;
+
+  return {
+    dateIso: `${safeYear}-01-01`,
+    title: lang === 'tr' ? `✦ ${boardTitle} Başlangıç Günü` : `✦ ${boardTitle} Kickoff Day`,
+    description:
+      lang === 'tr'
+        ? `${safeYear} vizyon panonu ve aylık adımlarını gözden geçir.`
+        : `Review your ${safeYear} vision board and monthly roadmap.`,
+  };
+}
+
 /**
  * Generates an RFC 5545 .ics calendar file containing:
  * - Next New Moon (Intention Ritual) & Next Full Moon (Reflection Ritual)
- * - Monthly 2027 Vision Board Goal Checkpoints
+ * - Monthly Vision Board Goal Checkpoints
  * - Optional Time Capsule Unlock Day
- * Works natively in Apple Calendar, Google Calendar, and Outlook ($0 cost).
+ * Works natively in Apple Calendar, Google Calendar, Outlook, and Samsung Calendar ($0 cost).
  */
 export function downloadMineCalendarIcs(options: {
   lang: Language;
@@ -82,7 +225,7 @@ export function downloadMineCalendarIcs(options: {
       sky.nextNewMoonDate,
       lang === 'tr' ? `🌑 Yeni Ay Niyet Ritüeli — ${boardTitle}` : `🌑 New Moon Intention Ritual — ${boardTitle}`,
       lang === 'tr'
-        ? 'MINE panona 3 dakika göz at, yeni ay niyetini belirle ve bu ayın ilk küçük adımını seç.'
+        ? 'MINE panona göz at, yeni ay niyetini belirle ve bu ayın ilk küçük adımını seç.'
         : 'Spend 3 calm minutes reviewing your MINE vision board and set your New Moon intention.'
     );
   }
@@ -99,14 +242,8 @@ export function downloadMineCalendarIcs(options: {
   }
 
   if (timeCapsule?.unlockDate && isValidIsoDate(timeCapsule.unlockDate)) {
-    pushAllDayEvent(
-      `capsule-${timeCapsule.unlockDate}`,
-      timeCapsule.unlockDate,
-      lang === 'tr' ? `💌 MINE Zaman Kapsülü Açılış Günü — ${boardTitle}` : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
-      lang === 'tr'
-        ? 'Kendine mühürlediğin mektubu açma günü geldi! MINE uygulamasını aç ve balmumu mührü kır.'
-        : 'Today is the day to break the wax seal on your future-self letter inside MINE.'
-    );
+    const ev = getTimeCapsuleCalendarEvent(timeCapsule, boardTitle, lang);
+    pushAllDayEvent(`capsule-${ev.dateIso}`, ev.dateIso, ev.title, ev.description);
   }
 
   const goalItems = items.filter((i) => i.goalTitle && i.targetMonth);
@@ -150,16 +287,8 @@ export function downloadTimeCapsuleIcs(
   boardTitle: string,
   lang: Language
 ): void {
-  const safeUnlockDate = isValidIsoDate(capsule.unlockDate) ? capsule.unlockDate : '2028-01-01';
+  const ev = getTimeCapsuleCalendarEvent(capsule, boardTitle, lang);
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
-  const summary =
-    lang === 'tr'
-      ? `💌 MINE Zaman Kapsülünü Aç — ${boardTitle}`
-      : `💌 Open Your MINE Time Capsule — ${boardTitle}`;
-  const desc =
-    lang === 'tr'
-      ? 'Mühürlediğin gelecek mektubunu açma günü geldi! MINE panonu aç, gerçekleşen hayallerini kutla ve balmumu mührü kır.'
-      : 'Today is the unlock day for your sealed future-self letter in MINE. Open your board and break the wax seal!';
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -168,16 +297,16 @@ export function downloadTimeCapsuleIcs(
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:mine-capsule-${sanitizeUid(safeUnlockDate)}@mine-dream-to-vision`,
+    `UID:mine-capsule-${sanitizeUid(ev.dateIso)}@mine-dream-to-vision`,
     `DTSTAMP:${nowStamp}`,
-    `DTSTART;VALUE=DATE:${formatIcsDate(safeUnlockDate)}`,
-    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(safeUnlockDate))}`,
-    `SUMMARY:${escapeIcs(summary)}`,
-    `DESCRIPTION:${escapeIcs(desc)}`,
+    `DTSTART;VALUE=DATE:${formatIcsDate(ev.dateIso)}`,
+    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(ev.dateIso))}`,
+    `SUMMARY:${escapeIcs(ev.title)}`,
+    `DESCRIPTION:${escapeIcs(ev.description)}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ];
 
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
-  triggerBlobDownload(blob, `MINE-TimeCapsule-${safeUnlockDate}.ics`);
+  triggerBlobDownload(blob, `MINE-TimeCapsule-${ev.dateIso}.ics`);
 }
