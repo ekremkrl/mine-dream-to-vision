@@ -15,6 +15,7 @@ import {
 } from './geometry';
 import { loadImage } from './storage';
 import { computeDailySky } from './astronomy';
+import { extractBoardColorDna, resolveItemCssFilter } from './colorDna';
 
 export type ReelsPacing = 'fast' | 'cinematic';
 
@@ -144,6 +145,7 @@ export async function renderBoardToReelsVideo(
           caption: item.caption,
           flipX: item.flipX,
           warmHarmony: item.warmHarmony,
+          cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
           dpr: 1.5,
         });
         preparedImages.set(item.id, {
@@ -638,12 +640,39 @@ export async function renderWrappedStoryCard(
   ).slice(0, 4);
 
   if (uniqueCats.length > 0) {
-    const pillY = 1475;
+    const pillY = 1466;
     const labelLine = uniqueCats.map((c) => `✦ ${CATEGORY_LABELS[c!][lang]}`).join('   ');
     ctx.fillStyle = theme.mutedInk;
-    ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '600 21px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(labelLine, W / 2, pillY, W - 120);
+  }
+
+  // 2027 Color DNA Swatch Strip + Aura Label
+  const dna = await extractBoardColorDna(state.items, state.boardFilter);
+  if (dna.swatches.length > 0) {
+    const swY = 1528;
+    const swR = 17;
+    const swGap = 50;
+    const swStartX = W / 2 - ((dna.swatches.length - 1) * swGap) / 2;
+    dna.swatches.forEach((sw, i) => {
+      const cx = swStartX + i * swGap;
+      ctx.save();
+      ctx.fillStyle = sw.hex;
+      ctx.beginPath();
+      ctx.arc(cx, swY, swR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(24,24,27,0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    ctx.fillStyle = theme.mutedInk;
+    ctx.font = '600 19px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    const auraTitle = lang === 'tr' ? dna.auraTitleTr : dna.auraTitleEn;
+    ctx.fillText(`✦  ${auraTitle}`, W / 2, swY + 46, W - 140);
   }
 
   const mantraText =
@@ -652,25 +681,247 @@ export async function renderWrappedStoryCard(
       ? 'Hayallerimi kendi ellerimle gerçeğe dönüştürüyorum.'
       : 'Shaping my 2027 vision with calm clarity.');
   ctx.fillStyle = theme.inkColor;
-  ctx.font = 'italic 44px "Instrument Serif", Georgia, serif';
+  ctx.font = 'italic 42px "Instrument Serif", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`“${mantraText}”`, W / 2, 1610, W - 150);
+  ctx.fillText(`“${mantraText}”`, W / 2, 1664, W - 150);
 
   if (state.astro.enabled) {
     const signInfo = ZODIAC_META[state.astro.zodiacSign];
     const moonInfo = ZODIAC_META[sky.moon.sign];
     ctx.fillStyle = theme.mutedInk;
-    ctx.font = '500 22px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '500 21px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(
       `${signInfo.symbol} ${signInfo[lang]}  ·  ${lang === 'tr' ? `Ay ${moonInfo.tr}` : `Moon in ${moonInfo.en}`} (${lang === 'tr' ? sky.moonPhaseNameTr : sky.moonPhaseNameEn})`,
       W / 2,
-      1710
+      1742
     );
   }
 
   ctx.fillStyle = theme.mutedInk;
   ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('ekremkrl.github.io/mine-dream-to-vision', W / 2, 1824);
+  ctx.fillText('ekremkrl.github.io/mine-dream-to-vision', W / 2, 1834);
+
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * Renders a shareable 1080x1920 vertical "Dreamed It -> Lived It" (Hayal Ettiğim -> Yaşadığım)
+ * Before/After Polaroid split Instagram Story card ($0 local Canvas).
+ */
+export async function renderBeforeAfterStoryCard(options: {
+  state: BoardState;
+  item: BoardItem;
+  realPhotoSrc: string;
+  lang: Language;
+}): Promise<string> {
+  const { state, item, realPhotoSrc, lang } = options;
+  const W = 1080;
+  const H = 1920;
+  const theme = resolveBoardTheme(state);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D unavailable');
+
+  drawThemeBackground(ctx, theme, W, H, state.customBgColor);
+
+  // Subtle editorial border frame
+  ctx.strokeStyle = theme.isDark ? 'rgba(243,238,227,0.18)' : 'rgba(24,24,27,0.12)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+
+  // Header
+  ctx.fillStyle = theme.mutedInk;
+  ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`MINE · DREAM TO VISION ${state.year}`, W / 2, 120);
+
+  ctx.fillStyle = theme.inkColor;
+  ctx.font = '400 76px "Instrument Serif", Georgia, serif';
+  ctx.fillText(
+    lang === 'tr' ? 'Hayal Ettiğim → Yaşadığım' : 'Dreamed It → Lived It',
+    W / 2,
+    208,
+    W - 110
+  );
+
+  // Helper to draw a cover-cropped Polaroid card at an angle
+  const drawPolaroidMemory = async (cfg: {
+    src: string;
+    cx: number;
+    cy: number;
+    cardW: number;
+    cardH: number;
+    angleDeg: number;
+    badgeText: string;
+    badgeDark: boolean;
+    caption: string;
+    showStamp?: boolean;
+    tapeColor?: BoardItem['tapeColor'];
+    cssFilter?: string;
+  }) => {
+    const img = await loadImage(cfg.src);
+    ctx.save();
+    ctx.translate(cfg.cx, cfg.cy);
+    ctx.rotate((cfg.angleDeg * Math.PI) / 180);
+
+    // Paper drop shadow & Polaroid card
+    ctx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.62)' : 'rgba(28, 24, 18, 0.24)';
+    ctx.shadowBlur = 46;
+    ctx.shadowOffsetY = 20;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(-cfg.cardW / 2, -cfg.cardH / 2, cfg.cardW, cfg.cardH, 8);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    // Photo window inside Polaroid
+    const pad = 26;
+    const bottomFooter = 112;
+    const photoW = cfg.cardW - pad * 2;
+    const photoH = cfg.cardH - pad - bottomFooter;
+    const px = -cfg.cardW / 2 + pad;
+    const py = -cfg.cardH / 2 + pad;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, photoW, photoH);
+    ctx.clip();
+    if (cfg.cssFilter) ctx.filter = cfg.cssFilter;
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+    const sc = Math.max(photoW / iw, photoH / ih);
+    const dw = iw * sc;
+    const dh = ih * sc;
+    ctx.drawImage(img, px + (photoW - dw) / 2, py + (photoH - dh) / 2, dw, dh);
+    ctx.restore();
+
+    // Top Washi Tape
+    drawTape(ctx, 0, -cfg.cardH / 2 + 4, 152, 36, -2.5, cfg.tapeColor || 'cream');
+
+    // Pill badge on top-left of photo
+    ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+    const bw = ctx.measureText(cfg.badgeText).width + 34;
+    const bx = px + 18;
+    const by = py + 18;
+    ctx.fillStyle = cfg.badgeDark ? 'rgba(24, 24, 27, 0.86)' : 'rgba(75, 107, 80, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, 40, 20);
+    ctx.fill();
+    ctx.fillStyle = '#FAF9F6';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cfg.badgeText, bx + 17, by + 20);
+
+    // Handwritten caption on bottom Polaroid strip
+    ctx.fillStyle = '#2A2723';
+    ctx.font = '500 42px "Caveat", cursive';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cfg.caption, 0, cfg.cardH / 2 - bottomFooter / 2 + 4, cfg.cardW - 56);
+
+    // Optional red ACHIEVED stamp on the Lived-It card
+    if (cfg.showStamp) {
+      ctx.save();
+      ctx.translate(cfg.cardW / 2 - 118, -cfg.cardH / 2 + 106);
+      ctx.rotate(-0.2);
+      const stampText = t(lang, 'achievedStamp');
+      ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
+      const sw = ctx.measureText(stampText).width + 36;
+      ctx.fillStyle = 'rgba(255, 250, 245, 0.94)';
+      ctx.strokeStyle = '#9E3832';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(-sw / 2, -24, sw, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9E3832';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(stampText, 0, 1);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  };
+
+  const boardFilterCss = resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker);
+
+  // Card 1: Vision Board Dream Photo (Before)
+  if (item.src) {
+    await drawPolaroidMemory({
+      src: item.src,
+      cx: W * 0.45,
+      cy: 625,
+      cardW: 650,
+      cardH: 635,
+      angleDeg: -3.2,
+      badgeText: lang === 'tr' ? 'PANOMA KOYDUĞUM' : 'ON MY BOARD',
+      badgeDark: true,
+      caption: item.goalTitle || item.caption || (lang === 'tr' ? '2027 Hayalim' : 'My 2027 Dream'),
+      tapeColor: item.tapeColor || 'cream',
+      cssFilter: boardFilterCss,
+    });
+  }
+
+  // Center editorial bridge badge between the two polaroids
+  ctx.save();
+  const bridgeLabel = lang === 'tr' ? '✦  GERÇEK OLDU  ✦' : '✦  MANIFESTED  ✦';
+  ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+  const brW = ctx.measureText(bridgeLabel).width + 52;
+  ctx.fillStyle = theme.isDark ? '#F3EEE3' : '#18181B';
+  ctx.beginPath();
+  ctx.roundRect((W - brW) / 2, 956, brW, 48, 24);
+  ctx.fill();
+  ctx.fillStyle = theme.isDark ? '#18181B' : '#FAF9F6';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(bridgeLabel, W / 2, 980);
+  ctx.restore();
+
+  // Card 2: Real-Life Achieved Moment Photo (After)
+  const livedCaption =
+    item.achievedNote ||
+    (item.achievedDate
+      ? `${item.achievedDate} ✓`
+      : lang === 'tr'
+      ? 'Hayalden gerçeğe ✓'
+      : 'Dream turned reality ✓');
+
+  await drawPolaroidMemory({
+    src: realPhotoSrc,
+    cx: W * 0.55,
+    cy: 1355,
+    cardW: 650,
+    cardH: 635,
+    angleDeg: 2.8,
+    badgeText: lang === 'tr' ? 'GERÇEKLEŞTİ ✓' : 'LIVED IT ✓',
+    badgeDark: false,
+    caption: livedCaption,
+    showStamp: true,
+    tapeColor: 'gold',
+    cssFilter: boardFilterCss,
+  });
+
+  // Footer date / brand link
+  if (item.achievedDate) {
+    ctx.fillStyle = theme.inkColor;
+    ctx.font = 'italic 34px "Instrument Serif", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      lang === 'tr' ? `Mühürlendi · ${item.achievedDate}` : `Stamped · ${item.achievedDate}`,
+      W / 2,
+      1752
+    );
+  }
+
+  ctx.fillStyle = theme.mutedInk;
+  ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('MINE · Dream to Vision · ekremkrl.github.io/mine-dream-to-vision', W / 2, 1836);
 
   return canvas.toDataURL('image/png');
 }

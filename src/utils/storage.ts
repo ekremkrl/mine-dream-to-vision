@@ -26,6 +26,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items: BoardState['items'] 
     year: raw.year || 2027,
     updatedAt: raw.updatedAt || new Date().toISOString(),
     themeId: raw.themeId || 'minimalist',
+    boardFilter: raw.boardFilter || 'none',
     customBgColor: raw.customBgColor,
     customBgImage: raw.customBgImage,
     showSignature: raw.showSignature ?? true,
@@ -35,6 +36,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items: BoardState['items'] 
     soundEnabled: raw.soundEnabled ?? true,
     sealedAt: raw.sealedAt,
     personalMantra: raw.personalMantra,
+    timeCapsule: raw.timeCapsule,
     monthlySteps: Array.isArray(raw.monthlySteps) ? raw.monthlySteps : [],
     astro: raw.astro || {
       enabled: true,

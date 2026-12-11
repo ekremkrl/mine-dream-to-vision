@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Award, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Award, Camera, Trash2, X } from 'lucide-react';
 import type { BoardItem, GoalCategory, Language } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { fileToOptimizedDataUrl } from '../utils/storage';
 
 interface GoalNoteModalProps {
   item: BoardItem;
@@ -21,10 +22,26 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   const [goalCategory, setGoalCategory] = useState<GoalCategory>(item.goalCategory || 'career');
   const [targetMonth, setTargetMonth] = useState<number>(item.targetMonth || 3);
   const [achieved, setAchieved] = useState<boolean>(!!item.achieved);
+  const [achievedPhotoSrc, setAchievedPhotoSrc] = useState<string>(item.achievedPhotoSrc || '');
+  const [achievedDate, setAchievedDate] = useState<string>(
+    () => item.achievedDate || new Date().toISOString().slice(0, 10)
+  );
+  const [achievedNote, setAchievedNote] = useState<string>(item.achievedNote || '');
   const [caption, setCaption] = useState<string>(item.caption || '');
   const [textValue, setTextValue] = useState<string>(item.text || '');
 
+  const proofInputRef = useRef<HTMLInputElement | null>(null);
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+
+  const handleUploadProof = async (file: File) => {
+    try {
+      const res = await fileToOptimizedDataUrl(file, 1400);
+      setAchievedPhotoSrc(res.dataUrl);
+      setAchieved(true);
+    } catch {
+      // Ignore invalid image
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +51,9 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
       goalCategory,
       targetMonth,
       achieved,
+      achievedPhotoSrc: achievedPhotoSrc || undefined,
+      achievedDate: achieved ? achievedDate : item.achievedDate,
+      achievedNote: achievedNote.trim() || undefined,
       caption: item.borderStyle === 'polaroid' ? caption : item.caption,
       text: item.type === 'text' ? textValue : item.text,
     });
@@ -111,52 +131,131 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
             </>
           )}
 
-          <div className="field-group">
-            <label className="field-label" htmlFor="goal-category-select">
-              <span>{t(lang, 'goalCategoryLabel')}</span>
-            </label>
-            <select
-              id="goal-category-select"
-              className="text-input"
-              value={goalCategory}
-              onChange={(e) => setGoalCategory(e.target.value as GoalCategory)}
-            >
-              {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
-                <option key={cat} value={cat}>
-                  {CATEGORY_LABELS[cat][lang]}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="field-group">
+              <label className="field-label" htmlFor="goal-category-select">
+                <span>{t(lang, 'goalCategoryLabel')}</span>
+              </label>
+              <select
+                id="goal-category-select"
+                className="text-input"
+                value={goalCategory}
+                onChange={(e) => setGoalCategory(e.target.value as GoalCategory)}
+              >
+                {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {CATEGORY_LABELS[cat][lang]}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field-group">
-            <label className="field-label" htmlFor="goal-month-select">
-              <span>{t(lang, 'goalMonthLabel')}</span>
-            </label>
-            <select
-              id="goal-month-select"
-              className="text-input"
-              value={targetMonth}
-              onChange={(e) => setTargetMonth(parseInt(e.target.value, 10))}
-            >
-              {months.map((m, idx) => (
-                <option key={m} value={idx + 1}>
-                  {m} 2027
-                </option>
-              ))}
-            </select>
+            <div className="field-group">
+              <label className="field-label" htmlFor="goal-month-select">
+                <span>{t(lang, 'goalMonthLabel')}</span>
+              </label>
+              <select
+                id="goal-month-select"
+                className="text-input"
+                value={targetMonth}
+                onChange={(e) => setTargetMonth(parseInt(e.target.value, 10))}
+              >
+                {months.map((m, idx) => (
+                  <option key={m} value={idx + 1}>
+                    {m} 2027
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {item.type === 'image' && (
-            <label className="checkbox-row">
-              <input
-                id="goal-achieved-checkbox"
-                type="checkbox"
-                checked={achieved}
-                onChange={(e) => setAchieved(e.target.checked)}
-              />
-              <span>{t(lang, 'goalAchievedLabel')}</span>
-            </label>
+            <>
+              <label className="checkbox-row">
+                <input
+                  id="goal-achieved-checkbox"
+                  type="checkbox"
+                  checked={achieved}
+                  onChange={(e) => setAchieved(e.target.checked)}
+                />
+                <span>{t(lang, 'goalAchievedLabel')}</span>
+              </label>
+
+              {/* Dreamed It -> Lived It real-life proof memory */}
+              <div className="achieved-proof-box">
+                <input
+                  ref={proofInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleUploadProof(f);
+                    e.target.value = '';
+                  }}
+                />
+                <div className="achieved-proof-row">
+                  {achievedPhotoSrc ? (
+                    <img
+                      src={achievedPhotoSrc}
+                      alt="Lived moment"
+                      className="achieved-proof-thumb"
+                    />
+                  ) : null}
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span className="field-label">
+                      {lang === 'tr' ? 'Hayal Ettiğim → Yaşadığım (Gerçek An)' : 'Dreamed It → Lived It (Real Photo)'}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        id="btn-goal-upload-proof"
+                        type="button"
+                        className="btn-secondary"
+                        style={{ height: 32, fontSize: 12 }}
+                        onClick={() => proofInputRef.current?.click()}
+                      >
+                        <Camera size={13} />
+                        <span>
+                          {achievedPhotoSrc ? t(lang, 'beforeAfterReplaceBtn') : t(lang, 'beforeAfterUploadRealBtn')}
+                        </span>
+                      </button>
+                      {achievedPhotoSrc && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ height: 32, minWidth: 32, border: '1px solid var(--border-strong)' }}
+                          onClick={() => setAchievedPhotoSrc('')}
+                          aria-label="Remove proof photo"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {(achieved || achievedPhotoSrc) && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '132px 1fr', gap: 8, marginTop: 10 }}>
+                    <input
+                      type="date"
+                      className="text-input"
+                      style={{ padding: '7px 8px', fontSize: 12 }}
+                      value={achievedDate}
+                      onChange={(e) => setAchievedDate(e.target.value)}
+                      aria-label={t(lang, 'beforeAfterDateLabel')}
+                    />
+                    <input
+                      type="text"
+                      className="text-input"
+                      style={{ padding: '7px 10px', fontSize: 12.5 }}
+                      placeholder={t(lang, 'beforeAfterNotePlaceholder')}
+                      value={achievedNote}
+                      onChange={(e) => setAchievedNote(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 

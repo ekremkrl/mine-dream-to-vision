@@ -12,6 +12,7 @@ import {
 import { resolveBoardTheme, type BoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { t } from '../i18n/translations';
+import { resolveItemCssFilter } from './colorDna';
 import { loadImage } from './storage';
 
 export function isWarped(corners: QuadCorners): boolean {
@@ -227,6 +228,7 @@ export function buildStyledImageSurface(
     caption?: string;
     flipX?: boolean;
     warmHarmony?: boolean;
+    cssFilter?: string;
     dpr?: number;
   }
 ): { canvas: HTMLCanvasElement; logicalWidth: number; logicalHeight: number } {
@@ -250,7 +252,9 @@ export function buildStyledImageSurface(
 
   const drawSourceImg = (targetCtx: CanvasRenderingContext2D, dx: number, dy: number, dw: number, dh: number) => {
     targetCtx.save();
-    if (options.warmHarmony) {
+    if (options.cssFilter) {
+      targetCtx.filter = options.cssFilter;
+    } else if (options.warmHarmony) {
       targetCtx.filter = 'contrast(1.03) saturate(1.04) sepia(0.08)';
     }
     if (options.flipX) {
@@ -653,6 +657,7 @@ export async function renderBoardToDataUrl(
           caption: item.caption,
           flipX: item.flipX,
           warmHarmony: item.warmHarmony,
+          cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
           dpr: scale,
         });
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
+import { Award, Camera, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
 import {
   BOARD_RATIOS,
   type BoardItem,
@@ -17,6 +17,7 @@ import {
   getTextFontSpec,
   isWarped,
 } from '../utils/geometry';
+import { resolveItemCssFilter } from '../utils/colorDna';
 import { loadImage } from '../utils/storage';
 
 interface WarpedPreviewProps {
@@ -28,6 +29,7 @@ interface WarpedPreviewProps {
   caption?: string;
   flipX?: boolean;
   warmHarmony?: boolean;
+  cssFilter?: string;
 }
 
 const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
@@ -39,6 +41,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
   caption,
   flipX,
   warmHarmony,
+  cssFilter,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -70,6 +73,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
       caption,
       flipX,
       warmHarmony,
+      cssFilter,
       dpr,
     });
 
@@ -88,7 +92,7 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = ({
     ctx.clearRect(0, 0, totalW, totalH);
     ctx.translate(pad, pad);
     drawWarpedImage(ctx, styled.canvas, styled.logicalWidth, styled.logicalHeight, corners, 10, false);
-  }, [loadedSrc, src, width, height, corners, borderStyle, caption, flipX, warmHarmony]);
+  }, [loadedSrc, src, width, height, corners, borderStyle, caption, flipX, warmHarmony, cssFilter]);
 
   const stickerShift = borderStyle === 'sticker' ? -6 : 0;
 
@@ -115,6 +119,7 @@ interface BoardCanvasProps {
   onCaptionFocusHandled?: () => void;
   onSelect: (id: string | null) => void;
   onToggleFlipCard: (id: string | null) => void;
+  onOpenBeforeAfter: (itemId: string) => void;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onDoubleClickItem: (item: BoardItem) => void;
   onDropFiles: (files: FileList) => void;
@@ -132,6 +137,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onCaptionFocusHandled,
   onSelect,
   onToggleFlipCard,
+  onOpenBeforeAfter,
   onUpdateItem,
   onDoubleClickItem,
   onDropFiles,
@@ -718,6 +724,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                             caption={item.caption}
                             flipX={item.flipX}
                             warmHarmony={item.warmHarmony}
+                            cssFilter={resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker)}
                           />
                         ) : (
                           <img
@@ -730,9 +737,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                               objectFit: item.isSticker ? 'contain' : 'fill',
                               display: 'block',
                               transform: item.flipX ? 'scaleX(-1)' : undefined,
-                              filter: item.warmHarmony
-                                ? 'contrast(1.03) saturate(1.04) sepia(0.08)'
-                                : undefined,
+                              filter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
                               borderRadius: item.borderStyle === 'none' ? 2 : 1,
                             }}
                           />
@@ -761,7 +766,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         )}
                       </div>
 
-                      {/* 3D Cream Paper Backside (Write Why This Dream Matters) */}
+                      {/* 3D Cream Paper Backside (Write Why This Dream Matters + Before/After) */}
                       <div
                         className="flip-card-back"
                         id={`flip-back-${item.id}`}
@@ -795,16 +800,42 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           onChange={(e) => onUpdateItem(item.id, { goalWhy: e.target.value }, false)}
                         />
 
-                        <button
-                          type="button"
-                          className={`flip-back-stamp-btn ${item.achieved ? 'stamped' : ''}`}
-                          onClick={() => onUpdateItem(item.id, { achieved: !item.achieved }, true)}
-                        >
-                          <Award size={12} />
-                          <span>
-                            {item.achieved ? t(lang, 'achievedStamp') : t(lang, 'flipStampCta')}
-                          </span>
-                        </button>
+                        <div className="flip-back-actions-row">
+                          <button
+                            type="button"
+                            className={`flip-back-stamp-btn ${item.achieved ? 'stamped' : ''}`}
+                            style={{ flex: 1 }}
+                            onClick={() =>
+                              onUpdateItem(
+                                item.id,
+                                {
+                                  achieved: !item.achieved,
+                                  achievedDate: !item.achieved
+                                    ? item.achievedDate || new Date().toISOString().slice(0, 10)
+                                    : item.achievedDate,
+                                },
+                                true
+                              )
+                            }
+                          >
+                            <Award size={12} />
+                            <span>
+                              {item.achieved ? t(lang, 'achievedStamp') : t(lang, 'flipStampCta')}
+                            </span>
+                          </button>
+
+                          {!item.isSticker && (
+                            <button
+                              type="button"
+                              className="flip-back-ba-btn"
+                              onClick={() => onOpenBeforeAfter(item.id)}
+                              title={t(lang, 'beforeAfterCardShortcut')}
+                            >
+                              <Camera size={12} />
+                              <span>{item.achievedPhotoSrc ? t(lang, 'beforeAfterCardShortcut') : t(lang, 'beforeAfterAddProofMini')}</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

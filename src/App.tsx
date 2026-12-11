@@ -4,6 +4,7 @@ import {
   DEFAULT_CORNERS,
   type ActiveTab,
   type AstroProfile,
+  type BoardFilterId,
   type BoardItem,
   type BoardRatioId,
   type BoardState,
@@ -39,8 +40,9 @@ import { GoalNoteModal } from './components/GoalNoteModal';
 import { AddTextModal } from './components/AddTextModal';
 import { MonthlyPlanView } from './components/MonthlyPlanView';
 import { AstrologyView } from './components/AstrologyView';
-import { ExportModal } from './components/ExportModal';
+import { ExportModal, type ExportTab } from './components/ExportModal';
 import { MindMovieModal } from './components/MindMovieModal';
+import { TimeCapsuleModal } from './components/TimeCapsuleModal';
 
 function detectInitialLang(): Language {
   try {
@@ -76,6 +78,7 @@ function createBoard(
     year: 2027,
     updatedAt: new Date().toISOString(),
     themeId: 'minimalist',
+    boardFilter: 'none',
     ratioId,
     items: initialItems,
     showClockSafeZone: true,
@@ -118,11 +121,14 @@ export function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
+  const [showTimeCapsule, setShowTimeCapsule] = useState(false);
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showAddText, setShowAddText] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
+  const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -863,13 +869,18 @@ export function App() {
         }}
         boardTitle={state.title}
         boardCount={workspace.boards.length}
+        items={state.items}
+        hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenMindMovie={() => setShowMindMovie(true)}
+        onOpenTimeCapsule={() => setShowTimeCapsule(true)}
         themeId={state.themeId}
+        boardFilter={state.boardFilter || 'none'}
         customBgColor={state.customBgColor}
         customBgImage={state.customBgImage}
         showSignature={state.showSignature !== false}
         onThemeChange={(id: BoardThemeId) => updateActiveBoard((prev) => ({ ...prev, themeId: id }))}
+        onBoardFilterChange={(id: BoardFilterId) => updateActiveBoard((prev) => ({ ...prev, boardFilter: id }))}
         onCustomBgColorChange={(color) => updateActiveBoard((prev) => ({ ...prev, customBgColor: color }))}
         onCustomBgImageChange={(img) => updateActiveBoard((prev) => ({ ...prev, customBgImage: img }))}
         onToggleSignature={() =>
@@ -887,7 +898,11 @@ export function App() {
         canRedo={future.length > 0}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onOpenExport={() => setShowExport(true)}
+        onOpenExport={() => {
+          setExportInitialTab('png');
+          setExportBaItemId(null);
+          setShowExport(true);
+        }}
         astroEnabled={state.astro.enabled}
       />
 
@@ -927,6 +942,12 @@ export function App() {
             onToggleFlipCard={(id) => {
               setFlippedId(id);
               setWarpMode(false);
+            }}
+            onOpenBeforeAfter={(itemId) => {
+              setFlippedId(null);
+              setExportInitialTab('before-after');
+              setExportBaItemId(itemId);
+              setShowExport(true);
             }}
             onUpdateItem={handleUpdateItem}
             onDoubleClickItem={(item) => {
@@ -1055,6 +1076,38 @@ export function App() {
         />
       )}
 
+      {/* V2.2: 2027 Time Capsule Wax-Sealed Future Letter Modal */}
+      {showTimeCapsule && (
+        <TimeCapsuleModal
+          state={state}
+          lang={lang}
+          onClose={() => setShowTimeCapsule(false)}
+          onSealCapsule={(capsule) => {
+            updateActiveBoard((prev) => ({ ...prev, timeCapsule: capsule }));
+            playSealChime(state.soundEnabled);
+            triggerToast(t(lang, 'capsuleSealedToast'));
+          }}
+          onOpenCapsule={() => {
+            updateActiveBoard((prev) =>
+              prev.timeCapsule
+                ? {
+                    ...prev,
+                    timeCapsule: {
+                      ...prev.timeCapsule,
+                      openedAt: new Date().toISOString(),
+                    },
+                  }
+                : prev
+            );
+            playSealChime(state.soundEnabled);
+          }}
+          onResetCapsule={() => {
+            updateActiveBoard((prev) => ({ ...prev, timeCapsule: undefined }));
+          }}
+          onCalendarDownloaded={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
+        />
+      )}
+
       {showCutout && selectedItem && selectedItem.type === 'image' && (
         <CutoutModal
           item={selectedItem}
@@ -1096,6 +1149,9 @@ export function App() {
         <ExportModal
           state={state}
           lang={lang}
+          initialTab={exportInitialTab}
+          initialBeforeAfterItemId={exportBaItemId}
+          onUpdateItem={handleUpdateItem}
           onClose={() => setShowExport(false)}
           onDownloaded={(customMsg) => {
             triggerToast(customMsg || t(lang, 'exportSuccessToast'));

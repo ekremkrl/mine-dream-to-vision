@@ -1,4 +1,4 @@
-import type { BoardItem, Language } from '../types/board';
+import type { BoardItem, Language, TimeCapsuleLetter } from '../types/board';
 import type { DailySkySnapshot } from './astronomy';
 
 function formatIcsDate(dateIso: string): string {
@@ -19,6 +19,7 @@ function escapeIcs(text: string): string {
  * Generates an RFC 5545 .ics calendar file containing:
  * - Next New Moon (Intention Ritual) & Next Full Moon (Reflection Ritual)
  * - Monthly 2027 Vision Board Goal Checkpoints
+ * - Optional Time Capsule Unlock Day
  * Works natively in Apple Calendar, Google Calendar, and Outlook ($0 cost).
  */
 export function downloadMineCalendarIcs(options: {
@@ -27,8 +28,9 @@ export function downloadMineCalendarIcs(options: {
   year: number;
   items: BoardItem[];
   sky?: DailySkySnapshot;
+  timeCapsule?: TimeCapsuleLetter;
 }): void {
-  const { lang, boardTitle, year, items, sky } = options;
+  const { lang, boardTitle, year, items, sky, timeCapsule } = options;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -74,7 +76,17 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  // Monthly goal checkpoints from the user's Vision Board
+  if (timeCapsule?.unlockDate) {
+    pushAllDayEvent(
+      `capsule-${timeCapsule.unlockDate}`,
+      timeCapsule.unlockDate,
+      lang === 'tr' ? `💌 MINE Zaman Kapsülü Açılış Günü — ${boardTitle}` : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
+      lang === 'tr'
+        ? 'Kendine mühürlediğin mektubu açma günü geldi! MINE uygulamasını aç ve balmumu mührü kır.'
+        : 'Today is the day to break the wax seal on your future-self letter inside MINE.'
+    );
+  }
+
   const goalItems = items.filter((i) => i.goalTitle && i.targetMonth);
   for (const item of goalItems) {
     const m = String(Math.max(1, Math.min(12, item.targetMonth || 1))).padStart(2, '0');
@@ -91,7 +103,6 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  // Fallback year-start kickoff if no specific events yet
   if (lines.length <= 5) {
     pushAllDayEvent(
       `kickoff-${year}`,
@@ -110,6 +121,52 @@ export function downloadMineCalendarIcs(options: {
   const a = document.createElement('a');
   a.href = url;
   a.download = `MINE-${year}-Calendar.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Downloads a dedicated single-event .ics reminder for opening the user's sealed Time Capsule.
+ */
+export function downloadTimeCapsuleIcs(
+  capsule: TimeCapsuleLetter,
+  boardTitle: string,
+  lang: Language
+): void {
+  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const summary =
+    lang === 'tr'
+      ? `💌 MINE Zaman Kapsülünü Aç — ${boardTitle}`
+      : `💌 Open Your MINE Time Capsule — ${boardTitle}`;
+  const desc =
+    lang === 'tr'
+      ? 'Mühürlediğin gelecek mektubunu açma günü geldi! MINE panonu aç, gerçekleşen hayallerini kutla ve balmumu mührü kır.'
+      : 'Today is the unlock day for your sealed future-self letter in MINE. Open your board and break the wax seal!';
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MINE Dream to Vision//Time Capsule//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:mine-capsule-${capsule.unlockDate}@mine-dream-to-vision`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART;VALUE=DATE:${formatIcsDate(capsule.unlockDate)}`,
+    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(capsule.unlockDate))}`,
+    `SUMMARY:${escapeIcs(summary)}`,
+    `DESCRIPTION:${escapeIcs(desc)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `MINE-TimeCapsule-${capsule.unlockDate}.ics`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

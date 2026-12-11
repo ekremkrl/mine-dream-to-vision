@@ -34,6 +34,8 @@ export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
 
 export type TextFontFamily = 'serif' | 'sans' | 'handwriting' | 'mono' | 'display';
 
+export type BoardFilterId = 'none' | 'portra' | 'editorial-bw' | 'soft-pastel' | 'cinema';
+
 export interface QuadPoint {
   x: number; // normalized around [0..1] relative to item width
   y: number; // normalized around [0..1] relative to item height
@@ -85,9 +87,21 @@ export interface BoardItem {
   goalCategory?: GoalCategory;
   targetMonth?: number; // 1..12 (2027)
   achieved?: boolean;
+  /** Real-life proof photo & memory when the dream came true (Before/After Story Card) */
+  achievedPhotoSrc?: string;
+  achievedDate?: string; // YYYY-MM-DD
+  achievedNote?: string;
   /** Special flag for the user's own centerpiece portrait ("Final Step") */
   isSelfPortrait?: boolean;
   warmHarmony?: boolean;
+}
+
+export interface TimeCapsuleLetter {
+  message: string;
+  unlockDate: string; // YYYY-MM-DD (default e.g. 2028-01-01)
+  sealedAt: string; // ISO timestamp
+  openedAt?: string; // ISO timestamp once wax seal is opened
+  promises?: string[];
 }
 
 export type MonthlyStepSource = 'board-prep' | 'board-target' | 'board-review' | 'rhythm' | 'custom';
@@ -130,6 +144,8 @@ export interface BoardState {
   year: number;
   updatedAt: string;
   themeId: BoardThemeId;
+  /** Optional analog film harmony filter applied uniformly across all board photos */
+  boardFilter?: BoardFilterId;
   /** Optional custom solid background hex color overriding the selected theme fill */
   customBgColor?: string;
   /** Optional custom background wallpaper image data URL */
@@ -142,6 +158,8 @@ export interface BoardState {
   soundEnabled: boolean;
   sealedAt?: string;
   personalMantra?: string;
+  /** Sealed wax-envelope letter to future self */
+  timeCapsule?: TimeCapsuleLetter;
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
 }

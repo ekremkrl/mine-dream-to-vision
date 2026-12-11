@@ -1,28 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
+  Check,
   Download,
   Film,
   Image as ImageIcon,
   Laptop,
   Smartphone,
   Sparkles,
+  SplitSquareVertical,
   X,
 } from 'lucide-react';
-import type { BoardState, Language } from '../types/board';
+import type { BoardItem, BoardState, Language } from '../types/board';
 import { t } from '../i18n/translations';
 import { renderBoardToDataUrl } from '../utils/geometry';
+import { fileToOptimizedDataUrl } from '../utils/storage';
 import {
+  renderBeforeAfterStoryCard,
   renderBoardToReelsVideo,
   renderWrappedStoryCard,
   type ReelsPacing,
   type ReelsVideoResult,
 } from '../utils/videoExport';
 
-type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped';
+export type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped' | 'before-after';
 
 interface ExportModalProps {
   state: BoardState;
   lang: Language;
+  initialTab?: ExportTab;
+  initialBeforeAfterItemId?: string | null;
+  onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onClose: () => void;
   onDownloaded: (msg?: string) => void;
 }
@@ -30,10 +38,13 @@ interface ExportModalProps {
 export const ExportModal: React.FC<ExportModalProps> = ({
   state,
   lang,
+  initialTab = 'png',
+  initialBeforeAfterItemId = null,
+  onUpdateItem,
   onClose,
   onDownloaded,
 }) => {
-  const [tab, setTab] = useState<ExportTab>('png');
+  const [tab, setTab] = useState<ExportTab>(initialTab);
   const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState<boolean>(true);
@@ -45,8 +56,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [videoResult, setVideoResult] = useState<ReelsVideoResult | null>(null);
   const [videoError, setVideoError] = useState<string>('');
 
-  // 2027 Wrapped Story Card state (derived loading state: tab === 'wrapped' && !wrappedUrl)
+  // 2027 Wrapped Story Card state
   const [wrappedUrl, setWrappedUrl] = useState<string>('');
+
+  // V2.2: Before / After ("Dreamed It -> Lived It") Story Card state
+  const eligibleItems = useMemo(
+    () => state.items.filter((i) => i.type === 'image' && i.src && !i.isSticker),
+    [state.items]
+  );
+  const [selectedBaId, setSelectedBaId] = useState<string>(() => {
+    if (initialBeforeAfterItemId && eligibleItems.some((i) => i.id === initialBeforeAfterItemId)) {
+      return initialBeforeAfterItemId;
+    }
+    const withProof = eligibleItems.find((i) => i.achievedPhotoSrc);
+    if (withProof) return withProof.id;
+    const achieved = eligibleItems.find((i) => i.achieved);
+    if (achieved) return achieved.id;
+    return eligibleItems[0]?.id || '';
+  });
+  const [demoPreviewSrc, setDemoPreviewSrc] = useState<string>('');
+  const [beforeAfterUrl, setBeforeAfterUrl] = useState<string>('');
+  const baFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeBaItem = useMemo(
+    () => eligibleItems.find((i) => i.id === selectedBaId) || eligibleItems[0] || null,
+    [eligibleItems, selectedBaId]
+  );
+
+  const effectiveRealPhoto = activeBaItem?.achievedPhotoSrc || demoPreviewSrc;
 
   useEffect(() => {
     let cancelled = false;
@@ -71,7 +108,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
   }, [videoResult]);
 
-  // Lazy-render 2027 Wrapped Story Card cleanly when user opens the Wrapped tab
+  // Lazy-render 2027 Wrapped Story Card
   useEffect(() => {
     if (tab !== 'wrapped' || wrappedUrl) return;
     let cancelled = false;
@@ -84,6 +121,54 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       cancelled = true;
     };
   }, [tab, wrappedUrl, state, lang]);
+
+  // Render Before / After Story Card whenever selected item or real photo changes
+  useEffect(() => {
+    if (tab !== 'before-after' || !activeBaItem || !effectiveRealPhoto) {
+      return;
+    }
+    let cancelled = false;
+    renderBeforeAfterStoryCard({
+      state,
+      item: activeBaItem,
+      realPhotoSrc: effectiveRealPhoto,
+      lang,
+    })
+      .then((url) => {
+        if (!cancelled) setBeforeAfterUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, activeBaItem, effectiveRealPhoto, state, lang]);
+
+  const handleUploadRealMoment = async (file: File) => {
+    if (!activeBaItem) return;
+    try {
+      const res = await fileToOptimizedDataUrl(file, 1400);
+      setDemoPreviewSrc('');
+      setBeforeAfterUrl('');
+      onUpdateItem(
+        activeBaItem.id,
+        {
+          achieved: true,
+          achievedPhotoSrc: res.dataUrl,
+          achievedDate: activeBaItem.achievedDate || new Date().toISOString().slice(0, 10),
+        },
+        true
+      );
+    } catch {
+      // Ignore invalid image
+    }
+  };
+
+  const handleUseDemoBeforeAfter = () => {
+    if (!activeBaItem) return;
+    const altItem = eligibleItems.find((i) => i.id !== activeBaItem.id && i.src) || activeBaItem;
+    setBeforeAfterUrl('');
+    setDemoPreviewSrc(altItem.src || '');
+  };
 
   const handleGenerateVideo = async (overridePacing?: ReelsPacing) => {
     if (videoRendering) return;
@@ -142,9 +227,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     onDownloaded(t(lang, 'exportWrappedDownloaded'));
   };
 
+  const handleDownloadBeforeAfter = () => {
+    if (!beforeAfterUrl) return;
+    const link = document.createElement('a');
+    link.href = beforeAfterUrl;
+    link.download = `MINE-${state.year}-Dreamed-vs-Lived.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    onDownloaded(t(lang, 'beforeAfterDownloaded'));
+  };
+
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-card" id="export-modal" style={{ maxWidth: 740 }}>
+      <div className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'exportTitle')}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
@@ -153,7 +249,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         <div className="modal-body">
-          {/* V2 Export Mode Tabs */}
+          {/* Export Mode Tabs */}
           <div className="cutout-tabs" role="tablist" style={{ marginBottom: 16 }}>
             <button
               id="export-tab-png"
@@ -201,6 +297,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             >
               <Sparkles size={14} />
               <span>{t(lang, 'exportTabWrapped')}</span>
+            </button>
+
+            <button
+              id="export-tab-before-after"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'before-after'}
+              className={`cutout-tab ${tab === 'before-after' ? 'active' : ''}`}
+              onClick={() => setTab('before-after')}
+            >
+              <SplitSquareVertical size={14} />
+              <span>{t(lang, 'beforeAfterTab')}</span>
             </button>
           </div>
 
@@ -278,14 +386,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video ($0 Local MediaRecorder) */}
+          {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video */}
           {tab === 'video' && (
             <div className="video-export-stage">
               <p className="control-hint" style={{ marginBottom: 12 }}>
                 {t(lang, 'exportVideoDesc')}
               </p>
 
-              {/* Pacing Selector: Fast 8s vs Cinematic 14s */}
               <div className="video-pacing-bar" role="group" aria-label="Video duration">
                 <button
                   id="video-pacing-cinematic"
@@ -370,7 +477,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: 2027 Wrapped Instagram Story Summary Card */}
+          {/* TAB 4: 2027 Wrapped Instagram Story Summary Card (with 2027 Color DNA) */}
           {tab === 'wrapped' && (
             <div className="wrapped-export-stage">
               <p className="control-hint" style={{ marginBottom: 14 }}>
@@ -379,7 +486,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div className="export-preview-stage">
                 {!wrappedUrl ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
-                    {lang === 'tr' ? '2027 Özet Kartı hazırlanıyor...' : 'Crafting your 2027 Story Card...'}
+                    {lang === 'tr' ? '2027 Özet Kartı & Renk DNA’n hazırlanıyor...' : 'Crafting your 2027 Story Card & Color DNA...'}
                   </span>
                 ) : (
                   <img
@@ -391,6 +498,127 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   />
                 )}
               </div>
+            </div>
+          )}
+
+          {/* TAB 5: V2.2 "Dreamed It -> Lived It" Before / After Story Card */}
+          {tab === 'before-after' && (
+            <div className="before-after-stage" id="before-after-panel">
+              <input
+                ref={baFileInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleUploadRealMoment(f);
+                  e.target.value = '';
+                }}
+              />
+
+              <p className="control-hint" style={{ marginBottom: 12 }}>
+                {t(lang, 'beforeAfterDesc')}
+              </p>
+
+              {eligibleItems.length === 0 ? (
+                <div className="video-generator-box">
+                  <p className="control-hint">{t(lang, 'beforeAfterEmptyHint')}</p>
+                </div>
+              ) : (
+                <>
+                  {/* Select which Vision Board visual to compare */}
+                  <div className="ba-item-picker">
+                    {eligibleItems.map((it) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        className={`ba-item-chip ${activeBaItem?.id === it.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setSelectedBaId(it.id);
+                          setDemoPreviewSrc('');
+                          setBeforeAfterUrl('');
+                        }}
+                      >
+                        <img src={it.src} alt="" className="ba-item-chip-thumb" />
+                        <span>{it.goalTitle || it.caption || (lang === 'tr' ? 'Görsel' : 'Visual')}</span>
+                        {(it.achieved || it.achievedPhotoSrc) && (
+                          <Check size={12} strokeWidth={2.6} style={{ color: 'var(--success)' }} />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Upload real photo + inline memory note controls */}
+                  {activeBaItem && (
+                    <div className="ba-controls-bar">
+                      <button
+                        id="btn-ba-upload-real"
+                        type="button"
+                        className="btn-accent"
+                        style={{ height: 36, fontSize: 12.5 }}
+                        onClick={() => baFileInputRef.current?.click()}
+                      >
+                        <Camera size={14} />
+                        <span>
+                          {activeBaItem.achievedPhotoSrc
+                            ? t(lang, 'beforeAfterReplaceBtn')
+                            : t(lang, 'beforeAfterUploadRealBtn')}
+                        </span>
+                      </button>
+
+                      {!activeBaItem.achievedPhotoSrc && (
+                        <button
+                          id="btn-ba-demo-preview"
+                          type="button"
+                          className="btn-secondary"
+                          style={{ height: 36, fontSize: 12.5 }}
+                          onClick={handleUseDemoBeforeAfter}
+                        >
+                          <Sparkles size={13} />
+                          <span>{t(lang, 'beforeAfterDemoBtn')}</span>
+                        </button>
+                      )}
+
+                      <input
+                        id="input-ba-memory-note"
+                        type="text"
+                        className="text-input"
+                        style={{ flex: 1, minWidth: 180, height: 36, padding: '0 11px', fontSize: 12.5 }}
+                        placeholder={t(lang, 'beforeAfterNotePlaceholder')}
+                        value={activeBaItem.achievedNote || ''}
+                        onChange={(e) => {
+                          setBeforeAfterUrl('');
+                          onUpdateItem(activeBaItem.id, { achievedNote: e.target.value }, false);
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Live 1080x1920 Before / After Card Preview */}
+                  <div className="export-preview-stage" style={{ marginTop: 12 }}>
+                    {!effectiveRealPhoto ? (
+                      <div style={{ textAlign: 'center', padding: '32px 20px', maxWidth: 380 }}>
+                        <SplitSquareVertical size={30} strokeWidth={1.4} color="#7D674C" />
+                        <p className="control-hint" style={{ marginTop: 10 }}>
+                          {t(lang, 'beforeAfterEmptyHint')}
+                        </p>
+                      </div>
+                    ) : !beforeAfterUrl ? (
+                      <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
+                        {lang === 'tr' ? 'Önce / Sonra Story kartın hazırlanıyor...' : 'Crafting your Before / After Story card...'}
+                      </span>
+                    ) : (
+                      <img
+                        id="before-after-story-preview"
+                        src={beforeAfterUrl}
+                        alt="Dreamed It vs Lived It Story Card"
+                        className="export-preview-img"
+                        style={{ maxHeight: 390 }}
+                      />
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -436,6 +664,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             >
               <Download size={15} />
               <span>{t(lang, 'exportWrappedDownloadBtn')}</span>
+            </button>
+          )}
+
+          {tab === 'before-after' && (
+            <button
+              id="btn-download-before-after"
+              type="button"
+              className="btn-primary"
+              disabled={!beforeAfterUrl}
+              onClick={handleDownloadBeforeAfter}
+            >
+              <Download size={15} />
+              <span>{t(lang, 'beforeAfterDownloadBtn')}</span>
             </button>
           )}
         </div>
