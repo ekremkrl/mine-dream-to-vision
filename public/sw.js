@@ -1,5 +1,5 @@
 // MINE — Dream to Vision lightweight PWA Service Worker
-const CACHE_NAME = 'mine-v2-1-0-cache';
+const CACHE_NAME = 'mine-v2-1-1-cache';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

@@ -193,18 +193,18 @@ export async function renderBoardToReelsVideo(
 
   // 4-Chapter Story Choreography
   const isCinematic = pacing === 'cinematic';
-  const introDurationMs = isCinematic ? 1900 : 1200;
+  const introDurationMs = isCinematic ? 2000 : 1250;
   const perItemGapMs = isCinematic
-    ? Math.max(850, Math.min(1350, Math.round(7200 / Math.max(1, normalItems.length))))
-    : Math.max(460, Math.min(780, Math.round(4200 / Math.max(1, normalItems.length))));
-  const itemAnimMs = isCinematic ? 920 : 640;
+    ? Math.max(1050, Math.min(1550, Math.round(8400 / Math.max(1, normalItems.length))))
+    : Math.max(540, Math.min(860, Math.round(4500 / Math.max(1, normalItems.length))));
+  const itemAnimMs = isCinematic ? 1020 : 680;
 
   const normalRevealSpanMs =
     normalItems.length > 0 ? (normalItems.length - 1) * perItemGapMs + itemAnimMs : 1200;
-  const selfChapterStartMs = introDurationMs + normalRevealSpanMs + (isCinematic ? 350 : 200);
-  const selfChapterDurMs = selfItems.length > 0 ? (isCinematic ? 2200 : 1450) : 0;
+  const selfChapterStartMs = introDurationMs + normalRevealSpanMs + (isCinematic ? 380 : 220);
+  const selfChapterDurMs = selfItems.length > 0 ? (isCinematic ? 2350 : 1550) : 0;
   const outroStartMs = selfChapterStartMs + selfChapterDurMs;
-  const outroHoldMs = isCinematic ? 2700 : 1850;
+  const outroHoldMs = isCinematic ? 2800 : 1900;
   const totalDurationMs = outroStartMs + outroHoldMs;
   const durationSec = Math.round(totalDurationMs / 1000);
 
@@ -235,22 +235,25 @@ export async function renderBoardToReelsVideo(
     ctx.fillStyle = amb;
     ctx.fillRect(0, 0, outW, outH);
 
-    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header)
-    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 650));
+    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header with airy spacing)
+    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 700));
     const headerLiftP =
-      elapsedMs <= introDurationMs * 0.65
+      elapsedMs <= introDurationMs * 0.62
         ? 0
-        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.65) / (introDurationMs * 0.45)));
+        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.62) / (introDurationMs * 0.45)));
 
-    const titleCenterY = 580 + (122 - 580) * headerLiftP;
-    const eyebrowY = titleCenterY - 52;
     const titleSize = 72 + (46 - 72) * headerLiftP;
+    const titleCenterY = 580 + (132 - 580) * headerLiftP;
+    const eyebrowY = titleCenterY - (titleSize * 0.65 + 26);
+    const subtitleY = titleCenterY + (titleSize * 0.62 + 28);
 
     ctx.save();
     ctx.globalAlpha = introFadeIn;
-    ctx.fillStyle = theme.mutedInk;
-    ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = theme.mutedInk;
+    ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
     ctx.fillText('MINE · DREAM TO VISION', outW / 2, eyebrowY);
 
     ctx.fillStyle = theme.inkColor;
@@ -266,7 +269,7 @@ export async function renderBoardToReelsVideo(
         lang === 'tr'
           ? `${state.year} Hayal Panom · ${ordered.length} Vizyon`
           : `My ${state.year} Vision Board · ${ordered.length} Visuals`;
-      ctx.fillText(subText, outW / 2, titleCenterY + 54);
+      ctx.fillText(subText, outW / 2, subtitleY);
     }
     ctx.restore();
 
@@ -282,6 +285,7 @@ export async function renderBoardToReelsVideo(
 
     let activeCaption: string | null = null;
     let activeCaptionAlpha = 0;
+    let activeCaptionOffsetY = 0;
 
     for (let idx = 0; idx < ordered.length; idx++) {
       const item = ordered[idx];
@@ -289,7 +293,7 @@ export async function renderBoardToReelsVideo(
       const itemStart = isSelf
         ? selfChapterStartMs
         : introDurationMs + idx * perItemGapMs;
-      const dur = isSelf ? Math.min(1300, selfChapterDurMs * 0.65) : itemAnimMs;
+      const dur = isSelf ? Math.min(1350, selfChapterDurMs * 0.65) : itemAnimMs;
 
       if (elapsedMs < itemStart) continue;
 
@@ -298,14 +302,22 @@ export async function renderBoardToReelsVideo(
       const alphaAnim = easeOutCubic(Math.min(1, p * 1.35));
       const yLift = (1 - easeOutCubic(p)) * (isSelf ? 44 : 30);
 
-      // Track currently landing goal caption pill during Chapters 2 & 3
-      const captionWindow = isSelf ? selfChapterDurMs : perItemGapMs * 0.92;
-      const sinceStart = elapsedMs - itemStart;
-      if (sinceStart >= 0 && sinceStart < captionWindow && (item.goalTitle || isSelf)) {
-        const inA = Math.min(1, sinceStart / 260);
-        const outA = Math.min(1, (captionWindow - sinceStart) / 260);
+      // Sync bottom goal caption smoothly to photo glide speed (no harsh pop-up!)
+      const captionDelayMs = isSelf ? 160 : 120;
+      const captionWindow = isSelf
+        ? Math.max(1200, selfChapterDurMs - captionDelayMs - 140)
+        : Math.max(650, perItemGapMs - 40);
+      const captionElapsed = elapsedMs - (itemStart + captionDelayMs);
+      if (captionElapsed >= 0 && captionElapsed < captionWindow && (item.goalTitle || isSelf)) {
+        const fadeInDur = Math.min(captionWindow * 0.45, Math.max(460, dur * 0.65));
+        const fadeOutDur = Math.min(captionWindow * 0.35, 420);
+        const inP = Math.min(1, captionElapsed / fadeInDur);
+        const outP = Math.min(1, (captionWindow - captionElapsed) / fadeOutDur);
+        const easedIn = easeOutCubic(inP);
+        const easedOut = easeInOutQuad(outP);
         activeCaption = item.goalTitle || (lang === 'tr' ? '2027’nin Başrolü' : 'Stepping Into 2027');
-        activeCaptionAlpha = Math.max(0, Math.min(inA, outA));
+        activeCaptionAlpha = Math.max(0, Math.min(easedIn, easedOut));
+        activeCaptionOffsetY = (1 - easedIn) * 18 - (1 - easedOut) * 8;
       }
 
       const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
@@ -446,7 +458,7 @@ export async function renderBoardToReelsVideo(
 
     ctx.restore();
 
-    // Floating Goal Spotlight Pill during Chapters 2 & 3 (before Outro Mantra appears)
+    // Floating Goal Spotlight Pill gliding smoothly in sync with each photo
     if (activeCaption && activeCaptionAlpha > 0.02 && elapsedMs < outroStartMs) {
       ctx.save();
       ctx.globalAlpha = activeCaptionAlpha;
@@ -455,7 +467,7 @@ export async function renderBoardToReelsVideo(
       const pillW = Math.min(outW - 72, ctx.measureText(label).width + 44);
       const pillH = 44;
       const px = (outW - pillW) / 2;
-      const py = outH - 110;
+      const py = outH - 110 + activeCaptionOffsetY;
       ctx.fillStyle = theme.isDark ? 'rgba(248, 244, 236, 0.14)' : 'rgba(24, 24, 27, 0.82)';
       ctx.beginPath();
       ctx.roundRect(px, py, pillW, pillH, 22);
