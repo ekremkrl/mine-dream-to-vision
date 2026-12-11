@@ -386,6 +386,9 @@ export const translations = {
     mockupDeviceTablet: 'Tablet / iPad',
     mockupRatioMismatchHint: 'Mevcut panon farklı oranda. Bu ekrana tam oturması için:',
     mockupAdaptRatioBtn: 'Oranına Uyarla',
+    astroNatalMoonLabel: 'Ay Burcun',
+    astroCitiesTrGroup: 'Türkiye (81 İl)',
+    astroCitiesWorldGroup: 'Dünya Şehirleri',
   },
   en: {
     brandSubtitle: 'Dream to Vision',
@@ -735,6 +738,9 @@ export const translations = {
     mockupDeviceTablet: 'Tablet / iPad',
     mockupRatioMismatchHint: 'Your board is currently in a different ratio. To fit this screen natively:',
     mockupAdaptRatioBtn: 'Adapt Ratio',
+    astroNatalMoonLabel: 'Your Moon Sign',
+    astroCitiesTrGroup: 'Turkey (81 Provinces)',
+    astroCitiesWorldGroup: 'World Cities',
   },
 } as const;
 

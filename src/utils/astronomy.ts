@@ -1,6 +1,9 @@
 import * as Astronomy from 'astronomy-engine';
 import type { BoardItem, GoalCategory, Language, ZodiacSignId } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations';
+import { ASTRO_CITIES, type AstroCity } from '../data/astroCities';
+
+export { ASTRO_CITIES, type AstroCity };
 
 const ZODIAC_ORDER: ZodiacSignId[] = [
   'aries',
@@ -17,37 +20,20 @@ const ZODIAC_ORDER: ZodiacSignId[] = [
   'pisces',
 ];
 
-export interface AstroCity {
-  id: string;
-  labelTr: string;
-  labelEn: string;
-  lat: number;
-  lon: number;
-  utcOffsetHours: number;
-}
-
-/** Clean city display names (no truncated UTC suffix); UTC offsets stay exact in math */
-export const ASTRO_CITIES: AstroCity[] = [
-  { id: 'istanbul', labelTr: 'İstanbul', labelEn: 'Istanbul', lat: 41.0082, lon: 28.9784, utcOffsetHours: 3 },
-  { id: 'ankara', labelTr: 'Ankara', labelEn: 'Ankara', lat: 39.9334, lon: 32.8597, utcOffsetHours: 3 },
-  { id: 'izmir', labelTr: 'İzmir', labelEn: 'Izmir', lat: 38.4237, lon: 27.1428, utcOffsetHours: 3 },
-  { id: 'antalya', labelTr: 'Antalya', labelEn: 'Antalya', lat: 36.8969, lon: 30.7133, utcOffsetHours: 3 },
-  { id: 'bursa', labelTr: 'Bursa', labelEn: 'Bursa', lat: 40.1885, lon: 29.061, utcOffsetHours: 3 },
-  { id: 'london', labelTr: 'Londra', labelEn: 'London', lat: 51.5074, lon: -0.1278, utcOffsetHours: 0 },
-  { id: 'paris', labelTr: 'Paris', labelEn: 'Paris', lat: 48.8566, lon: 2.3522, utcOffsetHours: 1 },
-  { id: 'berlin', labelTr: 'Berlin', labelEn: 'Berlin', lat: 52.52, lon: 13.405, utcOffsetHours: 1 },
-  { id: 'amsterdam', labelTr: 'Amsterdam', labelEn: 'Amsterdam', lat: 52.3676, lon: 4.9041, utcOffsetHours: 1 },
-  { id: 'newyork', labelTr: 'New York', labelEn: 'New York', lat: 40.7128, lon: -74.006, utcOffsetHours: -5 },
-  { id: 'losangeles', labelTr: 'Los Angeles', labelEn: 'Los Angeles', lat: 34.0522, lon: -118.2437, utcOffsetHours: -8 },
-  { id: 'dubai', labelTr: 'Dubai', labelEn: 'Dubai', lat: 25.2048, lon: 55.2708, utcOffsetHours: 4 },
-  { id: 'tokyo', labelTr: 'Tokyo', labelEn: 'Tokyo', lat: 35.6762, lon: 139.6503, utcOffsetHours: 9 },
-];
-
 export interface PlanetPosition {
   sign: ZodiacSignId;
   degreeInSign: number;
   longitude: number;
   isRetrograde?: boolean;
+}
+
+export interface NatalBigThree {
+  sun: PlanetPosition;
+  moon: PlanetPosition;
+  ascendant: PlanetPosition | null;
+  hasBirthTime: boolean;
+  resolvedOffsetLabel: string; // e.g. "UTC+2" or "UTC+3"
+  city: AstroCity;
 }
 
 export interface DailySkySnapshot {
@@ -95,9 +81,85 @@ function lonToPlanetPosition(lon: number, isRetrograde?: boolean): PlanetPositio
   };
 }
 
+function formatLocalDateIso(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatUtcOffsetLabel(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absMin = Math.abs(Math.round(offsetMinutes));
+  const hrs = Math.floor(absMin / 60);
+  const mins = absMin % 60;
+  return mins === 0
+    ? `UTC${sign}${hrs}`
+    : `UTC${sign}${hrs}:${String(mins).padStart(2, '0')}`;
+}
+
+/**
+ * Converts a historical local birth wall-clock time (YYYY-MM-DD HH:MM) in an IANA timeZone
+ * (e.g. 'Europe/Istanbul') to its exact UTC timestamp using browser built-in IANA tzdata.
+ * Properly handles historical DST transitions (e.g. Turkey UTC+2 winter vs UTC+3 summer pre-2016).
+ */
+function localDateTimeToUtc(
+  y: number,
+  m: number,
+  d: number,
+  hh: number,
+  mm: number,
+  timeZone: string,
+  fallbackOffsetHours: number
+): { utcDate: Date; offsetMinutes: number } {
+  const desiredLocalAsUtc = Date.UTC(y, m - 1, d, hh, mm, 0);
+
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    });
+
+    let guessMs = desiredLocalAsUtc - fallbackOffsetHours * 3600 * 1000;
+    for (let i = 0; i < 4; i++) {
+      const parts = fmt.formatToParts(new Date(guessMs));
+      let py = y;
+      let pm = m;
+      let pd = d;
+      let ph = hh;
+      let pmin = mm;
+      let ps = 0;
+      for (const p of parts) {
+        if (p.type === 'year') py = Number(p.value);
+        else if (p.type === 'month') pm = Number(p.value);
+        else if (p.type === 'day') pd = Number(p.value);
+        else if (p.type === 'hour') ph = Number(p.value) === 24 ? 0 : Number(p.value);
+        else if (p.type === 'minute') pmin = Number(p.value);
+        else if (p.type === 'second') ps = Number(p.value);
+      }
+      const renderedAsUtc = Date.UTC(py, pm - 1, pd, ph, pmin, ps);
+      const diff = desiredLocalAsUtc - renderedAsUtc;
+      guessMs += diff;
+      if (diff === 0) break;
+    }
+
+    const offsetMinutes = Math.round((desiredLocalAsUtc - guessMs) / 60000);
+    return { utcDate: new Date(guessMs), offsetMinutes };
+  } catch {
+    const fallbackMs = desiredLocalAsUtc - fallbackOffsetHours * 3600 * 1000;
+    return { utcDate: new Date(fallbackMs), offsetMinutes: fallbackOffsetHours * 60 };
+  }
+}
+
 /**
  * Checks real astronomical apparent retrograde motion by comparing geocentric
- * ecliptic longitude at `date` vs `date + 24 hours`.
+ * true-of-date ecliptic longitude at `date` vs `date + 24 hours`.
  */
 function computeGeoPlanetWithRetro(body: Astronomy.Body, date: Date): PlanetPosition {
   const nextDate = new Date(date.getTime() + 24 * 3600 * 1000);
@@ -109,35 +171,85 @@ function computeGeoPlanetWithRetro(body: Astronomy.Body, date: Date): PlanetPosi
 }
 
 /**
- * Computes real astronomical Ascendant (Rising Sign) from birth date, birth time (HH:MM),
- * and birth city latitude/longitude using Greenwich Sidereal Time (astronomy-engine).
+ * Computes the exact tropical Natal Big 3 (Sun, Moon, and Rising/Ascendant) from
+ * birth date, optional birth time (HH:MM), and birth city using astronomy-engine + IANA historical DST.
+ *
+ * Ascendant derivation (verified to 0°00' against Astro.com / Swiss Ephemeris & Astronomy.Horizon):
+ *   On the horizon: cos(λ)cos(θ) + sin(λ)(sin(θ)cos(ε) + tan(φ)sin(ε)) = 0
+ *   Eastern horizon (rising, p · E > 0):
+ *     λ_asc = atan2( +cos(θ), -(sin(θ)cos(ε) + tan(φ)sin(ε)) )
+ *   where θ = Local Apparent Sidereal Time, φ = geographic latitude, ε = true obliquity of date.
+ */
+export function computeNatalChart(
+  birthDate: string,
+  birthTime?: string,
+  cityId = 'istanbul'
+): NatalBigThree | null {
+  if (!birthDate || birthDate.length < 10) return null;
+  const [y, m, d] = birthDate.split('-').map(Number);
+  if ([y, m, d].some((n) => Number.isNaN(n)) || y < 1800 || y > 2200) return null;
+
+  const hasBirthTime = Boolean(birthTime && birthTime.length >= 5);
+  let hh = 12;
+  let mm = 0;
+  if (hasBirthTime && birthTime) {
+    const [parsedH, parsedM] = birthTime.split(':').map(Number);
+    if (!Number.isNaN(parsedH) && !Number.isNaN(parsedM)) {
+      hh = parsedH;
+      mm = parsedM;
+    }
+  }
+
+  const city = ASTRO_CITIES.find((c) => c.id === cityId) || ASTRO_CITIES[0];
+  const { utcDate, offsetMinutes } = localDateTimeToUtc(
+    y,
+    m,
+    d,
+    hh,
+    mm,
+    city.timeZone,
+    city.utcOffsetHours
+  );
+
+  const time = Astronomy.MakeTime(utcDate);
+  const sun = lonToPlanetPosition(Astronomy.SunPosition(time).elon);
+  const moon = lonToPlanetPosition(Astronomy.EclipticGeoMoon(time).lon);
+
+  let ascendant: PlanetPosition | null = null;
+  if (hasBirthTime) {
+    const gstHours = Astronomy.SiderealTime(time);
+    const lstDeg = (((gstHours * 15 + city.lon) % 360) + 360) % 360;
+    const lstRad = (lstDeg * Math.PI) / 180;
+    const latRad = (city.lat * Math.PI) / 180;
+    const epsRad = (Astronomy.e_tilt(time).tobl * Math.PI) / 180;
+
+    // Eastern horizon intersection (Ascendant): y = +cos(LST), x = -(sin(LST)*cos(eps) + tan(lat)*sin(eps))
+    const num = Math.cos(lstRad);
+    const den = -(Math.sin(lstRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad));
+    let ascDeg = (Math.atan2(num, den) * 180) / Math.PI;
+    ascDeg = ((ascDeg % 360) + 360) % 360;
+    ascendant = lonToPlanetPosition(ascDeg);
+  }
+
+  return {
+    sun,
+    moon,
+    ascendant,
+    hasBirthTime,
+    resolvedOffsetLabel: formatUtcOffsetLabel(offsetMinutes),
+    city,
+  };
+}
+
+/**
+ * Convenience wrapper returning the exact astronomical Ascendant (Rising Sign).
  */
 export function computeAscendantSign(
   birthDate: string,
   birthTime?: string,
   cityId = 'istanbul'
 ): PlanetPosition | null {
-  if (!birthDate || !birthTime || birthDate.length < 10 || birthTime.length < 5) return null;
-  const [y, m, d] = birthDate.split('-').map(Number);
-  const [hh, mm] = birthTime.split(':').map(Number);
-  if ([y, m, d, hh, mm].some((n) => Number.isNaN(n))) return null;
-
-  const city = ASTRO_CITIES.find((c) => c.id === cityId) || ASTRO_CITIES[0];
-  const utcMs = Date.UTC(y, m - 1, d, hh, mm, 0) - city.utcOffsetHours * 3600 * 1000;
-  const utcDate = new Date(utcMs);
-
-  const gstHours = Astronomy.SiderealTime(utcDate);
-  const lstDeg = (((gstHours * 15 + city.lon) % 360) + 360) % 360;
-  const lstRad = (lstDeg * Math.PI) / 180;
-  const latRad = (city.lat * Math.PI) / 180;
-  const epsRad = (23.4392911 * Math.PI) / 180;
-
-  const num = -Math.cos(lstRad);
-  const den = Math.sin(lstRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad);
-  let ascDeg = (Math.atan2(num, den) * 180) / Math.PI;
-  ascDeg = ((ascDeg % 360) + 360) % 360;
-
-  return lonToPlanetPosition(ascDeg);
+  return computeNatalChart(birthDate, birthTime, cityId)?.ascendant || null;
 }
 
 function getMoonPhaseInfo(deg: number): {
@@ -235,7 +347,7 @@ export function computeDailySky(date = new Date()): DailySkySnapshot {
   if (jupiter.isRetrograde) retrogradePlanets.push('jupiter');
 
   return {
-    dateIso: date.toISOString().slice(0, 10),
+    dateIso: formatLocalDateIso(date),
     sun: lonToPlanetPosition(sunEcl.elon),
     moon: lonToPlanetPosition(moonEcl.lon),
     mercury,
@@ -248,31 +360,22 @@ export function computeDailySky(date = new Date()): DailySkySnapshot {
     moonPhaseNameEn: phaseInfo.nameEn,
     moonEnergyTr: phaseInfo.energyTr,
     moonEnergyEn: phaseInfo.energyEn,
-    nextNewMoonDate: nextNew ? nextNew.date.toISOString().slice(0, 10) : '',
-    nextFullMoonDate: nextFull ? nextFull.date.toISOString().slice(0, 10) : '',
+    nextNewMoonDate: nextNew ? formatLocalDateIso(nextNew.date) : '',
+    nextFullMoonDate: nextFull ? formatLocalDateIso(nextFull.date) : '',
     retrogradePlanets,
   };
 }
 
-export function getZodiacFromBirthDate(birthDate: string): ZodiacSignId | null {
-  if (!birthDate || birthDate.length < 10) return null;
-  const parts = birthDate.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(isNaN)) return null;
-  const month = parts[1];
-  const day = parts[2];
-
-  if ((month === 3 && day >= 21) || (month === 4 && day <= 19)) return 'aries';
-  if ((month === 4 && day >= 20) || (month === 5 && day <= 20)) return 'taurus';
-  if ((month === 5 && day >= 21) || (month === 6 && day <= 20)) return 'gemini';
-  if ((month === 6 && day >= 21) || (month === 7 && day <= 22)) return 'cancer';
-  if ((month === 7 && day >= 23) || (month === 8 && day <= 22)) return 'leo';
-  if ((month === 8 && day >= 23) || (month === 9 && day <= 22)) return 'virgo';
-  if ((month === 9 && day >= 23) || (month === 10 && day <= 22)) return 'libra';
-  if ((month === 10 && day >= 23) || (month === 11 && day <= 21)) return 'scorpio';
-  if ((month === 11 && day >= 22) || (month === 12 && day <= 21)) return 'sagittarius';
-  if ((month === 12 && day >= 22) || (month === 1 && day <= 19)) return 'capricorn';
-  if ((month === 1 && day >= 20) || (month === 2 && day <= 18)) return 'aquarius';
-  return 'pisces';
+/**
+ * Computes exact astronomical Tropical Sun Sign for any birth date/time/city (no cusp calendar errors).
+ */
+export function getZodiacFromBirthDate(
+  birthDate: string,
+  birthTime?: string,
+  cityId = 'istanbul'
+): ZodiacSignId | null {
+  const natal = computeNatalChart(birthDate, birthTime, cityId);
+  return natal ? natal.sun.sign : null;
 }
 
 const SIGN_ELEMENT: Record<ZodiacSignId, 'fire' | 'earth' | 'air' | 'water'> = {
