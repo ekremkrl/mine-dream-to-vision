@@ -170,3 +170,90 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
 
   return items;
 }
+
+/**
+ * Built-in starter preset & self-portrait TR <-> EN string pairs.
+ * Used to translate untouched built-in sample/catalog text when the user switches language,
+ * while strictly leaving any custom user-authored text untouched.
+ */
+const BUILT_IN_BILINGUAL_PAIRS: readonly [string, string][] = [
+  ['2027 — Sakin, cesur ve özgür.', '2027 — Calm, bold & free.'],
+  ['Huzurlu yaşam alanı', 'Calm sunlit living'],
+  ['Kendi işimi büyütüyorum', 'Building my dream craft'],
+  ['Kendi yaratıcı projemi ölçeklemek', 'Scale my creative studio'],
+  ['Sabah rutini ve sağlıklı beden', 'Morning movement & energy'],
+  ['İtalya kıyıları, Yaz 2027', 'Amalfi Coast, Summer 2027'],
+  ['Akdeniz sahil yolculuğu', 'Mediterranean summer trip'],
+  ['Finansal özgürlük ve yatırım', 'Financial freedom & calm wealth'],
+  ['2027’nin En İyi Versiyonu', 'My Best 2027 Self'],
+  ["2027'nin En İyi Versiyonu", 'My Best 2027 Self'],
+];
+
+const BUILT_IN_TO_EN = new Map<string, string>(
+  BUILT_IN_BILINGUAL_PAIRS.map(([tr, en]) => [tr, en])
+);
+const BUILT_IN_TO_TR = new Map<string, string>(
+  BUILT_IN_BILINGUAL_PAIRS.map(([tr, en]) => [en, tr])
+);
+
+export function localizeBuiltInText(
+  value: string | undefined,
+  nextLang: 'tr' | 'en',
+  extraLookup?: ReadonlyMap<string, string>
+): string | undefined {
+  if (!value) return value;
+  const trimmed = value.trim();
+  const baseMap = nextLang === 'en' ? BUILT_IN_TO_EN : BUILT_IN_TO_TR;
+  const mapped = baseMap.get(trimmed) ?? extraLookup?.get(trimmed);
+  return mapped ?? value;
+}
+
+export function localizeAutoBoardTitle(title: string, nextLang: 'tr' | 'en'): string {
+  if (nextLang === 'en') {
+    const m = /^Yeni Pano (\d+)$/.exec(title.trim());
+    if (m) return `Vision Board ${m[1]}`;
+  } else {
+    const m = /^Vision Board (\d+)$/.exec(title.trim());
+    if (m) return `Yeni Pano ${m[1]}`;
+  }
+  return title;
+}
+
+export function localizeBuiltInBoardItems(
+  items: BoardItem[],
+  nextLang: 'tr' | 'en',
+  extraPairs?: readonly [string, string][]
+): { items: BoardItem[]; changed: boolean } {
+  let extraLookup: Map<string, string> | undefined;
+  if (extraPairs && extraPairs.length > 0) {
+    extraLookup = new Map<string, string>(
+      extraPairs.map(([tr, en]) => (nextLang === 'en' ? [tr, en] : [en, tr]))
+    );
+  }
+
+  let changed = false;
+  const nextItems = items.map((item) => {
+    const nextGoalTitle = localizeBuiltInText(item.goalTitle, nextLang, extraLookup);
+    const nextCaption = localizeBuiltInText(item.caption, nextLang, extraLookup);
+    const nextText = localizeBuiltInText(item.text, nextLang, extraLookup);
+
+    if (
+      nextGoalTitle === item.goalTitle &&
+      nextCaption === item.caption &&
+      nextText === item.text
+    ) {
+      return item;
+    }
+
+    changed = true;
+    return {
+      ...item,
+      ...(nextGoalTitle !== item.goalTitle ? { goalTitle: nextGoalTitle } : {}),
+      ...(nextCaption !== item.caption ? { caption: nextCaption } : {}),
+      ...(nextText !== item.text ? { text: nextText } : {}),
+    };
+  });
+
+  return { items: changed ? nextItems : items, changed };
+}
+

@@ -13,7 +13,11 @@ import {
   type Language,
   type WorkspaceState,
 } from './types/board';
-import { buildSampleBoardItems } from './data/samples';
+import {
+  buildSampleBoardItems,
+  localizeAutoBoardTitle,
+  localizeBuiltInBoardItems,
+} from './data/samples';
 import { resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
 import type { EditorialSticker } from './data/stickers';
@@ -84,6 +88,7 @@ interface EditorState {
 type EditorAction =
   | { type: 'HYDRATE'; workspace: WorkspaceState }
   | { type: 'UPDATE_BOARD'; updater: (prev: BoardState) => BoardState; recordHistory?: boolean }
+  | { type: 'MAP_BOARDS'; mapper: (board: BoardState) => BoardState }
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'SELECT_BOARD'; boardId: string }
@@ -105,6 +110,36 @@ function clampBoardItems(board: BoardState): BoardState {
     return { ...it, x: pos.x, y: pos.y };
   });
   return changed ? { ...board, items: clampedItems } : board;
+}
+
+function localizeBoardForLanguage(
+  board: BoardState,
+  nextLang: Language,
+  options: { extraPairs?: readonly [string, string][]; alwaysRegeneratePlan?: boolean } = {}
+): BoardState {
+  const { items: nextItems, changed: itemsChanged } = localizeBuiltInBoardItems(
+    board.items,
+    nextLang,
+    options.extraPairs
+  );
+  const nextTitle = localizeAutoBoardTitle(board.title, nextLang);
+  const titleChanged = nextTitle !== board.title;
+  const needsPlan =
+    options.alwaysRegeneratePlan ||
+    itemsChanged ||
+    board.monthlySteps.length === 0 ||
+    board.monthlySteps.some((s) => !s.source);
+
+  if (!itemsChanged && !titleChanged && !needsPlan) return board;
+
+  return {
+    ...board,
+    title: nextTitle,
+    items: nextItems,
+    monthlySteps: needsPlan
+      ? generateMonthlyPlanFromBoard(nextItems, nextLang, board.monthlySteps)
+      : board.monthlySteps,
+  };
 }
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -140,6 +175,23 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return {
         ...state,
         workspace: nextWorkspace,
+      };
+    }
+
+    case 'MAP_BOARDS': {
+      let anyChanged = false;
+      const mappedBoards = state.workspace.boards.map((b) => {
+        const next = action.mapper(b);
+        if (next !== b) anyChanged = true;
+        return next;
+      });
+      if (!anyChanged) return state;
+      return {
+        ...state,
+        workspace: {
+          ...state.workspace,
+          boards: mappedBoards,
+        },
       };
     }
 
@@ -329,11 +381,13 @@ export function App() {
   const latestWorkspaceRef = useRef<WorkspaceState>(workspace);
   const hydratedRef = useRef<boolean>(false);
   const quotaWarnedRef = useRef<boolean>(false);
+  const langRef = useRef<Language>(lang);
 
   useEffect(() => {
     latestWorkspaceRef.current = workspace;
     hydratedRef.current = hydrated;
-  }, [workspace, hydrated]);
+    langRef.current = lang;
+  }, [workspace, hydrated, lang]);
 
   const state: BoardState = getActiveBoard(workspace);
   const selectedItem = state.items.find((i) => i.id === selectedId) || null;
@@ -345,6 +399,22 @@ export function App() {
     },
     []
   );
+
+  // Lazy-load the 120-photo catalog only when needed so initial bundle stays lean
+  const localizeCatalogBoardsAsync = useCallback((targetLang: Language) => {
+    import('./data/inspirationCatalog')
+      .then(({ INSPIRATION_CATALOG }) => {
+        if (langRef.current !== targetLang) return;
+        const catalogPairs = INSPIRATION_CATALOG.map(
+          (p) => [p.titleTr, p.titleEn] as [string, string]
+        );
+        dispatch({
+          type: 'MAP_BOARDS',
+          mapper: (b) => localizeBoardForLanguage(b, targetLang, { extraPairs: catalogPairs }),
+        });
+      })
+      .catch(() => {});
+  }, []);
 
   const triggerToast = useCallback((msg: string) => {
     setToast(msg);
@@ -369,20 +439,19 @@ export function App() {
     loadWorkspaceFromDB()
       .then((saved) => {
         if (saved && saved.boards.length > 0) {
-          const upgradedBoards = saved.boards.map((b) => {
-            const needsPlanUpgrade =
-              b.monthlySteps.length === 0 || b.monthlySteps.some((s) => !s.source);
-            if (!needsPlanUpgrade) return b;
-            return {
-              ...b,
-              monthlySteps: generateMonthlyPlanFromBoard(b.items, initialLang, b.monthlySteps),
-            };
-          });
+          const upgradedBoards = saved.boards.map((b) =>
+            localizeBoardForLanguage(b, initialLang)
+          );
           dispatch({ type: 'HYDRATE', workspace: { ...saved, boards: upgradedBoards } });
+
+          // If any board contains inspiration-gallery items, sync their built-in titles too
+          if (upgradedBoards.some((b) => b.items.some((it) => it.id.startsWith('insp-')))) {
+            localizeCatalogBoardsAsync(initialLang);
+          }
         }
       })
       .finally(() => setHydrated(true));
-  }, []);
+  }, [localizeCatalogBoardsAsync]);
 
   // Debounced Auto-Save to IndexedDB with explicit QuotaExceeded warning
   useEffect(() => {
@@ -1169,11 +1238,16 @@ export function App() {
       <TopBar
         lang={lang}
         onLangChange={(nextLang) => {
+          langRef.current = nextLang;
           setLang(nextLang);
-          updateActiveBoard((prev) => ({
-            ...prev,
-            monthlySteps: generateMonthlyPlanFromBoard(prev.items, nextLang, prev.monthlySteps),
-          }));
+          dispatch({
+            type: 'MAP_BOARDS',
+            mapper: (b) =>
+              localizeBoardForLanguage(b, nextLang, { alwaysRegeneratePlan: true }),
+          });
+          if (workspace.boards.some((b) => b.items.some((it) => Boolean(it.goalTitle)))) {
+            localizeCatalogBoardsAsync(nextLang);
+          }
         }}
         activeTab={activeTab}
         onTabChange={(tab) => {
