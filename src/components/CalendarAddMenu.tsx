@@ -35,8 +35,29 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
   onActionToast,
 }) => {
   const [open, setOpen] = useState(false);
+  const [resolvedAlign, setResolvedAlign] = useState<'left' | 'right'>(align);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const isTr = lang === 'tr';
+
+  const handleToggleOpen = () => {
+    const next = !open;
+    if (next && wrapRef.current && typeof window !== 'undefined') {
+      const rect = wrapRef.current.getBoundingClientRect();
+      const menuW = 296;
+      const fitsRightward = rect.left + menuW <= window.innerWidth - 12;
+      const fitsLeftward = rect.right - menuW >= 12;
+
+      if (align === 'left') {
+        setResolvedAlign(fitsRightward || !fitsLeftward ? 'left' : 'right');
+      } else if (rect.left < window.innerWidth * 0.5 && fitsRightward) {
+        // Button sits on the left column (e.g. Monthly Plan / Sky header): align flush-left
+        setResolvedAlign('left');
+      } else {
+        setResolvedAlign(fitsLeftward || !fitsRightward ? 'right' : 'left');
+      }
+    }
+    setOpen(next);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +115,7 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
         className={`btn-secondary cal-menu-trigger ${open ? 'active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={handleToggleOpen}
       >
         <CalendarPlus size={14} strokeWidth={1.8} />
         <span>{label || (isTr ? 'Takvime Ekle' : 'Add to Calendar')}</span>
@@ -104,7 +125,7 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
       {open && (
         <div
           id={`${id}-popover`}
-          className={`cal-menu-popover ${align === 'left' ? 'align-left' : 'align-right'}`}
+          className={`cal-menu-popover ${resolvedAlign === 'left' ? 'align-left' : 'align-right'}`}
           role="menu"
         >
           <a
