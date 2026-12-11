@@ -449,6 +449,10 @@ export const translations = {
     shapeFramingHint: 'Fotoğrafı şeklin içinde sürükleyerek gezdir, kaydırıcı veya tekerlekle yakınlaştır.',
     shapeZoomLabel: 'Yakınlaştır',
     shapeResetFrameBtn: 'Ortala',
+    guideBtnTitle: 'Nasıl Kullanılır? (Rehber)',
+    guideMobileBtn: 'Nasıl Kullanılır? (Rehber)',
+    emptyGuideCta: 'MINE Rehberi — Tüm özellikleri 30 saniyede keşfet',
+    shareLinkCopiedToast: 'MINE bağlantısı panoya kopyalandı — arkadaşlarınla paylaşabilirsin!',
   },
   en: {
     brandSubtitle: 'Dream to Vision',
@@ -861,6 +865,10 @@ export const translations = {
     shapeFramingHint: 'Drag the photo directly inside the shape to reframe; use slider or wheel to zoom.',
     shapeZoomLabel: 'Zoom',
     shapeResetFrameBtn: 'Center',
+    guideBtnTitle: 'How It Works (Guide)',
+    guideMobileBtn: 'How It Works (Guide)',
+    emptyGuideCta: 'MINE Guide — Discover every tool in 30 seconds',
+    shareLinkCopiedToast: 'MINE link copied — ready to share with friends!',
   },
 } as const;
 

@@ -64,6 +64,9 @@ const ExportModal = lazy(() =>
 const MindMovieModal = lazy(() =>
   import('./components/MindMovieModal').then((m) => ({ default: m.MindMovieModal }))
 );
+const GuideModal = lazy(() =>
+  import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
+);
 
 const MAX_HISTORY_STEPS = 30;
 
@@ -312,6 +315,7 @@ export function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -584,6 +588,7 @@ export function App() {
         setShowGallery(false);
         setShowBoardsModal(false);
         setShowMindMovie(false);
+        setShowGuide(false);
         setShowCutout(false);
         setShowSelfFinale(false);
         setShowGoalModal(false);
@@ -1128,6 +1133,31 @@ export function App() {
     }
   };
 
+  const handleShareApp = async () => {
+    const shareUrl = window.location.origin + window.location.pathname;
+    const shareTitle = 'MINE — Dream to Vision';
+    const shareText =
+      lang === 'tr'
+        ? '2027 vizyon panomu MINE ile hazırladım — %100 ücretsiz ve cihaz içi Vision Board stüdyosu:'
+        : 'Build your 2027 vision board with MINE — 100% free & private Vision Board Studio:';
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      triggerToast(t(lang, 'shareLinkCopiedToast'));
+    } catch {
+      triggerToast(shareUrl);
+    }
+  };
+
   const lazyFallback = (
     <div className="lazy-loading-pill" role="status" aria-live="polite">
       {lang === 'tr' ? 'Yükleniyor...' : 'Loading...'}
@@ -1156,6 +1186,7 @@ export function App() {
         items={state.items}
         hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
         onOpenBoards={() => setShowBoardsModal(true)}
+        onOpenGuide={() => setShowGuide(true)}
         onOpenMindMovie={() => setShowMindMovie(true)}
         themeId={state.themeId}
         boardFilter={state.boardFilter || 'none'}
@@ -1240,6 +1271,7 @@ export function App() {
             onDropFiles={addUploadedFiles}
             onTriggerUpload={() => fileInputRef.current?.click()}
             onLoadSampleBoard={handleLoadFullSampleBoard}
+            onOpenGuide={() => setShowGuide(true)}
           />
 
           <FloatingToolbar
@@ -1466,6 +1498,23 @@ export function App() {
             onDownloaded={(customMsg) => {
               triggerToast(customMsg || t(lang, 'exportSuccessToast'));
             }}
+          />
+        </Suspense>
+      )}
+
+      {showGuide && (
+        <Suspense fallback={null}>
+          <GuideModal
+            lang={lang}
+            hasItems={state.items.length > 0}
+            onClose={() => setShowGuide(false)}
+            onNavigateTab={(tab) => {
+              setActiveTab(tab);
+              setWarpMode(false);
+              setFlippedId(null);
+            }}
+            onLoadSampleBoard={handleLoadFullSampleBoard}
+            onShareApp={handleShareApp}
           />
         </Suspense>
       )}

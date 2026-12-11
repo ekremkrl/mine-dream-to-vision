@@ -150,6 +150,7 @@ interface BoardCanvasProps {
   onDropFiles: (files: FileList) => void;
   onTriggerUpload: () => void;
   onLoadSampleBoard: () => void;
+  onOpenGuide: () => void;
 }
 
 export const BoardCanvas: React.FC<BoardCanvasProps> = ({
@@ -168,6 +169,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onDropFiles,
   onTriggerUpload,
   onLoadSampleBoard,
+  onOpenGuide,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -1271,6 +1273,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 <span>{t(lang, 'emptySampleCta')}</span>
               </button>
             </div>
+            <button
+              id="empty-guide-btn"
+              type="button"
+              className="empty-guide-link"
+              onClick={onOpenGuide}
+            >
+              <span>✦ {t(lang, 'emptyGuideCta')} →</span>
+            </button>
           </div>
         </div>
       )}

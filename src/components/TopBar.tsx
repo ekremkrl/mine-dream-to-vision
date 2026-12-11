@@ -4,6 +4,7 @@ import {
   Download,
   Feather,
   FolderKanban,
+  HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
   MoonStar,
@@ -43,6 +44,7 @@ interface TopBarProps {
   items: BoardItem[];
   hasSealedCapsule: boolean;
   onOpenBoards: () => void;
+  onOpenGuide: () => void;
   onOpenMindMovie: () => void;
   themeId: BoardThemeId;
   boardFilter: BoardFilterId;
@@ -78,6 +80,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   items,
   hasSealedCapsule,
   onOpenBoards,
+  onOpenGuide,
   onOpenMindMovie,
   themeId,
   boardFilter,
@@ -205,6 +208,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             <FolderKanban size={14} strokeWidth={1.8} />
             <span className="boards-chip-title">{boardTitle}</span>
             {boardCount > 1 && <span className="boards-chip-count">{boardCount}</span>}
+          </button>
+
+          <button
+            id="btn-open-guide"
+            type="button"
+            className="guide-chip-btn"
+            onClick={onOpenGuide}
+            title={t(lang, 'guideBtnTitle')}
+            aria-label={t(lang, 'guideBtnTitle')}
+          >
+            <HelpCircle size={15} strokeWidth={1.85} />
           </button>
         </div>
 
@@ -702,6 +716,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                     >
                       <Play size={13} />
                       <span>{t(lang, 'mindMovieBtn')}</span>
+                    </button>
+
+                    <button
+                      id="mobile-btn-guide"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ width: '100%', height: 34, fontSize: 12 }}
+                      onClick={() => {
+                        setShowMobileSettings(false);
+                        onOpenGuide();
+                      }}
+                    >
+                      <HelpCircle size={13} />
+                      <span>{t(lang, 'guideMobileBtn')}</span>
                     </button>
                   </div>
                 )}
