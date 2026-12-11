@@ -6188,4 +6188,175 @@ body.studio-scroll-lock {
   overscroll-behavior: contain;
 }
 
+/* ==========================================================================
+   V2.9 — Direct Pinterest Pin & Public Board Importer
+   ========================================================================== */
+
+.pinterest-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e60023;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.inspiration-pill-pinterest.active .pinterest-dot {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+
+.pinterest-tab-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pinterest-import-panel {
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, #faf6ed 0%, #f5efe4 100%);
+  border: 1px solid rgba(140, 109, 70, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pinterest-import-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pinterest-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(230, 0, 35, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-primary);
+}
+
+.pinterest-import-head h3 {
+  margin: 4px 0 0;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink-primary);
+}
+
+.pinterest-import-head p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.52;
+  color: var(--ink-secondary);
+}
+
+.pinterest-import-form {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pinterest-import-form .text-input {
+  flex: 1 1 280px;
+  min-width: 0;
+  height: 40px;
+  background: var(--bg-surface);
+}
+
+.pinterest-import-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pinterest-import-actions > button {
+  height: 40px;
+}
+
+.pinterest-format-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.pinterest-format-chips code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.pinterest-result-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+}
+
+.pinterest-result-bar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pinterest-result-bar strong {
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.pinterest-result-bar span {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.pinterest-spin {
+  animation: mineSpin 900ms linear infinite;
+}
+
+@keyframes mineSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .pinterest-import-panel {
+    padding: 14px;
+  }
+
+  .pinterest-import-actions {
+    width: 100%;
+  }
+
+  .pinterest-import-actions > button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+
 

@@ -170,8 +170,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Kompozisyonunu Kur' : 'Compose Your Board'}</strong>
                   <p>
                     {isTr
-                      ? 'Fotoğraflarını yükle, panodan Ctrl+V ile yapıştır veya 115+ seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi kendi estetiğine göre işle.'
-                      : 'Upload photos, paste via Ctrl+V, or curate from 115+ editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and on-device background removal.'}
+                      ? 'Fotoğraflarını yükle, Pinterest Pin/Pano linkinden doğrudan çek, Ctrl+V ile yapıştır veya 115+ seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi işle.'
+                      : 'Upload photos, import directly from Pinterest Pins & public Boards, paste via Ctrl+V, or curate from 115+ editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and background removal.'}
                   </p>
                 </div>
 

@@ -1,5 +1,15 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Check, ClipboardPaste, Link2, Plus, Search, Sparkles, Sticker, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ClipboardPaste,
+  Link2,
+  Loader2,
+  Plus,
+  Search,
+  Sparkles,
+  Sticker,
+  X,
+} from 'lucide-react';
 import type { Language } from '../types/board';
 import {
   INSPIRATION_CATALOG,
@@ -14,20 +24,28 @@ import {
 } from '../data/stickers';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { loadImage } from '../utils/storage';
+import {
+  PinterestError,
+  buildCorsSafeProxyUrl,
+  fetchPinterestTarget,
+  parsePinterestUrl,
+  type PinterestFetchResult,
+  type PinterestPinItem,
+} from '../utils/pinterest';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
-type GalleryCollectionOrStickers = InspirationCollectionId | 'stickers';
+type GalleryCollectionTab = InspirationCollectionId | 'pinterest' | 'stickers';
 
 function hostMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
 /**
- * Resolves user-pasted URLs smartly & securely:
+ * Resolves user-pasted non-Pinterest URLs smartly & securely:
  * - Enforces strict `https:` protocol whitelist (blocks data:image/svg+xml, javascript:, http:, blob:)
  * - Extracts `imgurl` param from Google Images redirect URLs (also verified https:)
  * - Converts Pexels photo page links directly into fast Pexels CDN image links
- * - Detects search/social HTML pages (Google Search, Pinterest, Instagram, Bing) via exact host checks
+ * - Detects non-image search/social HTML pages (Google Search, Instagram, Bing) via exact host checks
  */
 function resolveSmartImageUrl(
   raw: string
@@ -67,10 +85,8 @@ function resolveSmartImageUrl(
 
     // Common non-image HTML search / social pages users accidentally copy from the address bar
     const isGoogleHost = /^(www\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
-    const isPinterestHost = /^(www\.)?pinterest\.[a-z]{2,3}(\.[a-z]{2})?$/.test(host);
     if (
       (isGoogleHost && (parsed.pathname.startsWith('/search') || parsed.pathname.startsWith('/url'))) ||
-      (isPinterestHost && parsed.pathname.startsWith('/pin')) ||
       (hostMatches(host, 'instagram.com') && !parsed.pathname.match(/\.(jpe?g|png|webp)$/i)) ||
       (hostMatches(host, 'bing.com') && parsed.pathname.includes('/images/search'))
     ) {
@@ -83,18 +99,47 @@ function resolveSmartImageUrl(
   }
 }
 
+function formatPinterestError(err: unknown, lang: Language): string {
+  const isTr = lang === 'tr';
+  if (err instanceof PinterestError) {
+    switch (err.code) {
+      case 'SHORTLINK_UNRESOLVED':
+        return isTr
+          ? 'pin.it kısa linki çözülemedi — Pin’i tarayıcıda açıp pinterest.com/pin/... adresini veya herkese açık pano linkini yapıştırabilirsin.'
+          : 'Could not expand that pin.it short link — open the Pin in your browser and paste the full pinterest.com/pin/... or public board URL.';
+      case 'NOT_FOUND_OR_PRIVATE':
+        return isTr
+          ? 'Pin veya pano bulunamadı ya da gizli. Gizli panolar dışarıdan çekilemez — panonun herkese açık olduğundan emin ol.'
+          : 'Pin or board not found (or set to Secret). Secret boards cannot be fetched externally — switch the board to public or paste a public Pin link.';
+      case 'NETWORK_TIMEOUT':
+        return isTr
+          ? 'Pinterest şu an yanıt vermedi — birkaç saniye sonra tekrar dene.'
+          : 'Pinterest took too long to respond — please try again in a moment.';
+      default:
+        break;
+    }
+  }
+  return isTr
+    ? 'Geçerli bir Pinterest Pin (pinterest.com/pin/...), herkese açık Pano (pinterest.com/kullanıcı/pano/) veya pin.it linki yapıştır.'
+    : 'Paste a valid Pinterest Pin (pinterest.com/pin/...), public Board (pinterest.com/user/board/), or pin.it URL.';
+}
+
 interface InspirationModalProps {
   lang: Language;
+  initialPinterestUrl?: string | null;
+  onInitialPinterestHandled?: () => void;
   onClose: () => void;
   onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
   onAddSticker: (sticker: EditorialSticker, dataUrl: string) => void;
-  onAddCustomUrl: (url: string, aspect: number) => void;
+  onAddCustomUrl: (url: string, aspect: number, title?: string) => void;
   onAddFiles: (files: File[]) => void;
   onLoadFullPreset: () => void;
 }
 
 export const InspirationModal: React.FC<InspirationModalProps> = ({
   lang,
+  initialPinterestUrl,
+  onInitialPinterestHandled,
   onClose,
   onAddPhoto,
   onAddSticker,
@@ -102,7 +147,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   onAddFiles,
   onLoadFullPreset,
 }) => {
-  const [collection, setCollection] = useState<GalleryCollectionOrStickers>('all');
+  const isTr = lang === 'tr';
+  const [collection, setCollection] = useState<GalleryCollectionTab>(
+    initialPinterestUrl ? 'pinterest' : 'all'
+  );
   const [query, setQuery] = useState('');
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
@@ -116,6 +164,14 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [urlLoading, setUrlLoading] = useState(false);
   const [urlError, setUrlError] = useState('');
 
+  // Dedicated Pinterest Pin / Board / Profile Importer state
+  const [pinInput, setPinInput] = useState(initialPinterestUrl || '');
+  const [pinLoading, setPinLoading] = useState(false);
+  const [pinError, setPinError] = useState('');
+  const [pinResult, setPinResult] = useState<PinterestFetchResult | null>(null);
+  const [addingPinId, setAddingPinId] = useState<string | null>(null);
+  const autoFetchedInitialRef = useRef<string | null>(null);
+
   const collectionCounts = useMemo(() => {
     const counts: Record<string, number> = { all: 0, stickers: EDITORIAL_STICKERS.length };
     for (const item of INSPIRATION_CATALOG) {
@@ -127,7 +183,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   }, [brokenIds]);
 
   const filteredPhotos = useMemo(() => {
-    if (collection === 'stickers') return [];
+    if (collection === 'stickers' || collection === 'pinterest') return [];
     const q = query.trim().toLowerCase();
     return INSPIRATION_CATALOG.filter((item) => {
       if (brokenIds[item.id]) return false;
@@ -146,12 +202,27 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     );
   }, [collection, query]);
 
+  const filteredPinterestPins = useMemo(() => {
+    if (!pinResult) return [];
+    const q = query.trim().toLowerCase();
+    return pinResult.pins.filter((pin) => {
+      if (brokenIds[`pin-${pin.id}`]) return false;
+      if (!q) return true;
+      return pin.title.toLowerCase().includes(q);
+    });
+  }, [pinResult, query, brokenIds]);
+
   const totalAddedThisSession = useMemo(
     () => Object.values(addedIds).reduce((sum, n) => sum + n, 0),
     [addedIds]
   );
 
-  const visibleCount = collection === 'stickers' ? filteredStickers.length : filteredPhotos.length;
+  const visibleCount =
+    collection === 'stickers'
+      ? filteredStickers.length
+      : collection === 'pinterest'
+      ? filteredPinterestPins.length
+      : filteredPhotos.length;
 
   const handlePickPhoto = (photo: InspirationPhoto) => {
     const measuredAspect = loadedAspects[photo.id] || photo.aspect;
@@ -163,6 +234,102 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     const url = getStickerDataUrl(sticker, lang);
     onAddSticker(sticker, url);
     setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
+  };
+
+  /** Loads a Pinterest pin CORS-cleanly (upgraded 736x -> fallback 564x) and adds it to the board */
+  const handlePickPinterestPin = async (pin: PinterestPinItem) => {
+    if (addingPinId === pin.id) return;
+    setAddingPinId(pin.id);
+    setPinError('');
+    try {
+      let chosenUrl = pin.fullUrl;
+      let aspect = loadedAspects[`pin-${pin.id}`] || pin.aspect;
+      try {
+        const img = await loadImage(pin.fullUrl);
+        aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+      } catch {
+        const fallbackImg = await loadImage(pin.fallbackUrl);
+        chosenUrl = pin.fallbackUrl;
+        aspect =
+          (fallbackImg.naturalWidth || fallbackImg.width || 1) /
+          Math.max(1, fallbackImg.naturalHeight || fallbackImg.height || 1);
+      }
+      onAddCustomUrl(chosenUrl, aspect, pin.title || undefined);
+      setAddedIds((prev) => ({ ...prev, [`pin-${pin.id}`]: (prev[`pin-${pin.id}`] || 0) + 1 }));
+    } catch {
+      setPinError(
+        isTr
+          ? 'Bu Pinterest görseli yüklenemedi — farklı bir pin deneyebilir veya görseli kopyalayıp yapıştırabilirsin.'
+          : 'Could not load this Pinterest image — try another pin or copy-paste the image directly.'
+      );
+    } finally {
+      setAddingPinId(null);
+    }
+  };
+
+  const runPinterestFetch = useCallback(
+    async (rawInput: string) => {
+      const trimmed = rawInput.trim();
+      if (!trimmed) return;
+      setPinError('');
+      const target = parsePinterestUrl(trimmed);
+      if (!target) {
+        setPinError(formatPinterestError(new PinterestError('INVALID_URL', 'Invalid URL'), lang));
+        return;
+      }
+
+      setPinLoading(true);
+      try {
+        const result = await fetchPinterestTarget(target);
+        setPinResult(result);
+      } catch (err) {
+        setPinResult(null);
+        setPinError(formatPinterestError(err, lang));
+      } finally {
+        setPinLoading(false);
+      }
+    },
+    [lang]
+  );
+
+  useEffect(() => {
+    if (!initialPinterestUrl) return;
+    if (autoFetchedInitialRef.current === initialPinterestUrl) return;
+    autoFetchedInitialRef.current = initialPinterestUrl;
+    setCollection('pinterest');
+    setPinInput(initialPinterestUrl);
+    void runPinterestFetch(initialPinterestUrl);
+    onInitialPinterestHandled?.();
+  }, [initialPinterestUrl, onInitialPinterestHandled, runPinterestFetch]);
+
+  const handlePinterestFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runPinterestFetch(pinInput);
+  };
+
+  const handlePastePinterestUrl = async () => {
+    setPinError('');
+    try {
+      if (navigator.clipboard && 'readText' in navigator.clipboard) {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (text) {
+          setPinInput(text);
+          await runPinterestFetch(text);
+          return;
+        }
+      }
+      setPinError(
+        isTr
+          ? 'Panoda link bulunamadı — Pinterest’te “Bağlantıyı Kopyala” dedikten sonra buraya yapıştır.'
+          : 'No link in clipboard — tap “Copy Link” in Pinterest and paste it here.'
+      );
+    } catch {
+      setPinError(
+        isTr
+          ? 'Pano izni verilemedi — linki doğrudan kutuya yapıştırabilirsin (Ctrl+V).'
+          : 'Clipboard access blocked — paste your Pinterest link directly into the box.'
+      );
+    }
   };
 
   const handlePasteFromClipboard = async () => {
@@ -201,6 +368,46 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     if (!trimmed) return;
     setUrlError('');
 
+    // 1. Smart Pinterest auto-handling right from the quick URL bar!
+    const pinTarget = parsePinterestUrl(trimmed);
+    if (pinTarget) {
+      if (pinTarget.kind === 'board' || pinTarget.kind === 'user') {
+        setShowUrlBar(false);
+        setCollection('pinterest');
+        setPinInput(trimmed);
+        void runPinterestFetch(trimmed);
+        return;
+      }
+
+      setUrlLoading(true);
+      try {
+        const result = await fetchPinterestTarget(pinTarget);
+        const firstPin = result.pins[0];
+        if (!firstPin) throw new Error('No pin returned');
+        let chosenUrl = firstPin.fullUrl;
+        let aspect = firstPin.aspect;
+        try {
+          const img = await loadImage(firstPin.fullUrl);
+          aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+        } catch {
+          const fallbackImg = await loadImage(firstPin.fallbackUrl);
+          chosenUrl = firstPin.fallbackUrl;
+          aspect =
+            (fallbackImg.naturalWidth || fallbackImg.width || 1) /
+            Math.max(1, fallbackImg.naturalHeight || fallbackImg.height || 1);
+        }
+        onAddCustomUrl(chosenUrl, aspect, firstPin.title || undefined);
+        setCustomUrl('');
+        setShowUrlBar(false);
+      } catch (err) {
+        setUrlError(formatPinterestError(err, lang));
+      } finally {
+        setUrlLoading(false);
+      }
+      return;
+    }
+
+    // 2. Standard HTTPS image URLs + automatic CORS proxy fallback
     const resolved = resolveSmartImageUrl(trimmed);
     if (resolved.kind === 'invalid') {
       setUrlError(t(lang, 'galleryUrlInvalid'));
@@ -213,10 +420,19 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
     setUrlLoading(true);
     try {
-      const img = await loadImage(resolved.url);
+      let finalUrl = resolved.url;
+      let img: HTMLImageElement;
+      try {
+        img = await loadImage(resolved.url);
+      } catch {
+        // Retry once via CORS-open wsrv.nl so Canvas export & cutouts work on non-CORS hosts
+        const proxied = buildCorsSafeProxyUrl(resolved.url, 1200);
+        img = await loadImage(proxied);
+        finalUrl = proxied;
+      }
       const aspect =
         (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
-      onAddCustomUrl(resolved.url, aspect);
+      onAddCustomUrl(finalUrl, aspect);
       setCustomUrl('');
       setShowUrlBar(false);
     } catch {
@@ -240,7 +456,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             <h2 className="modal-title">
               {t(lang, 'galleryTitle')}
               <span className="inspiration-count-badge">
-                {visibleCount} {collection === 'stickers' ? t(lang, 'stickersCountLabel') : t(lang, 'galleryResultsCount')}
+                {collection === 'pinterest'
+                  ? pinResult
+                    ? `${visibleCount} ${isTr ? 'pin' : 'pins'}`
+                    : 'Pinterest'
+                  : `${visibleCount} ${collection === 'stickers' ? t(lang, 'stickersCountLabel') : t(lang, 'galleryResultsCount')}`}
               </span>
             </h2>
             <p className="control-hint" style={{ marginTop: 3 }}>
@@ -267,7 +487,13 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 id="inspiration-search-input"
                 type="text"
                 className="inspiration-search-input"
-                placeholder={t(lang, 'gallerySearchPlaceholder')}
+                placeholder={
+                  collection === 'pinterest'
+                    ? isTr
+                      ? 'Çekilen pinler içinde filtrele...'
+                      : 'Filter fetched pins...'
+                    : t(lang, 'gallerySearchPlaceholder')
+                }
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -298,7 +524,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
               <input
                 id="inspiration-custom-url-input"
-                type="url"
+                type="text"
                 className="text-input"
                 placeholder={t(lang, 'galleryCustomUrlPlaceholder')}
                 value={customUrl}
@@ -329,7 +555,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 className="btn-primary"
                 disabled={urlLoading || !customUrl.trim()}
               >
-                <Plus size={14} />
+                {urlLoading ? <Loader2 size={14} className="pinterest-spin" /> : <Plus size={14} />}
                 <span>{t(lang, 'galleryCustomUrlAdd')}</span>
               </button>
               <button
@@ -346,21 +572,40 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
           )}
 
           <div className="inspiration-pills" role="tablist" aria-label="Inspiration categories">
-            {INSPIRATION_COLLECTIONS.map((col) => {
+            {INSPIRATION_COLLECTIONS.map((col, idx) => {
               const count = collectionCounts[col.id] || 0;
               return (
-                <button
-                  key={col.id}
-                  id={`gallery-cat-${col.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={collection === col.id}
-                  className={`inspiration-pill ${collection === col.id ? 'active' : ''}`}
-                  onClick={() => setCollection(col.id)}
-                >
-                  <span>{lang === 'tr' ? col.labelTr : col.labelEn}</span>
-                  <span className="inspiration-pill-count">{count}</span>
-                </button>
+                <React.Fragment key={col.id}>
+                  <button
+                    id={`gallery-cat-${col.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={collection === col.id}
+                    className={`inspiration-pill ${collection === col.id ? 'active' : ''}`}
+                    onClick={() => setCollection(col.id)}
+                  >
+                    <span>{isTr ? col.labelTr : col.labelEn}</span>
+                    <span className="inspiration-pill-count">{count}</span>
+                  </button>
+
+                  {/* Put Pinterest right after "All" so users discover it effortlessly! */}
+                  {idx === 0 && (
+                    <button
+                      id="gallery-cat-pinterest"
+                      type="button"
+                      role="tab"
+                      aria-selected={collection === 'pinterest'}
+                      className={`inspiration-pill inspiration-pill-pinterest ${collection === 'pinterest' ? 'active' : ''}`}
+                      onClick={() => setCollection('pinterest')}
+                    >
+                      <span className="pinterest-dot" aria-hidden="true" />
+                      <span>Pinterest</span>
+                      {pinResult && (
+                        <span className="inspiration-pill-count">{pinResult.pins.length}</span>
+                      )}
+                    </button>
+                  )}
+                </React.Fragment>
               );
             })}
 
@@ -379,13 +624,186 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
           </div>
         </div>
 
-        {/* Curated Photo or Sticker Grid */}
+        {/* Main Content: Curated Gallery / Pinterest Importer / Stickers */}
         <div className="modal-body inspiration-grid-scroll">
-          {collection === 'stickers' ? (
+          {collection === 'pinterest' ? (
+            <div className="pinterest-tab-stage" id="pinterest-importer-stage">
+              <div className="pinterest-import-panel">
+                <div className="pinterest-import-head">
+                  <span className="pinterest-badge">
+                    <span className="pinterest-dot" aria-hidden="true" />
+                    <span>Pinterest</span>
+                  </span>
+                  <h3>
+                    {isTr
+                      ? 'Pinterest’ten Doğrudan Görsel Çek'
+                      : 'Import Directly from Pinterest'}
+                  </h3>
+                  <p>
+                    {isTr
+                      ? 'Tek bir Pin linki veya herkese açık bir Pinterest panosu yapıştır — görselleri yüksek çözünürlükte stüdyona çekip tek tıkla panona ekle.'
+                      : 'Paste any public Pin URL or Pinterest Board URL — pull up to 50 high-resolution pins directly into your MINE studio.'}
+                  </p>
+                </div>
+
+                <form className="pinterest-import-form" onSubmit={handlePinterestFormSubmit}>
+                  <input
+                    id="pinterest-url-input"
+                    type="text"
+                    className="text-input"
+                    placeholder={
+                      isTr
+                        ? 'https://tr.pinterest.com/pin/... veya https://pinterest.com/kullanıcı/pano/'
+                        : 'https://www.pinterest.com/pin/... or https://www.pinterest.com/user/board/'
+                    }
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value);
+                      setPinError('');
+                    }}
+                    required
+                  />
+                  <div className="pinterest-import-actions">
+                    <button
+                      id="btn-paste-pinterest-url"
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handlePastePinterestUrl}
+                      disabled={pinLoading}
+                    >
+                      <ClipboardPaste size={14} />
+                      <span>{isTr ? 'Yapıştır' : 'Paste'}</span>
+                    </button>
+                    <button
+                      id="btn-fetch-pinterest"
+                      type="submit"
+                      className="btn-primary"
+                      disabled={pinLoading || !pinInput.trim()}
+                    >
+                      {pinLoading ? (
+                        <Loader2 size={14} className="pinterest-spin" />
+                      ) : (
+                        <Link2 size={14} />
+                      )}
+                      <span>
+                        {pinLoading
+                          ? isTr
+                            ? 'Çekiliyor...'
+                            : 'Fetching...'
+                          : isTr
+                          ? 'Görselleri Çek'
+                          : 'Fetch Pins'}
+                      </span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="pinterest-format-chips">
+                  <span>{isTr ? 'Desteklenenler:' : 'Supported:'}</span>
+                  <code>pinterest.com/pin/…</code>
+                  <code>pinterest.com/kullanıcı/pano/</code>
+                  <code>pin.it/…</code>
+                  <code>i.pinimg.com/…</code>
+                </div>
+
+                {pinError && (
+                  <p className="inspiration-url-error" id="pinterest-error-msg" style={{ marginTop: 2 }}>
+                    {pinError}
+                  </p>
+                )}
+              </div>
+
+              {pinResult && (
+                <>
+                  <div className="pinterest-result-bar" id="pinterest-result-bar">
+                    <div>
+                      <strong>{pinResult.sourceTitle}</strong>
+                      <span>
+                        {isTr
+                          ? `${filteredPinterestPins.length} görsel hazır — eklemek istediklerine dokun`
+                          : `${filteredPinterestPins.length} images ready — tap any pin to add to your board`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ height: 30, fontSize: 12 }}
+                      onClick={() => {
+                        setPinResult(null);
+                        setPinInput('');
+                        setPinError('');
+                      }}
+                    >
+                      {isTr ? 'Temizle' : 'Clear'}
+                    </button>
+                  </div>
+
+                  <div className="inspiration-grid" id="pinterest-results-grid">
+                    {filteredPinterestPins.map((pin) => {
+                      const countAdded = addedIds[`pin-${pin.id}`] || 0;
+                      const isAdding = addingPinId === pin.id;
+                      return (
+                        <button
+                          key={pin.id}
+                          id={`add-pin-${pin.id}`}
+                          type="button"
+                          className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
+                          style={pin.dominantColor ? { backgroundColor: pin.dominantColor } : undefined}
+                          disabled={isAdding}
+                          onClick={() => void handlePickPinterestPin(pin)}
+                        >
+                          <img
+                            src={pin.thumbUrl}
+                            alt={pin.title || 'Pinterest pin'}
+                            loading="lazy"
+                            decoding="async"
+                            crossOrigin="anonymous"
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                                const aspect = img.naturalWidth / img.naturalHeight;
+                                setLoadedAspects((prev) =>
+                                  prev[`pin-${pin.id}`] ? prev : { ...prev, [`pin-${pin.id}`]: aspect }
+                                );
+                              }
+                            }}
+                            onError={() => {
+                              setBrokenIds((prev) => ({ ...prev, [`pin-${pin.id}`]: true }));
+                            }}
+                          />
+                          <span
+                            className="inspiration-tile-cat-dot"
+                            style={{ backgroundColor: '#E60023' }}
+                          />
+                          <span className="inspiration-tile-action">
+                            {isAdding ? (
+                              <Loader2 size={13} className="pinterest-spin" />
+                            ) : countAdded > 0 ? (
+                              <>
+                                <Check size={12} strokeWidth={2.5} />
+                                <span>
+                                  {countAdded > 1
+                                    ? `${countAdded}×`
+                                    : t(lang, 'galleryAddedBadge')}
+                                </span>
+                              </>
+                            ) : (
+                              <Plus size={14} strokeWidth={2.2} />
+                            )}
+                          </span>
+                          {pin.title && <span className="gallery-tile-label">{pin.title}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : collection === 'stickers' ? (
             <div className="sticker-pack-grid">
               {filteredStickers.map((stk) => {
                 const countAdded = addedIds[stk.id] || 0;
-                const label = lang === 'tr' ? stk.labelTr : stk.labelEn;
+                const label = isTr ? stk.labelTr : stk.labelEn;
                 return (
                   <button
                     key={stk.id}
@@ -416,7 +834,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   setCollection('all');
                 }}
               >
-                {lang === 'tr' ? 'Filtreleri Temizle' : 'Clear Filters'}
+                {isTr ? 'Filtreleri Temizle' : 'Clear Filters'}
               </button>
             </div>
           ) : (
@@ -424,7 +842,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               {filteredPhotos.map((photo) => {
                 const countAdded = addedIds[photo.id] || 0;
                 const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
-                const label = lang === 'tr' ? photo.titleTr : photo.titleEn;
+                const label = isTr ? photo.titleTr : photo.titleEn;
 
                 return (
                   <button

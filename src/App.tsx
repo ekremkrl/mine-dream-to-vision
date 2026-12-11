@@ -365,6 +365,7 @@ export function App() {
 
   // Modals
   const [showGallery, setShowGallery] = useState(false);
+  const [pendingPinterestUrl, setPendingPinterestUrl] = useState<string | null>(null);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -639,27 +640,82 @@ export function App() {
     [state.ratioId, state.items, state.soundEnabled, commitItems]
   );
 
+  const handleAddCustomUrl = useCallback(
+    (url: string, aspect: number, title?: string) => {
+      const dims = BOARD_RATIOS[state.ratioId];
+      const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+      const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.24)));
+      const h = Math.max(100, Math.min(340, Math.round(w / Math.max(0.3, Math.min(3.5, aspect)))));
+      const topSafe = state.ratioId === 'phone' ? 226 : 52;
+      const maxX = Math.max(24, dims.width - w - 32);
+      const maxY = Math.max(topSafe, dims.height - h - 64);
+
+      const cleanTitle = (title || '').trim().slice(0, 72);
+      const newItem: BoardItem = {
+        id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'image',
+        x: Math.round(24 + Math.random() * (maxX - 24)),
+        y: Math.round(topSafe + Math.random() * (maxY - topSafe)),
+        width: w,
+        height: h,
+        rotation: +((Math.random() - 0.5) * 6).toFixed(1),
+        zIndex: maxZ + 1,
+        originalSrc: url,
+        src: url,
+        corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+        decoration: 'tape-top',
+        tapeColor: 'cream',
+        borderStyle: 'minimal',
+        shadow: true,
+        ...(cleanTitle ? { goalTitle: cleanTitle } : {}),
+      };
+
+      commitItems((prev) => [...prev, newItem], true);
+      setSelectedId(newItem.id);
+      playPasteSound(state.soundEnabled);
+      triggerToast(lang === 'tr' ? 'Görsel panona eklendi!' : 'Image added to your board!');
+    },
+    [state.ratioId, state.items, state.soundEnabled, commitItems, triggerToast, lang]
+  );
+
   // Register global keyboard + clipboard listeners ONCE using latest-handlers ref (zero 60fps thrashing!)
   const shortcutHandlersRef = useRef({
     activeTab,
+    lang,
     selectedId,
     handleUndo,
     handleRedo,
     handleDuplicateSelected,
     handleDeleteSelected,
     addUploadedFiles,
+    handleAddCustomUrlRef: handleAddCustomUrl,
+    triggerToast,
   });
   useEffect(() => {
     shortcutHandlersRef.current = {
       activeTab,
+      lang,
       selectedId,
       handleUndo,
       handleRedo,
       handleDuplicateSelected,
       handleDeleteSelected,
       addUploadedFiles,
+      handleAddCustomUrlRef: handleAddCustomUrl,
+      triggerToast,
     };
-  }, [activeTab, selectedId, handleUndo, handleRedo, handleDuplicateSelected, handleDeleteSelected, addUploadedFiles]);
+  }, [
+    activeTab,
+    lang,
+    selectedId,
+    handleUndo,
+    handleRedo,
+    handleDuplicateSelected,
+    handleDeleteSelected,
+    addUploadedFiles,
+    handleAddCustomUrl,
+    triggerToast,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -705,18 +761,71 @@ export function App() {
     const onPaste = (e: ClipboardEvent) => {
       const h = shortcutHandlersRef.current;
       if (h.activeTab !== 'studio') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+
       const items = e.clipboardData?.items;
-      if (!items) return;
-      const files: File[] = [];
-      for (const item of Array.from(items)) {
-        if (item.type.startsWith('image/')) {
-          const f = item.getAsFile();
-          if (f) files.push(f);
+      if (items) {
+        const files: File[] = [];
+        for (const item of Array.from(items)) {
+          if (item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) files.push(f);
+          }
+        }
+        if (files.length > 0) {
+          e.preventDefault();
+          h.addUploadedFiles(files);
+          return;
         }
       }
-      if (files.length > 0) {
+
+      // Direct Ctrl+V Pinterest Pin / Board link support straight on the Studio canvas
+      const pastedText = e.clipboardData?.getData('text/plain')?.trim() || '';
+      if (pastedText && /(?:pinterest\.|pin\.it\/|pinimg\.com\/)/i.test(pastedText)) {
         e.preventDefault();
-        h.addUploadedFiles(files);
+        import('./utils/pinterest')
+          .then(async ({ parsePinterestUrl, fetchPinterestTarget }) => {
+            const parsed = parsePinterestUrl(pastedText);
+            if (!parsed) return;
+            if (parsed.kind === 'board' || parsed.kind === 'user') {
+              setPendingPinterestUrl(pastedText);
+              setShowGallery(true);
+              return;
+            }
+            h.triggerToast(
+              h.lang === 'tr' ? 'Pinterest görseli çekiliyor...' : 'Fetching Pinterest image...'
+            );
+            const result = await fetchPinterestTarget(parsed);
+            const first = result.pins[0];
+            if (!first) return;
+            let chosenUrl = first.fullUrl;
+            let aspect = first.aspect;
+            try {
+              const img = await loadImage(first.fullUrl);
+              aspect =
+                (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+            } catch {
+              const fb = await loadImage(first.fallbackUrl);
+              chosenUrl = first.fallbackUrl;
+              aspect =
+                (fb.naturalWidth || fb.width || 1) / Math.max(1, fb.naturalHeight || fb.height || 1);
+            }
+            shortcutHandlersRef.current.handleAddCustomUrlRef(
+              chosenUrl,
+              aspect,
+              first.title || undefined
+            );
+          })
+          .catch(() => {
+            setPendingPinterestUrl(pastedText);
+            setShowGallery(true);
+          });
       }
     };
 
@@ -818,37 +927,6 @@ export function App() {
     commitItems((prev) => [...prev, newItem], true);
     setSelectedId(newItem.id);
     playPasteSound(state.soundEnabled);
-  };
-
-  const handleAddCustomUrl = (url: string, aspect: number) => {
-    const dims = BOARD_RATIOS[state.ratioId];
-    const maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
-    const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.25)));
-    const h = Math.max(100, Math.min(340, Math.round(w / Math.max(0.3, Math.min(3.5, aspect)))));
-    const topSafe = state.ratioId === 'phone' ? 226 : 60;
-
-    const newItem: BoardItem = {
-      id: `url-${Date.now()}`,
-      type: 'image',
-      x: Math.round(dims.width / 2 - w / 2),
-      y: Math.max(topSafe, Math.round(dims.height / 2 - h / 2)),
-      width: w,
-      height: h,
-      rotation: +((Math.random() - 0.5) * 5).toFixed(1),
-      zIndex: maxZ + 1,
-      originalSrc: url,
-      src: url,
-      corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
-      decoration: 'tape-top',
-      tapeColor: 'cream',
-      borderStyle: 'minimal',
-      shadow: true,
-    };
-
-    commitItems((prev) => [...prev, newItem], true);
-    setSelectedId(newItem.id);
-    playPasteSound(state.soundEnabled);
-    triggerToast(lang === 'tr' ? 'Görsel panona eklendi!' : 'Image added to your board!');
   };
 
   const handleLoadFullSampleBoard = () => {
@@ -1486,12 +1564,17 @@ export function App() {
         </Suspense>
       )}
 
-      {/* 120-Photo Inspiration Library + 18 Editorial Stickers Modal */}
+      {/* 120-Photo Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
       {showGallery && (
         <Suspense fallback={null}>
           <InspirationModal
             lang={lang}
-            onClose={() => setShowGallery(false)}
+            initialPinterestUrl={pendingPinterestUrl}
+            onInitialPinterestHandled={() => setPendingPinterestUrl(null)}
+            onClose={() => {
+              setPendingPinterestUrl(null);
+              setShowGallery(false);
+            }}
             onAddPhoto={handleAddInspirationPhoto}
             onAddSticker={handleAddSticker}
             onAddCustomUrl={handleAddCustomUrl}
