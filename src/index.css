@@ -3410,6 +3410,13 @@ button:disabled {
   display: none;
 }
 
+@media (min-width: 769px) {
+  .ba-item-picker {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
 .ba-item-chip {
   display: inline-flex;
   align-items: center;

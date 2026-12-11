@@ -680,11 +680,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <span>{t(lang, 'themeShowSignature')}</span>
                     </label>
 
-                    <div className="mobile-settings-actions">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                       <button
                         id="mobile-btn-time-capsule"
                         type="button"
                         className="btn-secondary"
+                        style={{ width: '100%', height: 35, fontSize: 12.5 }}
                         onClick={() => {
                           setShowMobileSettings(false);
                           onOpenTimeCapsule();
@@ -698,7 +699,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         id="mobile-btn-mind-movie"
                         type="button"
                         className="btn-primary"
-                        style={{ flex: 1, height: 34, fontSize: 12 }}
+                        style={{ width: '100%', height: 36, fontSize: 12.5 }}
                         onClick={() => {
                           setShowMobileSettings(false);
                           onOpenMindMovie();
