@@ -701,7 +701,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 <div className="pinterest-format-chips">
                   <span>{isTr ? 'Desteklenenler:' : 'Supported:'}</span>
                   <code>pinterest.com/pin/…</code>
-                  <code>pinterest.com/kullanıcı/pano/</code>
+                  <code>{isTr ? 'pinterest.com/kullanıcı/pano/' : 'pinterest.com/user/board/'}</code>
                   <code>pin.it/…</code>
                   <code>i.pinimg.com/…</code>
                 </div>

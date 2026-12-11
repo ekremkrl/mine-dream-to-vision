@@ -222,7 +222,7 @@ interface RawPidgetResponse {
 }
 
 /** Secure JSONP call strictly restricted to https://widgets.pinterest.com/v3/pidgets/ */
-function fetchPinterestWidgetJsonp(endpointPath: string, timeoutMs = 8500): Promise<RawPidgetResponse> {
+function fetchPinterestWidgetJsonpOnce(endpointPath: string, timeoutMs = 8500): Promise<RawPidgetResponse> {
   return new Promise((resolve, reject) => {
     const cbName = `__minePinCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const win = window as unknown as Record<string, unknown>;
@@ -269,6 +269,15 @@ function fetchPinterestWidgetJsonp(endpointPath: string, timeoutMs = 8500): Prom
     script.referrerPolicy = 'no-referrer';
     document.head.appendChild(script);
   });
+}
+
+async function fetchPinterestWidgetJsonp(endpointPath: string): Promise<RawPidgetResponse> {
+  try {
+    return await fetchPinterestWidgetJsonpOnce(endpointPath, 8000);
+  } catch {
+    await new Promise((r) => window.setTimeout(r, 350));
+    return fetchPinterestWidgetJsonpOnce(endpointPath, 8500);
+  }
 }
 
 function mapRawPin(raw: RawPidgetPin, index: number): PinterestPinItem | null {
