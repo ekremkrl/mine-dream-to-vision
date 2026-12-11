@@ -17,7 +17,7 @@ import { buildSampleBoardItems } from './data/samples';
 import { resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
 import type { EditorialSticker } from './data/stickers';
-import { t } from './i18n/translations';
+import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   exportBoardToJsonFile,
   fileToOptimizedDataUrl,
@@ -26,7 +26,11 @@ import {
   parseImportedBoardJson,
   saveWorkspaceToDB,
 } from './utils/storage';
-import { reflowItemsForRatio } from './utils/geometry';
+import {
+  BOARD_EDGE_PADDING,
+  clampItemToBoardBounds,
+  reflowItemsForRatio,
+} from './utils/geometry';
 import { generateMonthlyPlanFromBoard } from './utils/planner';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
 import { TopBar } from './components/TopBar';
@@ -88,10 +92,29 @@ function getActiveBoard(ws: WorkspaceState): BoardState {
   return ws.boards.find((b) => b.id === ws.activeBoardId) || ws.boards[0];
 }
 
+function clampBoardItems(board: BoardState): BoardState {
+  const dims = BOARD_RATIOS[board.ratioId];
+  let changed = false;
+  const clampedItems = board.items.map((it) => {
+    const pos = clampItemToBoardBounds(it, dims.width, dims.height, BOARD_EDGE_PADDING);
+    if (pos.x === it.x && pos.y === it.y) return it;
+    changed = true;
+    return { ...it, x: pos.x, y: pos.y };
+  });
+  return changed ? { ...board, items: clampedItems } : board;
+}
+
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case 'HYDRATE':
-      return { workspace: action.workspace, past: [], future: [] };
+      return {
+        workspace: {
+          ...action.workspace,
+          boards: action.workspace.boards.map(clampBoardItems),
+        },
+        past: [],
+        future: [],
+      };
 
     case 'UPDATE_BOARD': {
       const current = getActiveBoard(state.workspace);
@@ -171,7 +194,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return {
         workspace: {
           activeBoardId: action.board.id,
-          boards: [action.board, ...state.workspace.boards],
+          boards: [clampBoardItems(action.board), ...state.workspace.boards],
         },
         past: [],
         future: [],
@@ -198,7 +221,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       return {
         workspace: {
           activeBoardId: action.board.id,
-          boards: [action.board, ...state.workspace.boards],
+          boards: [clampBoardItems(action.board), ...state.workspace.boards],
         },
         past: [],
         future: [],
@@ -253,7 +276,7 @@ function createBoard(
       enabled: true,
       birthDate: '',
       birthTime: '',
-      birthCityId: 'istanbul',
+      birthCityId: '',
       zodiacSign: 'sagittarius',
     },
   };
@@ -389,7 +412,14 @@ export function App() {
 
   const commitItems = useCallback(
     (updater: (prev: BoardItem[]) => BoardItem[], recordHistory = true) => {
-      updateActiveBoard((prev) => ({ ...prev, items: updater(prev.items) }), recordHistory);
+      updateActiveBoard((prev) => {
+        const dims = BOARD_RATIOS[prev.ratioId];
+        const nextItems = updater(prev.items).map((it) => {
+          const pos = clampItemToBoardBounds(it, dims.width, dims.height, BOARD_EDGE_PADDING);
+          return pos.x === it.x && pos.y === it.y ? it : { ...it, x: pos.x, y: pos.y };
+        });
+        return { ...prev, items: nextItems };
+      }, recordHistory);
     },
     [updateActiveBoard]
   );
@@ -951,6 +981,70 @@ export function App() {
     }));
   };
 
+  const handleMovePlanStep = (stepId: string, targetMonth: number, beforeStepId?: string) => {
+    const safeMonth = Math.max(1, Math.min(12, Math.round(targetMonth)));
+    const currentStep = state.monthlySteps.find((s) => s.id === stepId);
+    const monthChanged = Boolean(currentStep && currentStep.month !== safeMonth);
+
+    const rewriteMonthPrefix = (title: string, oldMonth: number, nextMonth: number): string => {
+      if (oldMonth === nextMonth) return title;
+      const oldTr = MONTHS_TR[oldMonth - 1];
+      const nextTr = MONTHS_TR[nextMonth - 1];
+      if (oldTr && title.startsWith(`${oldTr}: `)) {
+        return `${nextTr}: ${title.slice(oldTr.length + 2)}`;
+      }
+      const oldEn = MONTHS_EN[oldMonth - 1];
+      const nextEn = MONTHS_EN[nextMonth - 1];
+      if (oldEn && title.startsWith(`${oldEn}: `)) {
+        return `${nextEn}: ${title.slice(oldEn.length + 2)}`;
+      }
+      return title;
+    };
+
+    updateActiveBoard((prev) => {
+      const idx = prev.monthlySteps.findIndex((s) => s.id === stepId);
+      if (idx === -1) return prev;
+      const moving = prev.monthlySteps[idx];
+
+      const updatedStep = {
+        ...moving,
+        month: safeMonth,
+        title: rewriteMonthPrefix(moving.title, moving.month, safeMonth),
+      };
+
+      const remaining = prev.monthlySteps.filter((s) => s.id !== stepId);
+      if (beforeStepId) {
+        const targetIdx = remaining.findIndex((s) => s.id === beforeStepId);
+        if (targetIdx !== -1) {
+          remaining.splice(targetIdx, 0, updatedStep);
+          return { ...prev, monthlySteps: remaining };
+        }
+      }
+      return { ...prev, monthlySteps: [...remaining, updatedStep] };
+    });
+
+    if (monthChanged) {
+      playPasteSound(state.soundEnabled);
+      triggerToast(t(lang, 'planMovedToast'));
+    }
+  };
+
+  const handleMoveGoalItemMonth = (itemId: string, targetMonth: number) => {
+    const safeMonth = Math.max(1, Math.min(12, Math.round(targetMonth)));
+    updateActiveBoard((prev) => {
+      const nextItems = prev.items.map((it) =>
+        it.id === itemId ? { ...it, targetMonth: safeMonth } : it
+      );
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+      };
+    }, true);
+    playPasteSound(state.soundEnabled);
+    triggerToast(t(lang, 'planGoalMovedToast'));
+  };
+
   const handleRegeneratePlan = () => {
     updateActiveBoard((prev) => ({
       ...prev,
@@ -1212,6 +1306,8 @@ export function App() {
             onToggleStep={handleTogglePlanStep}
             onDeleteStep={handleDeletePlanStep}
             onAddStep={handleAddPlanStep}
+            onMoveStep={handleMovePlanStep}
+            onMoveGoalItemMonth={handleMoveGoalItemMonth}
             onToggleBoardItemAchieved={handleToggleBoardItemAchieved}
             onRegeneratePlan={handleRegeneratePlan}
             onExportIcsToast={() => triggerToast(t(lang, 'calendarExportIcsToast'))}

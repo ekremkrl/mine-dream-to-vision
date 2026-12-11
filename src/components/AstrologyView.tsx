@@ -1,12 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Compass, Eye, EyeOff, Moon, Sparkles } from 'lucide-react';
+import {
+  CalendarPlus,
+  Compass,
+  Eye,
+  EyeOff,
+  Moon,
+  Pencil,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import type { AstroProfile, BoardItem, Language } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
-  ASTRO_CITIES,
+  ASTRO_COUNTRIES,
   computeDailySky,
   computeNatalChart,
+  detectDefaultCityId,
   generatePersonalizedGuidance,
+  getCitiesByCountry,
+  getCityById,
+  getCountryByCode,
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
 import { downloadMineCalendarIcs } from '../utils/icsExport';
@@ -54,34 +68,86 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const [nowDate] = useState(() => new Date());
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
 
-  // Progressive automatic ephemeris calculation from birth date (+ optional time & city)
+  const initialCityObj = getCityById(astro.birthCityId || detectDefaultCityId(lang));
+
+  // Setup-first draft state so nothing looks pre-filled before the user explicitly submits
+  const [draftDate, setDraftDate] = useState(astro.birthDate || '');
+  const [draftTime, setDraftTime] = useState(astro.birthTime || '');
+  const [draftCountry, setDraftCountry] = useState(initialCityObj.countryCode);
+  const [draftCity, setDraftCity] = useState(initialCityObj.id);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+
+  const sortedCountries = useMemo(() => {
+    const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
+    return [...ASTRO_COUNTRIES].sort((a, b) =>
+      (lang === 'tr' ? a.labelTr : a.labelEn).localeCompare(
+        lang === 'tr' ? b.labelTr : b.labelEn,
+        locale
+      )
+    );
+  }, [lang]);
+
+  const countryCities = useMemo(() => getCitiesByCountry(draftCountry), [draftCountry]);
+
+  const resolvedSavedCityId = astro.birthCityId || detectDefaultCityId(lang);
+
+  // Progressive automatic ephemeris calculation from saved birth date (+ optional time & city)
   const natal = useMemo(
-    () => computeNatalChart(astro.birthDate, astro.birthTime, astro.birthCityId || 'istanbul'),
-    [astro.birthDate, astro.birthTime, astro.birthCityId]
+    () => computeNatalChart(astro.birthDate, astro.birthTime, resolvedSavedCityId),
+    [astro.birthDate, astro.birthTime, resolvedSavedCityId]
   );
 
-  const trCities = useMemo(() => ASTRO_CITIES.filter((c) => c.group === 'tr'), []);
-  const worldCities = useMemo(() => ASTRO_CITIES.filter((c) => c.group === 'world'), []);
-
-  // Only generate personalized sign guidance once the user has provided their birth date
   const guidance = useMemo(() => {
     if (!natal) return null;
     return generatePersonalizedGuidance(sky, natal.sun.sign, items, lang, natal.ascendant?.sign);
   }, [sky, natal, items, lang]);
 
-  const handleBirthFieldChange = (
-    nextBirthDate: string,
-    nextBirthTime: string | undefined,
-    nextCityId: string
-  ) => {
-    const detected = getZodiacFromBirthDate(nextBirthDate, nextBirthTime, nextCityId);
+  const openEditor = () => {
+    const curCity = getCityById(astro.birthCityId || detectDefaultCityId(lang));
+    setDraftDate(astro.birthDate || '');
+    setDraftTime(astro.birthTime || '');
+    setDraftCountry(curCity.countryCode);
+    setDraftCity(curCity.id);
+    setIsEditingProfile(true);
+  };
+
+  const handleCountryChange = (nextCountryCode: string) => {
+    setDraftCountry(nextCountryCode);
+    const nextCities = getCitiesByCountry(nextCountryCode);
+    if (nextCities.length > 0) {
+      setDraftCity(nextCities[0].id);
+    }
+  };
+
+  const handleResetProfile = () => {
+    const defCity = getCityById(detectDefaultCityId(lang));
+    setDraftDate('');
+    setDraftTime('');
+    setDraftCountry(defCity.countryCode);
+    setDraftCity(defCity.id);
+    setIsEditingProfile(false);
     onChangeAstro({
-      birthDate: nextBirthDate,
-      birthTime: nextBirthTime,
-      birthCityId: nextCityId,
-      ...(detected ? { zodiacSign: detected } : {}),
+      birthDate: '',
+      birthTime: '',
+      birthCityId: '',
     });
   };
+
+  const handleCalculateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftDate) return;
+    const detected = getZodiacFromBirthDate(draftDate, draftTime || undefined, draftCity);
+    onChangeAstro({
+      birthDate: draftDate,
+      birthTime: draftTime || '',
+      birthCityId: draftCity,
+      ...(detected ? { zodiacSign: detected } : {}),
+    });
+    setIsEditingProfile(false);
+  };
+
+  const showSetupStage = !natal || isEditingProfile;
+  const natalCountry = natal ? getCountryByCode(natal.city.countryCode) : undefined;
 
   return (
     <main className="page-scroll" id="astrology-view">
@@ -93,7 +159,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {astro.enabled && (
+            {astro.enabled && natal && !isEditingProfile && (
               <button
                 id="btn-astro-export-ics"
                 type="button"
@@ -142,37 +208,38 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               <span>{t(lang, 'astroEnableBtn')}</span>
             </button>
           </div>
-        ) : (
-          <div className="astro-grid">
-            {/* Left Column: 100% Automatic Natal Big-3 Inputs & Live Ephemeris + Retrogrades */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <section className="astro-card">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-                    {t(lang, 'astroAutoProfileTitle')}
-                  </span>
-                </div>
+        ) : showSetupStage ? (
+          /* CLEAN SETUP-FIRST ONBOARDING: Global Country -> City separation, zero pre-filled signs */
+          <section className="astro-setup-stage">
+            <form
+              id="astro-setup-card"
+              className="astro-setup-card"
+              onSubmit={handleCalculateSubmit}
+            >
+              <div className="astro-setup-icon">
+                <Sparkles size={20} strokeWidth={1.7} />
+              </div>
 
-                <div className="field-group" style={{ marginBottom: 12 }}>
-                  <label className="field-label" htmlFor="astro-birthdate">
-                    <span>{t(lang, 'astroBirthDate')}</span>
-                  </label>
-                  <input
-                    id="astro-birthdate"
-                    type="date"
-                    className="text-input"
-                    value={astro.birthDate}
-                    onChange={(e) =>
-                      handleBirthFieldChange(
-                        e.target.value,
-                        astro.birthTime,
-                        astro.birthCityId || 'istanbul'
-                      )
-                    }
-                  />
-                </div>
+              <span className="astro-setup-eyebrow">{t(lang, 'astroSetupEyebrow')}</span>
+              <h2 className="astro-setup-title">{t(lang, 'astroSetupTitle')}</h2>
+              <p className="astro-setup-desc">{t(lang, 'astroSetupDesc')}</p>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div className="astro-setup-fields">
+                <div className="astro-setup-row-2">
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="astro-birthdate">
+                      <span>{t(lang, 'astroBirthDate')} *</span>
+                    </label>
+                    <input
+                      id="astro-birthdate"
+                      type="date"
+                      className="text-input"
+                      value={draftDate}
+                      onChange={(e) => setDraftDate(e.target.value)}
+                      required
+                    />
+                  </div>
+
                   <div className="field-group">
                     <label className="field-label" htmlFor="astro-birthtime">
                       <span>{t(lang, 'astroBirthTime')}</span>
@@ -181,17 +248,33 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                       id="astro-birthtime"
                       type="time"
                       className="text-input"
-                      value={astro.birthTime || ''}
+                      value={draftTime}
                       title={t(lang, 'astroBirthTimeHint')}
-                      onChange={(e) =>
-                        handleBirthFieldChange(
-                          astro.birthDate,
-                          e.target.value,
-                          astro.birthCityId || 'istanbul'
-                        )
-                      }
+                      onChange={(e) => setDraftTime(e.target.value)}
                     />
                   </div>
+                </div>
+
+                {/* Separated Global Country & City Dropdowns */}
+                <div className="astro-setup-row-2">
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="astro-country-select">
+                      <span>{t(lang, 'astroBirthCountry')}</span>
+                    </label>
+                    <select
+                      id="astro-country-select"
+                      className="text-input"
+                      value={draftCountry}
+                      onChange={(e) => handleCountryChange(e.target.value)}
+                    >
+                      {sortedCountries.map((country) => (
+                        <option key={country.code} value={country.code}>
+                          {lang === 'tr' ? country.labelTr : country.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="field-group">
                     <label className="field-label" htmlFor="astro-city-select">
                       <span>{t(lang, 'astroBirthCity')}</span>
@@ -199,100 +282,172 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     <select
                       id="astro-city-select"
                       className="text-input"
-                      value={astro.birthCityId || 'istanbul'}
-                      onChange={(e) =>
-                        handleBirthFieldChange(
-                          astro.birthDate,
-                          astro.birthTime,
-                          e.target.value
-                        )
-                      }
+                      value={draftCity}
+                      onChange={(e) => setDraftCity(e.target.value)}
                     >
-                      <optgroup label={t(lang, 'astroCitiesTrGroup')}>
-                        {trCities.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {lang === 'tr' ? c.labelTr : c.labelEn}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label={t(lang, 'astroCitiesWorldGroup')}>
-                        {worldCities.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {lang === 'tr' ? c.labelTr : c.labelEn}
-                          </option>
-                        ))}
-                      </optgroup>
+                      {countryCities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {lang === 'tr' ? c.labelTr : c.labelEn}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
-                {/* Auto-calculated Natal Summary (Progressive: Date -> Sun + safe Moon; + Time & City -> exact Rising & Moon) */}
-                {natal && (
-                  <div className="natal-summary-box" id="ascendant-result-box">
-                    <div className="natal-summary-row highlight">
-                      <span>☉ {t(lang, 'astroYourSign')}</span>
-                      <strong id="natal-sun-value">
-                        {ZODIAC_META[natal.sun.sign].symbol}{' '}
-                        {ZODIAC_META[natal.sun.sign][lang]} {natal.sun.degreeInSign}°
+                <p className="astro-setup-time-hint">{t(lang, 'astroSetupTimeHint')}</p>
+              </div>
+
+              <div className="astro-setup-actions">
+                {isEditingProfile && natal && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setIsEditingProfile(false)}
+                    >
+                      {t(lang, 'cancelBtn')}
+                    </button>
+                    <button
+                      id="btn-astro-reset-profile"
+                      type="button"
+                      className="btn-ghost-danger"
+                      onClick={handleResetProfile}
+                    >
+                      <RotateCcw size={13} />
+                      <span>{t(lang, 'astroResetProfileBtn')}</span>
+                    </button>
+                  </>
+                )}
+
+                <button
+                  id="btn-astro-calculate"
+                  type="submit"
+                  className="btn-primary astro-setup-submit"
+                  disabled={!draftDate}
+                >
+                  <Sparkles size={14} />
+                  <span>
+                    {isEditingProfile && natal
+                      ? t(lang, 'astroSetupUpdateBtn')
+                      : t(lang, 'astroSetupCalcBtn')}
+                  </span>
+                </button>
+              </div>
+
+              <div className="astro-setup-privacy">
+                <ShieldCheck size={13} />
+                <span>{t(lang, 'astroSetupPrivacyNote')}</span>
+              </div>
+            </form>
+          </section>
+        ) : (
+          /* CALCULATED PERSONAL CHART + LIVE EPHEMERIS + BOARD GUIDANCE */
+          <div className="astro-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <section className="astro-card">
+                <div className="astro-profile-head">
+                  <span className="astro-section-eyebrow">
+                    {t(lang, 'astroAutoProfileTitle')}
+                  </span>
+                  <div className="astro-profile-actions">
+                    <button
+                      id="btn-astro-edit-profile"
+                      type="button"
+                      className="astro-inline-btn"
+                      onClick={openEditor}
+                    >
+                      <Pencil size={12} />
+                      <span>{t(lang, 'astroEditProfileBtn')}</span>
+                    </button>
+                    <button
+                      id="btn-astro-reset-profile"
+                      type="button"
+                      className="astro-inline-btn danger"
+                      onClick={handleResetProfile}
+                    >
+                      <RotateCcw size={12} />
+                      <span>{t(lang, 'astroResetProfileBtn')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="natal-summary-box" id="ascendant-result-box" style={{ marginTop: 4 }}>
+                  <div className="natal-summary-row highlight">
+                    <span>☉ {t(lang, 'astroYourSign')}</span>
+                    <strong id="natal-sun-value">
+                      {ZODIAC_META[natal.sun.sign].symbol}{' '}
+                      {ZODIAC_META[natal.sun.sign][lang]} {natal.sun.degreeInSign}°
+                    </strong>
+                  </div>
+
+                  {natal.moonReliable ? (
+                    <div className="natal-summary-row">
+                      <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
+                      <strong id="natal-moon-value">
+                        {ZODIAC_META[natal.moon.sign].symbol}{' '}
+                        {ZODIAC_META[natal.moon.sign][lang]}
+                        {natal.hasBirthTime ? ` ${natal.moon.degreeInSign}°` : ''}
                       </strong>
                     </div>
-
-                    {natal.moonReliable ? (
-                      <div className="natal-summary-row">
-                        <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
-                        <strong id="natal-moon-value">
-                          {ZODIAC_META[natal.moon.sign].symbol}{' '}
-                          {ZODIAC_META[natal.moon.sign][lang]}
-                          {natal.hasBirthTime ? ` ${natal.moon.degreeInSign}°` : ''}
-                        </strong>
-                      </div>
-                    ) : (
-                      <div className="natal-summary-row muted" id="natal-moon-transition-hint">
-                        <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
-                        <span className="natal-hint-pill">
-                          {natal.moonSignsOfDay
-                            ? `${ZODIAC_META[natal.moonSignsOfDay[0]][lang]} / ${ZODIAC_META[natal.moonSignsOfDay[1]][lang]}`
-                            : '—'}
-                        </span>
-                      </div>
-                    )}
-
-                    {natal.ascendant ? (
-                      <div className="natal-summary-row highlight">
-                        <span>↑ {t(lang, 'astroAscendantLabel')}</span>
-                        <strong id="ascendant-sign-value">
-                          {ZODIAC_META[natal.ascendant.sign].symbol}{' '}
-                          {ZODIAC_META[natal.ascendant.sign][lang]} {natal.ascendant.degreeInSign}°
-                        </strong>
-                      </div>
-                    ) : (
-                      <div className="natal-summary-row muted" id="ascendant-pending-hint">
-                        <span>↑ {t(lang, 'astroAscendantLabel')}</span>
-                        <span className="natal-hint-pill">{t(lang, 'astroNeedTimeForRising')}</span>
-                      </div>
-                    )}
-
-                    {!natal.moonReliable && (
-                      <p className="natal-transition-note">{t(lang, 'astroMoonTransitionDay')}</p>
-                    )}
-
-                    <div className="natal-summary-meta">
-                      <span>
-                        {lang === 'tr' ? natal.city.labelTr : natal.city.labelEn} · {natal.resolvedOffsetLabel}
-                      </span>
-                      <span>
-                        {natal.hasBirthTime ? astro.birthTime : lang === 'tr' ? 'Saat girilmedi' : 'No birth time'}
-                      </span>
+                  ) : (
+                    <div className="natal-summary-row muted" id="natal-moon-transition-hint">
+                      <span>☽ {t(lang, 'astroNatalMoonLabel')}</span>
+                      <button
+                        type="button"
+                        className="natal-hint-pill clickable"
+                        onClick={openEditor}
+                      >
+                        {natal.moonSignsOfDay
+                          ? `${ZODIAC_META[natal.moonSignsOfDay[0]][lang]} / ${ZODIAC_META[natal.moonSignsOfDay[1]][lang]}`
+                          : '—'}
+                      </button>
                     </div>
+                  )}
+
+                  {natal.ascendant ? (
+                    <div className="natal-summary-row highlight">
+                      <span>↑ {t(lang, 'astroAscendantLabel')}</span>
+                      <strong id="ascendant-sign-value">
+                        {ZODIAC_META[natal.ascendant.sign].symbol}{' '}
+                        {ZODIAC_META[natal.ascendant.sign][lang]} {natal.ascendant.degreeInSign}°
+                      </strong>
+                    </div>
+                  ) : (
+                    <div className="natal-summary-row muted" id="ascendant-pending-hint">
+                      <span>↑ {t(lang, 'astroAscendantLabel')}</span>
+                      <button
+                        id="btn-astro-add-time"
+                        type="button"
+                        className="natal-hint-pill clickable"
+                        onClick={openEditor}
+                      >
+                        + {t(lang, 'astroNeedTimeForRising')}
+                      </button>
+                    </div>
+                  )}
+
+                  {!natal.moonReliable && (
+                    <p className="natal-transition-note">{t(lang, 'astroMoonTransitionDay')}</p>
+                  )}
+
+                  <div className="natal-summary-meta">
+                    <span>
+                      {lang === 'tr' ? natal.city.labelTr : natal.city.labelEn}
+                      {natalCountry
+                        ? `, ${lang === 'tr' ? natalCountry.labelTr : natalCountry.labelEn}`
+                        : ''}{' '}
+                      · {natal.resolvedOffsetLabel}
+                    </span>
+                    <span>
+                      {natal.hasBirthTime ? astro.birthTime : lang === 'tr' ? 'Saat girilmedi' : 'No birth time'}
+                    </span>
                   </div>
-                )}
+                </div>
               </section>
 
               <section className="astro-card">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)' }}>
-                    {t(lang, 'astroLiveSky')}
-                  </span>
+                  <span className="astro-section-eyebrow">{t(lang, 'astroLiveSky')}</span>
                   <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{sky.dateIso}</span>
                 </div>
 
@@ -373,27 +528,8 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               </section>
             </div>
 
-            {/* Right Column: Auto-Unlocked Personalized Guidance OR Clean Prompt to Enter Birth Date */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {!guidance ? (
-                <section className="astro-hero-card astro-empty-profile-card" id="astro-needs-date-card">
-                  <div className="astro-eyebrow">
-                    {lang === 'tr' ? sky.moonPhaseNameTr : sky.moonPhaseNameEn} · {ZODIAC_META[sky.moon.sign].symbol} {ZODIAC_META[sky.moon.sign][lang]}
-                  </div>
-                  <h2 className="astro-headline">{t(lang, 'astroEnterDatePromptTitle')}</h2>
-                  <p className="astro-body">{t(lang, 'astroEnterDatePromptBody')}</p>
-                  <div className="astro-progressive-steps">
-                    <div className="astro-prog-pill">
-                      <strong>1. {t(lang, 'astroBirthDate')}</strong>
-                      <span>→ ☉ {t(lang, 'astroYourSign')} &amp; {lang === 'tr' ? 'Günlük Rehber' : 'Daily Forecast'}</span>
-                    </div>
-                    <div className="astro-prog-pill">
-                      <strong>2. {t(lang, 'astroBirthTime')} + {t(lang, 'astroBirthCity')}</strong>
-                      <span>→ ☽ {t(lang, 'astroNatalMoonLabel')} &amp; ↑ {t(lang, 'astroAscendantLabel')}</span>
-                    </div>
-                  </div>
-                </section>
-              ) : (
+            {guidance && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <section className="astro-hero-card">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                     <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
@@ -446,12 +582,12 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     </p>
                   </div>
                 </section>
-              )}
 
-              <p className="control-hint" style={{ fontSize: 12 }}>
-                {t(lang, 'astroDisclaimer')}
-              </p>
-            </div>
+                <p className="control-hint" style={{ fontSize: 12 }}>
+                  {t(lang, 'astroDisclaimer')}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

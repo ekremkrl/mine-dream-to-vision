@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Award, CalendarPlus, Check, Plus, RefreshCw, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Award, CalendarPlus, Check, GripVertical, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   BoardItem,
   GoalCategory,
@@ -19,10 +19,16 @@ interface MonthlyPlanViewProps {
   onToggleStep: (stepId: string) => void;
   onDeleteStep: (stepId: string) => void;
   onAddStep: (month: number, title: string, category: GoalCategory) => void;
+  onMoveStep: (stepId: string, targetMonth: number, beforeStepId?: string) => void;
+  onMoveGoalItemMonth: (itemId: string, targetMonth: number) => void;
   onToggleBoardItemAchieved: (itemId: string) => void;
   onRegeneratePlan: () => void;
   onExportIcsToast: () => void;
 }
+
+type DragPayload =
+  | { kind: 'step'; id: string; fromMonth: number }
+  | { kind: 'goal'; id: string; fromMonth: number };
 
 export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   lang,
@@ -33,13 +39,21 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onToggleStep,
   onDeleteStep,
   onAddStep,
+  onMoveStep,
+  onMoveGoalItemMonth,
   onToggleBoardItemAchieved,
   onRegeneratePlan,
   onExportIcsToast,
 }) => {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [draftCategories, setDraftCategories] = useState<Record<number, GoalCategory>>({});
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropMonth, setDropMonth] = useState<number | null>(null);
+  const [dropBeforeStepId, setDropBeforeStepId] = useState<string | null>(null);
+  const dragPayloadRef = useRef<DragPayload | null>(null);
+
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
+  const shortMonths = months.map((m) => m.slice(0, 3));
   const allCategories = Object.keys(CATEGORY_LABELS) as GoalCategory[];
 
   const totalSteps = steps.length;
@@ -52,6 +66,86 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
     if (!val) return;
     onAddStep(month, val, draftCategories[month] || 'growth');
     setDrafts((prev) => ({ ...prev, [month]: '' }));
+  };
+
+  const readPayload = (e: React.DragEvent): DragPayload | null => {
+    if (dragPayloadRef.current) return dragPayloadRef.current;
+    try {
+      const raw = e.dataTransfer.getData('text/plain');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<DragPayload>;
+      if ((parsed.kind === 'step' || parsed.kind === 'goal') && typeof parsed.id === 'string') {
+        return {
+          kind: parsed.kind,
+          id: parsed.id,
+          fromMonth: typeof parsed.fromMonth === 'number' ? parsed.fromMonth : 1,
+        };
+      }
+    } catch {
+      // Ignore non-JSON drag payloads
+    }
+    return null;
+  };
+
+  const clearDragState = () => {
+    dragPayloadRef.current = null;
+    setDraggingId(null);
+    setDropMonth(null);
+    setDropBeforeStepId(null);
+  };
+
+  const startDrag = (e: React.DragEvent, payload: DragPayload) => {
+    dragPayloadRef.current = payload;
+    setDraggingId(payload.id);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    } catch {
+      // Some browsers restrict setData in synthetic events
+    }
+  };
+
+  const handleMonthDragOver = (e: React.DragEvent, monthNum: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropMonth !== monthNum) setDropMonth(monthNum);
+  };
+
+  const handleMonthDrop = (e: React.DragEvent, monthNum: number) => {
+    e.preventDefault();
+    const payload = readPayload(e);
+    clearDragState();
+    if (!payload) return;
+
+    if (payload.kind === 'step') {
+      onMoveStep(payload.id, monthNum);
+    } else if (payload.kind === 'goal' && payload.fromMonth !== monthNum) {
+      onMoveGoalItemMonth(payload.id, monthNum);
+    }
+  };
+
+  const handleStepDragOver = (e: React.DragEvent, monthNum: number, targetStepId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (dropMonth !== monthNum) setDropMonth(monthNum);
+    if (dropBeforeStepId !== targetStepId) setDropBeforeStepId(targetStepId);
+  };
+
+  const handleStepDrop = (e: React.DragEvent, monthNum: number, targetStepId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const payload = readPayload(e);
+    clearDragState();
+    if (!payload) return;
+
+    if (payload.kind === 'step') {
+      if (payload.id !== targetStepId) {
+        onMoveStep(payload.id, monthNum, targetStepId);
+      }
+    } else if (payload.kind === 'goal' && payload.fromMonth !== monthNum) {
+      onMoveGoalItemMonth(payload.id, monthNum);
+    }
   };
 
   return (
@@ -106,8 +200,10 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </span>
         </div>
 
+        <p className="plan-drag-tip">{t(lang, 'planDragHint')}</p>
+
         {items.filter((i) => i.goalTitle).length === 0 && (
-          <p className="control-hint" style={{ marginBottom: 20 }}>
+          <p className="control-hint" style={{ marginBottom: 16 }}>
             {t(lang, 'planEmptyBoardTip')}
           </p>
         )}
@@ -117,15 +213,32 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
             const monthNum = idx + 1;
             const monthSteps = steps.filter((s) => s.month === monthNum);
             const linkedItems = items.filter((i) => i.goalTitle && i.targetMonth === monthNum);
+            const isDropTarget = dropMonth === monthNum;
 
             return (
-              <section key={monthName} className="month-card">
+              <section
+                key={monthName}
+                id={`month-card-${monthNum}`}
+                data-month={monthNum}
+                className={`month-card ${isDropTarget ? 'is-drop-target' : ''}`}
+                onDragOver={(e) => handleMonthDragOver(e, monthNum)}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    if (dropMonth === monthNum) setDropMonth(null);
+                  }
+                }}
+                onDrop={(e) => handleMonthDrop(e, monthNum)}
+              >
                 <div className="month-card-head">
                   <h2 className="month-name">{monthName}</h2>
-                  <span className="month-year">{year}</span>
+                  {isDropTarget ? (
+                    <span className="month-drop-pill">{t(lang, 'planDropHere')}</span>
+                  ) : (
+                    <span className="month-year">{year}</span>
+                  )}
                 </div>
 
-                {/* Clickable linked board goals -> 2-way sync stamps "GERÇEKLEŞTİ" live onto the Vision Board! */}
+                {/* Draggable + Clickable linked board goals -> 2-way sync with Vision Board */}
                 {linkedItems.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {linkedItems.map((li) => (
@@ -133,7 +246,12 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                         key={li.id}
                         id={`plan-sync-goal-${li.id}`}
                         type="button"
-                        className={`plan-linked-chip ${li.achieved ? 'achieved' : ''}`}
+                        draggable
+                        onDragStart={(e) =>
+                          startDrag(e, { kind: 'goal', id: li.id, fromMonth: monthNum })
+                        }
+                        onDragEnd={clearDragState}
+                        className={`plan-linked-chip ${li.achieved ? 'achieved' : ''} ${draggingId === li.id ? 'is-dragging' : ''}`}
                         onClick={() => onToggleBoardItemAchieved(li.id)}
                         title={t(lang, 'planToggleAchievedHint')}
                       >
@@ -160,9 +278,21 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                     return (
                       <div
                         key={step.id}
-                        className={`step-row ${step.completed ? 'done' : ''}`}
+                        id={`plan-step-${step.id}`}
+                        draggable
+                        onDragStart={(e) =>
+                          startDrag(e, { kind: 'step', id: step.id, fromMonth: monthNum })
+                        }
+                        onDragEnd={clearDragState}
+                        onDragOver={(e) => handleStepDragOver(e, monthNum, step.id)}
+                        onDrop={(e) => handleStepDrop(e, monthNum, step.id)}
+                        className={`step-row ${step.completed ? 'done' : ''} ${draggingId === step.id ? 'is-dragging' : ''} ${dropBeforeStepId === step.id && draggingId !== step.id ? 'is-drop-before' : ''}`}
                         style={{ borderLeftColor: catInfo.color }}
                       >
+                        <span className="step-drag-grip" aria-hidden="true">
+                          <GripVertical size={13} />
+                        </span>
+
                         <button
                           type="button"
                           className="step-toggle-area"
@@ -186,56 +316,76 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                           </span>
                         </button>
 
-                        <button
-                          type="button"
-                          className="step-delete-btn"
-                          onClick={() => onDeleteStep(step.id)}
-                          title={t(lang, 'deleteItem')}
-                          aria-label={t(lang, 'deleteItem')}
-                        >
-                          <X size={12} />
-                        </button>
+                        <div className="step-row-actions">
+                          <select
+                            id={`step-move-month-${step.id}`}
+                            className="step-move-month-select"
+                            value={step.month}
+                            onChange={(e) => onMoveStep(step.id, Number(e.target.value))}
+                            title={t(lang, 'planMoveToMonthAria')}
+                            aria-label={t(lang, 'planMoveToMonthAria')}
+                          >
+                            {shortMonths.map((sm, mIdx) => (
+                              <option key={sm} value={mIdx + 1}>
+                                {sm}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            className="step-delete-btn"
+                            onClick={() => onDeleteStep(step.id)}
+                            title={t(lang, 'deleteItem')}
+                            aria-label={t(lang, 'deleteItem')}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
 
+                {/* Clean 2-row form so input placeholder and category label are NEVER truncated */}
                 <form className="step-add-form" onSubmit={(e) => handleAdd(e, monthNum)}>
                   <input
                     id={`plan-add-input-${monthNum}`}
                     type="text"
                     className="step-add-input"
-                    placeholder={t(lang, 'planAddStepPlaceholder')}
+                    placeholder={t(lang, 'planAddStepShortPlaceholder')}
                     value={drafts[monthNum] || ''}
                     onChange={(e) => setDrafts((prev) => ({ ...prev, [monthNum]: e.target.value }))}
                   />
-                  <select
-                    id={`plan-add-cat-${monthNum}`}
-                    className="step-cat-select"
-                    value={draftCategories[monthNum] || 'growth'}
-                    onChange={(e) =>
-                      setDraftCategories((prev) => ({
-                        ...prev,
-                        [monthNum]: e.target.value as GoalCategory,
-                      }))
-                    }
-                    aria-label={t(lang, 'planCustomCategoryLabel')}
-                  >
-                    {allCategories.map((catId) => (
-                      <option key={catId} value={catId}>
-                        {CATEGORY_LABELS[catId][lang]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    className="icon-btn"
-                    title={t(lang, 'planAddBtn')}
-                    aria-label={t(lang, 'planAddBtn')}
-                    style={{ border: '1px solid var(--border-hairline)' }}
-                  >
-                    <Plus size={14} />
-                  </button>
+                  <div className="step-add-bottom-row">
+                    <select
+                      id={`plan-add-cat-${monthNum}`}
+                      className="step-cat-select"
+                      value={draftCategories[monthNum] || 'growth'}
+                      onChange={(e) =>
+                        setDraftCategories((prev) => ({
+                          ...prev,
+                          [monthNum]: e.target.value as GoalCategory,
+                        }))
+                      }
+                      aria-label={t(lang, 'planCustomCategoryLabel')}
+                    >
+                      {allCategories.map((catId) => (
+                        <option key={catId} value={catId}>
+                          {CATEGORY_LABELS[catId][lang]}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      id={`plan-add-submit-${monthNum}`}
+                      type="submit"
+                      className="step-add-submit-btn"
+                      title={t(lang, 'planAddBtn')}
+                    >
+                      <Plus size={13} />
+                      <span>{t(lang, 'planAddBtnLabel')}</span>
+                    </button>
+                  </div>
                 </form>
               </section>
             );

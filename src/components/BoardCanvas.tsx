@@ -11,7 +11,11 @@ import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import {
+  BOARD_EDGE_PADDING,
   buildStyledImageSurface,
+  clampItemResizeToBoard,
+  clampItemToBoardBounds,
+  clampWarpCornerToBoard,
   computeDecorationTransforms,
   drawWarpedImage,
   getTextFontSpec,
@@ -177,10 +181,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const [captionDraft, setCaptionDraft] = useState<{ id: string; value: string } | null>(null);
   const [backDraft, setBackDraft] = useState<{ id: string; title: string; why: string } | null>(null);
 
-  // Magnetic Snap Alignment Guides
+  // Magnetic Snap Alignment Guides & Physical Board Edge Contact Feedback
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
   const [snapGuideY, setSnapGuideY] = useState<number | null>(null);
+  const [edgeContact, setEdgeContact] = useState(false);
   const lastGuideRef = useRef<{ x: number | null; y: number | null }>({ x: null, y: null });
+  const lastEdgeContactRef = useRef(false);
 
   // Active pointers per item for mobile Two-Finger Pinch-to-Zoom & Rotate
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -191,6 +197,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     origW: number;
     origH: number;
     origRot: number;
+    lastX: number;
+    lastY: number;
     lastW: number;
     lastH: number;
     lastRot: number;
@@ -319,6 +327,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           origW: item.width,
           origH: item.height,
           origRot: item.rotation,
+          lastX: item.x,
+          lastY: item.y,
           lastW: item.width,
           lastH: item.height,
           lastRot: item.rotation,
@@ -336,6 +346,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     let lastY = origY;
     let rafId = 0;
 
+    const setEdgeFeedback = (hit: boolean) => {
+      if (lastEdgeContactRef.current !== hit) {
+        lastEdgeContactRef.current = hit;
+        setEdgeContact(hit);
+      }
+    };
+
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerType === 'touch' && activeTouchesRef.current.has(ev.pointerId)) {
         activeTouchesRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
@@ -344,20 +361,35 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           const curDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
           const curAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
           const ratio = curDist / pinchGestureRef.current.startDist;
-          const nextW = Math.max(68, Math.min(dims.width * 0.92, Math.round(pinchGestureRef.current.origW * ratio)));
-          const nextH = Math.max(48, Math.min(dims.height * 0.92, Math.round(pinchGestureRef.current.origH * ratio)));
+          const rawW = Math.round(pinchGestureRef.current.origW * ratio);
+          const rawH = Math.round(pinchGestureRef.current.origH * ratio);
           const degDelta = ((curAngle - pinchGestureRef.current.startAngle) * 180) / Math.PI;
           const nextRot = Math.round((pinchGestureRef.current.origRot + degDelta) * 10) / 10;
-          pinchGestureRef.current.lastW = nextW;
-          pinchGestureRef.current.lastH = nextH;
+
+          const bounded = clampItemResizeToBoard(
+            { ...item, rotation: nextRot },
+            rawW,
+            rawH,
+            dims.width,
+            dims.height,
+            true,
+            BOARD_EDGE_PADDING
+          );
+
+          pinchGestureRef.current.lastX = bounded.x;
+          pinchGestureRef.current.lastY = bounded.y;
+          pinchGestureRef.current.lastW = bounded.width;
+          pinchGestureRef.current.lastH = bounded.height;
           pinchGestureRef.current.lastRot = nextRot;
           moved = true;
 
           if (el) {
             if (rafId) cancelAnimationFrame(rafId);
             rafId = requestAnimationFrame(() => {
-              el.style.width = `${nextW}px`;
-              el.style.height = `${isPolaroid ? nextH + 40 : nextH}px`;
+              el.style.left = `${bounded.x}px`;
+              el.style.top = `${bounded.y}px`;
+              el.style.width = `${bounded.width}px`;
+              el.style.height = `${isPolaroid ? bounded.height + 40 : bounded.height}px`;
               el.style.transform = `rotate(${nextRot}deg)`;
             });
           }
@@ -370,16 +402,25 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) moved = true;
       const snapped = computeSnappedPos(item, Math.round(origX + dx), Math.round(origY + dy));
-      lastX = snapped.x;
-      lastY = snapped.y;
+      const clamped = clampItemToBoardBounds(
+        { ...item, x: snapped.x, y: snapped.y },
+        dims.width,
+        dims.height,
+        BOARD_EDGE_PADDING
+      );
+      lastX = clamped.x;
+      lastY = clamped.y;
+      setEdgeFeedback(clamped.hitEdge);
 
-      if (lastGuideRef.current.x !== snapped.guideX) {
-        lastGuideRef.current.x = snapped.guideX;
-        setSnapGuideX(snapped.guideX);
+      const nextGuideX = clamped.x === snapped.x ? snapped.guideX : null;
+      const nextGuideY = clamped.y === snapped.y ? snapped.guideY : null;
+      if (lastGuideRef.current.x !== nextGuideX) {
+        lastGuideRef.current.x = nextGuideX;
+        setSnapGuideX(nextGuideX);
       }
-      if (lastGuideRef.current.y !== snapped.guideY) {
-        lastGuideRef.current.y = snapped.guideY;
-        setSnapGuideY(snapped.guideY);
+      if (lastGuideRef.current.y !== nextGuideY) {
+        lastGuideRef.current.y = nextGuideY;
+        setSnapGuideY(nextGuideY);
       }
 
       if (el) {
@@ -396,6 +437,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
+      setEdgeFeedback(false);
 
       if (lastGuideRef.current.x !== null) {
         lastGuideRef.current.x = null;
@@ -414,7 +456,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           if (moved) {
             onUpdateItem(
               item.id,
-              { width: finalPinch.lastW, height: finalPinch.lastH, rotation: finalPinch.lastRot },
+              {
+                x: finalPinch.lastX,
+                y: finalPinch.lastY,
+                width: finalPinch.lastW,
+                height: finalPinch.lastH,
+                rotation: finalPinch.lastRot,
+              },
               true
             );
           }
@@ -432,30 +480,57 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  // Zero-re-render 60fps Resize Item (commits ONCE on pointerup for exact Undo!)
+  // Zero-re-render 60fps Resize Item bounded strictly inside the physical board frame
   const startResize = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
     const startX = e.clientX;
     const startY = e.clientY;
+    const origX = item.x;
+    const origY = item.y;
     const origW = item.width;
     const origH = item.height;
     const aspect = origW / Math.max(1, origH);
     const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
     const el = itemElRefs.current.get(item.id);
+    let lastX = origX;
+    let lastY = origY;
     let lastW = origW;
     let lastH = origH;
     let rafId = 0;
 
     const onMove = (ev: PointerEvent) => {
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      lastW = Math.max(68, Math.round(origW + dx));
-      lastH = ev.shiftKey
+      const rawW = Math.max(68, Math.round(origW + dx));
+      const rawH = ev.shiftKey
         ? Math.max(48, Math.round(origH + dy))
-        : Math.max(48, Math.round(lastW / aspect));
+        : Math.max(48, Math.round(rawW / aspect));
+
+      const bounded = clampItemResizeToBoard(
+        item,
+        rawW,
+        rawH,
+        dims.width,
+        dims.height,
+        !ev.shiftKey,
+        BOARD_EDGE_PADDING
+      );
+      lastX = bounded.x;
+      lastY = bounded.y;
+      lastW = bounded.width;
+      lastH = bounded.height;
+
+      const hit = bounded.width < rawW - 1 || bounded.height < rawH - 1;
+      if (lastEdgeContactRef.current !== hit) {
+        lastEdgeContactRef.current = hit;
+        setEdgeContact(hit);
+      }
+
       if (el) {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
+          el.style.left = `${lastX}px`;
+          el.style.top = `${lastY}px`;
           el.style.width = `${lastW}px`;
           el.style.height = `${isPolaroid ? lastH + 40 : lastH}px`;
         });
@@ -467,8 +542,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
-      if (lastW !== origW || lastH !== origH) {
-        onUpdateItem(item.id, { width: lastW, height: lastH }, true);
+      if (lastEdgeContactRef.current) {
+        lastEdgeContactRef.current = false;
+        setEdgeContact(false);
+      }
+      if (lastW !== origW || lastH !== origH || lastX !== origX || lastY !== origY) {
+        onUpdateItem(item.id, { x: lastX, y: lastY, width: lastW, height: lastH }, true);
       }
     };
 
@@ -477,19 +556,22 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  // Zero-re-render 60fps Rotate Item with consistent 90-degree snap on BOTH move & pointerup
+  // Zero-re-render 60fps Rotate Item with 90-degree snap + automatic inward edge clamping
   const startRotate = (e: React.PointerEvent, item: BoardItem) => {
     if (item.locked) return;
     e.stopPropagation();
     const stageRect = stageRef.current?.getBoundingClientRect();
     if (!stageRect) return;
 
+    const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
     const centerX = stageRect.left + (item.x + item.width / 2) * scale;
-    const centerY = stageRect.top + (item.y + item.height / 2) * scale;
+    const centerY = stageRect.top + (item.y + visualH / 2) * scale;
     const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
     const origRot = item.rotation;
     const el = itemElRefs.current.get(item.id);
     let lastRot = origRot;
+    let lastX = item.x;
+    let lastY = item.y;
     let rafId = 0;
 
     const computeSnappedRot = (ev: PointerEvent) => {
@@ -504,9 +586,19 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
     const onMove = (ev: PointerEvent) => {
       lastRot = computeSnappedRot(ev);
+      const clamped = clampItemToBoardBounds(
+        { ...item, rotation: lastRot },
+        dims.width,
+        dims.height,
+        BOARD_EDGE_PADDING
+      );
+      lastX = clamped.x;
+      lastY = clamped.y;
       if (el) {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
+          el.style.left = `${lastX}px`;
+          el.style.top = `${lastY}px`;
           el.style.transform = `rotate(${lastRot}deg)`;
         });
       }
@@ -518,8 +610,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       const finalRot = computeSnappedRot(ev);
-      if (finalRot !== origRot) {
-        onUpdateItem(item.id, { rotation: finalRot }, true);
+      const finalPos = clampItemToBoardBounds(
+        { ...item, rotation: finalRot },
+        dims.width,
+        dims.height,
+        BOARD_EDGE_PADDING
+      );
+      if (finalRot !== origRot || finalPos.x !== item.x || finalPos.y !== item.y) {
+        onUpdateItem(item.id, { x: finalPos.x, y: finalPos.y, rotation: finalRot }, true);
       }
     };
 
@@ -528,7 +626,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  // Free 4-Corner Perspective / Shape Warping (local draft during drag, atomic commit ONCE on pointerup!)
+  // Free 4-Corner Perspective / Shape Warping clamped strictly inside the physical board frame
   const startCornerWarp = (e: React.PointerEvent, item: BoardItem, cornerIndex: 0 | 1 | 2 | 3) => {
     if (item.locked) return;
     e.stopPropagation();
@@ -539,6 +637,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const rad = (-item.rotation * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
+    const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
     let latestCorners: QuadCorners = origCorners;
     let moved = false;
 
@@ -546,15 +645,23 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
       const localDx = dx * cos - dy * sin;
       const localDy = dx * sin + dy * cos;
-      const nx = Math.max(-0.45, Math.min(1.45, origCorner.x + localDx / item.width));
-      const ny = Math.max(-0.45, Math.min(1.45, origCorner.y + localDy / item.height));
+      const rawNx = origCorner.x + localDx / item.width;
+      const rawNy = origCorner.y + localDy / visualH;
+      const safePt = clampWarpCornerToBoard(
+        item,
+        rawNx,
+        rawNy,
+        dims.width,
+        dims.height,
+        BOARD_EDGE_PADDING
+      );
       const next: QuadCorners = [
         { ...origCorners[0] },
         { ...origCorners[1] },
         { ...origCorners[2] },
         { ...origCorners[3] },
       ];
-      next[cornerIndex] = { x: +nx.toFixed(3), y: +ny.toFixed(3) };
+      next[cornerIndex] = safePt;
       return next;
     };
 
@@ -625,7 +732,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         <div
           ref={stageRef}
           id="vision-board-stage"
-          className={`board-stage-frame ${state.customBgColor ? '' : `board-texture-${theme.texture}`}`}
+          className={`board-stage-frame ${state.customBgColor ? '' : `board-texture-${theme.texture}`} ${edgeContact ? 'edge-contact' : ''}`}
           style={
             {
               width: dims.width,

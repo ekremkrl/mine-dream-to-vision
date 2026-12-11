@@ -222,79 +222,178 @@ function buildRectanglePerimeterPoints(w: number, h: number, margin: number): Po
   ];
 }
 
+export interface ShapeFrameTransform {
+  zoom: number; // 1.0 .. 2.6
+  offsetX: number; // normalized pan relative to mask width
+  offsetY: number; // normalized pan relative to mask height
+}
+
+export const DEFAULT_SHAPE_FRAME: ShapeFrameTransform = {
+  zoom: 1,
+  offsetX: 0,
+  offsetY: 0,
+};
+
+export interface ShapeBoxGeometry {
+  outW: number;
+  outH: number;
+  winX: number;
+  winY: number;
+  winW: number;
+  winH: number;
+  pad: number;
+  bottomPad: number;
+}
+
 /**
- * Clean editorial shape cutouts (Arch, Circle, Rounded, Organic Pebble, Heart, Polaroid).
+ * Shared canonical output & window geometry for each shape so live 60fps framing
+ * in CutoutModal and full-resolution PNG export match 100% pixel-for-pixel.
  */
-export function applyShapeCutout(
-  img: HTMLImageElement,
+export function getShapeBoxGeometry(
   shape: CutoutShapeId,
-  polaroidCaption = ''
-): { dataUrl: string; width: number; height: number } {
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
+  imgW: number,
+  imgH: number,
+  maxDim?: number
+): ShapeBoxGeometry {
+  const baseDim = maxDim
+    ? Math.min(maxDim, Math.max(imgW, imgH))
+    : Math.max(imgW, imgH);
+  const minDim = maxDim
+    ? Math.min(maxDim, Math.min(imgW, imgH))
+    : Math.min(imgW, imgH);
+  const naturalAspect = imgW / Math.max(1, imgH);
 
   if (shape === 'polaroid') {
-    const size = Math.min(w, h);
+    const size = Math.max(120, Math.round(minDim));
     const pad = Math.round(size * 0.065);
     const bottomPad = Math.round(size * 0.24);
-    const outW = size + pad * 2;
-    const outH = size + pad + bottomPad;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d')!;
-
-    ctx.fillStyle = '#FAF8F4';
-    ctx.beginPath();
-    ctx.roundRect(0, 0, outW, outH, Math.round(size * 0.015));
-    ctx.fill();
-
-    // Center-crop square photo
-    const sx = (w - size) / 2;
-    const sy = (h - size) / 2;
-    ctx.drawImage(img, sx, sy, size, size, pad, pad, size, size);
-
-    if (polaroidCaption.trim()) {
-      ctx.fillStyle = '#2A2622';
-      ctx.font = `500 ${Math.round(size * 0.095)}px "Caveat", cursive`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(polaroidCaption.trim(), outW / 2, size + pad + bottomPad * 0.52, outW - pad * 2);
-    }
-
-    const dataUrl = canvas.toDataURL('image/png');
-    canvas.width = 0;
-    canvas.height = 0;
-    return { dataUrl, width: outW, height: outH };
+    return {
+      outW: size + pad * 2,
+      outH: size + pad + bottomPad,
+      winX: pad,
+      winY: pad,
+      winW: size,
+      winH: size,
+      pad,
+      bottomPad,
+    };
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  let aspect = 1;
+  if (shape === 'circle' || shape === 'heart') {
+    aspect = 1;
+  } else if (shape === 'arch') {
+    // Classic editorial portrait arch (lets landscape photos pan freely left/right too!)
+    aspect = 0.78;
+  } else if (shape === 'organic') {
+    aspect = Math.max(0.82, Math.min(1.18, naturalAspect));
+  } else {
+    // rounded rectangle: keep natural aspect within balanced frame so zooming lets user pan
+    aspect = Math.max(0.68, Math.min(1.45, naturalAspect));
+  }
 
-  ctx.save();
+  let outW: number;
+  let outH: number;
+  if (aspect >= 1) {
+    outW = Math.max(120, Math.round(baseDim));
+    outH = Math.max(120, Math.round(outW / aspect));
+  } else {
+    outH = Math.max(120, Math.round(baseDim));
+    outW = Math.max(120, Math.round(outH * aspect));
+  }
+
+  return {
+    outW,
+    outH,
+    winX: 0,
+    winY: 0,
+    winW: outW,
+    winH: outH,
+    pad: 0,
+    bottomPad: 0,
+  };
+}
+
+/**
+ * Computes cover-fit + zoom + clamped pan coordinates for drawing an image inside a shape window,
+ * guaranteeing zero empty transparent gaps inside the mask while letting the user reframe freely.
+ */
+export function computeShapeImageRect(
+  imgW: number,
+  imgH: number,
+  winX: number,
+  winY: number,
+  winW: number,
+  winH: number,
+  frame: ShapeFrameTransform = DEFAULT_SHAPE_FRAME
+): {
+  drawX: number;
+  drawY: number;
+  drawW: number;
+  drawH: number;
+  maxShiftX: number;
+  maxShiftY: number;
+  clampedOffsetX: number;
+  clampedOffsetY: number;
+} {
+  const safeZoom = Math.max(1, Math.min(2.6, frame.zoom || 1));
+  const baseScale = Math.max(winW / Math.max(1, imgW), winH / Math.max(1, imgH));
+  const drawW = imgW * baseScale * safeZoom;
+  const drawH = imgH * baseScale * safeZoom;
+
+  const maxShiftX = Math.max(0, (drawW - winW) / 2);
+  const maxShiftY = Math.max(0, (drawH - winH) / 2);
+
+  const rawDx = (frame.offsetX || 0) * winW;
+  const rawDy = (frame.offsetY || 0) * winH;
+  const dx = Math.max(-maxShiftX, Math.min(maxShiftX, rawDx));
+  const dy = Math.max(-maxShiftY, Math.min(maxShiftY, rawDy));
+
+  return {
+    drawX: winX + (winW - drawW) / 2 + dx,
+    drawY: winY + (winH - drawH) / 2 + dy,
+    drawW,
+    drawH,
+    maxShiftX,
+    maxShiftY,
+    clampedOffsetX: winW > 0 ? dx / winW : 0,
+    clampedOffsetY: winH > 0 ? dy / winH : 0,
+  };
+}
+
+/**
+ * Traces any editorial cutout shape path inside the given rectangle (x, y, w, h).
+ */
+export function buildShapeMaskPath(
+  ctx: CanvasRenderingContext2D,
+  shape: CutoutShapeId,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
   ctx.beginPath();
 
   if (shape === 'circle') {
     const r = Math.min(w, h) / 2;
-    ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-  } else if (shape === 'rounded') {
-    const r = Math.min(w, h) * 0.14;
-    ctx.roundRect(0, 0, w, h, r);
+    ctx.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2);
+  } else if (shape === 'rounded' || shape === 'polaroid') {
+    const r = shape === 'polaroid' ? 0 : Math.min(w, h) * 0.14;
+    if (r > 0) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
   } else if (shape === 'arch') {
     const archR = w / 2;
-    ctx.moveTo(0, h);
-    ctx.lineTo(0, Math.min(archR, h * 0.55));
-    ctx.arc(w / 2, Math.min(archR, h * 0.55), w / 2, Math.PI, 0, false);
-    ctx.lineTo(w, h);
+    const archTopY = y + Math.min(archR, h * 0.55);
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, archTopY);
+    ctx.arc(x + w / 2, archTopY, w / 2, Math.PI, 0, false);
+    ctx.lineTo(x + w, y + h);
     ctx.closePath();
   } else if (shape === 'organic') {
-    const cx = w / 2;
-    const cy = h / 2;
-    const rx = w * 0.46;
-    const ry = h * 0.46;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const rx = w * 0.44;
+    const ry = h * 0.44;
     const steps = 64;
     for (let i = 0; i <= steps; i++) {
       const a = (i / steps) * Math.PI * 2;
@@ -306,23 +405,78 @@ export function applyShapeCutout(
     }
     ctx.closePath();
   } else if (shape === 'heart') {
-    const s = Math.min(w, h) * 0.88;
-    const ox = w / 2;
-    const oy = h / 2 - s * 0.06;
-    ctx.moveTo(ox, oy + s * 0.42);
-    ctx.bezierCurveTo(ox - s * 0.55, oy + s * 0.05, ox - s * 0.55, oy - s * 0.48, ox, oy - s * 0.18);
-    ctx.bezierCurveTo(ox + s * 0.55, oy - s * 0.48, ox + s * 0.55, oy + s * 0.05, ox, oy + s * 0.42);
+    const s = Math.min(w, h) * 0.94;
+    const ox = x + w / 2;
+    const oy = y + h / 2 - s * 0.04;
+    ctx.moveTo(ox, oy + s * 0.44);
+    ctx.bezierCurveTo(ox - s * 0.56, oy + s * 0.06, ox - s * 0.56, oy - s * 0.48, ox, oy - s * 0.18);
+    ctx.bezierCurveTo(ox + s * 0.56, oy - s * 0.48, ox + s * 0.56, oy + s * 0.06, ox, oy + s * 0.44);
     ctx.closePath();
   }
+}
 
+/**
+ * Clean editorial shape cutouts (Arch, Circle, Rounded, Organic Pebble, Heart, Polaroid)
+ * with interactive Pan + Zoom reframing support.
+ */
+export function applyShapeCutout(
+  img: HTMLImageElement,
+  shape: CutoutShapeId,
+  polaroidCaption = '',
+  frame: ShapeFrameTransform = DEFAULT_SHAPE_FRAME
+): { dataUrl: string; width: number; height: number } {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  const geom = getShapeBoxGeometry(shape, iw, ih, 1100);
+  const rect = computeShapeImageRect(iw, ih, geom.winX, geom.winY, geom.winW, geom.winH, frame);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = geom.outW;
+  canvas.height = geom.outH;
+  const ctx = canvas.getContext('2d')!;
+
+  if (shape === 'polaroid') {
+    ctx.fillStyle = '#FAF8F4';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, geom.outW, geom.outH, Math.round(geom.winW * 0.015));
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(geom.winX, geom.winY, geom.winW, geom.winH);
+    ctx.clip();
+    ctx.drawImage(img, rect.drawX, rect.drawY, rect.drawW, rect.drawH);
+    ctx.restore();
+
+    if (polaroidCaption.trim()) {
+      ctx.fillStyle = '#2A2622';
+      ctx.font = `500 ${Math.round(geom.winW * 0.095)}px "Caveat", cursive`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        polaroidCaption.trim(),
+        geom.outW / 2,
+        geom.winY + geom.winH + geom.bottomPad * 0.52,
+        geom.outW - geom.pad * 2
+      );
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+    return { dataUrl, width: geom.outW, height: geom.outH };
+  }
+
+  ctx.save();
+  buildShapeMaskPath(ctx, shape, 0, 0, geom.outW, geom.outH);
   ctx.clip();
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, rect.drawX, rect.drawY, rect.drawW, rect.drawH);
   ctx.restore();
 
-  const res = cropToOpaqueBounds(canvas, 4);
+  const dataUrl = canvas.toDataURL('image/png');
   canvas.width = 0;
   canvas.height = 0;
-  return res;
+  return { dataUrl, width: geom.outW, height: geom.outH };
 }
 
 /**

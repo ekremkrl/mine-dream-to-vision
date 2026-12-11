@@ -1,9 +1,27 @@
 import * as Astronomy from 'astronomy-engine';
 import type { BoardItem, GoalCategory, Language, ZodiacSignId } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations';
-import { ASTRO_CITIES, type AstroCity } from '../data/astroCities';
+import {
+  ASTRO_CITIES,
+  ASTRO_COUNTRIES,
+  detectDefaultCityId,
+  getCitiesByCountry,
+  getCityById,
+  getCountryByCode,
+  type AstroCity,
+  type AstroCountry,
+} from '../data/astroCities';
 
-export { ASTRO_CITIES, type AstroCity };
+export {
+  ASTRO_CITIES,
+  ASTRO_COUNTRIES,
+  detectDefaultCityId,
+  getCitiesByCountry,
+  getCityById,
+  getCountryByCode,
+  type AstroCity,
+  type AstroCountry,
+};
 
 const ZODIAC_ORDER: ZodiacSignId[] = [
   'aries',
@@ -204,7 +222,7 @@ export function computeNatalChart(
     }
   }
 
-  const city = ASTRO_CITIES.find((c) => c.id === cityId) || ASTRO_CITIES[0];
+  const city = getCityById(cityId);
   const { utcDate, offsetMinutes } = localDateTimeToUtc(
     y,
     m,

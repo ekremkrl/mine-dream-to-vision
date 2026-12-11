@@ -370,7 +370,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
       birthCityId:
         typeof rawAstro.birthCityId === 'string' && rawAstro.birthCityId.trim()
           ? rawAstro.birthCityId.slice(0, 40)
-          : 'istanbul',
+          : '',
       zodiacSign,
     },
   };

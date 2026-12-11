@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Eraser,
+  Maximize2,
+  Move,
   Paintbrush,
   RotateCcw,
   Scissors,
@@ -11,13 +13,18 @@ import {
 import type { BoardItem, Language } from '../types/board';
 import { t } from '../i18n/translations';
 import {
+  DEFAULT_SHAPE_FRAME,
   type CutoutShapeId,
   type Point2D,
+  type ShapeFrameTransform,
   applyFreehandScissorsCutout,
   applyShapeCutout,
   applySmartBackgroundRemoval,
   applyTornPaperCutout,
+  buildShapeMaskPath,
+  computeShapeImageRect,
   cropToOpaqueBounds,
+  getShapeBoxGeometry,
 } from '../utils/cutout';
 import { loadImage } from '../utils/storage';
 import { playSnipSound } from '../utils/sound';
@@ -55,6 +62,15 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
+  // Shape interactive Pan + Zoom metrics & gesture refs (never read during render)
+  const shapeStageRef = useRef<{ winW: number; winH: number }>({ winW: 260, winH: 260 });
+  const shapePanGestureRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    origOffsetX: number;
+    origOffsetY: number;
+  } | null>(null);
+
   const [mode, setMode] = useState<CutMode>('scissors');
   const [imgReady, setImgReady] = useState(false);
   const [imgError, setImgError] = useState(false);
@@ -68,8 +84,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const [paperRim, setPaperRim] = useState(true);
   const [roughness, setRoughness] = useState(0.55);
 
-  // Shape state
+  // Shape state + interactive Pan/Zoom framing
   const [selectedShape, setSelectedShape] = useState<CutoutShapeId>('arch');
+  const [shapeFrame, setShapeFrame] = useState<ShapeFrameTransform>(DEFAULT_SHAPE_FRAME);
+  const [isPanningShape, setIsPanningShape] = useState(false);
   const [polaroidCaption, setPolaroidCaption] = useState(item.caption || '');
 
   // Smart BG Removal state
@@ -115,52 +133,180 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     };
   }, []);
 
+  const clampShapeFrame = useCallback(
+    (candidate: ShapeFrameTransform, shape = selectedShape): ShapeFrameTransform => {
+      const orig = origImgRef.current;
+      if (!orig) return candidate;
+      const iw = orig.naturalWidth || orig.width;
+      const ih = orig.naturalHeight || orig.height;
+      const geom = getShapeBoxGeometry(shape, iw, ih, 800);
+      const rect = computeShapeImageRect(iw, ih, geom.winX, geom.winY, geom.winW, geom.winH, candidate);
+      return {
+        zoom: Math.max(1, Math.min(2.6, candidate.zoom)),
+        offsetX: rect.clampedOffsetX,
+        offsetY: rect.clampedOffsetY,
+      };
+    },
+    [selectedShape]
+  );
+
   // Prepare offscreen Refine Brush work canvas synced with current cutout
-  const initRefineCanvas = useCallback(async () => {
-    const orig = origImgRef.current;
-    if (!orig) return;
-    let cur = orig;
-    if (previewUrl && previewUrl !== sourceUrl) {
-      try {
-        cur = await loadImage(previewUrl);
-      } catch {
-        cur = orig;
+  const initRefineCanvas = useCallback(
+    async (overrideSrc?: string) => {
+      const orig = origImgRef.current;
+      if (!orig) return;
+      const activePreview = overrideSrc || previewUrl;
+      let cur = orig;
+      if (activePreview && activePreview !== sourceUrl) {
+        try {
+          cur = await loadImage(activePreview);
+        } catch {
+          cur = orig;
+        }
       }
-    }
-    const maxDim = 900;
-    const iw = cur.naturalWidth || cur.width;
-    const ih = cur.naturalHeight || cur.height;
-    const fit = Math.min(1, maxDim / Math.max(iw, ih));
-    const rw = Math.max(64, Math.round(iw * fit));
-    const rh = Math.max(64, Math.round(ih * fit));
+      const maxDim = 900;
+      const iw = cur.naturalWidth || cur.width;
+      const ih = cur.naturalHeight || cur.height;
+      const fit = Math.min(1, maxDim / Math.max(iw, ih));
+      const rw = Math.max(64, Math.round(iw * fit));
+      const rh = Math.max(64, Math.round(ih * fit));
 
-    if (refineWorkRef.current) {
-      refineWorkRef.current.width = 0;
-      refineWorkRef.current.height = 0;
-    }
-    const work = document.createElement('canvas');
-    work.width = rw;
-    work.height = rh;
-    work.getContext('2d')!.drawImage(cur, 0, 0, rw, rh);
-    refineWorkRef.current = work;
+      if (refineWorkRef.current) {
+        refineWorkRef.current.width = 0;
+        refineWorkRef.current.height = 0;
+      }
+      const work = document.createElement('canvas');
+      work.width = rw;
+      work.height = rh;
+      work.getContext('2d')!.drawImage(cur, 0, 0, rw, rh);
+      refineWorkRef.current = work;
 
-    // Matching original photo sized to the work canvas for seamless Restore brushing
-    if (origPatternCanvasRef.current) {
-      origPatternCanvasRef.current.width = 0;
-      origPatternCanvasRef.current.height = 0;
-    }
-    const origCanvas = document.createElement('canvas');
-    origCanvas.width = rw;
-    origCanvas.height = rh;
-    origCanvas.getContext('2d')!.drawImage(orig, 0, 0, rw, rh);
-    origPatternCanvasRef.current = origCanvas;
-  }, [previewUrl, sourceUrl]);
+      if (origPatternCanvasRef.current) {
+        origPatternCanvasRef.current.width = 0;
+        origPatternCanvasRef.current.height = 0;
+      }
+      const origCanvas = document.createElement('canvas');
+      origCanvas.width = rw;
+      origCanvas.height = rh;
+      origCanvas.getContext('2d')!.drawImage(orig, 0, 0, rw, rh);
+      origPatternCanvasRef.current = origCanvas;
+    },
+    [previewUrl, sourceUrl]
+  );
 
-  // Draw live stage canvas (with optional 2.2x Magnifier Loupe during cutting)
+  // Draw live stage canvas (with 60fps interactive Shape Pan/Zoom framing + 2.2x Loupe)
   const paintStage = useCallback(async () => {
     const canvas = canvasRef.current;
     const orig = origImgRef.current;
     if (!canvas || !orig) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    // LIVE 60FPS INTERACTIVE SHAPE FRAMING VIEWPORT
+    if (mode === 'shape') {
+      const stageW = 460;
+      const stageH = 390;
+      const targetW = Math.round(stageW * dpr);
+      const targetH = Math.round(stageH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        canvas.style.width = `${stageW}px`;
+        canvas.style.height = `${stageH}px`;
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, stageW, stageH);
+
+      const iw = orig.naturalWidth || orig.width;
+      const ih = orig.naturalHeight || orig.height;
+      const geom = getShapeBoxGeometry(selectedShape, iw, ih, 800);
+      const padMargin = 38;
+      const fitScale = Math.min(
+        (stageW - padMargin * 2) / geom.outW,
+        (stageH - padMargin * 2) / geom.outH
+      );
+
+      const boxW = geom.outW * fitScale;
+      const boxH = geom.outH * fitScale;
+      const boxX = (stageW - boxW) / 2;
+      const boxY = (stageH - boxH) / 2;
+
+      const winX = boxX + geom.winX * fitScale;
+      const winY = boxY + geom.winY * fitScale;
+      const winW = geom.winW * fitScale;
+      const winH = geom.winH * fitScale;
+      shapeStageRef.current = { winW, winH };
+
+      const imgRect = computeShapeImageRect(iw, ih, winX, winY, winW, winH, shapeFrame);
+
+      // 1) Faint overflow preview of the full photo behind the shape mask so user sees where they pan
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+      ctx.restore();
+
+      // 2) Render crisp full-opacity photo inside the shape mask (or Polaroid card)
+      if (selectedShape === 'polaroid') {
+        ctx.save();
+        ctx.shadowColor = 'rgba(20, 18, 14, 0.2)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        ctx.fillStyle = '#FAF8F4';
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, Math.max(4, winW * 0.015));
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(winX, winY, winW, winH);
+        ctx.clip();
+        ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+        ctx.restore();
+
+        if (polaroidCaption.trim()) {
+          ctx.save();
+          ctx.fillStyle = '#2A2622';
+          ctx.font = `500 ${Math.round(winW * 0.095)}px "Caveat", cursive`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            polaroidCaption.trim(),
+            boxX + boxW / 2,
+            winY + winH + geom.bottomPad * fitScale * 0.52,
+            boxW - geom.pad * fitScale * 2
+          );
+          ctx.restore();
+        }
+      } else {
+        ctx.save();
+        buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
+        ctx.clip();
+        ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+        ctx.restore();
+      }
+
+      // 3) Crisp editorial framing outline so cut edge is crystal clear while dragging
+      ctx.save();
+      if (selectedShape === 'polaroid') {
+        ctx.beginPath();
+        ctx.rect(winX, winY, winW, winH);
+      } else {
+        buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(28, 27, 24, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
 
     let displaySource: HTMLImageElement | HTMLCanvasElement = orig;
     if (mode === 'refine' && refineWorkRef.current) {
@@ -193,7 +339,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     const cw = Math.max(120, Math.round(iw * fit));
     const ch = Math.max(120, Math.round(ih * fit));
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const targetW = Math.round(cw * dpr);
     const targetH = Math.round(ch * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -278,7 +423,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       }
       ctx.restore();
 
-      // Crosshair + clean editorial bezel
       ctx.save();
       ctx.strokeStyle = '#18181B';
       ctx.lineWidth = 2.2;
@@ -295,7 +439,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       ctx.stroke();
       ctx.restore();
     }
-  }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints, loupePt]);
+  }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints, loupePt, selectedShape, shapeFrame, polaroidCaption]);
 
   useEffect(() => {
     if (imgReady) {
@@ -353,6 +497,19 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!origImgRef.current) return;
+
+    if (mode === 'shape') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setIsPanningShape(true);
+      shapePanGestureRef.current = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        origOffsetX: shapeFrame.offsetX,
+        origOffsetY: shapeFrame.offsetY,
+      };
+      return;
+    }
+
     const pt = getNormalizedPoint(e);
 
     if (mode === 'refine') {
@@ -388,6 +545,23 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (mode === 'shape' && shapePanGestureRef.current) {
+      const g = shapePanGestureRef.current;
+      const canvasRect = e.currentTarget.getBoundingClientRect();
+      const cssToLogicalX = 460 / Math.max(1, canvasRect.width);
+      const cssToLogicalY = 390 / Math.max(1, canvasRect.height);
+      const dxLogical = (e.clientX - g.startClientX) * cssToLogicalX;
+      const dyLogical = (e.clientY - g.startClientY) * cssToLogicalY;
+
+      const { winW, winH } = shapeStageRef.current;
+      const nextOffsetX = g.origOffsetX + dxLogical / Math.max(40, winW);
+      const nextOffsetY = g.origOffsetY + dyLogical / Math.max(40, winH);
+      setShapeFrame((prev) =>
+        clampShapeFrame({ ...prev, offsetX: nextOffsetX, offsetY: nextOffsetY })
+      );
+      return;
+    }
+
     if (!isDrawing) return;
     const pt = getNormalizedPoint(e);
 
@@ -406,6 +580,12 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   };
 
   const handlePointerUp = () => {
+    if (mode === 'shape' && shapePanGestureRef.current) {
+      shapePanGestureRef.current = null;
+      setIsPanningShape(false);
+      return;
+    }
+
     if (!isDrawing || !origImgRef.current) return;
     setIsDrawing(false);
     setLoupePt(null);
@@ -439,6 +619,13 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     playSnipSound(soundEnabled);
   };
 
+  const handleCanvasWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (mode !== 'shape' || !origImgRef.current) return;
+    e.preventDefault();
+    const delta = -e.deltaY * 0.0012;
+    setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: prev.zoom + delta }));
+  };
+
   const scheduleDebounced = (fn: () => void, ms = 150) => {
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = window.setTimeout(fn, ms);
@@ -452,12 +639,9 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     playSnipSound(soundEnabled);
   };
 
-  const runShapeCut = (shape: CutoutShapeId, captionText = polaroidCaption, silent = false) => {
+  const selectShape = (shape: CutoutShapeId, silent = false) => {
     setSelectedShape(shape);
-    if (!origImgRef.current) return;
-    const res = applyShapeCutout(origImgRef.current, shape, captionText);
-    setPreviewUrl(res.dataUrl);
-    setResultAspect(res.width / Math.max(1, res.height));
+    setShapeFrame(DEFAULT_SHAPE_FRAME);
     if (!silent) playSnipSound(soundEnabled);
   };
 
@@ -480,6 +664,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     setPreviewUrl(sourceUrl);
     setDrawPoints([]);
     setExtraSeeds([]);
+    setShapeFrame(DEFAULT_SHAPE_FRAME);
     if (refineWorkRef.current) {
       refineWorkRef.current.width = 0;
       refineWorkRef.current.height = 0;
@@ -490,6 +675,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
         Math.max(1, origImgRef.current.naturalHeight || origImgRef.current.height)
     );
   };
+
+  const shapeMoved =
+    Math.abs(shapeFrame.offsetX) > 0.004 ||
+    Math.abs(shapeFrame.offsetY) > 0.004 ||
+    Math.abs(shapeFrame.zoom - 1) > 0.01;
 
   return (
     <div
@@ -535,7 +725,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               className={`cutout-tab ${mode === 'shape' ? 'active' : ''}`}
               onClick={() => {
                 setMode('shape');
-                runShapeCut(selectedShape);
+                playSnipSound(soundEnabled);
               }}
             >
               <Shapes size={14} />
@@ -560,8 +750,20 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               type="button"
               className={`cutout-tab ${mode === 'refine' ? 'active' : ''}`}
               onClick={async () => {
+                let bakedUrl: string | undefined;
+                if (mode === 'shape' && origImgRef.current) {
+                  const res = applyShapeCutout(
+                    origImgRef.current,
+                    selectedShape,
+                    polaroidCaption,
+                    shapeFrame
+                  );
+                  bakedUrl = res.dataUrl;
+                  setPreviewUrl(res.dataUrl);
+                  setResultAspect(res.width / Math.max(1, res.height));
+                }
                 setMode('refine');
-                await initRefineCanvas();
+                await initRefineCanvas(bakedUrl);
                 paintStage();
               }}
             >
@@ -585,7 +787,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   className="cutout-stage-canvas"
                   style={{
                     cursor:
-                      mode === 'scissors' || mode === 'torn' || mode === 'refine'
+                      mode === 'shape'
+                        ? isPanningShape
+                          ? 'grabbing'
+                          : 'grab'
+                        : mode === 'scissors' || mode === 'torn' || mode === 'refine'
                         ? 'crosshair'
                         : mode === 'smart-bg'
                         ? 'cell'
@@ -594,7 +800,15 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                  onWheel={handleCanvasWheel}
                 />
+              )}
+              {mode === 'shape' && !imgError && (
+                <div className="shape-pan-badge" aria-hidden="true">
+                  <Move size={11} />
+                  <span>{lang === 'tr' ? 'Sürükle & Yakınlaştır' : 'Drag & Zoom'}</span>
+                </div>
               )}
             </div>
 
@@ -654,7 +868,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
               {mode === 'shape' && (
                 <>
-                  <p className="control-hint">{t(lang, 'shapeInstruction')}</p>
+                  <p className="control-hint">{t(lang, 'shapeFramingHint')}</p>
                   <div className="shape-grid">
                     {(
                       [
@@ -672,12 +886,48 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                         type="button"
                         className={`shape-btn ${selectedShape === shapeId ? 'active' : ''}`}
                         disabled={imgError}
-                        onClick={() => runShapeCut(shapeId)}
+                        onClick={() => selectShape(shapeId)}
                       >
                         {t(lang, labelKey)}
                       </button>
                     ))}
                   </div>
+
+                  {/* Interactive Shape Photo Zoom + Quick Re-Center */}
+                  <div className="shape-frame-controls">
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="shape-zoom-slider">
+                        <span>{t(lang, 'shapeZoomLabel')}</span>
+                        <span id="shape-zoom-value">{Math.round(shapeFrame.zoom * 100)}%</span>
+                      </label>
+                      <input
+                        id="shape-zoom-slider"
+                        type="range"
+                        className="range-slider"
+                        min={1}
+                        max={2.6}
+                        step={0.05}
+                        value={shapeFrame.zoom}
+                        onChange={(e) => {
+                          const nextZ = parseFloat(e.target.value);
+                          setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: nextZ }));
+                        }}
+                      />
+                    </div>
+
+                    <button
+                      id="btn-shape-reset-frame"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ height: 32, fontSize: 12 }}
+                      disabled={!shapeMoved}
+                      onClick={() => setShapeFrame(DEFAULT_SHAPE_FRAME)}
+                    >
+                      <Maximize2 size={12} />
+                      <span>{t(lang, 'shapeResetFrameBtn')}</span>
+                    </button>
+                  </div>
+
                   {selectedShape === 'polaroid' && (
                     <div className="field-group">
                       <input
@@ -685,11 +935,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                         className="text-input"
                         placeholder={t(lang, 'polaroidCaptionPlaceholder')}
                         value={polaroidCaption}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPolaroidCaption(val);
-                          scheduleDebounced(() => runShapeCut('polaroid', val, true), 160);
-                        }}
+                        onChange={(e) => setPolaroidCaption(e.target.value)}
                       />
                     </div>
                   )}
@@ -819,6 +1065,24 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             onClick={async () => {
               const appliedCaption =
                 mode === 'shape' && selectedShape === 'polaroid' ? polaroidCaption : item.caption;
+
+              // Bake interactive framed shape at crisp full resolution on Apply
+              if (mode === 'shape' && origImgRef.current) {
+                const res = applyShapeCutout(
+                  origImgRef.current,
+                  selectedShape,
+                  polaroidCaption,
+                  shapeFrame
+                );
+                onApply({
+                  dataUrl: res.dataUrl,
+                  aspect: res.width / Math.max(1, res.height),
+                  caption: appliedCaption,
+                  borderStyle: 'none',
+                });
+                return;
+              }
+
               if (mode === 'smart-bg' || mode === 'refine') {
                 try {
                   const finalImg = await loadImage(previewUrl);
