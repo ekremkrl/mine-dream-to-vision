@@ -616,13 +616,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 ? computeDecorationTransforms(item.corners, item.width, visualHeight)
                 : null;
 
-            // Smart edge-clamping when 3D card is flipped so backside NEVER clips outside board edges
+            // Smart edge-clamping synchronized 1:1 with rendered .flip-card-back dimensions
+            const backW = Math.min(dims.width - 32, Math.max(item.width, 286));
+            const backH = Math.min(dims.height - 32, Math.max(visualHeight, 316));
             let renderLeft = item.x;
             let renderTop = item.y;
             if (isFlipped) {
-              const backW = Math.max(item.width, 252);
-              const backH = Math.max(visualHeight, 264);
-              const pad = 18;
+              const pad = 16;
               const rawCx = item.x + item.width / 2;
               const rawCy = item.y + visualHeight / 2;
               const minCx = Math.min(dims.width / 2, backW / 2 + pad);
@@ -770,6 +770,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       <div
                         className="flip-card-back"
                         id={`flip-back-${item.id}`}
+                        style={{ width: backW, height: backH }}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
                         <div className="flip-back-head">
@@ -804,7 +805,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           <button
                             type="button"
                             className={`flip-back-stamp-btn ${item.achieved ? 'stamped' : ''}`}
-                            style={{ flex: 1 }}
                             onClick={() =>
                               onUpdateItem(
                                 item.id,
@@ -818,7 +818,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                               )
                             }
                           >
-                            <Award size={12} />
+                            <Award size={13} />
                             <span>
                               {item.achieved ? t(lang, 'achievedStamp') : t(lang, 'flipStampCta')}
                             </span>
@@ -831,7 +831,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                               onClick={() => onOpenBeforeAfter(item.id)}
                               title={t(lang, 'beforeAfterCardShortcut')}
                             >
-                              <Camera size={12} />
+                              <Camera size={13} />
                               <span>{item.achievedPhotoSrc ? t(lang, 'beforeAfterCardShortcut') : t(lang, 'beforeAfterAddProofMini')}</span>
                             </button>
                           )}

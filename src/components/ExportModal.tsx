@@ -9,9 +9,16 @@ import {
   Smartphone,
   Sparkles,
   SplitSquareVertical,
+  Tablet,
   X,
 } from 'lucide-react';
-import type { BoardItem, BoardState, Language } from '../types/board';
+import {
+  BOARD_RATIOS,
+  type BoardItem,
+  type BoardRatioId,
+  type BoardState,
+  type Language,
+} from '../types/board';
 import { t } from '../i18n/translations';
 import { renderBoardToDataUrl } from '../utils/geometry';
 import { fileToOptimizedDataUrl } from '../utils/storage';
@@ -24,6 +31,13 @@ import {
 } from '../utils/videoExport';
 
 export type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped' | 'before-after';
+type MockupDevice = 'phone' | 'laptop' | 'tablet';
+
+const DEVICE_IDEAL_RATIO: Record<MockupDevice, BoardRatioId> = {
+  phone: 'phone',
+  laptop: 'desktop',
+  tablet: 'poster',
+};
 
 interface ExportModalProps {
   state: BoardState;
@@ -31,6 +45,7 @@ interface ExportModalProps {
   initialTab?: ExportTab;
   initialBeforeAfterItemId?: string | null;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
+  onRatioChange?: (id: BoardRatioId) => void;
   onClose: () => void;
   onDownloaded: (msg?: string) => void;
 }
@@ -41,10 +56,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   initialTab = 'png',
   initialBeforeAfterItemId = null,
   onUpdateItem,
+  onRatioChange,
   onClose,
   onDownloaded,
 }) => {
   const [tab, setTab] = useState<ExportTab>(initialTab);
+  const [mockupDevice, setMockupDevice] = useState<MockupDevice>(() => {
+    if (state.ratioId === 'phone') return 'phone';
+    if (state.ratioId === 'poster') return 'tablet';
+    return 'laptop';
+  });
   const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [rendering, setRendering] = useState<boolean>(true);
@@ -347,44 +368,111 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </>
           )}
 
-          {/* TAB 2: Realistic Device Lock Screen / Laptop Mockup */}
-          {tab === 'mockup' && (
-            <div className="mockup-stage">
-              {!previewUrl ? (
-                <span className="control-hint">...</span>
-              ) : state.ratioId === 'phone' ? (
-                <div className="phone-mockup-frame" id="phone-lockscreen-mockup">
-                  <div className="phone-mockup-island" />
-                  <img src={previewUrl} alt="Phone lock screen preview" className="phone-mockup-wallpaper" />
-                  <div className="phone-mockup-clock">
-                    <div className="phone-mockup-date">
-                      {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
-                    </div>
-                    <div className="phone-mockup-time">09:41</div>
-                  </div>
-                  <div className="phone-mockup-homebar" />
+          {/* TAB 2: Realistic Device Lock Screen / Laptop / Tablet Mockup with Live Switcher */}
+          {tab === 'mockup' && (() => {
+            const idealRatioId = DEVICE_IDEAL_RATIO[mockupDevice];
+            const idealRatioMeta = BOARD_RATIOS[idealRatioId];
+            const ratioDiffers = idealRatioId !== state.ratioId;
+
+            return (
+              <div className="mockup-stage">
+                <div className="mockup-device-switcher" role="group" aria-label="Device preview selector">
+                  <button
+                    id="mockup-device-phone"
+                    type="button"
+                    className={`mockup-device-btn ${mockupDevice === 'phone' ? 'active' : ''}`}
+                    onClick={() => setMockupDevice('phone')}
+                  >
+                    <Smartphone size={14} />
+                    <span>{t(lang, 'mockupDevicePhone')}</span>
+                  </button>
+                  <button
+                    id="mockup-device-laptop"
+                    type="button"
+                    className={`mockup-device-btn ${mockupDevice === 'laptop' ? 'active' : ''}`}
+                    onClick={() => setMockupDevice('laptop')}
+                  >
+                    <Laptop size={14} />
+                    <span>{t(lang, 'mockupDeviceLaptop')}</span>
+                  </button>
+                  <button
+                    id="mockup-device-tablet"
+                    type="button"
+                    className={`mockup-device-btn ${mockupDevice === 'tablet' ? 'active' : ''}`}
+                    onClick={() => setMockupDevice('tablet')}
+                  >
+                    <Tablet size={14} />
+                    <span>{t(lang, 'mockupDeviceTablet')}</span>
+                  </button>
                 </div>
-              ) : (
-                <div className="laptop-mockup-wrap" id="laptop-desktop-mockup">
-                  <div className="laptop-mockup-lid">
-                    <div className="laptop-mockup-menubar">
-                      <span></span>
-                      <span>MINE {state.year}</span>
-                      <span>09:41</span>
+
+                {!previewUrl ? (
+                  <span className="control-hint" style={{ padding: 48 }}>...</span>
+                ) : mockupDevice === 'phone' ? (
+                  <div className="phone-mockup-frame" id="phone-lockscreen-mockup">
+                    <div className="phone-mockup-island" />
+                    <img src={previewUrl} alt="Phone lock screen preview" className="phone-mockup-wallpaper" />
+                    <div className="phone-mockup-clock">
+                      <div className="phone-mockup-date">
+                        {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
+                      </div>
+                      <div className="phone-mockup-time">09:41</div>
                     </div>
-                    <img src={previewUrl} alt="Desktop wallpaper preview" className="laptop-mockup-wallpaper" />
-                    <div className="laptop-mockup-dock">
-                      <span /><span /><span /><span /><span />
-                    </div>
+                    <div className="phone-mockup-homebar" />
                   </div>
-                  <div className="laptop-mockup-base" />
-                </div>
-              )}
-              <p className="control-hint" style={{ textAlign: 'center', marginTop: 12 }}>
-                {t(lang, 'exportMockupHint')}
-              </p>
-            </div>
-          )}
+                ) : mockupDevice === 'tablet' ? (
+                  <div className="tablet-mockup-frame" id="tablet-ipad-mockup">
+                    <div className="tablet-mockup-camera" />
+                    <img src={previewUrl} alt="Tablet lock screen preview" className="tablet-mockup-wallpaper" />
+                    <div className="tablet-mockup-clock">
+                      <div className="tablet-mockup-date">
+                        {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
+                      </div>
+                      <div className="tablet-mockup-time">09:41</div>
+                    </div>
+                    <div className="tablet-mockup-homebar" />
+                  </div>
+                ) : (
+                  <div className="laptop-mockup-wrap" id="laptop-desktop-mockup">
+                    <div className="laptop-mockup-lid">
+                      <div className="laptop-mockup-menubar">
+                        <span></span>
+                        <span>MINE {state.year}</span>
+                        <span>09:41</span>
+                      </div>
+                      <img src={previewUrl} alt="Desktop wallpaper preview" className="laptop-mockup-wallpaper" />
+                      <div className="laptop-mockup-dock">
+                        <span /><span /><span /><span /><span />
+                      </div>
+                    </div>
+                    <div className="laptop-mockup-base" />
+                  </div>
+                )}
+
+                {ratioDiffers && onRatioChange && (
+                  <div className="mockup-ratio-banner" id="mockup-ratio-banner">
+                    <span>{t(lang, 'mockupRatioMismatchHint')}</span>
+                    <button
+                      id="btn-mockup-adapt-ratio"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ height: 30, fontSize: 12, padding: '0 12px', whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        setRendering(true);
+                        onRatioChange(idealRatioId);
+                      }}
+                    >
+                      {lang === 'tr' ? idealRatioMeta.labelTr : idealRatioMeta.labelEn} ({idealRatioMeta.ratioLabel}) · {t(lang, 'mockupAdaptRatioBtn')}
+                    </button>
+                  </div>
+                )}
+
+                <p className="control-hint" style={{ textAlign: 'center', marginTop: 10 }}>
+                  {t(lang, 'exportMockupHint')}
+                </p>
+              </div>
+            );
+          })()}
 
           {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video */}
           {tab === 'video' && (

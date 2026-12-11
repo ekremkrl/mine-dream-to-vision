@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   Download,
+  Feather,
   FolderKanban,
   Image as ImageIcon,
   LayoutGrid,
-  Mail,
   MoonStar,
   Palette,
   Play,
@@ -44,7 +44,6 @@ interface TopBarProps {
   hasSealedCapsule: boolean;
   onOpenBoards: () => void;
   onOpenMindMovie: () => void;
-  onOpenTimeCapsule: () => void;
   themeId: BoardThemeId;
   boardFilter: BoardFilterId;
   customBgColor?: string;
@@ -80,7 +79,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   hasSealedCapsule,
   onOpenBoards,
   onOpenMindMovie,
-  onOpenTimeCapsule,
   themeId,
   boardFilter,
   customBgColor,
@@ -225,6 +223,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <MoonStar size={15} strokeWidth={1.7} />
             <span>{t(lang, 'tabAstrology')}</span>
+          </button>
+          <button
+            id="nav-capsule"
+            className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+            onClick={() => onTabChange('capsule')}
+            type="button"
+            title={t(lang, 'capsuleBtnTitle')}
+          >
+            <Feather size={14} strokeWidth={1.8} />
+            <span>{t(lang, 'tabCapsule')}</span>
+            {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
           </button>
         </nav>
 
@@ -464,19 +473,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {soundEnabled ? <Volume2 size={15} strokeWidth={1.7} /> : <VolumeX size={15} strokeWidth={1.7} />}
               </button>
 
-              {/* V2.2: 2027 Time Capsule Wax-Sealed Letter Trigger */}
-              <button
-                id="btn-time-capsule"
-                type="button"
-                className={`icon-btn hide-mobile capsule-trigger-btn ${hasSealedCapsule ? 'has-seal' : ''}`}
-                onClick={onOpenTimeCapsule}
-                title={t(lang, 'capsuleBtnTitle')}
-                aria-label={t(lang, 'capsuleBtnTitle')}
-              >
-                <Mail size={15} strokeWidth={1.75} />
-                {hasSealedCapsule && <span className="capsule-seal-dot" aria-hidden="true" />}
-              </button>
-
               <button
                 id="btn-mind-movie"
                 type="button"
@@ -680,35 +676,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <span>{t(lang, 'themeShowSignature')}</span>
                     </label>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                      <button
-                        id="mobile-btn-time-capsule"
-                        type="button"
-                        className="btn-secondary"
-                        style={{ width: '100%', height: 35, fontSize: 12.5 }}
-                        onClick={() => {
-                          setShowMobileSettings(false);
-                          onOpenTimeCapsule();
-                        }}
-                      >
-                        <Mail size={14} />
-                        <span>{t(lang, 'capsuleBtnTitle')}</span>
-                      </button>
-
-                      <button
-                        id="mobile-btn-mind-movie"
-                        type="button"
-                        className="btn-primary"
-                        style={{ width: '100%', height: 36, fontSize: 12.5 }}
-                        onClick={() => {
-                          setShowMobileSettings(false);
-                          onOpenMindMovie();
-                        }}
-                      >
-                        <Play size={13} />
-                        <span>{t(lang, 'mindMovieBtn')}</span>
-                      </button>
-                    </div>
+                    <button
+                      id="mobile-btn-mind-movie"
+                      type="button"
+                      className="btn-primary"
+                      style={{ width: '100%', height: 36, fontSize: 12.5 }}
+                      onClick={() => {
+                        setShowMobileSettings(false);
+                        onOpenMindMovie();
+                      }}
+                    >
+                      <Play size={13} />
+                      <span>{t(lang, 'mindMovieBtn')}</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -749,7 +729,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Dedicated clean Row 2 mobile navigation bar */}
+      {/* Dedicated clean Row 2 mobile navigation bar (4 primary tabs) */}
       <nav className="segmented-nav topbar-nav-mobile" aria-label="Mobile workspace navigation">
         <button
           id="mobile-nav-studio"
@@ -757,7 +737,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => onTabChange('studio')}
           type="button"
         >
-          <LayoutGrid size={14} strokeWidth={1.7} />
+          <LayoutGrid size={13} strokeWidth={1.7} />
           <span>{t(lang, 'tabStudio')}</span>
         </button>
         <button
@@ -766,7 +746,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick={() => onTabChange('plan')}
           type="button"
         >
-          <CalendarCheck2 size={14} strokeWidth={1.7} />
+          <CalendarCheck2 size={13} strokeWidth={1.7} />
           <span>{t(lang, 'tabPlan')}</span>
         </button>
         <button
@@ -776,8 +756,18 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
         >
-          <MoonStar size={14} strokeWidth={1.7} />
+          <MoonStar size={13} strokeWidth={1.7} />
           <span>{t(lang, 'tabAstrology')}</span>
+        </button>
+        <button
+          id="mobile-nav-capsule"
+          className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+          onClick={() => onTabChange('capsule')}
+          type="button"
+        >
+          <Feather size={13} strokeWidth={1.8} />
+          <span>{t(lang, 'tabCapsule')}</span>
+          {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
         </button>
       </nav>
     </header>

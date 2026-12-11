@@ -1,6 +1,6 @@
 export type Language = 'tr' | 'en';
 
-export type ActiveTab = 'studio' | 'plan' | 'astrology';
+export type ActiveTab = 'studio' | 'plan' | 'astrology' | 'capsule';
 
 export type BoardThemeId =
   | 'minimalist'

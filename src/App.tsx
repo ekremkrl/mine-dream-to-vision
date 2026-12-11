@@ -42,7 +42,7 @@ import { MonthlyPlanView } from './components/MonthlyPlanView';
 import { AstrologyView } from './components/AstrologyView';
 import { ExportModal, type ExportTab } from './components/ExportModal';
 import { MindMovieModal } from './components/MindMovieModal';
-import { TimeCapsuleModal } from './components/TimeCapsuleModal';
+import { TimeCapsuleView } from './components/TimeCapsuleView';
 
 function detectInitialLang(): Language {
   try {
@@ -121,7 +121,6 @@ export function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
-  const [showTimeCapsule, setShowTimeCapsule] = useState(false);
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -873,7 +872,6 @@ export function App() {
         hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenMindMovie={() => setShowMindMovie(true)}
-        onOpenTimeCapsule={() => setShowTimeCapsule(true)}
         themeId={state.themeId}
         boardFilter={state.boardFilter || 'none'}
         customBgColor={state.customBgColor}
@@ -1034,6 +1032,38 @@ export function App() {
         />
       )}
 
+      {/* TAB 4: Dedicated Editorial 2027 Time Capsule Desk (Wax-Sealed Future Letter) */}
+      {activeTab === 'capsule' && (
+        <TimeCapsuleView
+          state={state}
+          lang={lang}
+          onBackToStudio={() => setActiveTab('studio')}
+          onSealCapsule={(capsule) => {
+            updateActiveBoard((prev) => ({ ...prev, timeCapsule: capsule }));
+            playSealChime(state.soundEnabled);
+            triggerToast(t(lang, 'capsuleSealedToast'));
+          }}
+          onOpenCapsule={() => {
+            updateActiveBoard((prev) =>
+              prev.timeCapsule
+                ? {
+                    ...prev,
+                    timeCapsule: {
+                      ...prev.timeCapsule,
+                      openedAt: new Date().toISOString(),
+                    },
+                  }
+                : prev
+            );
+            playSealChime(state.soundEnabled);
+          }}
+          onResetCapsule={() => {
+            updateActiveBoard((prev) => ({ ...prev, timeCapsule: undefined }));
+          }}
+          onCalendarDownloaded={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
+        />
+      )}
+
       {/* 120-Photo Inspiration Library + 18 Editorial Stickers Modal */}
       {showGallery && (
         <InspirationModal
@@ -1073,38 +1103,6 @@ export function App() {
           state={state}
           lang={lang}
           onClose={() => setShowMindMovie(false)}
-        />
-      )}
-
-      {/* V2.2: 2027 Time Capsule Wax-Sealed Future Letter Modal */}
-      {showTimeCapsule && (
-        <TimeCapsuleModal
-          state={state}
-          lang={lang}
-          onClose={() => setShowTimeCapsule(false)}
-          onSealCapsule={(capsule) => {
-            updateActiveBoard((prev) => ({ ...prev, timeCapsule: capsule }));
-            playSealChime(state.soundEnabled);
-            triggerToast(t(lang, 'capsuleSealedToast'));
-          }}
-          onOpenCapsule={() => {
-            updateActiveBoard((prev) =>
-              prev.timeCapsule
-                ? {
-                    ...prev,
-                    timeCapsule: {
-                      ...prev.timeCapsule,
-                      openedAt: new Date().toISOString(),
-                    },
-                  }
-                : prev
-            );
-            playSealChime(state.soundEnabled);
-          }}
-          onResetCapsule={() => {
-            updateActiveBoard((prev) => ({ ...prev, timeCapsule: undefined }));
-          }}
-          onCalendarDownloaded={() => triggerToast(t(lang, 'calendarExportIcsToast'))}
         />
       )}
 
@@ -1152,6 +1150,7 @@ export function App() {
           initialTab={exportInitialTab}
           initialBeforeAfterItemId={exportBaItemId}
           onUpdateItem={handleUpdateItem}
+          onRatioChange={handleRatioChange}
           onClose={() => setShowExport(false)}
           onDownloaded={(customMsg) => {
             triggerToast(customMsg || t(lang, 'exportSuccessToast'));
