@@ -1071,12 +1071,14 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .astro-profile-actions {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .astro-inline-btn {
@@ -1091,6 +1093,8 @@
   color: var(--ink-secondary);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all var(--transition-fast);
 }
 
@@ -1117,7 +1121,7 @@
   background: #ffffff;
 }
 
-/* 2 & 3. Monthly Plan Drag & Drop + Untruncated 2-Row Add Form */
+/* 2 & 3. Monthly Plan Drag & Drop + Inline Step Editor + Untruncated 2-Row Add Form */
 .plan-drag-tip {
   margin: -6px 0 18px;
   font-size: 12.5px;
@@ -1185,6 +1189,120 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.step-edit-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0.62;
+  transition: all var(--transition-fast);
+}
+
+.step-row:hover .step-edit-btn,
+.step-edit-btn:focus {
+  opacity: 1;
+}
+
+.step-edit-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+.step-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--ink-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.step-edit-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  outline: none;
+  user-select: text;
+}
+
+.step-edit-input:focus {
+  border-color: var(--ink-primary);
+}
+
+.step-edit-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.step-edit-month-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.step-edit-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.step-edit-cancel-btn,
+.step-edit-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: all var(--transition-fast);
+}
+
+.step-edit-cancel-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+}
+
+.step-edit-cancel-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.step-edit-save-btn {
+  border: 1px solid var(--ink-primary);
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+.step-edit-save-btn:hover:not(:disabled) {
+  opacity: 0.9;
 }
 
 .step-move-month-select {

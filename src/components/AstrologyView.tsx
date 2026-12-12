@@ -165,12 +165,12 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     <main className="page-scroll" id="astrology-view">
       <div className="page-container">
         <div className="editorial-header">
-          <div>
+          <div className="editorial-header-copy">
             <h1 className="editorial-h1">{t(lang, 'astroHeaderTitle')}</h1>
             <p className="editorial-sub">{t(lang, 'astroHeaderSub')}</p>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="editorial-header-actions">
             {astro.enabled && natal && !isEditingProfile && (
               <CalendarAddMenu
                 id="btn-astro-export-ics"

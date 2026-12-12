@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   ClipboardPaste,
+  ExternalLink,
   Link2,
   Loader2,
   Plus,
@@ -688,6 +689,52 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     </button>
                   </div>
                 </form>
+
+                <div className="pinterest-quick-launch" id="pinterest-quick-launch">
+                  <span className="pinterest-quick-label">
+                    {isTr ? 'Pinterest’te Hızlı Aç:' : 'Open in Pinterest:'}
+                  </span>
+                  <div className="pinterest-quick-chips">
+                    {[
+                      {
+                        labelTr: 'Pinterest Ana Sayfa',
+                        labelEn: 'Pinterest Home',
+                        href: 'https://www.pinterest.com/',
+                      },
+                      {
+                        labelTr: '2027 Vision Board',
+                        labelEn: '2027 Vision Board',
+                        href: 'https://www.pinterest.com/search/pins/?q=2027+vision+board+aesthetic',
+                      },
+                      {
+                        labelTr: 'Minimalist Ev',
+                        labelEn: 'Minimalist Home',
+                        href: 'https://www.pinterest.com/search/pins/?q=minimalist+sunlit+home+aesthetic',
+                      },
+                      {
+                        labelTr: 'Yaz & Seyahat',
+                        labelEn: 'Summer Travel',
+                        href: 'https://www.pinterest.com/search/pins/?q=mediterranean+summer+travel+aesthetic',
+                      },
+                      {
+                        labelTr: 'Kariyer & Odak',
+                        labelEn: 'Career & Studio',
+                        href: 'https://www.pinterest.com/search/pins/?q=creative+workspace+founder+aesthetic',
+                      },
+                    ].map((link) => (
+                      <a
+                        key={link.href}
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pinterest-quick-chip"
+                      >
+                        <span>{isTr ? link.labelTr : link.labelEn}</span>
+                        <ExternalLink size={11} />
+                      </a>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="pinterest-format-chips">
                   <span>{isTr ? 'Desteklenenler:' : 'Supported:'}</span>

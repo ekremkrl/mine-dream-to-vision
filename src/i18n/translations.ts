@@ -150,15 +150,15 @@ export const translations = {
     // Monthly Plan View
     planHeaderTitle: '2027 Aylık Eylem Planın',
     planHeaderSub: 'Panondaki görsellerden ve yaşam alanlarından türetilen somut aylık adımlar. Hayali gerçeğe çeviren şey her ay atılan küçük adımlardır.',
-    planRegenerate: 'Panodan Yeniden Üret',
+    planRegenerate: 'Panodan Senkronla',
     planProgress: 'Tamamlanan Adım',
     planAddBtn: 'Ekle',
     planEmptyBoardTip: 'Panondaki fotoğraflara çift tıklayıp hedef etiketi eklersen planın birebir hedeflerine göre şekillenir.',
 
     // Astrology View
-    astroHeaderTitle: 'Günlük Kozmik Rehber & Gökyüzü',
-    astroHeaderSub: 'Gerçek astronomik gezegen konumları ve Ay fazlarına göre panondaki hedeflerin için bugünün zamanlama rehberi.',
-    astroToggleLabel: 'Astroloji Modunu Göster',
+    astroHeaderTitle: 'Gökyüzü Rehberi',
+    astroHeaderSub: 'Gerçek gökyüzü konumları ve Ay fazlarına göre panondaki hedefler için günlük zamanlama rehberi.',
+    astroToggleLabel: 'Astroloji',
     astroHiddenTitle: 'Minimalist Mod Aktif',
     astroHiddenDesc: 'Astroloji rehberini kapattın. Yalnızca Vision Board ve Aylık Eylem Planı ile sade şekilde ilerleyebilir veya istediğin zaman tekrar açabilirsin.',
     astroEnableBtn: 'Gökyüzü Rehberini Aç',
@@ -393,7 +393,7 @@ export const translations = {
     planCustomCategoryLabel: 'Kategori',
 
     // V2.5 — Progressive Auto Astrology, Time Capsule Seal Confirm + Strong Passcode + Unseal Animation, Text Styling
-    astroAutoProfileTitle: 'Doğum Haritan (Otomatik)',
+    astroAutoProfileTitle: 'Doğum Haritan',
     astroNeedTimeForRising: 'Yükselen için doğum saatini ekle',
     astroMoonTransitionDay: 'O gün Ay burç değiştiriyor — kesin Ay burcu için doğum saatini ekle',
     astroBirthTimeHint: 'Doğum Saati (Yükselen & Ay için)',
@@ -431,7 +431,7 @@ export const translations = {
     astroEditProfileBtn: 'Düzenle',
     astroResetProfileBtn: 'Sıfırla',
     astroBirthCountry: 'Doğum Ülkesi',
-    planDragHint: 'İpucu: Herhangi bir adımı veya hedefi sürükleyip başka bir aya bırakabilir, aynı ay içinde sıralayabilirsin.',
+    planDragHint: 'İpucu: Kalem ikonuyla (veya çift tıklayarak) metni ve kategoriyi düzenleyebilir, adımları sürükleyip başka bir aya taşıyabilirsin.',
     planMoveToMonthAria: 'Başka aya taşı',
     planDropHere: 'Bu aya bırak',
     planMovedToast: 'Adım yeni aya taşındı.',
@@ -564,9 +564,9 @@ export const translations = {
     planEmptyBoardTip: 'Double-click any photo on your board to tag a goal & target month so your plan adapts automatically.',
 
     // Astrology View
-    astroHeaderTitle: 'Daily Sky Guide & Astrology',
-    astroHeaderSub: 'Real-time planetary transits and lunar phases matched to the goal areas on your vision board.',
-    astroToggleLabel: 'Show Astrology Mode',
+    astroHeaderTitle: 'Daily Sky Guide',
+    astroHeaderSub: 'Daily timing matched to your board goals using real planetary transits and lunar phases.',
+    astroToggleLabel: 'Astrology',
     astroHiddenTitle: 'Pure Minimalist Mode Active',
     astroHiddenDesc: 'Astrology is hidden. Stay focused purely on your Vision Board and Monthly Plan, or turn Sky Guide back on anytime.',
     astroEnableBtn: 'Enable Sky Guide',
@@ -801,7 +801,7 @@ export const translations = {
     planCustomCategoryLabel: 'Category',
 
     // V2.5 — Progressive Auto Astrology, Time Capsule Seal Confirm + Strong Passcode + Unseal Animation, Text Styling
-    astroAutoProfileTitle: 'Your Natal Chart (Auto)',
+    astroAutoProfileTitle: 'Natal Chart',
     astroNeedTimeForRising: 'Add birth time to calculate Rising Sign',
     astroMoonTransitionDay: 'Moon changed sign on this day — add birth time for exact Moon Sign',
     astroBirthTimeHint: 'Birth Time (For Rising & Moon)',
@@ -839,7 +839,7 @@ export const translations = {
     astroEditProfileBtn: 'Edit',
     astroResetProfileBtn: 'Reset',
     astroBirthCountry: 'Birth Country',
-    planDragHint: 'Tip: Drag and drop any step or goal onto another month, or reorder within the same month.',
+    planDragHint: 'Tip: Click the pencil icon (or double-click) to edit text & category, or drag any step onto another month.',
     planMoveToMonthAria: 'Move to another month',
     planDropHere: 'Drop into this month',
     planMovedToast: 'Step moved to the new month.',

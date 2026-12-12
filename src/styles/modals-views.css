@@ -260,11 +260,30 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding-bottom: 24px;
+  gap: 24px;
+  flex-wrap: nowrap;
+  padding-bottom: 22px;
   border-bottom: 1px solid var(--border-hairline);
-  margin-bottom: 28px;
+  margin-bottom: 26px;
+}
+
+.editorial-header-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.editorial-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.editorial-header-actions > button,
+.editorial-header-actions .cal-menu-trigger {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .editorial-h1 {
@@ -278,10 +297,22 @@
 
 .editorial-sub {
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.55;
   color: var(--ink-secondary);
   margin: 0;
-  max-width: 600px;
+  max-width: 520px;
+}
+
+@media (max-width: 780px) {
+  .editorial-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .editorial-header-actions {
+    flex-wrap: wrap;
+  }
 }
 
 .progress-strip {

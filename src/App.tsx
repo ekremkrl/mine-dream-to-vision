@@ -544,13 +544,18 @@ export function App() {
     }
   }, [lang]);
 
-  // Lock page scroll & rubber-band overscroll in Studio mode so mobile touch dragging never scrolls the page
+  // Lock page scroll in Studio & always reset scroll top when switching between Plan / Sky / Letter tabs
   useEffect(() => {
     const isStudio = activeTab === 'studio';
     document.documentElement.classList.toggle('studio-scroll-lock', isStudio);
     document.body.classList.toggle('studio-scroll-lock', isStudio);
-    if (isStudio && typeof window !== 'undefined' && window.scrollY !== 0) {
-      window.scrollTo(0, 0);
+    if (typeof window !== 'undefined') {
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+      window.requestAnimationFrame(() => {
+        document.querySelectorAll('.page-scroll').forEach((el) => {
+          el.scrollTop = 0;
+        });
+      });
     }
     return () => {
       document.documentElement.classList.remove('studio-scroll-lock');
@@ -1270,6 +1275,31 @@ export function App() {
     }));
   };
 
+  const handleUpdatePlanStep = (
+    stepId: string,
+    patch: { title: string; category: GoalCategory; month: number }
+  ) => {
+    const cleanTitle = patch.title.trim();
+    if (!cleanTitle) return;
+    const safeMonth = Math.max(1, Math.min(12, Math.round(patch.month)));
+    updateActiveBoard((prev) => ({
+      ...prev,
+      monthlySteps: prev.monthlySteps.map((s) =>
+        s.id === stepId
+          ? {
+              ...s,
+              title: cleanTitle,
+              category: patch.category,
+              month: safeMonth,
+              source: 'custom',
+            }
+          : s
+      ),
+    }));
+    playPasteSound(state.soundEnabled);
+    triggerToast(lang === 'tr' ? 'Adım güncellendi.' : 'Step updated.');
+  };
+
   const handleDeletePlanStep = (stepId: string) => {
     updateActiveBoard((prev) => ({
       ...prev,
@@ -1730,16 +1760,18 @@ export function App() {
         </main>
       )}
 
-      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + .ics Calendar Export */}
+      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + Inline Step Edit + Calendar Export */}
       {activeTab === 'plan' && (
         <Suspense fallback={lazyFallback}>
           <MonthlyPlanView
+            key={`plan-${state.id}`}
             lang={lang}
             boardTitle={state.title}
             year={state.year}
             items={state.items}
             steps={state.monthlySteps}
             onToggleStep={handleTogglePlanStep}
+            onUpdateStep={handleUpdatePlanStep}
             onDeleteStep={handleDeletePlanStep}
             onAddStep={handleAddPlanStep}
             onMoveStep={handleMovePlanStep}
@@ -1755,7 +1787,7 @@ export function App() {
       {activeTab === 'astrology' && (
         <Suspense fallback={lazyFallback}>
           <AstrologyView
-            key={state.id}
+            key={`astro-${state.id}`}
             lang={lang}
             astro={state.astro}
             boardTitle={state.title}
@@ -1767,11 +1799,11 @@ export function App() {
         </Suspense>
       )}
 
-      {/* TAB 4: Dedicated Editorial 2027 Time Capsule Desk (key={state.id} resets drafts per board!) */}
+      {/* TAB 4: Dedicated Editorial 2027 Time Capsule Desk (key resets drafts & scroll per board/tab!) */}
       {activeTab === 'capsule' && (
         <Suspense fallback={lazyFallback}>
           <TimeCapsuleView
-            key={state.id}
+            key={`capsule-${state.id}`}
             state={state}
             lang={lang}
             onBackToStudio={() => setActiveTab('studio')}

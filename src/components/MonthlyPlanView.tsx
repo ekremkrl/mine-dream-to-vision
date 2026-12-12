@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Award, Check, GripVertical, Plus, RefreshCw, X } from 'lucide-react';
+import { Award, Check, GripVertical, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   BoardItem,
   GoalCategory,
@@ -18,6 +18,10 @@ interface MonthlyPlanViewProps {
   items: BoardItem[];
   steps: MonthlyActionStep[];
   onToggleStep: (stepId: string) => void;
+  onUpdateStep: (
+    stepId: string,
+    patch: { title: string; category: GoalCategory; month: number }
+  ) => void;
   onDeleteStep: (stepId: string) => void;
   onAddStep: (month: number, title: string, category: GoalCategory) => void;
   onMoveStep: (stepId: string, targetMonth: number, beforeStepId?: string) => void;
@@ -38,6 +42,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   items,
   steps,
   onToggleStep,
+  onUpdateStep,
   onDeleteStep,
   onAddStep,
   onMoveStep,
@@ -62,6 +67,10 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
 
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [draftCategories, setDraftCategories] = useState<Record<number, GoalCategory>>({});
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editCategory, setEditCategory] = useState<GoalCategory>('growth');
+  const [editMonth, setEditMonth] = useState<number>(1);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropMonth, setDropMonth] = useState<number | null>(null);
   const [dropBeforeStepId, setDropBeforeStepId] = useState<string | null>(null);
@@ -74,6 +83,31 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   const totalSteps = steps.length;
   const doneSteps = steps.filter((s) => s.completed).length;
   const pct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+
+  const startEditingStep = (step: MonthlyActionStep) => {
+    setEditingStepId(step.id);
+    setEditTitle(step.title);
+    setEditCategory(step.category || 'growth');
+    setEditMonth(step.month);
+  };
+
+  const cancelEditingStep = () => {
+    setEditingStepId(null);
+    setEditTitle('');
+  };
+
+  const saveEditingStep = (e: React.FormEvent, stepId: string) => {
+    e.preventDefault();
+    const cleaned = editTitle.trim();
+    if (!cleaned) return;
+    onUpdateStep(stepId, {
+      title: cleaned,
+      category: editCategory,
+      month: editMonth,
+    });
+    setEditingStepId(null);
+    setEditTitle('');
+  };
 
   const handleAdd = (e: React.FormEvent, month: number) => {
     e.preventDefault();
@@ -167,11 +201,11 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
     <main className="page-scroll" id="monthly-plan-view">
       <div className="page-container">
         <div className="editorial-header">
-          <div>
+          <div className="editorial-header-copy">
             <h1 className="editorial-h1">{t(lang, 'planHeaderTitle')}</h1>
             <p className="editorial-sub">{t(lang, 'planHeaderSub')}</p>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="editorial-header-actions">
             <CalendarAddMenu
               id="btn-plan-export-ics"
               lang={lang}
@@ -217,8 +251,8 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           <span className="plan-tip-desktop">{t(lang, 'planDragHint')}</span>
           <span className="plan-tip-mobile">
             {lang === 'tr'
-              ? 'İpucu: Adımların yanındaki ay seçiciyle istediğin aya taşıyabilir, üzerine dokunarak tamamlandı işaretleyebilirsin.'
-              : 'Tip: Use the month selector next to any step to move it across months, or tap a step to mark it complete.'}
+              ? 'İpucu: Kalem ikonuyla metni ve kategoriyi düzenleyebilir, ay seçiciyle başka aya taşıyabilirsin.'
+              : 'Tip: Tap the pencil icon to edit text & category, or use the month selector to move steps.'}
           </span>
         </p>
 
@@ -286,6 +320,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                 <div className="step-list">
                   {monthSteps.map((step) => {
                     const catInfo = CATEGORY_LABELS[step.category] || CATEGORY_LABELS.growth;
+                    const isEditing = editingStepId === step.id;
                     const sourceLabel =
                       step.source === 'board-target'
                         ? t(lang, 'planBadgeBoardTarget')
@@ -294,6 +329,83 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                         : step.source === 'custom'
                         ? t(lang, 'planBadgeCustom')
                         : t(lang, 'planBadgeRhythm');
+
+                    if (isEditing) {
+                      const editCatInfo = CATEGORY_LABELS[editCategory] || CATEGORY_LABELS.growth;
+                      return (
+                        <form
+                          key={step.id}
+                          id={`plan-step-edit-${step.id}`}
+                          className="step-edit-form"
+                          style={{ borderLeftColor: editCatInfo.color }}
+                          onSubmit={(e) => saveEditingStep(e, step.id)}
+                        >
+                          <input
+                            id={`step-edit-input-${step.id}`}
+                            type="text"
+                            className="step-edit-input"
+                            value={editTitle}
+                            autoFocus
+                            onChange={(e) => setEditTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.stopPropagation();
+                                cancelEditingStep();
+                              }
+                            }}
+                            aria-label={lang === 'tr' ? 'Adım metni' : 'Step text'}
+                          />
+                          <div className="step-edit-controls">
+                            <select
+                              id={`step-edit-cat-${step.id}`}
+                              className="step-cat-select"
+                              value={editCategory}
+                              onChange={(e) => setEditCategory(e.target.value as GoalCategory)}
+                              aria-label={t(lang, 'planCustomCategoryLabel')}
+                            >
+                              {allCategories.map((catId) => (
+                                <option key={catId} value={catId}>
+                                  {CATEGORY_LABELS[catId][lang]}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              id={`step-edit-month-${step.id}`}
+                              className="step-edit-month-select"
+                              value={editMonth}
+                              onChange={(e) => setEditMonth(Number(e.target.value))}
+                              aria-label={t(lang, 'planMoveToMonthAria')}
+                            >
+                              {months.map((mName, mIdx) => (
+                                <option key={mName} value={mIdx + 1}>
+                                  {mName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="step-edit-footer">
+                            <button
+                              id={`step-edit-cancel-${step.id}`}
+                              type="button"
+                              className="step-edit-cancel-btn"
+                              onClick={cancelEditingStep}
+                            >
+                              <X size={12} />
+                              <span>{t(lang, 'cancelBtn')}</span>
+                            </button>
+                            <button
+                              id={`step-edit-save-${step.id}`}
+                              type="submit"
+                              className="step-edit-save-btn"
+                              disabled={!editTitle.trim()}
+                            >
+                              <Check size={12} strokeWidth={2.5} />
+                              <span>{t(lang, 'saveGoalBtn')}</span>
+                            </button>
+                          </div>
+                        </form>
+                      );
+                    }
 
                     return (
                       <div
@@ -317,6 +429,10 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                           type="button"
                           className="step-toggle-area"
                           onClick={() => onToggleStep(step.id)}
+                          onDoubleClick={(e) => {
+                            e.preventDefault();
+                            startEditingStep(step);
+                          }}
                         >
                           <span className={`step-check ${step.completed ? 'checked' : ''}`}>
                             {step.completed && <Check size={12} strokeWidth={2.8} />}
@@ -337,6 +453,17 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                         </button>
 
                         <div className="step-row-actions">
+                          <button
+                            id={`step-edit-btn-${step.id}`}
+                            type="button"
+                            className="step-edit-btn"
+                            onClick={() => startEditingStep(step)}
+                            title={lang === 'tr' ? 'Adımı & kategoriyi düzenle' : 'Edit step & category'}
+                            aria-label={lang === 'tr' ? 'Adımı düzenle' : 'Edit step'}
+                          >
+                            <Pencil size={11.5} />
+                          </button>
+
                           <select
                             id={`step-move-month-${step.id}`}
                             className="step-move-month-select"

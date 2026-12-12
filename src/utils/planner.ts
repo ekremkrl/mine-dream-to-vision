@@ -275,8 +275,9 @@ export function generateMonthlyPlanFromBoard(
 ): MonthlyActionStep[] {
   const completedIds = new Set(existingSteps.filter((s) => s.completed).map((s) => s.id));
   const customSteps = existingSteps
-    .filter((s) => s.id.startsWith('custom-'))
+    .filter((s) => s.id.startsWith('custom-') || s.source === 'custom')
     .map((s) => ({ ...s, source: 'custom' as const }));
+  const preservedCustomIds = new Set(customSteps.map((s) => s.id));
 
   const generated: MonthlyActionStep[] = [];
   const taggedItems = items.filter((i) => i.goalTitle && i.goalCategory);
@@ -301,41 +302,47 @@ export function generateMonthlyPlanFromBoard(
     if (targetM > 1) {
       // Preparation step 1 month before target month
       const prepId = `board-prep-${item.id}`;
-      generated.push({
-        id: prepId,
-        month: targetM - 1,
-        category: cat,
-        title: prepList[variantIdx % prepList.length](titleClean),
-        completed: completedIds.has(prepId),
-        linkedItemId: item.id,
-        source: 'board-prep',
-      });
+      if (!preservedCustomIds.has(prepId)) {
+        generated.push({
+          id: prepId,
+          month: targetM - 1,
+          category: cat,
+          title: prepList[variantIdx % prepList.length](titleClean),
+          completed: completedIds.has(prepId),
+          linkedItemId: item.id,
+          source: 'board-prep',
+        });
+      }
     }
 
     // Main target month milestone step
     const targetId = `board-target-${item.id}`;
-    generated.push({
-      id: targetId,
-      month: targetM,
-      category: cat,
-      title: targetList[variantIdx % targetList.length](titleClean),
-      completed: item.achieved || completedIds.has(targetId),
-      linkedItemId: item.id,
-      source: 'board-target',
-    });
+    if (!preservedCustomIds.has(targetId)) {
+      generated.push({
+        id: targetId,
+        month: targetM,
+        category: cat,
+        title: targetList[variantIdx % targetList.length](titleClean),
+        completed: item.achieved || completedIds.has(targetId),
+        linkedItemId: item.id,
+        source: 'board-target',
+      });
+    }
 
     // If target is January (no prior month in same year), add a February sustain/review step
     if (targetM === 1) {
       const reviewId = `board-review-${item.id}`;
-      generated.push({
-        id: reviewId,
-        month: 2,
-        category: cat,
-        title: reviewList[0](titleClean),
-        completed: completedIds.has(reviewId),
-        linkedItemId: item.id,
-        source: 'board-review',
-      });
+      if (!preservedCustomIds.has(reviewId)) {
+        generated.push({
+          id: reviewId,
+          month: 2,
+          category: cat,
+          title: reviewList[0](titleClean),
+          completed: completedIds.has(reviewId),
+          linkedItemId: item.id,
+          source: 'board-review',
+        });
+      }
     }
   });
 
@@ -351,14 +358,16 @@ export function generateMonthlyPlanFromBoard(
     if (!hasMonthStep) {
       const cat = activeCategories[(month - 1) % activeCategories.length];
       const stepId = `rhythm-m${month}-${cat}`;
-      generated.push({
-        id: stepId,
-        month,
-        category: cat,
-        title: SEASONAL_RHYTHM[month][cat][lang],
-        completed: completedIds.has(stepId),
-        source: 'rhythm',
-      });
+      if (!preservedCustomIds.has(stepId)) {
+        generated.push({
+          id: stepId,
+          month,
+          category: cat,
+          title: SEASONAL_RHYTHM[month][cat][lang],
+          completed: completedIds.has(stepId),
+          source: 'rhythm',
+        });
+      }
     }
   }
 

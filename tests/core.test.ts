@@ -348,4 +348,67 @@ test('legal: LegalModal exposes privacy & terms docs and App supports #privacy /
   assert.match(appSrc, /#terms/);
 });
 
+test('planner & layout: edited Monthly Plan steps persist across board sync and desktop editorial header stays single-row', async () => {
+  const { generateMonthlyPlanFromBoard } = await import('../src/utils/planner.ts');
+
+  const boardItems = [
+    {
+      id: 'item-career-1',
+      type: 'image' as const,
+      src: 'data:image/jpeg;base64,/9j/',
+      x: 40,
+      y: 40,
+      width: 200,
+      height: 200,
+      rotation: 0,
+      zIndex: 1,
+      corners: [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 0, y: 1 },
+      ] as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }],
+      decoration: 'none' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+      goalTitle: 'Kendi markamı kurmak',
+      goalCategory: 'career' as const,
+      targetMonth: 4,
+    },
+  ];
+
+  const initial = generateMonthlyPlanFromBoard(boardItems, 'tr', []);
+  const targetStep = initial.find((s) => s.id === 'board-target-item-career-1');
+  assert.ok(targetStep, 'Board target step should be generated');
+
+  // Simulate user editing that step's title, category, and month
+  const editedSteps = initial.map((s) =>
+    s.id === targetStep.id
+      ? { ...s, title: 'İlk 50 müşteriye ulaşmak', category: 'finance' as const, month: 5, source: 'custom' as const }
+      : s
+  );
+
+  // Re-syncing plan from board MUST preserve the user-edited step without duplicating its ID
+  const resynced = generateMonthlyPlanFromBoard(boardItems, 'tr', editedSteps);
+  const matching = resynced.filter((s) => s.id === targetStep.id);
+  assert.equal(matching.length, 1);
+  assert.equal(matching[0].title, 'İlk 50 müşteriye ulaşmak');
+  assert.equal(matching[0].category, 'finance');
+  assert.equal(matching[0].month, 5);
+
+  // Layout & UI guards
+  const modalsCss = fs.readFileSync(path.resolve('src/styles/modals-views.css'), 'utf8');
+  const headerBlock = modalsCss.match(/\.editorial-header\s*\{[^}]+\}/);
+  assert.ok(headerBlock, '.editorial-header rule must exist');
+  assert.match(headerBlock[0], /flex-wrap:\s*nowrap;/);
+
+  const planSrc = fs.readFileSync(path.resolve('src/components/MonthlyPlanView.tsx'), 'utf8');
+  assert.match(planSrc, /step-edit-input-/);
+  assert.match(planSrc, /step-edit-cat-/);
+
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.match(inspSrc, /id="pinterest-quick-launch"/);
+});
+
+
 
