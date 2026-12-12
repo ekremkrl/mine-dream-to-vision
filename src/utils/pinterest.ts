@@ -122,6 +122,58 @@ function safeDecodeSegment(seg: string): string | null {
   }
 }
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ndash: '–',
+  mdash: '—',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  hellip: '…',
+};
+
+/** Pure-JS safe HTML entity decoder (never touches innerHTML / DOM) */
+export function decodeHtmlEntities(input: string): string {
+  if (!input || !input.includes('&')) return input;
+  return input.replace(/&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}));/g, (match, dec, hex, named) => {
+    if (dec) {
+      const cp = Number.parseInt(dec, 10);
+      if (cp >= 0x20 && cp <= 0x10ffff) {
+        try {
+          return String.fromCodePoint(cp);
+        } catch {
+          return match;
+        }
+      }
+      return match;
+    }
+    if (hex) {
+      const cp = Number.parseInt(hex, 16);
+      if (cp >= 0x20 && cp <= 0x10ffff) {
+        try {
+          return String.fromCodePoint(cp);
+        } catch {
+          return match;
+        }
+      }
+      return match;
+    }
+    if (named) {
+      return NAMED_HTML_ENTITIES[named.toLowerCase()] ?? match;
+    }
+    return match;
+  });
+}
+
+// Reject raw path-traversal segments BEFORE new URL() collapses "/user/%2e%2e/other/" -> "/other/"
+const RAW_TRAVERSAL_RE = /(?:^|[/?#\\])(?:\.\.?|%2e%2e|%2e|%252e%252e)(?:[/?#\\]|$)/i;
+
 /** Parses any Pinterest Pin, Board, Profile, pin.it shortlink, or direct i.pinimg.com image URL */
 export function parsePinterestUrl(raw: string): PinterestTarget | null {
   const trimmed = raw.trim();
@@ -133,6 +185,14 @@ export function parsePinterestUrl(raw: string): PinterestTarget | null {
     : /^(?:(?:[a-z]{2,4}\.)?pinterest\.|pin\.it\/|i\.pinimg\.com\/)/i.test(trimmed)
     ? `https://${trimmed}`
     : trimmed;
+
+  // Inspect raw path before WHATWG URL normalization can silently resolve ".." or "%2e%2e"
+  const afterScheme = candidate.replace(/^https?:\/\//i, '');
+  const firstSlashIdx = afterScheme.indexOf('/');
+  const rawPathAndQuery = firstSlashIdx >= 0 ? afterScheme.slice(firstSlashIdx) : '';
+  if (rawPathAndQuery && (RAW_TRAVERSAL_RE.test(rawPathAndQuery) || rawPathAndQuery.includes('\\'))) {
+    return null;
+  }
 
   let parsed: URL;
   try {
@@ -310,7 +370,7 @@ function mapRawPin(raw: RawPidgetPin, index: number): PinterestPinItem | null {
   const h = preferred?.height || thumb?.height || 500;
   const aspect = Math.max(0.35, Math.min(2.8, w / Math.max(1, h)));
   const upgraded = upgradePinimgUrl(rawFullUrl);
-  const cleanTitle = (raw.description || '').replace(/\s+/g, ' ').trim().slice(0, 72);
+  const cleanTitle = decodeHtmlEntities(raw.description || '').replace(/\s+/g, ' ').trim().slice(0, 72);
   const safeColor =
     typeof raw.dominant_color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(raw.dominant_color)
       ? raw.dominant_color
@@ -332,7 +392,7 @@ function mapRawPin(raw: RawPidgetPin, index: number): PinterestPinItem | null {
 /** Attempts best-effort free expansion of a pin.it mobile shortlink via CORS-open Microlink */
 async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchResult> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 6000);
+  const timer = globalThis.setTimeout(() => controller.abort(), 6000);
   try {
     const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(shortUrl)}`, {
       credentials: 'omit',
@@ -364,13 +424,14 @@ async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchRe
       const upgraded = upgradePinimgUrl(imgUrl);
       const w = json?.data?.image?.width || 4;
       const h = json?.data?.image?.height || 5;
+      const decodedTitle = decodeHtmlEntities(json?.data?.title || '').replace(/\s+/g, ' ').trim();
       return {
         kind: 'pin',
-        sourceTitle: (json?.data?.title || 'Pinterest Pin').slice(0, 72),
+        sourceTitle: (decodedTitle || 'Pinterest Pin').slice(0, 72),
         pins: [
           {
             id: `pinit-${Date.now()}`,
-            title: (json?.data?.title || '').slice(0, 72),
+            title: decodedTitle.slice(0, 72),
             thumbUrl: imgUrl,
             fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
             fallbackUrl: buildCorsSafeProxyUrl(imgUrl, 1200),
@@ -386,7 +447,7 @@ async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchRe
     if (err instanceof PinterestError) throw err;
     throw new PinterestError('SHORTLINK_UNRESOLVED', 'Shortlink lookup failed');
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }
 
@@ -440,9 +501,10 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
     if (res?.status !== 'success' || pins.length === 0) {
       throw new PinterestError('NOT_FOUND_OR_PRIVATE', 'Board not found or private');
     }
+    const cleanBoardName = decodeHtmlEntities(dataObj?.board?.name || '').replace(/\s+/g, ' ').trim();
     return {
       kind: 'board',
-      sourceTitle: dataObj?.board?.name || target.boardSlug,
+      sourceTitle: cleanBoardName || target.boardSlug,
       pinCount: dataObj?.board?.pin_count || pins.length,
       pins,
     };
@@ -456,9 +518,10 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
   if (res?.status !== 'success' || pins.length === 0) {
     throw new PinterestError('NOT_FOUND_OR_PRIVATE', 'Profile has no public pins');
   }
+  const cleanFullName = decodeHtmlEntities(dataObj?.user?.full_name || '').replace(/\s+/g, ' ').trim();
   return {
     kind: 'user',
-    sourceTitle: dataObj?.user?.full_name || `@${target.username}`,
+    sourceTitle: cleanFullName || `@${target.username}`,
     pinCount: pins.length,
     pins,
   };

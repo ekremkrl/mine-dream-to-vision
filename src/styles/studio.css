@@ -615,6 +615,7 @@
 .inspector-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   height: 32px;
   padding: 0 10px;
@@ -623,6 +624,7 @@
   font-weight: 500;
   color: var(--ink-primary);
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all var(--transition-fast);
 }
 

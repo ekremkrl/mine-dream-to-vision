@@ -1,11 +1,12 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -b",
+    "test": "node --test tests/core.test.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"

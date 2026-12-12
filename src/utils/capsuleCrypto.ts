@@ -10,7 +10,7 @@
  *    `unlockDate 00:00` local time (`bls-unchained-g1-rfc9380`).
  *    - Before unlock day: impossible to decrypt — even via DevTools, `.mine.json` inspection, or
  *      advancing the device's system clock to 2030, because the BLS threshold signature doesn't exist yet!
- *    - On/after unlock day: browser fetches the 96-byte public round signature from 4 redundant
+ *    - On/after unlock day: browser fetches the 48-byte (96 hex) G1 public round signature from 4 redundant
  *      League of Entropy CDNs, verifies the BLS12-381 pairing, unwraps `CEK`, and decrypts the letter
  *      in 1 click with ZERO passcode to remember!
  * 3. Lock 2 — Optional Early-Break Passcode (`PBKDF2-HMAC-SHA256` 210,000 iterations + `AES-256-GCM`):
@@ -201,7 +201,15 @@ export function wrapCekForQuicknetRound(cek32: Uint8Array, round: number): strin
 }
 
 /**
- * Verifies the 96-byte BLS12-381 threshold signature for `round` against League of Entropy
+ * Quicknet (`bls-unchained-g1-rfc9380`) signatures are compressed BLS12-381 G1 points:
+ * 48 bytes = 96 hexadecimal characters (while the master public key is G2 = 96 bytes / 192 hex).
+ */
+export function isValidQuicknetSignatureHex(signatureHex: string): boolean {
+  return /^[0-9a-fA-F]{96}$/.test(signatureHex.trim());
+}
+
+/**
+ * Verifies the 48-byte (96 hex) BLS12-381 G1 threshold signature for `round` against League of Entropy
  * Quicknet master public key and unwraps the 32-byte CEK via Fujisaki-Okamoto CCA2 check.
  */
 export function unwrapCekWithQuicknetSignature(
@@ -399,7 +407,7 @@ async function fetchQuicknetSignature(round: number): Promise<string> {
 
   for (const base of QUICKNET_ENDPOINTS) {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5500);
+    const timer = globalThis.setTimeout(() => controller.abort(), 5500);
     try {
       const res = await fetch(`${base}/${QUICKNET_CHAIN_HASH}/public/${round}`, {
         method: 'GET',
@@ -436,14 +444,14 @@ async function fetchQuicknetSignature(round: number): Promise<string> {
 
       if (!res.ok) continue;
       const json = (await res.json()) as QuicknetBeaconJson;
-      if (json.round === round && typeof json.signature === 'string' && /^[0-9a-fA-F]{192}$/.test(json.signature)) {
+      if (json.round === round && typeof json.signature === 'string' && isValidQuicknetSignatureHex(json.signature)) {
         return json.signature;
       }
     } catch (err) {
       if (err instanceof CapsuleUnlockError) throw err;
       // Network timeout or offline on this mirror — try next mirror
     } finally {
-      window.clearTimeout(timer);
+      globalThis.clearTimeout(timer);
     }
   }
 

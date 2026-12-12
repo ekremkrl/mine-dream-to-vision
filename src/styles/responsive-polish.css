@@ -1238,17 +1238,33 @@
 }
 
 .topbar-right .pill-select {
-  max-width: 198px;
+  max-width: 196px;
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1480px) and (min-width: 769px) {
+@media (max-width: 1500px) and (min-width: 1121px) {
+  .brand-sub {
+    display: none;
+  }
+
   .topbar {
-    padding: 0 12px;
+    padding: 0 14px;
+  }
+
+  .topbar-row-primary {
+    gap: 8px;
+  }
+
+  .topbar-brand-group {
+    gap: 8px;
+  }
+
+  .boards-chip-btn {
+    max-width: 154px;
   }
 
   .topbar-right {
-    gap: 4px;
+    gap: 5px;
   }
 
   .topbar-right .icon-btn {
@@ -1256,9 +1272,13 @@
     padding: 0 6px;
   }
 
-  .segmented-btn {
+  .segmented-nav.topbar-nav-desktop .segmented-btn {
     padding: 0 10px;
     font-size: 12.5px;
+  }
+
+  .topbar-export-btn {
+    padding: 0 13px;
   }
 }
 
