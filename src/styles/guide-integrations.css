@@ -1065,3 +1065,58 @@ body.studio-scroll-lock {
     justify-content: center;
   }
 }
+
+@media (max-width: 440px) {
+  .topbar {
+    padding: 0 8px 8px;
+  }
+
+  .topbar-row-primary {
+    gap: 4px;
+  }
+
+  .topbar-brand-group {
+    gap: 5px;
+  }
+
+  .brand-mark {
+    gap: 6px;
+  }
+
+  .brand-logo-box svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .brand-title {
+    font-size: 16.5px;
+  }
+
+  .topbar-right {
+    gap: 4px;
+  }
+
+  .boards-chip-btn,
+  .guide-chip-btn,
+  .mobile-settings-trigger {
+    min-width: 34px;
+    width: 34px;
+    height: 36px;
+    padding: 0;
+  }
+
+  .lang-pill {
+    min-width: 30px;
+    min-height: 32px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .topbar-export-btn {
+    min-height: 36px;
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+}
+
