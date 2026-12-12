@@ -1360,7 +1360,7 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 1500px) and (min-width: 1121px) {
+@media (max-width: 1620px) and (min-width: 1121px) {
   .brand-sub {
     display: none;
   }
@@ -1378,11 +1378,15 @@
   }
 
   .boards-chip-btn {
-    max-width: 154px;
+    max-width: 150px;
   }
 
   .topbar-right {
     gap: 5px;
+  }
+
+  .topbar-right .pill-select {
+    max-width: 176px;
   }
 
   .topbar-right .icon-btn {
@@ -1396,7 +1400,7 @@
   }
 
   .topbar-export-btn {
-    padding: 0 13px;
+    padding: 0 12px;
   }
 }
 

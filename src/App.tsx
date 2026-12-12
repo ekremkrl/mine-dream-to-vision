@@ -37,6 +37,7 @@ import {
   loadImage,
   loadWorkspaceFromDB,
   parseImportedBoardJson,
+  sanitizeImageSrc,
   saveWorkspaceToDB,
 } from './utils/storage';
 import {
@@ -432,7 +433,12 @@ export function App() {
 
   // Modals
   const [showGallery, setShowGallery] = useState(false);
+  const [galleryInitialTab, setGalleryInitialTab] = useState<'all' | 'pinterest'>('all');
   const [pendingPinterestUrl, setPendingPinterestUrl] = useState<string | null>(null);
+  const openGallery = useCallback((tab: 'all' | 'pinterest' = 'all') => {
+    setGalleryInitialTab(tab);
+    setShowGallery(true);
+  }, []);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -619,6 +625,151 @@ export function App() {
       window.removeEventListener('beforeunload', flushNow);
     };
   }, []);
+
+  // Bidirectional same-origin bridge for the MINE Chrome Extension ("+ MINE'a Ekle" on Pinterest)
+  const processedExtPinIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const handleExtensionMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const data = event.data as
+        | {
+            source?: string;
+            type?: string;
+            pins?: Array<{
+              id?: string;
+              dataUrl?: string;
+              title?: string;
+              aspect?: number;
+            }>;
+          }
+        | null
+        | undefined;
+      if (!data || data.source !== 'mine-chrome-extension' || data.type !== 'ADD_PINS') return;
+      if (!Array.isArray(data.pins) || data.pins.length === 0) return;
+
+      const freshPins = data.pins.filter((p) => {
+        if (!p || typeof p.id !== 'string' || typeof p.dataUrl !== 'string') return false;
+        if (processedExtPinIdsRef.current.has(p.id)) return false;
+        processedExtPinIdsRef.current.add(p.id);
+        return true;
+      });
+      if (freshPins.length === 0) return;
+
+      void (async () => {
+        const prepared: Array<{ id: string; dataUrl: string; aspect: number; title?: string }> = [];
+        const ackIds: string[] = [];
+
+        for (const pin of freshPins) {
+          const pinId = pin.id!;
+          ackIds.push(pinId);
+          const safeUrl = sanitizeImageSrc(pin.dataUrl!, { allowSvgSticker: false });
+          if (!safeUrl || !safeUrl.startsWith('data:image/')) continue;
+          try {
+            const img = await loadImage(safeUrl);
+            const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
+            const cleanTitle =
+              typeof pin.title === 'string' && pin.title.trim()
+                ? pin.title.trim().slice(0, 70)
+                : undefined;
+            prepared.push({
+              id: pinId,
+              dataUrl: encoded.dataUrl,
+              aspect: encoded.aspect,
+              title: cleanTitle,
+            });
+          } catch {
+            // Skip malformed extension image payload
+          }
+        }
+
+        if (prepared.length > 0) {
+          const activeLang = langRef.current;
+          const soundOn = getActiveBoard(latestWorkspaceRef.current).soundEnabled;
+          let lastCreatedId: string | null = null;
+
+          updateActiveBoard((prev) => {
+            const dims = BOARD_RATIOS[prev.ratioId];
+            let maxZ = prev.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+            const topSafe = prev.ratioId === 'phone' ? 226 : 44;
+            const created: BoardItem[] = prepared.map((entry, idx) => {
+              const safeAspect = entry.aspect > 0.25 && entry.aspect < 4 ? entry.aspect : 0.8;
+              const w = Math.min(256, Math.round(dims.width * (prev.ratioId === 'phone' ? 0.4 : 0.24)));
+              const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
+              const maxX = Math.max(24, dims.width - w - 32);
+              const maxY = Math.max(topSafe, dims.height - h - 64);
+              const rawX = Math.round(24 + ((0.22 + idx * 0.17 + Math.random() * 0.35) % 0.85) * (maxX - 24));
+              const rawY = Math.round(topSafe + ((0.18 + idx * 0.14 + Math.random() * 0.35) % 0.82) * (maxY - topSafe));
+              maxZ += 1;
+              const itemId = `pin-ext-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
+              lastCreatedId = itemId;
+              const draft: BoardItem = {
+                id: itemId,
+                type: 'image',
+                x: rawX,
+                y: rawY,
+                width: w,
+                height: h,
+                rotation: +((Math.random() - 0.5) * 6).toFixed(1),
+                zIndex: maxZ,
+                originalSrc: entry.dataUrl,
+                src: entry.dataUrl,
+                corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+                decoration: 'tape-top',
+                tapeColor: 'cream',
+                borderStyle: 'minimal',
+                shadow: true,
+                goalTitle: entry.title,
+                goalCategory: 'growth',
+                targetMonth: Math.min(12, Math.max(1, (prev.items.length + idx) % 12 + 1)),
+              };
+              const pos = clampItemToBoardBounds(draft, dims.width, dims.height, BOARD_EDGE_PADDING);
+              return { ...draft, x: pos.x, y: pos.y };
+            });
+
+            const nextItems = [...prev.items, ...created];
+            return {
+              ...prev,
+              items: nextItems,
+              monthlySteps: generateMonthlyPlanFromBoard(nextItems, activeLang, prev.monthlySteps),
+            };
+          }, true);
+
+          if (lastCreatedId) setSelectedId(lastCreatedId);
+          setActiveTab('studio');
+          playPasteSound(soundOn);
+          triggerToast(
+            activeLang === 'tr'
+              ? `Pinterest’ten ${prepared.length} görsel panona eklendi! ✨`
+              : `Added ${prepared.length} Pinterest ${prepared.length === 1 ? 'photo' : 'photos'} to your board! ✨`
+          );
+        }
+
+        if (ackIds.length > 0) {
+          window.postMessage(
+            {
+              source: 'mine-web-app',
+              type: 'ACK_PINS',
+              ids: ackIds,
+            },
+            window.location.origin
+          );
+        }
+      })();
+    };
+
+    window.addEventListener('message', handleExtensionMessage);
+    // Ask the bridge script (if installed) to flush any pins queued while MINE was closed
+    window.postMessage(
+      {
+        source: 'mine-web-app',
+        type: 'REQUEST_PENDING_PINS',
+      },
+      window.location.origin
+    );
+    return () => window.removeEventListener('message', handleExtensionMessage);
+  }, [hydrated, updateActiveBoard, triggerToast]);
 
   const commitItems = useCallback(
     (updater: (prev: BoardItem[]) => BoardItem[], recordHistory = true) => {
@@ -1702,6 +1853,7 @@ export function App() {
             onTriggerUpload={() => fileInputRef.current?.click()}
             onLoadSampleBoard={handleLoadFullSampleBoard}
             onApplyTemplate={handleApplyTemplateToActiveBoard}
+            onOpenPinterest={() => openGallery('pinterest')}
             onOpenGuide={() => setShowGuide(true)}
           />
 
@@ -1753,7 +1905,14 @@ export function App() {
             onMoveLayer={handleMoveLayer}
             onDeleteSelected={handleDeleteSelected}
             onUploadClick={() => fileInputRef.current?.click()}
-            onToggleGallery={() => setShowGallery((g) => !g)}
+            onToggleGallery={() => {
+              if (showGallery) {
+                setShowGallery(false);
+              } else {
+                openGallery('all');
+              }
+            }}
+            onOpenPinterest={() => openGallery('pinterest')}
             onOpenAddText={() => setShowAddText(true)}
             onOpenSelfFinale={() => setShowSelfFinale(true)}
           />
@@ -1844,15 +2003,17 @@ export function App() {
         </Suspense>
       )}
 
-      {/* 120-Photo Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
+      {/* 180-Photo Zero-Duplicate Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
       {showGallery && (
         <Suspense fallback={null}>
           <InspirationModal
             lang={lang}
+            initialCollection={galleryInitialTab}
             initialPinterestUrl={pendingPinterestUrl}
             onInitialPinterestHandled={() => setPendingPinterestUrl(null)}
             onClose={() => {
               setPendingPinterestUrl(null);
+              setGalleryInitialTab('all');
               setShowGallery(false);
             }}
             onAddPhoto={handleAddInspirationPhoto}

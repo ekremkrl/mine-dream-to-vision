@@ -49,6 +49,7 @@ interface FloatingToolbarProps {
   onDeleteSelected: () => void;
   onUploadClick: () => void;
   onToggleGallery: () => void;
+  onOpenPinterest: () => void;
   onOpenAddText: () => void;
   onOpenSelfFinale: () => void;
 }
@@ -74,6 +75,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onDeleteSelected,
   onUploadClick,
   onToggleGallery,
+  onOpenPinterest,
   onOpenAddText,
   onOpenSelfFinale,
 }) => {
@@ -360,6 +362,16 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
           <Sparkles size={16} strokeWidth={1.7} />
           <span className="label-full">{t(lang, 'starterGallery')}</span>
           <span className="label-short">{t(lang, 'galleryShort')}</span>
+        </button>
+
+        <button
+          id="dock-pinterest-btn"
+          type="button"
+          className="dock-btn dock-pinterest-btn hide-mobile"
+          onClick={onOpenPinterest}
+        >
+          <span className="pinterest-dot" aria-hidden="true" />
+          <span className="label-full">Pinterest</span>
         </button>
 
         <button

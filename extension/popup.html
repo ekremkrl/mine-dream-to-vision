@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MINE — Pinterest'ten Vision Board'a</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup-shell">
+      <header class="popup-head">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">M</div>
+          <div>
+            <h1 class="brand-title">MINE</h1>
+            <p class="brand-sub" id="lbl-sub">Pinterest → Vision Board</p>
+          </div>
+        </div>
+        <span class="version-pill">v1.0</span>
+      </header>
+
+      <section class="status-card" id="status-card">
+        <div class="status-row">
+          <span class="status-dot" id="status-dot"></span>
+          <span class="status-text" id="status-text">Durum kontrol ediliyor…</span>
+        </div>
+        <p class="status-hint" id="status-hint">
+          Pinterest’te herhangi bir görselin üzerine gel ve “+ MINE’a Ekle” butonuna tıkla.
+        </p>
+      </section>
+
+      <section class="queue-card hidden" id="queue-card">
+        <div class="queue-info">
+          <strong id="queue-count">0</strong>
+          <span id="queue-label">görsel panona aktarılmayı bekliyor</span>
+        </div>
+        <button type="button" class="btn-ghost-sm" id="btn-clear-queue">Temizle</button>
+      </section>
+
+      <section class="actions-stack">
+        <button type="button" class="btn-primary" id="btn-open-studio">
+          <span id="lbl-open-studio">MINE Stüdyo’yu Aç ↗</span>
+        </button>
+        <button type="button" class="btn-secondary" id="btn-open-pinterest">
+          <span class="pin-dot" aria-hidden="true"></span>
+          <span id="lbl-open-pinterest">Pinterest’te İlham Ara ↗</span>
+        </button>
+      </section>
+
+      <section class="recent-section hidden" id="recent-section">
+        <div class="section-head">
+          <span id="lbl-recent">Son Eklenenler</span>
+        </div>
+        <div class="recent-grid" id="recent-grid"></div>
+      </section>
+
+      <footer class="popup-foot">
+        <span id="lbl-privacy">%100 cihaz içi · Üyeliksiz · Sıfır takip</span>
+      </footer>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

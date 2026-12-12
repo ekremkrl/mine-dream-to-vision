@@ -172,8 +172,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Kompozisyonunu Kur' : 'Compose Your Board'}</strong>
                   <p>
                     {isTr
-                      ? 'Fotoğraflarını yükle, Pinterest Pin/Pano linkinden çevrimdışı kalıcı olarak çek, Ctrl+V ile yapıştır veya 120 seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi işle.'
-                      : 'Upload photos, import permanently offline from Pinterest Pins & public Boards, paste via Ctrl+V, or curate from 120 editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and background removal.'}
+                      ? 'Fotoğraflarını yükle, Pinterest Pin/Pano linkinden veya Chrome eklentisiyle çevrimdışı kalıcı olarak çek, Ctrl+V ile yapıştır ya da 180 sıfır-tekrar ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi işle.'
+                      : 'Upload photos, import permanently offline via Pinterest Pin/Board links or our Chrome Extension, paste via Ctrl+V, or curate from 180 zero-duplicate editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and background removal.'}
                   </p>
                 </div>
 
@@ -640,8 +640,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Tüm özellikler ücretsiz ve sınırsız mı?' : 'Are all features free and unlimited?'}</summary>
                   <p>
                     {isTr
-                      ? 'Evet. Tüm kesim araçları, 120 ilham görseli, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
-                      : 'Yes — every studio tool, 120 curated visuals, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
+                      ? 'Evet. Tüm kesim araçları, 180 ilham görseli, Pinterest & Chrome eklentisi, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
+                      : 'Yes — every studio tool, 180 curated visuals, Pinterest & Chrome extension, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
                   </p>
                 </details>
 

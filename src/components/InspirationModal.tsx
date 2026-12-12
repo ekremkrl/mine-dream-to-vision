@@ -125,8 +125,48 @@ function formatPinterestError(err: unknown, lang: Language): string {
     : 'Paste a valid Pinterest Pin (pinterest.com/pin/...), public Board (pinterest.com/user/board/), or pin.it URL.';
 }
 
+const PINTEREST_EXAMPLE_BOARDS = [
+  {
+    id: 'home-decor',
+    titleTr: 'Ev & Dekorasyon',
+    titleEn: 'Home & Interiors',
+    subTr: '50 pin · Modern sıcak yaşam alanı',
+    subEn: '50 pins · Warm architectural interiors',
+    swatch: '#D8B899',
+    url: 'https://www.pinterest.com/pinterest/home-decor/',
+  },
+  {
+    id: 'travel',
+    titleTr: 'Seyahat & Keşif',
+    titleEn: 'Travel & Wanderlust',
+    subTr: '50 pin · Dünya şehirleri & sahiller',
+    subEn: '50 pins · Destinations & sunlit escapes',
+    swatch: '#5C8EA8',
+    url: 'https://www.pinterest.com/ohjoy/travel/',
+  },
+  {
+    id: 'fashion',
+    titleTr: 'Stil & Moda',
+    titleEn: 'Style & Fashion',
+    subTr: '50 pin · Zamansız kapsül gardırop',
+    subEn: '50 pins · Effortless timeless wardrobe',
+    swatch: '#9B7B6B',
+    url: 'https://www.pinterest.com/pinterest/fashion/',
+  },
+  {
+    id: 'street-style',
+    titleTr: 'Editoryal Sokak Stili',
+    titleEn: 'Editorial Street Style',
+    subTr: '50 pin · Vogue ilham kareleri',
+    subEn: '50 pins · Curated Vogue street lookbook',
+    swatch: '#2C2A29',
+    url: 'https://www.pinterest.com/voguemagazine/street-style/',
+  },
+] as const;
+
 interface InspirationModalProps {
   lang: Language;
+  initialCollection?: 'all' | 'pinterest';
   initialPinterestUrl?: string | null;
   onInitialPinterestHandled?: () => void;
   onClose: () => void;
@@ -139,6 +179,7 @@ interface InspirationModalProps {
 
 export const InspirationModal: React.FC<InspirationModalProps> = ({
   lang,
+  initialCollection = 'all',
   initialPinterestUrl,
   onInitialPinterestHandled,
   onClose,
@@ -150,7 +191,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 }) => {
   const isTr = lang === 'tr';
   const [collection, setCollection] = useState<GalleryCollectionTab>(
-    initialPinterestUrl ? 'pinterest' : 'all'
+    initialPinterestUrl ? 'pinterest' : initialCollection
   );
   const [query, setQuery] = useState('');
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
@@ -171,7 +212,23 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [pinError, setPinError] = useState('');
   const [pinResult, setPinResult] = useState<PinterestFetchResult | null>(null);
   const [addingPinId, setAddingPinId] = useState<string | null>(null);
+  const [returnedFromPinterest, setReturnedFromPinterest] = useState(false);
+  const [extensionInstalled] = useState<boolean>(() =>
+    typeof document !== 'undefined' && Boolean(document.documentElement.dataset.mineExtension)
+  );
+  const launchedPinterestRef = useRef(false);
   const autoFetchedInitialRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const onFocus = () => {
+      if (launchedPinterestRef.current && collection === 'pinterest') {
+        launchedPinterestRef.current = false;
+        setReturnedFromPinterest(true);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [collection]);
 
   const collectionCounts = useMemo(() => {
     const counts: Record<string, number> = { all: 0, stickers: EDITORIAL_STICKERS.length };
@@ -468,95 +525,101 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
         {/* Sticky Search & Category Filter Controls */}
         <div className="inspiration-controls">
-          <div className="inspiration-search-row">
-            <div className="inspiration-search-box">
-              <Search size={15} className="inspiration-search-icon" />
-              <input
-                id="inspiration-search-input"
-                type="text"
-                className="inspiration-search-input"
-                placeholder={
-                  collection === 'pinterest'
-                    ? isTr
-                      ? 'Çekilen pinler içinde filtrele...'
-                      : 'Filter fetched pins...'
-                    : t(lang, 'gallerySearchPlaceholder')
-                }
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query && (
-                <button
-                  type="button"
-                  className="inspiration-search-clear"
-                  onClick={() => setQuery('')}
-                  aria-label={isTr ? 'Aramayı temizle' : 'Clear search'}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-
-            <button
-              id="btn-toggle-custom-url"
-              type="button"
-              className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
-              onClick={() => setShowUrlBar((v) => !v)}
-            >
-              <Link2 size={14} />
-              <span>{t(lang, 'galleryCustomUrlToggle')}</span>
-            </button>
-          </div>
-
-          {showUrlBar && (
-            <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
-              <input
-                id="inspiration-custom-url-input"
-                type="text"
-                className="text-input"
-                placeholder={t(lang, 'galleryCustomUrlPlaceholder')}
-                value={customUrl}
-                onChange={(e) => {
-                  setCustomUrl(e.target.value);
-                  setUrlError('');
-                }}
-                onPaste={(e) => {
-                  const files: File[] = [];
-                  for (const clip of Array.from(e.clipboardData?.items || [])) {
-                    if (clip.type.startsWith('image/')) {
-                      const f = clip.getAsFile();
-                      if (f) files.push(f);
+          {(collection !== 'pinterest' || Boolean(pinResult)) && (
+            <>
+              <div className="inspiration-search-row">
+                <div className="inspiration-search-box">
+                  <Search size={15} className="inspiration-search-icon" />
+                  <input
+                    id="inspiration-search-input"
+                    type="text"
+                    className="inspiration-search-input"
+                    placeholder={
+                      collection === 'pinterest'
+                        ? isTr
+                          ? 'Çekilen pinler içinde filtrele...'
+                          : 'Filter fetched pins...'
+                        : t(lang, 'gallerySearchPlaceholder')
                     }
-                  }
-                  if (files.length > 0) {
-                    e.preventDefault();
-                    onAddFiles(files);
-                    setShowUrlBar(false);
-                    onClose();
-                  }
-                }}
-                required
-              />
-              <button
-                id="btn-add-custom-url"
-                type="submit"
-                className="btn-primary"
-                disabled={urlLoading || !customUrl.trim()}
-              >
-                {urlLoading ? <Loader2 size={14} className="pinterest-spin" /> : <Plus size={14} />}
-                <span>{t(lang, 'galleryCustomUrlAdd')}</span>
-              </button>
-              <button
-                id="btn-paste-clipboard-img"
-                type="button"
-                className="btn-secondary"
-                onClick={handlePasteFromClipboard}
-              >
-                <ClipboardPaste size={14} />
-                <span>{t(lang, 'galleryPasteClipboardBtn')}</span>
-              </button>
-              {urlError && <p className="inspiration-url-error">{urlError}</p>}
-            </form>
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="inspiration-search-clear"
+                      onClick={() => setQuery('')}
+                      aria-label={isTr ? 'Aramayı temizle' : 'Clear search'}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {collection !== 'pinterest' && (
+                  <button
+                    id="btn-toggle-custom-url"
+                    type="button"
+                    className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
+                    onClick={() => setShowUrlBar((v) => !v)}
+                  >
+                    <Link2 size={14} />
+                    <span>{t(lang, 'galleryCustomUrlToggle')}</span>
+                  </button>
+                )}
+              </div>
+
+              {showUrlBar && collection !== 'pinterest' && (
+                <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
+                  <input
+                    id="inspiration-custom-url-input"
+                    type="text"
+                    className="text-input"
+                    placeholder={t(lang, 'galleryCustomUrlPlaceholder')}
+                    value={customUrl}
+                    onChange={(e) => {
+                      setCustomUrl(e.target.value);
+                      setUrlError('');
+                    }}
+                    onPaste={(e) => {
+                      const files: File[] = [];
+                      for (const clip of Array.from(e.clipboardData?.items || [])) {
+                        if (clip.type.startsWith('image/')) {
+                          const f = clip.getAsFile();
+                          if (f) files.push(f);
+                        }
+                      }
+                      if (files.length > 0) {
+                        e.preventDefault();
+                        onAddFiles(files);
+                        setShowUrlBar(false);
+                        onClose();
+                      }
+                    }}
+                    required
+                  />
+                  <button
+                    id="btn-add-custom-url"
+                    type="submit"
+                    className="btn-primary"
+                    disabled={urlLoading || !customUrl.trim()}
+                  >
+                    {urlLoading ? <Loader2 size={14} className="pinterest-spin" /> : <Plus size={14} />}
+                    <span>{t(lang, 'galleryCustomUrlAdd')}</span>
+                  </button>
+                  <button
+                    id="btn-paste-clipboard-img"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handlePasteFromClipboard}
+                  >
+                    <ClipboardPaste size={14} />
+                    <span>{t(lang, 'galleryPasteClipboardBtn')}</span>
+                  </button>
+                  {urlError && <p className="inspiration-url-error">{urlError}</p>}
+                </form>
+              )}
+            </>
           )}
 
           <div
@@ -588,7 +651,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       role="tab"
                       aria-selected={collection === 'pinterest'}
                       className={`inspiration-pill inspiration-pill-pinterest ${collection === 'pinterest' ? 'active' : ''}`}
-                      onClick={() => setCollection('pinterest')}
+                      onClick={() => {
+                        setShowUrlBar(false);
+                        setCollection('pinterest');
+                      }}
                     >
                       <span className="pinterest-dot" aria-hidden="true" />
                       <span>Pinterest</span>
@@ -622,10 +688,18 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             <div className="pinterest-tab-stage" id="pinterest-importer-stage">
               <div className="pinterest-import-panel">
                 <div className="pinterest-import-head">
-                  <span className="pinterest-badge">
-                    <span className="pinterest-dot" aria-hidden="true" />
-                    <span>Pinterest</span>
-                  </span>
+                  <div className="pinterest-head-top">
+                    <span className="pinterest-badge">
+                      <span className="pinterest-dot" aria-hidden="true" />
+                      <span>Pinterest</span>
+                    </span>
+                    {extensionInstalled && (
+                      <span className="pinterest-ext-active-pill" id="pinterest-ext-active-pill">
+                        <Check size={12} strokeWidth={2.5} />
+                        <span>{isTr ? 'Chrome Eklentisi Aktif' : 'Chrome Extension Active'}</span>
+                      </span>
+                    )}
+                  </div>
                   <h3>
                     {isTr
                       ? 'Pinterest’ten Doğrudan Görsel Çek'
@@ -633,10 +707,46 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   </h3>
                   <p>
                     {isTr
-                      ? 'Tek bir Pin linki veya herkese açık bir Pinterest panosu yapıştır — görselleri yüksek çözünürlükte stüdyona çekip tek tıkla panona ekle.'
-                      : 'Paste any public Pin URL or Pinterest Board URL — pull up to 50 high-resolution pins directly into your MINE studio.'}
+                      ? 'Tek bir Pin veya herkese açık bir Pinterest panosu linki yapıştır — görseller cihazına yüksek çözünürlükte, çevrimdışı kalıcı olarak indirilsin.'
+                      : 'Paste any public Pin or Pinterest Board URL — pull up to 50 high-resolution pins directly and permanently offline into your MINE studio.'}
                   </p>
                 </div>
+
+                <div className="pinterest-steps-row" aria-label={isTr ? 'Nasıl çalışır' : 'How it works'}>
+                  <div className="pinterest-step-item">
+                    <span className="pinterest-step-num">1</span>
+                    <span>{isTr ? 'Pinterest’te Pin veya Pano aç' : 'Open a Pin or public Board'}</span>
+                  </div>
+                  <div className="pinterest-step-item">
+                    <span className="pinterest-step-num">2</span>
+                    <span>{isTr ? 'Bağlantıyı kopyala' : 'Copy its link'}</span>
+                  </div>
+                  <div className="pinterest-step-item">
+                    <span className="pinterest-step-num">3</span>
+                    <span>{isTr ? 'Yapıştır & tek tıkla panona ekle' : 'Paste & add in one click'}</span>
+                  </div>
+                </div>
+
+                {returnedFromPinterest && !pinResult && (
+                  <div className="pinterest-return-banner" id="pinterest-return-banner">
+                    <span>
+                      {isTr
+                        ? 'Pinterest’ten döndün — kopyaladığın linki tek tıkla yapıştır:'
+                        : 'Welcome back from Pinterest — paste your copied link in one click:'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        setReturnedFromPinterest(false);
+                        void handlePastePinterestUrl();
+                      }}
+                    >
+                      <ClipboardPaste size={13} />
+                      <span>{isTr ? 'Panodan Yapıştır & Çek' : 'Paste & Fetch'}</span>
+                    </button>
+                  </div>
+                )}
 
                 <form className="pinterest-import-form" onSubmit={handlePinterestFormSubmit}>
                   <input
@@ -660,7 +770,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       id="btn-paste-pinterest-url"
                       type="button"
                       className="btn-secondary"
-                      onClick={handlePastePinterestUrl}
+                      onClick={() => {
+                        setReturnedFromPinterest(false);
+                        void handlePastePinterestUrl();
+                      }}
                       disabled={pinLoading}
                     >
                       <ClipboardPaste size={14} />
@@ -692,7 +805,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
                 <div className="pinterest-quick-launch" id="pinterest-quick-launch">
                   <span className="pinterest-quick-label">
-                    {isTr ? 'Pinterest’te Hızlı Aç:' : 'Open in Pinterest:'}
+                    {isTr ? 'Pinterest’te Yeni Sekmede Ara:' : 'Search on Pinterest:'}
                   </span>
                   <div className="pinterest-quick-chips">
                     {[
@@ -728,6 +841,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                         target="_blank"
                         rel="noopener noreferrer"
                         className="pinterest-quick-chip"
+                        onClick={() => {
+                          launchedPinterestRef.current = true;
+                        }}
                       >
                         <span>{isTr ? link.labelTr : link.labelEn}</span>
                         <ExternalLink size={11} />
@@ -736,20 +852,88 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   </div>
                 </div>
 
-                <div className="pinterest-format-chips">
-                  <span>{isTr ? 'Desteklenenler:' : 'Supported:'}</span>
-                  <code>pinterest.com/pin/…</code>
-                  <code>{isTr ? 'pinterest.com/kullanıcı/pano/' : 'pinterest.com/user/board/'}</code>
-                  <code>pin.it/…</code>
-                  <code>i.pinimg.com/…</code>
-                </div>
-
                 {pinError && (
                   <p className="inspiration-url-error" id="pinterest-error-msg" style={{ marginTop: 2 }}>
                     {pinError}
                   </p>
                 )}
               </div>
+
+              {!pinResult && (
+                <>
+                  <div className="pinterest-examples-section" id="pinterest-examples-section">
+                    <div className="pinterest-examples-head">
+                      <span className="pinterest-quick-label">
+                        {isTr ? 'Tek Tıkla Canlı Örnek Pano Dene' : 'Try a Live Public Board in 1 Click'}
+                      </span>
+                    </div>
+                    <div className="pinterest-examples-grid">
+                      {PINTEREST_EXAMPLE_BOARDS.map((ex) => (
+                        <button
+                          key={ex.id}
+                          id={`pinterest-example-${ex.id}`}
+                          type="button"
+                          className="pinterest-example-card"
+                          disabled={pinLoading}
+                          onClick={() => {
+                            setPinInput(ex.url);
+                            setReturnedFromPinterest(false);
+                            void runPinterestFetch(ex.url);
+                          }}
+                        >
+                          <span
+                            className="pinterest-example-swatch"
+                            style={{ backgroundColor: ex.swatch }}
+                            aria-hidden="true"
+                          />
+                          <span className="pinterest-example-meta">
+                            <strong>{isTr ? ex.titleTr : ex.titleEn}</strong>
+                            <small>{isTr ? ex.subTr : ex.subEn}</small>
+                          </span>
+                          <Plus size={14} className="pinterest-example-arrow" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pinterest-ext-banner" id="pinterest-ext-banner">
+                    <div className="pinterest-ext-copy">
+                      <div className="pinterest-ext-title-row">
+                        <span className="pinterest-dot" aria-hidden="true" />
+                        <strong>
+                          {extensionInstalled
+                            ? isTr
+                              ? 'MINE Chrome Eklentisi Aktif ✓'
+                              : 'MINE Chrome Extension Active ✓'
+                            : isTr
+                            ? 'Chrome Eklentisi — Pinterest’te Tek Tık “+ MINE’a Ekle”'
+                            : 'Chrome Extension — One-Click “+ Add to MINE” on Pinterest'}
+                        </strong>
+                      </div>
+                      <p>
+                        {extensionInstalled
+                          ? isTr
+                            ? 'Pinterest’te beğendiğin herhangi bir fotoğrafın üzerine gelip “+ MINE’a Ekle”ye bas — görsel otomatik olarak bu panona düşer.'
+                            : 'Hover over any photo on Pinterest and click “+ Add to MINE” — it drops straight onto this board.'
+                          : isTr
+                          ? 'Link kopyalamadan, Pinterest’te gezerken her fotoğrafın üzerinde çıkan “+ MINE’a Ekle” butonuyla anında panona aktar.'
+                          : 'Skip copy-pasting links: add a native “+ Add to MINE” button right onto every Pinterest image on desktop Chrome.'}
+                      </p>
+                    </div>
+                    {!extensionInstalled && (
+                      <a
+                        href="https://github.com/ekremkrl/mine-dream-to-vision/tree/main/extension"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary pinterest-ext-cta"
+                      >
+                        <span>{isTr ? 'Eklenti Kurulumu' : 'Setup Extension'}</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
+                </>
+              )}
 
               {pinResult && (
                 <>

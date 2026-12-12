@@ -184,6 +184,7 @@ interface BoardCanvasProps {
   onTriggerUpload: () => void;
   onLoadSampleBoard: () => void;
   onApplyTemplate?: (templateId: BoardTemplateId) => void;
+  onOpenPinterest?: () => void;
   onOpenGuide: () => void;
 }
 
@@ -204,6 +205,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onTriggerUpload,
   onLoadSampleBoard,
   onApplyTemplate,
+  onOpenPinterest,
   onOpenGuide,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1611,6 +1613,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 <Sparkles size={15} strokeWidth={1.8} />
                 <span>{t(lang, 'emptySampleCta')}</span>
               </button>
+              {onOpenPinterest && (
+                <button
+                  id="empty-pinterest-btn"
+                  type="button"
+                  className="btn-secondary empty-pinterest-btn"
+                  onClick={onOpenPinterest}
+                >
+                  <span className="pinterest-dot" aria-hidden="true" />
+                  <span>{lang === 'tr' ? 'Pinterest’ten Çek' : 'Import Pinterest'}</span>
+                </button>
+              )}
             </div>
             {onApplyTemplate && (
               <div className="empty-template-block">

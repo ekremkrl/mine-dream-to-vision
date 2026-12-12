@@ -207,8 +207,8 @@ export const translations = {
     studioSettingsTitle: 'Pano Ayarları',
     reflowToast: 'Görseller yeni boyuta göre otomatik yerleştirildi.',
 
-    // 120-Photo Inspiration Library Modal
-    gallerySearchPlaceholder: 'Ara: paris, istanbul, villa, para, spor, kahve...',
+    // 180-Photo Zero-Duplicate Inspiration Library Modal
+    gallerySearchPlaceholder: 'Ara: paris, tenis, porsche, kedi, villa, gitar, kahve...',
     galleryResultsCount: 'görsel',
     galleryAddedBadge: 'Eklendi ✓',
     galleryCustomUrlToggle: 'Veya Görsel URL Yapıştır',
@@ -615,8 +615,8 @@ export const translations = {
     studioSettingsTitle: 'Board Settings',
     reflowToast: 'Photos automatically reflowed to fit the new canvas size.',
 
-    // 120-Photo Inspiration Library Modal
-    gallerySearchPlaceholder: 'Search: paris, villa, money, yoga, tokyo, coffee...',
+    // 180-Photo Zero-Duplicate Inspiration Library Modal
+    gallerySearchPlaceholder: 'Search: paris, tennis, porsche, cat, villa, guitar, coffee...',
     galleryResultsCount: 'photos',
     galleryAddedBadge: 'Added ✓',
     galleryCustomUrlToggle: 'Or Paste Image URL',

@@ -1,7 +1,7 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "3.2.1",
+  "version": "3.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "test": "node --test tests/core.test.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "pack:extension": "python3 -c \"import os, zipfile; os.makedirs('dist-extension', exist_ok=True); zf = zipfile.ZipFile('dist-extension/mine-pinterest-extension-v1.0.0.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print('Packed dist-extension/mine-pinterest-extension-v1.0.0.zip')\""
   },
   "dependencies": {
     "@noble/curves": "^1.9.7",

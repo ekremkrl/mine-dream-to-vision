@@ -410,5 +410,89 @@ test('planner & layout: edited Monthly Plan steps persist across board sync and 
   assert.match(inspSrc, /id="pinterest-quick-launch"/);
 });
 
+test('v3.3.0 catalog: 180 zero-duplicate curated visuals with unique Pexels IDs & rich variety', async () => {
+  const { INSPIRATION_CATALOG, INSPIRATION_COLLECTIONS } = await import(
+    '../src/data/inspirationCatalog.ts'
+  );
+  assert.equal(INSPIRATION_CATALOG.length, 180, `Expected 180 curated photos, got ${INSPIRATION_CATALOG.length}`);
+
+  const seenIds = new Set<string>();
+  const seenSrcs = new Set<string>();
+  const perCollection: Record<string, number> = {};
+
+  for (const photo of INSPIRATION_CATALOG) {
+    assert.ok(!seenIds.has(photo.id), `Duplicate photo id: ${photo.id}`);
+    assert.ok(!seenSrcs.has(photo.src), `Duplicate photo src: ${photo.src}`);
+    seenIds.add(photo.id);
+    seenSrcs.add(photo.src);
+    perCollection[photo.collection] = (perCollection[photo.collection] || 0) + 1;
+  }
+
+  for (const col of INSPIRATION_COLLECTIONS) {
+    if (col.id === 'all') continue;
+    assert.ok(
+      (perCollection[col.id] || 0) >= 20,
+      `Collection ${col.id} has only ${perCollection[col.id] || 0} photos`
+    );
+  }
+
+  const santorinis = INSPIRATION_CATALOG.filter((p) => p.tags.includes('santorini'));
+  assert.equal(santorinis.length, 1, `Expected 1 Santorini photo, got ${santorinis.length}`);
+
+  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('tenis')), 'Missing tennis photo');
+  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('porsche')), 'Missing Porsche photo');
+  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('kedi')), 'Missing cat photo');
+  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('gitar')), 'Missing guitar photo');
+});
+
+test('v3.3.0 Chrome Extension MV3 & Pinterest Studio UX guards', () => {
+  const manifestPath = path.resolve('extension/manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.permissions, ['storage']);
+
+  const referencedFiles: string[] = [
+    manifest.background.service_worker,
+    manifest.action.default_popup,
+    ...Object.values(manifest.icons as Record<string, string>),
+    ...Object.values(manifest.action.default_icon as Record<string, string>),
+    ...manifest.content_scripts.flatMap((cs: { js?: string[]; css?: string[] }) => [
+      ...(cs.js || []),
+      ...(cs.css || []),
+    ]),
+  ];
+  for (const rel of referencedFiles) {
+    const abs = path.resolve('extension', rel);
+    assert.ok(fs.existsSync(abs), `Missing extension asset: extension/${rel}`);
+    if (rel.endsWith('.png')) {
+      const buf = fs.readFileSync(abs);
+      assert.equal(buf[0], 0x89);
+      assert.equal(buf[1], 0x50);
+      assert.equal(buf[2], 0x4e);
+      assert.equal(buf[3], 0x47);
+    }
+  }
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /mine-chrome-extension/);
+  assert.match(appSrc, /ADD_PINS/);
+  assert.match(appSrc, /ACK_PINS/);
+  assert.match(appSrc, /REQUEST_PENDING_PINS/);
+  assert.match(appSrc, /sanitizeImageSrc\(pin\.dataUrl!,\s*\{\s*allowSvgSticker:\s*false\s*\}\)/);
+
+  const dockSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(dockSrc, /id="dock-pinterest-btn"/);
+
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="empty-pinterest-btn"/);
+
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.match(inspSrc, /id="pinterest-examples-section"/);
+  assert.match(inspSrc, /id="pinterest-ext-banner"/);
+
+  const respCss = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
+  assert.match(respCss, /@media\s*\(max-width:\s*1620px\)\s*and\s*\(min-width:\s*1121px\)/);
+});
+
 
 

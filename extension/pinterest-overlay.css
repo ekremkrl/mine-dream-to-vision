@@ -1,0 +1,128 @@
+.mine-ext-save-btn {
+  position: absolute !important;
+  top: 12px !important;
+  left: 12px !important;
+  z-index: 2147483000 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  height: 34px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  background: rgba(20, 19, 17, 0.88) !important;
+  color: #faf8f3 !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: auto !important;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease,
+    background-color 140ms ease !important;
+}
+
+.mine-ext-pin-host:hover > .mine-ext-save-btn,
+.mine-ext-save-btn:hover,
+.mine-ext-save-btn:focus-visible,
+.mine-ext-save-btn.is-saving,
+.mine-ext-save-btn.is-added {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+}
+
+.mine-ext-save-btn:hover {
+  background: #141311 !important;
+  transform: translateY(-1px) scale(1.02) !important;
+}
+
+.mine-ext-save-btn.is-saving {
+  background: rgba(94, 80, 63, 0.94) !important;
+}
+
+.mine-ext-save-btn.is-added {
+  background: #2f6f46 !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+.mine-ext-save-btn.is-error {
+  background: #a3332c !important;
+}
+
+.mine-ext-btn-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #faf8f3;
+  color: #141311;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mine-ext-save-btn.is-added .mine-ext-btn-mark {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.mine-ext-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 24px !important;
+  transform: translate(-50%, 16px) !important;
+  z-index: 2147483640 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 10px 14px 10px 14px !important;
+  border-radius: 999px !important;
+  background: #181715 !important;
+  color: #faf8f3 !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 180ms ease, transform 180ms ease !important;
+}
+
+.mine-ext-toast.visible {
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+  pointer-events: auto !important;
+}
+
+.mine-ext-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5bd684;
+  flex-shrink: 0;
+}
+
+.mine-ext-toast-open {
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  border-radius: 999px !important;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+
+.mine-ext-toast-open:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+}

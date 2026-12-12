@@ -1970,6 +1970,244 @@ body.studio-scroll-lock {
   transform: translateY(-1px);
 }
 
+/* ==========================================================================
+   V3.3 — Prominent Pinterest Studio UX, Live Examples & Chrome Extension Card
+   ========================================================================== */
 
+.dock-pinterest-btn:hover {
+  border-color: rgba(230, 0, 35, 0.35);
+  color: #b8001b;
+}
 
+.empty-pinterest-btn {
+  border-color: rgba(230, 0, 35, 0.24);
+}
 
+.empty-pinterest-btn:hover {
+  border-color: rgba(230, 0, 35, 0.5);
+  color: #b8001b;
+  background: rgba(230, 0, 35, 0.04);
+}
+
+.pinterest-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pinterest-ext-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(22, 121, 79, 0.12);
+  border: 1px solid rgba(22, 121, 79, 0.28);
+  color: #146944;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pinterest-steps-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pinterest-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(140, 109, 70, 0.16);
+  font-size: 12px;
+  color: var(--ink-primary);
+  line-height: 1.3;
+}
+
+.pinterest-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink-primary);
+  color: #faf8f4;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.pinterest-return-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(230, 0, 35, 0.07);
+  border: 1px solid rgba(230, 0, 35, 0.24);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #7c091c;
+}
+
+.pinterest-return-banner .btn-primary {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.pinterest-examples-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pinterest-examples-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pinterest-examples-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pinterest-example-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.pinterest-example-card:hover:not(:disabled) {
+  border-color: rgba(230, 0, 35, 0.42);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(24, 24, 27, 0.06);
+}
+
+.pinterest-example-card:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pinterest-example-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(24, 24, 27, 0.1);
+}
+
+.pinterest-example-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pinterest-example-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+
+.pinterest-example-meta small {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.3;
+}
+
+.pinterest-example-arrow {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.pinterest-example-card:hover .pinterest-example-arrow {
+  color: #e60023;
+}
+
+.pinterest-ext-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px dashed rgba(24, 24, 27, 0.18);
+}
+
+.pinterest-ext-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pinterest-ext-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.pinterest-ext-copy p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+}
+
+.pinterest-ext-cta {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .pinterest-steps-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .pinterest-examples-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .pinterest-ext-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pinterest-ext-cta {
+    justify-content: center;
+  }
+}
