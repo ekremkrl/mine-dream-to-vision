@@ -5,7 +5,6 @@ import {
   BellRing,
   Calendar,
   Check,
-  Clock,
   ExternalLink,
   Flame,
   Play,
@@ -442,7 +441,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                 </p>
               </div>
               <label className="ritual-time-picker" htmlFor="input-ritual-time">
-                <Clock size={14} />
+                <span className="ritual-time-label">{isTr ? 'Saat' : 'Time'}</span>
                 <input
                   id="input-ritual-time"
                   type="time"

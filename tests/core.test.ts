@@ -275,3 +275,77 @@ test('ritual: picks deterministic daily focus from board goals & builds personal
   assert.match(copyEn.title, /Today’s Focus: Kendi stüdyomu kurmak/);
 });
 
+test('templates: all 6 evergreen concepts have valid catalog visuals, safe ratio bounds & complete TR/EN pairs', async () => {
+  const { BOARD_TEMPLATES, buildTemplateBoardItems, getAllTemplateBilingualPairs } = await import(
+    '../src/data/templates.ts'
+  );
+  const catalogSrc = fs.readFileSync(path.resolve('src/data/inspirationCatalog.ts'), 'utf8');
+
+  assert.equal(BOARD_TEMPLATES.length, 6);
+  const seenIds = new Set<string>();
+  const ratios: Array<[string, number, number]> = [
+    ['desktop', 1200, 750],
+    ['phone', 630, 1120],
+    ['poster', 900, 1125],
+    ['square', 1000, 1000],
+  ];
+
+  for (const tpl of BOARD_TEMPLATES) {
+    assert.ok(!seenIds.has(tpl.id), `duplicate template id: ${tpl.id}`);
+    seenIds.add(tpl.id);
+    assert.equal(tpl.slots.length, 5);
+
+    for (const slot of tpl.slots) {
+      if (slot.source.kind === 'pexels') {
+        assert.ok(
+          catalogSrc.includes(String(slot.source.pexelsId)),
+          `Template ${tpl.id} uses unverified Pexels ID ${slot.source.pexelsId}`
+        );
+      } else {
+        assert.ok(
+          fs.existsSync(path.resolve('public', slot.source.path)),
+          `Template ${tpl.id} references missing local sample public/${slot.source.path}`
+        );
+      }
+    }
+
+    for (const [ratioName, w, h] of ratios) {
+      for (const lang of ['tr', 'en'] as const) {
+        const items = buildTemplateBoardItems(tpl.id, w, h, lang, '/mine-dream-to-vision/');
+        assert.equal(items.length, 6, `${tpl.id} (${ratioName}/${lang}) must produce 1 title + 5 photos`);
+        const titleItem = items[0];
+        assert.equal(titleItem.type, 'text');
+        if (ratioName === 'phone') {
+          assert.ok(
+            titleItem.y >= 224,
+            `Phone template ${tpl.id} title y=${titleItem.y} overlaps 09:41 lock-screen clock safe zone`
+          );
+        }
+        for (const it of items) {
+          assert.ok(it.x >= 0 && it.y >= 0, `${tpl.id} (${ratioName}) negative coords`);
+          assert.ok(it.x + it.width <= w, `${tpl.id} (${ratioName}) exceeds right edge`);
+          assert.ok(it.y + it.height <= h, `${tpl.id} (${ratioName}) exceeds bottom edge`);
+        }
+      }
+    }
+  }
+
+  const pairs = getAllTemplateBilingualPairs();
+  assert.ok(pairs.length >= 60, `Expected rich bilingual pairs across 6 templates, got ${pairs.length}`);
+  for (const [trStr, enStr] of pairs) {
+    assert.ok(trStr.trim().length > 0 && enStr.trim().length > 0);
+  }
+});
+
+test('legal: LegalModal exposes privacy & terms docs and App supports #privacy / #terms deep-links', () => {
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalSrc, /id="legal-doc-privacy"/);
+  assert.match(legalSrc, /id="legal-doc-terms"/);
+  assert.doesNotMatch(legalSrc, /`fonts\.googleapis\.com`/, 'No literal markdown backticks in LegalModal JSX');
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /#privacy/);
+  assert.match(appSrc, /#terms/);
+});
+
+

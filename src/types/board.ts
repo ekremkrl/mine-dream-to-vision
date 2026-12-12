@@ -182,6 +182,8 @@ export interface BoardState {
   id: string;
   title: string;
   year: number;
+  /** Optional custom period label (e.g. "2027", "90 Days", "Summer", "Our Year") */
+  periodLabel?: string;
   updatedAt: string;
   themeId: BoardThemeId;
   /** Optional analog film harmony filter applied uniformly across all board photos */

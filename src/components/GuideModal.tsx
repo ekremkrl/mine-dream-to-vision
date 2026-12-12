@@ -37,6 +37,7 @@ interface GuideModalProps {
   onNavigateTab: (tab: ActiveTab) => void;
   onLoadSampleBoard: () => void;
   onShareApp: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
 }
 
 const SECTION_TABS: { id: GuideSectionId; tr: string; en: string }[] = [
@@ -55,6 +56,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   onNavigateTab,
   onLoadSampleBoard,
   onShareApp,
+  onOpenLegal,
 }) => {
   const [section, setSection] = useState<GuideSectionId>('overview');
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -652,6 +654,35 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   </p>
                 </details>
               </div>
+
+              {onOpenLegal && (
+                <div className="guide-legal-strip" id="guide-legal-strip">
+                  <button
+                    id="btn-guide-open-privacy"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      onClose();
+                      onOpenLegal('privacy');
+                    }}
+                  >
+                    <ShieldCheck size={14} />
+                    <span>{isTr ? 'Gizlilik Politikası’nı Oku' : 'Read Privacy Policy'}</span>
+                  </button>
+                  <button
+                    id="btn-guide-open-terms"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      onClose();
+                      onOpenLegal('terms');
+                    }}
+                  >
+                    <BookOpen size={14} />
+                    <span>{isTr ? 'Kullanım Koşulları & Telif' : 'Terms of Use & IP'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

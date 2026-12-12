@@ -18,7 +18,14 @@ import {
   buildSampleBoardItems,
   localizeAutoBoardTitle,
   localizeBuiltInBoardItems,
+  localizeBuiltInText,
 } from './data/samples';
+import {
+  buildTemplateBoardItems,
+  getAllTemplateBilingualPairs,
+  getBoardTemplateById,
+  type BoardTemplateId,
+} from './data/templates';
 import { resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
 import type { EditorialSticker } from './data/stickers';
@@ -48,8 +55,9 @@ import { SelfFinaleModal } from './components/SelfFinaleModal';
 import { GoalNoteModal } from './components/GoalNoteModal';
 import { AddTextModal } from './components/AddTextModal';
 import type { ExportTab } from './components/ExportModal';
+import type { LegalTab } from './components/LegalModal';
 
-// Code-split heavy secondary tabs & media/astronomy modals so initial Studio bundle loads fast
+// Code-split heavy secondary tabs & media/astronomy/legal modals so initial Studio bundle loads fast
 const MonthlyPlanView = lazy(() =>
   import('./components/MonthlyPlanView').then((m) => ({ default: m.MonthlyPlanView }))
 );
@@ -77,12 +85,17 @@ const GuideModal = lazy(() =>
 const RitualModal = lazy(() =>
   import('./components/RitualModal').then((m) => ({ default: m.RitualModal }))
 );
+const LegalModal = lazy(() =>
+  import('./components/LegalModal').then((m) => ({ default: m.LegalModal }))
+);
 
 const MAX_HISTORY_STEPS = 30;
+const TEMPLATE_BILINGUAL_PAIRS = getAllTemplateBilingualPairs();
 
 interface HistorySnapshot {
   items: BoardItem[];
   ratioId: BoardRatioId;
+  themeId?: BoardThemeId;
   personalMantra?: string;
   sealedAt?: string;
 }
@@ -125,24 +138,46 @@ function localizeBoardForLanguage(
   nextLang: Language,
   options: { extraPairs?: readonly [string, string][]; alwaysRegeneratePlan?: boolean } = {}
 ): BoardState {
+  const mergedPairs =
+    options.extraPairs && options.extraPairs.length > 0
+      ? [...TEMPLATE_BILINGUAL_PAIRS, ...options.extraPairs]
+      : TEMPLATE_BILINGUAL_PAIRS;
+
+  const templateLookup = new Map<string, string>(
+    TEMPLATE_BILINGUAL_PAIRS.map(([tr, en]) => (nextLang === 'en' ? [tr, en] : [en, tr]))
+  );
+
   const { items: nextItems, changed: itemsChanged } = localizeBuiltInBoardItems(
     board.items,
     nextLang,
-    options.extraPairs
+    mergedPairs
   );
-  const nextTitle = localizeAutoBoardTitle(board.title, nextLang);
-  const titleChanged = nextTitle !== board.title;
+  const translatedTplTitle = localizeBuiltInText(board.title, nextLang, templateLookup) ?? board.title;
+  const nextTitle =
+    translatedTplTitle !== board.title
+      ? translatedTplTitle
+      : localizeAutoBoardTitle(board.title, nextLang);
+  const nextPeriodLabel = localizeBuiltInText(board.periodLabel, nextLang, templateLookup);
+  const nextMantra = localizeBuiltInText(board.personalMantra, nextLang, templateLookup);
+
+  const metaChanged =
+    nextTitle !== board.title ||
+    nextPeriodLabel !== board.periodLabel ||
+    nextMantra !== board.personalMantra;
+
   const needsPlan =
     options.alwaysRegeneratePlan ||
     itemsChanged ||
     board.monthlySteps.length === 0 ||
     board.monthlySteps.some((s) => !s.source);
 
-  if (!itemsChanged && !titleChanged && !needsPlan) return board;
+  if (!itemsChanged && !metaChanged && !needsPlan) return board;
 
   return {
     ...board,
     title: nextTitle,
+    periodLabel: nextPeriodLabel,
+    personalMantra: nextMantra,
     items: nextItems,
     monthlySteps: needsPlan
       ? generateMonthlyPlanFromBoard(nextItems, nextLang, board.monthlySteps)
@@ -176,6 +211,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         const snap: HistorySnapshot = {
           items: current.items,
           ratioId: current.ratioId,
+          themeId: current.themeId,
           personalMantra: current.personalMantra,
           sealedAt: current.sealedAt,
         };
@@ -215,6 +251,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       const currentSnap: HistorySnapshot = {
         items: current.items,
         ratioId: current.ratioId,
+        themeId: current.themeId,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
       };
@@ -222,6 +259,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         ...current,
         items: previous.items,
         ratioId: previous.ratioId,
+        themeId: previous.themeId ?? current.themeId,
         personalMantra: previous.personalMantra,
         sealedAt: previous.sealedAt,
         updatedAt: new Date().toISOString(),
@@ -243,6 +281,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       const currentSnap: HistorySnapshot = {
         items: current.items,
         ratioId: current.ratioId,
+        themeId: current.themeId,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
       };
@@ -250,6 +289,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         ...current,
         items: nextSnap.items,
         ratioId: nextSnap.ratioId,
+        themeId: nextSnap.themeId ?? current.themeId,
         personalMantra: nextSnap.personalMantra,
         sealedAt: nextSnap.sealedAt,
         updatedAt: new Date().toISOString(),
@@ -397,6 +437,13 @@ export function App() {
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showRitual, setShowRitual] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const h = window.location.hash.toLowerCase();
+    if (h === '#privacy') return 'privacy';
+    if (h === '#terms') return 'terms';
+    return null;
+  });
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -405,6 +452,41 @@ export function App() {
   const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
   const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const openLegal = useCallback((tab: LegalTab) => {
+    setLegalTab(tab);
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${tab}`);
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
+
+  const closeLegal = useCallback(() => {
+    setLegalTab(null);
+    if (typeof window !== 'undefined') {
+      const h = window.location.hash.toLowerCase();
+      if (h === '#privacy' || h === '#terms') {
+        try {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+        } catch {
+          // Ignore history restrictions
+        }
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const h = window.location.hash.toLowerCase();
+      if (h === '#privacy') setLegalTab('privacy');
+      else if (h === '#terms') setLegalTab('terms');
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const latestWorkspaceRef = useRef<WorkspaceState>(workspace);
@@ -728,6 +810,7 @@ export function App() {
     showMindMovie ||
     showGuide ||
     showRitual ||
+    Boolean(legalTab) ||
     showCutout ||
     showSelfFinale ||
     showGoalModal ||
@@ -747,6 +830,7 @@ export function App() {
     addUploadedFiles,
     handleAddCustomUrlRef: handleAddCustomUrl,
     triggerToast,
+    closeLegal,
   });
   useEffect(() => {
     shortcutHandlersRef.current = {
@@ -761,6 +845,7 @@ export function App() {
       addUploadedFiles,
       handleAddCustomUrlRef: handleAddCustomUrl,
       triggerToast,
+      closeLegal,
     };
   }, [
     activeTab,
@@ -774,6 +859,7 @@ export function App() {
     addUploadedFiles,
     handleAddCustomUrl,
     triggerToast,
+    closeLegal,
   ]);
 
   useEffect(() => {
@@ -788,6 +874,7 @@ export function App() {
         setShowMindMovie(false);
         setShowGuide(false);
         setShowRitual(false);
+        h.closeLegal();
         setShowCutout(false);
         setShowSelfFinale(false);
         setShowGoalModal(false);
@@ -1306,8 +1393,86 @@ export function App() {
     playPasteSound(state.soundEnabled);
   };
 
+  const handleApplyTemplateToActiveBoard = (templateId: BoardTemplateId) => {
+    const tpl = getBoardTemplateById(templateId);
+    const dims = BOARD_RATIOS[state.ratioId];
+    const items = buildTemplateBoardItems(
+      templateId,
+      dims.width,
+      dims.height,
+      lang,
+      import.meta.env.BASE_URL
+    );
+    updateActiveBoard(
+      (prev) => ({
+        ...prev,
+        title: lang === 'tr' ? tpl.boardTitleTr : tpl.boardTitleEn,
+        periodLabel: lang === 'tr' ? tpl.periodLabelTr : tpl.periodLabelEn,
+        themeId: tpl.themeId,
+        customBgColor: undefined,
+        customBgImage: undefined,
+        personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
+        items,
+        monthlySteps: generateMonthlyPlanFromBoard(items, lang, prev.monthlySteps),
+      }),
+      true
+    );
+    setSelectedId(items[1]?.id || null);
+    setFlippedId(null);
+    setWarpMode(false);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? `“${tpl.nameTr}” konsepti panona yüklendi!`
+        : `“${tpl.nameEn}” concept loaded onto your board!`
+    );
+  };
+
+  const handleCreateBoardFromTemplate = (templateId: BoardTemplateId) => {
+    const tpl = getBoardTemplateById(templateId);
+    const dims = BOARD_RATIOS[state.ratioId];
+    const items = buildTemplateBoardItems(
+      templateId,
+      dims.width,
+      dims.height,
+      lang,
+      import.meta.env.BASE_URL
+    );
+    const base = createBoard(lang, {
+      title: lang === 'tr' ? tpl.boardTitleTr : tpl.boardTitleEn,
+      ratioId: state.ratioId,
+      withSample: false,
+    });
+    const next: BoardState = {
+      ...base,
+      periodLabel: lang === 'tr' ? tpl.periodLabelTr : tpl.periodLabelEn,
+      themeId: tpl.themeId,
+      personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
+      items,
+      monthlySteps: generateMonthlyPlanFromBoard(items, lang),
+    };
+    dispatch({ type: 'CREATE_BOARD', board: next });
+    setSelectedId(items[1]?.id || null);
+    setFlippedId(null);
+    setWarpMode(false);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? `“${tpl.nameTr}” ile yeni pano oluşturuldu!`
+        : `Created new board from “${tpl.nameEn}”!`
+    );
+  };
+
   const handleRenameActiveBoard = (title: string) => {
     updateActiveBoard((prev) => ({ ...prev, title }));
+  };
+
+  const handleUpdateActivePeriod = (periodLabel: string) => {
+    const clean = periodLabel.slice(0, 32);
+    updateActiveBoard((prev) => ({
+      ...prev,
+      periodLabel: clean.trim() ? clean : undefined,
+    }));
   };
 
   const handleClearActiveBoard = () => {
@@ -1506,6 +1671,7 @@ export function App() {
             onDropFiles={addUploadedFiles}
             onTriggerUpload={() => fileInputRef.current?.click()}
             onLoadSampleBoard={handleLoadFullSampleBoard}
+            onApplyTemplate={handleApplyTemplateToActiveBoard}
             onOpenGuide={() => setShowGuide(true)}
           />
 
@@ -1678,11 +1844,14 @@ export function App() {
           onClose={() => setShowBoardsModal(false)}
           onSelectBoard={handleSelectBoard}
           onCreateBoard={handleCreateBoard}
+          onCreateBoardFromTemplate={handleCreateBoardFromTemplate}
           onRenameActiveBoard={handleRenameActiveBoard}
+          onUpdateActivePeriod={handleUpdateActivePeriod}
           onClearActiveBoard={handleClearActiveBoard}
           onDeleteBoard={handleDeleteBoard}
           onExportBackup={() => exportBoardToJsonFile(state)}
           onImportBackup={handleImportBackup}
+          onOpenLegal={openLegal}
         />
       )}
 
@@ -1785,6 +1954,18 @@ export function App() {
             }}
             onLoadSampleBoard={handleLoadFullSampleBoard}
             onShareApp={handleShareApp}
+            onOpenLegal={openLegal}
+          />
+        </Suspense>
+      )}
+
+      {legalTab && (
+        <Suspense fallback={null}>
+          <LegalModal
+            key={legalTab}
+            lang={lang}
+            initialTab={legalTab}
+            onClose={closeLegal}
           />
         </Suspense>
       )}

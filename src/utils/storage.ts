@@ -459,6 +459,10 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : fallbackId,
     title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.slice(0, 80) : 'MINE 2027',
     year: Math.round(finiteNum(raw.year, 2027, 2020, 2100)),
+    periodLabel:
+      typeof raw.periodLabel === 'string' && raw.periodLabel.trim()
+        ? raw.periodLabel.trim().slice(0, 32)
+        : undefined,
     updatedAt:
       typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
         ? raw.updatedAt

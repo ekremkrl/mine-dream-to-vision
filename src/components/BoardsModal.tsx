@@ -4,6 +4,7 @@ import {
   Download,
   Eraser,
   FolderPlus,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BOARD_RATIOS, type BoardState, type Language } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
+import { BOARD_TEMPLATES, type BoardTemplateId } from '../data/templates';
 import { t } from '../i18n/translations';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -21,11 +23,14 @@ interface BoardsModalProps {
   onClose: () => void;
   onSelectBoard: (boardId: string) => void;
   onCreateBoard: (withSample: boolean) => void;
+  onCreateBoardFromTemplate: (templateId: BoardTemplateId) => void;
   onRenameActiveBoard: (title: string) => void;
+  onUpdateActivePeriod: (periodLabel: string) => void;
   onClearActiveBoard: () => void;
   onDeleteBoard: (boardId: string) => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
+  onOpenLegal: (tab: 'privacy' | 'terms') => void;
 }
 
 export const BoardsModal: React.FC<BoardsModalProps> = ({
@@ -35,11 +40,14 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   onClose,
   onSelectBoard,
   onCreateBoard,
+  onCreateBoardFromTemplate,
   onRenameActiveBoard,
+  onUpdateActivePeriod,
   onClearActiveBoard,
   onDeleteBoard,
   onExportBackup,
   onImportBackup,
+  onOpenLegal,
 }) => {
   const activeBoard = boards.find((b) => b.id === activeBoardId) || boards[0];
   const [confirmClear, setConfirmClear] = useState(false);
@@ -47,6 +55,8 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   const importRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
+
+  const isTr = lang === 'tr';
 
   const handleSwitch = (board: BoardState) => {
     onSelectBoard(board.id);
@@ -62,7 +72,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
       aria-label={t(lang, 'boardsTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div ref={dialogRef} className="modal-card" id="boards-manager-modal" style={{ maxWidth: 680 }}>
+      <div ref={dialogRef} className="modal-card" id="boards-manager-modal" style={{ maxWidth: 700 }}>
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{t(lang, 'boardsTitle')}</h2>
@@ -74,17 +84,17 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+            aria-label={isTr ? 'Kapat' : 'Close'}
           >
             <X size={18} />
           </button>
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Active Board Rename & Clear Bar */}
+          {/* Active Board Rename, Period Label & Clear Bar */}
           {activeBoard && (
             <div className="board-active-editor">
-              <div className="field-group" style={{ flex: 1 }}>
+              <div className="field-group" style={{ flex: 1.4, minWidth: 180 }}>
                 <label className="field-label" htmlFor="active-board-title-input">
                   <span>{t(lang, 'boardRenameLabel')}</span>
                 </label>
@@ -94,6 +104,21 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                   className="text-input"
                   value={activeBoard.title}
                   onChange={(e) => onRenameActiveBoard(e.target.value)}
+                />
+              </div>
+
+              <div className="field-group" style={{ flex: 0.9, minWidth: 130 }}>
+                <label className="field-label" htmlFor="active-board-period-input">
+                  <span>{isTr ? 'Dönem / Etiket' : 'Period / Tag'}</span>
+                </label>
+                <input
+                  id="active-board-period-input"
+                  type="text"
+                  className="text-input"
+                  placeholder={String(activeBoard.year)}
+                  maxLength={32}
+                  value={activeBoard.periodLabel ?? ''}
+                  onChange={(e) => onUpdateActivePeriod(e.target.value)}
                 />
               </div>
 
@@ -155,6 +180,33 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
             </button>
           </div>
 
+          {/* 6 Evergreen Starter Templates (Year-Independent Concepts) */}
+          <div className="boards-templates-section" id="boards-templates-section">
+            <span className="field-label" style={{ marginBottom: 8, display: 'block' }}>
+              {isTr ? 'Hazır Konsept Şablonla Yeni Pano Başlat (6)' : 'Start A New Board From Concept Template (6)'}
+            </span>
+            <div className="boards-templates-grid">
+              {BOARD_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  id={`btn-create-tpl-${tpl.id}`}
+                  type="button"
+                  className="boards-template-card"
+                  onClick={() => {
+                    onCreateBoardFromTemplate(tpl.id);
+                    onClose();
+                  }}
+                >
+                  <span className="boards-template-swatch" style={{ backgroundColor: tpl.swatch }} />
+                  <span className="boards-template-meta">
+                    <strong>{isTr ? tpl.nameTr : tpl.nameEn}</strong>
+                    <small>{isTr ? tpl.badgeTr : tpl.badgeEn}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* All Saved Boards List */}
           <div className="boards-list">
             {boards.map((board) => {
@@ -181,6 +233,9 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                     <div className="board-list-meta">
                       <div className="board-list-title-row">
                         <span className="board-list-title">{board.title}</span>
+                        {board.periodLabel && (
+                          <span className="board-period-badge">{board.periodLabel}</span>
+                        )}
                         {isActive && (
                           <span className="board-active-pill">
                             <Check size={11} />
@@ -190,7 +245,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                       </div>
                       <span className="board-list-sub">
                         {board.items.length} {t(lang, 'boardItemsLabel')} ·{' '}
-                        {lang === 'tr' ? ratio.labelTr : ratio.labelEn} ({ratio.ratioLabel})
+                        {isTr ? ratio.labelTr : ratio.labelEn} ({ratio.ratioLabel})
                       </span>
                     </div>
                   </button>
@@ -262,7 +317,34 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
           </div>
         </div>
 
-        <div className="modal-footer">
+        <div className="modal-footer boards-modal-footer">
+          <div className="legal-inline-links">
+            <ShieldCheck size={13} />
+            <button
+              id="btn-boards-open-privacy"
+              type="button"
+              className="legal-text-link"
+              onClick={() => {
+                onClose();
+                onOpenLegal('privacy');
+              }}
+            >
+              {isTr ? 'Gizlilik Politikası' : 'Privacy Policy'}
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              id="btn-boards-open-terms"
+              type="button"
+              className="legal-text-link"
+              onClick={() => {
+                onClose();
+                onOpenLegal('terms');
+              }}
+            >
+              {isTr ? 'Kullanım Koşulları' : 'Terms of Use'}
+            </button>
+          </div>
+
           <button type="button" className="btn-primary" onClick={onClose}>
             {t(lang, 'galleryDoneBtn')}
           </button>

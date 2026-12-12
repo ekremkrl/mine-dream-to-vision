@@ -8,6 +8,7 @@ import {
   type QuadCorners,
 } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
+import { BOARD_TEMPLATES, type BoardTemplateId } from '../data/templates';
 import { getTapeColors } from '../data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import {
@@ -182,6 +183,7 @@ interface BoardCanvasProps {
   onDropFiles: (files: FileList) => void;
   onTriggerUpload: () => void;
   onLoadSampleBoard: () => void;
+  onApplyTemplate?: (templateId: BoardTemplateId) => void;
   onOpenGuide: () => void;
 }
 
@@ -201,6 +203,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onDropFiles,
   onTriggerUpload,
   onLoadSampleBoard,
+  onApplyTemplate,
   onOpenGuide,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -1609,6 +1612,27 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 <span>{t(lang, 'emptySampleCta')}</span>
               </button>
             </div>
+            {onApplyTemplate && (
+              <div className="empty-template-block">
+                <span className="empty-template-label">
+                  {lang === 'tr' ? 'Veya 1 Tıkla Hazır Konseptle Başla' : 'Or Start In 1 Click With A Concept'}
+                </span>
+                <div className="empty-template-strip" id="empty-template-strip">
+                  {BOARD_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      id={`empty-tpl-${tpl.id}`}
+                      type="button"
+                      className="empty-template-chip"
+                      onClick={() => onApplyTemplate(tpl.id)}
+                    >
+                      <span className="empty-template-swatch" style={{ backgroundColor: tpl.swatch }} />
+                      <span>{lang === 'tr' ? tpl.nameTr : tpl.nameEn}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <button
               id="empty-guide-btn"
               type="button"

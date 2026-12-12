@@ -25,11 +25,11 @@ export function buildSampleBoardItems(boardWidth: number, boardHeight: number, l
     : isPoster
     ? {
         title: { x: Math.round((boardWidth - 370) / 2), y: 44, w: 370, h: 66, fontSize: 28 },
-        villa: { x: 58, y: 156, w: 248, h: 330 },
-        studio: { x: 356, y: 196, w: 246, h: 186 },
-        wellness: { x: 656, y: 156, w: 248, h: 330 },
-        travel: { x: 84, y: 616, w: 256, h: 256 },
-        freedom: { x: 564, y: 668, w: 320, h: 240 },
+        villa: { x: 46, y: 156, w: 240, h: 320 },
+        studio: { x: 326, y: 196, w: 248, h: 186 },
+        wellness: { x: 614, y: 156, w: 240, h: 320 },
+        travel: { x: 76, y: 616, w: 256, h: 256 },
+        freedom: { x: 528, y: 668, w: 316, h: 238 },
       }
     : isSquare
     ? {
