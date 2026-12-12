@@ -1,6 +1,7 @@
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
+  getBoardPeriodLabel,
   type BoardItem,
   type BoardRatioId,
   type BoardState,
@@ -884,7 +885,7 @@ export async function renderBoardToCanvas(
     ctx.fillStyle = theme.mutedInk;
     ctx.globalAlpha = 0.65;
     ctx.textAlign = 'right';
-    ctx.fillText(`MINE · Dream to Vision ${state.year}`, dims.width - 26, dims.height - 20);
+    ctx.fillText(`MINE · Dream to Vision ${getBoardPeriodLabel(state)}`, dims.width - 26, dims.height - 20);
     ctx.restore();
   }
 

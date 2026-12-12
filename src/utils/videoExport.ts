@@ -1,4 +1,10 @@
-import { BOARD_RATIOS, type BoardItem, type BoardState, type Language } from '../types/board';
+import {
+  BOARD_RATIOS,
+  getBoardPeriodLabel,
+  type BoardItem,
+  type BoardState,
+  type Language,
+} from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
@@ -97,7 +103,7 @@ function drawWaxSealStamp(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  year: number,
+  periodLabel: string | number,
   stampP: number
 ) {
   if (stampP <= 0.01) return;
@@ -138,13 +144,14 @@ function drawWaxSealStamp(
   ctx.arc(0, 0, 25, 0, Math.PI * 2);
   ctx.stroke();
 
+  const sealSub = String(periodLabel).trim().slice(0, 12);
   ctx.fillStyle = 'rgba(255, 241, 228, 0.94)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('MINE', 0, -6);
-  ctx.font = '600 11px "Instrument Serif", Georgia, serif';
-  ctx.fillText(String(year), 0, 8);
+  ctx.font = `600 ${sealSub.length > 6 ? 9 : 11}px "Instrument Serif", Georgia, serif`;
+  ctx.fillText(sealSub, 0, 8, 42);
   ctx.restore();
 }
 
@@ -365,13 +372,14 @@ export async function renderBoardToReelsVideo(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
+    const periodLabel = getBoardPeriodLabel(state);
     ctx.fillStyle = theme.mutedInk;
     ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(
       isTimelapse
         ? lang === 'tr'
-          ? `VİZYON PANOMU KURUYORUM · ${state.year}`
-          : `MAKING MY ${state.year} VISION BOARD`
+          ? `VİZYON PANOMU KURUYORUM · ${periodLabel}`
+          : `MAKING MY ${periodLabel} VISION BOARD`
         : 'MINE · DREAM TO VISION',
       outW / 2,
       eyebrowY
@@ -379,7 +387,7 @@ export async function renderBoardToReelsVideo(
 
     ctx.fillStyle = theme.inkColor;
     ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
-    ctx.fillText(state.title || `MINE ${state.year}`, outW / 2, titleCenterY, outW - 76);
+    ctx.fillText(state.title || `MINE ${periodLabel}`, outW / 2, titleCenterY, outW - 76);
 
     if (headerLiftP < 0.95) {
       ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
@@ -390,8 +398,8 @@ export async function renderBoardToReelsVideo(
           ? `${ordered.length} parça · Makas, bant ve niyetle`
           : `${ordered.length} pieces · Cut, taped & claimed`
         : lang === 'tr'
-        ? `${state.year} Hayal Panom · ${ordered.length} Vizyon`
-        : `My ${state.year} Vision Board · ${ordered.length} Visuals`;
+        ? `${periodLabel} Hayal Panom · ${ordered.length} Vizyon`
+        : `My ${periodLabel} Vision Board · ${ordered.length} Visuals`;
       ctx.fillText(subText, outW / 2, subtitleY);
     }
     ctx.restore();
@@ -492,7 +500,8 @@ export async function renderBoardToReelsVideo(
         const outP = Math.min(1, (captionWindow - captionElapsed) / fadeOutDur);
         const easedIn = easeOutCubic(inP);
         const easedOut = easeInOutQuad(outP);
-        activeCaption = item.goalTitle || (lang === 'tr' ? `${state.year}’nin Başrolü` : `Stepping Into ${state.year}`);
+        activeCaption =
+          item.goalTitle || (lang === 'tr' ? `${periodLabel} Başrolü` : `Stepping Into ${periodLabel}`);
         activeCaptionAlpha = Math.max(0, Math.min(easedIn, easedOut));
         activeCaptionOffsetY = (1 - easedIn) * 16 - (1 - easedOut) * 8;
       }
@@ -672,7 +681,7 @@ export async function renderBoardToReelsVideo(
       const mp = easeOutCubic(Math.min(1, (elapsedMs - outroStartMs) / 760));
       if (isTimelapse) {
         const waxP = Math.min(1, (elapsedMs - outroStartMs) / 620);
-        drawWaxSealStamp(ctx, outW - 68, outH - 96, state.year, waxP);
+        drawWaxSealStamp(ctx, outW - 68, outH - 96, periodLabel, waxP);
       }
       ctx.save();
       ctx.globalAlpha = mp;
@@ -685,7 +694,7 @@ export async function renderBoardToReelsVideo(
       ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = theme.mutedInk;
       ctx.textAlign = 'center';
-      ctx.fillText(`MINE · Dream to Vision ${state.year}`, outW / 2, outH - 34);
+      ctx.fillText(`MINE · Dream to Vision ${periodLabel}`, outW / 2, outH - 34);
       ctx.restore();
     }
 
@@ -912,12 +921,14 @@ export async function renderWrappedStoryCard(
     ctx.textAlign = 'center';
     ctx.fillText('MINE · DREAM TO VISION', W / 2, 128);
 
+    const periodLabel = getBoardPeriodLabel(state);
     ctx.fillStyle = theme.inkColor;
     ctx.font = '400 76px "Instrument Serif", Georgia, serif';
     ctx.fillText(
-      lang === 'tr' ? `${state.year} Vizyon Özetim` : `My ${state.year} Vision Story`,
+      lang === 'tr' ? `${periodLabel} Vizyon Özetim` : `My ${periodLabel} Vision Story`,
       W / 2,
-      218
+      218,
+      W - 110
     );
 
     const maxBoxW = 920;
@@ -1101,7 +1112,7 @@ export async function renderBeforeAfterStoryCard(options: {
     ctx.font = '600 23px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`MINE · DREAM TO VISION ${state.year}`, W / 2, 120);
+    ctx.fillText(`MINE · DREAM TO VISION ${getBoardPeriodLabel(state).toUpperCase()}`, W / 2, 120);
 
     ctx.fillStyle = theme.inkColor;
     ctx.font = '400 76px "Instrument Serif", Georgia, serif';

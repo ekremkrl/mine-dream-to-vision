@@ -1,6 +1,25 @@
 import type { BoardItem, Language, TimeCapsuleLetter } from '../types/board';
 import type { DailySkySnapshot } from './astronomy';
-import { isRealIsoCalendarDate, triggerBlobDownload } from './storage';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function isRealIsoCalendarDate(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !ISO_DATE_RE.test(raw)) return false;
+  const [y, m, day] = raw.split('-').map(Number);
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, day));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === day;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
 // Account-neutral Google Calendar Import page (avoids forcing /u/0/ on multi-account users)
 export const GOOGLE_CALENDAR_IMPORT_URL =
@@ -236,7 +255,7 @@ export function downloadMineCalendarIcs(options: {
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//MINE Dream to Vision//2027 Vision Calendar//EN',
+    'PRODID:-//MINE Dream to Vision//Vision Calendar//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
@@ -371,12 +390,48 @@ function normalizeRitualTime(time: string): { hh: number; mm: number; hhStr: str
   };
 }
 
-function addMinutesToTime(hh: number, mm: number, addMin: number): { hhStr: string; mmStr: string } {
-  const total = Math.min(23 * 60 + 59, hh * 60 + mm + addMin);
+function addMinutesToTime(
+  hh: number,
+  mm: number,
+  addMin: number
+): { hhStr: string; mmStr: string; dayOffset: number } {
+  const raw = hh * 60 + mm + addMin;
+  const dayOffset = Math.floor(raw / (24 * 60));
+  const rem = raw % (24 * 60);
   return {
-    hhStr: String(Math.floor(total / 60)).padStart(2, '0'),
-    mmStr: String(total % 60).padStart(2, '0'),
+    hhStr: String(Math.floor(rem / 60)).padStart(2, '0'),
+    mmStr: String(rem % 60).padStart(2, '0'),
+    dayOffset,
   };
+}
+
+/**
+ * RFC 5545 Section 3.8.5.3: Align DTSTART to the first date on or after `baseIso`
+ * that actually satisfies the RRULE (Sunday for BYDAY=SU, 1st of month for BYMONTHDAY=1)
+ * so Apple Calendar & Outlook never synthesize an extra mismatched first instance.
+ */
+function alignRitualStartDate(
+  baseIso: string,
+  frequency: RitualCalendarOptions['frequency']
+): string {
+  if (!isRealIsoCalendarDate(baseIso)) return baseIso;
+  const [y, m, day] = baseIso.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1, day));
+  if (frequency === 'weekly') {
+    const dow = d.getUTCDay(); // 0 = Sunday
+    if (dow !== 0) {
+      d.setUTCDate(d.getUTCDate() + (7 - dow));
+    }
+    return d.toISOString().slice(0, 10);
+  }
+  if (frequency === 'lunar_monthly') {
+    if (day !== 1) {
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + 1);
+    }
+    return d.toISOString().slice(0, 10);
+  }
+  return baseIso;
 }
 
 function getRitualRrule(frequency: RitualCalendarOptions['frequency']): string {
@@ -393,14 +448,16 @@ function getRitualRrule(frequency: RitualCalendarOptions['frequency']): string {
 
 /**
  * Generates an RFC 5545 folded `.ics` string for recurring lock-screen Vision Ritual alarms
- * (Apple Calendar, iOS, macOS, Outlook, Google import) with `RRULE` + `BEGIN:VALARM`.
+ * (Apple Calendar, iOS, macOS, Outlook, Google import) with aligned `DTSTART` + `RRULE` + `BEGIN:VALARM`.
  */
 export function generateRitualRecurringIcs(options: RitualCalendarOptions): string {
   const { lang, boardTitle, frequency, time, summary, description, appUrl, sky, startDateIso } = options;
-  const startIso =
+  const rawStartIso =
     startDateIso && isRealIsoCalendarDate(startDateIso) ? startDateIso : toLocalIsoDate(new Date());
+  const startIso = alignRitualStartDate(rawStartIso, frequency);
   const { hh, mm, hhStr, mmStr } = normalizeRitualTime(time);
   const endT = addMinutesToTime(hh, mm, 15);
+  const endIso = endT.dayOffset > 0 ? nextDayIso(startIso) : startIso;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const rrule = getRitualRrule(frequency);
 
@@ -418,7 +475,7 @@ export function generateRitualRecurringIcs(options: RitualCalendarOptions): stri
     `UID:mine-ritual-${frequency}-${sanitizeUid(boardTitle)}-${hhStr}${mmStr}@mine-dream-to-vision`,
     `DTSTAMP:${nowStamp}`,
     `DTSTART:${formatIcsDate(startIso)}T${hhStr}${mmStr}00`,
-    `DTEND:${formatIcsDate(startIso)}T${endT.hhStr}${endT.mmStr}00`,
+    `DTEND:${formatIcsDate(endIso)}T${endT.hhStr}${endT.mmStr}00`,
     `RRULE:${rrule}`,
     `SUMMARY:${escapeIcs(summary)}`,
     `DESCRIPTION:${escapeIcs(fullDesc)}`,
@@ -439,12 +496,13 @@ export function generateRitualRecurringIcs(options: RitualCalendarOptions): stri
   if (frequency === 'lunar_monthly' && sky) {
     const pushLunarAlarm = (uid: string, dateIso: string | undefined, title: string, desc: string) => {
       if (!dateIso || !isRealIsoCalendarDate(dateIso)) return;
+      const lunarEndIso = endT.dayOffset > 0 ? nextDayIso(dateIso) : dateIso;
       lines.push(
         'BEGIN:VEVENT',
         `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
         `DTSTAMP:${nowStamp}`,
         `DTSTART:${formatIcsDate(dateIso)}T${hhStr}${mmStr}00`,
-        `DTEND:${formatIcsDate(dateIso)}T${endT.hhStr}${endT.mmStr}00`,
+        `DTEND:${formatIcsDate(lunarEndIso)}T${endT.hhStr}${endT.mmStr}00`,
         `SUMMARY:${escapeIcs(title)}`,
         `DESCRIPTION:${escapeIcs(desc)}`,
         'BEGIN:VALARM',
@@ -481,14 +539,16 @@ export function downloadRitualRecurringIcs(options: RitualCalendarOptions): void
   triggerBlobDownload(blob, `MINE-Vision-Ritual-${options.frequency}.ics`);
 }
 
-/** Builds a 1-click Google Calendar recurring reminder template URL with exact RRULE & local time */
+/** Builds a 1-click Google Calendar recurring reminder template URL with aligned DTSTART & RRULE */
 export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): string {
-  const startIso =
+  const rawStartIso =
     options.startDateIso && isRealIsoCalendarDate(options.startDateIso)
       ? options.startDateIso
       : toLocalIsoDate(new Date());
+  const startIso = alignRitualStartDate(rawStartIso, options.frequency);
   const { hh, mm, hhStr, mmStr } = normalizeRitualTime(options.time);
   const endT = addMinutesToTime(hh, mm, 15);
+  const endIso = endT.dayOffset > 0 ? nextDayIso(startIso) : startIso;
   const rrule = getRitualRrule(options.frequency);
   const safeUrl =
     options.appUrl && /^https:\/\/[^\s]+$/i.test(options.appUrl.trim()) ? options.appUrl.trim() : '';
@@ -497,10 +557,11 @@ export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): st
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: options.summary,
-    dates: `${formatIcsDate(startIso)}T${hhStr}${mmStr}00/${formatIcsDate(startIso)}T${endT.hhStr}${endT.mmStr}00`,
+    dates: `${formatIcsDate(startIso)}T${hhStr}${mmStr}00/${formatIcsDate(endIso)}T${endT.hhStr}${endT.mmStr}00`,
     recur: `RRULE:${rrule}`,
     details,
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
+
 

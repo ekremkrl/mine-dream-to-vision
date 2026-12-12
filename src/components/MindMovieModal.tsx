@@ -9,7 +9,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { BoardState, Language } from '../types/board';
+import { getBoardPeriodLabel, type BoardState, type Language } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { renderBoardToBlob } from '../utils/geometry';
@@ -77,23 +77,24 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       .filter((i) => i.type === 'image' && i.src && !i.isSticker)
       .sort((a, b) => (a.isSelfPortrait ? 1 : b.isSelfPortrait ? -1 : a.zIndex - b.zIndex));
 
+    const periodLabel = getBoardPeriodLabel(state);
     const list: CinemaSlide[] = imgItems.map((item) => {
       const catInfo = item.goalCategory ? CATEGORY_LABELS[item.goalCategory] : null;
-      const cat = catInfo ? catInfo[lang] : '2027';
+      const cat = catInfo ? catInfo[lang] : periodLabel;
       const monthStr = item.targetMonth ? months[(item.targetMonth - 1) % 12] : '';
       return {
         id: item.id,
         src: item.src || '',
         eyebrow: item.isSelfPortrait
           ? t(lang, 'selfBadge')
-          : `${cat}${monthStr ? ` · ${monthStr} ${state.year}` : ''}`,
+          : `${cat}${monthStr ? ` · ${monthStr} ${periodLabel}` : ''}`,
         title:
           item.goalTitle ||
           item.caption ||
           (item.isSelfPortrait
             ? lang === 'tr'
-              ? '2027’nin Başrolü Sensin'
-              : 'You Are the Main Character of 2027'
+              ? `${periodLabel} Başrolü Sensin`
+              : `Main Character of ${periodLabel}`
             : state.title),
         subtitle: item.goalWhy,
         cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
@@ -104,13 +105,13 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       list.push({
         id: 'finale-full-board',
         src: boardSnap,
-        eyebrow: `MINE · ${state.year}`,
+        eyebrow: `MINE · ${periodLabel}`,
         title:
           state.personalMantra ||
           (lang === 'tr'
             ? 'Hayalin zihninde netleştiğinde yolun açılır.'
             : 'When your vision is clear, the path opens.'),
-        subtitle: lang === 'tr' ? 'Derin bir nefes al ve bu yılı sahiplen.' : 'Take a calm breath and claim this year.',
+        subtitle: lang === 'tr' ? 'Derin bir nefes al ve bu vizyonu sahiplen.' : 'Take a calm breath and claim this vision.',
         isFinale: true,
       });
     }

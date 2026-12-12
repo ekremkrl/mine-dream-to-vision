@@ -244,3 +244,21 @@ export const BOARD_RATIOS: Record<BoardRatioId, BoardDimensions> = {
     ratioLabel: '4:5',
   },
 };
+
+/** Returns the board's active display period (custom periodLabel if set, else numeric year) */
+export function getBoardPeriodLabel(board: Pick<BoardState, 'periodLabel' | 'year'>): string {
+  const custom = board.periodLabel?.trim();
+  return custom ? custom : String(board.year);
+}
+
+/** Converts a board period label into a clean ASCII-safe filename slug */
+export function toFilenamePeriodSlug(label: string): string {
+  const slug = label
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  return slug || 'Vision';
+}
+

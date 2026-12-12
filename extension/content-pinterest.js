@@ -1,19 +1,32 @@
+/* global chrome */
 (() => {
   const IS_TR = (navigator.language || '').toLowerCase().startsWith('tr');
   const LABEL_ADD = IS_TR ? "MINE'a Ekle" : 'Add to MINE';
   const LABEL_SAVING = IS_TR ? 'Ekleniyor…' : 'Saving…';
   const LABEL_ADDED = IS_TR ? 'Eklendi ✓' : 'Added ✓';
   const LABEL_RETRY = IS_TR ? 'Tekrar Dene' : 'Retry';
+  const LABEL_FULL = IS_TR ? "MINE'ı Aç" : 'Open MINE';
 
   const PIN_IMG_SELECTOR = 'img[src*="pinimg.com"]';
   const BUTTON_CLASS = 'mine-ext-save-btn';
 
+  // Track images already wired with a one-time load listener so MutationObserver never piles up duplicates
+  const observedImgs = new WeakSet();
   let toastTimer = null;
   let scanScheduled = false;
 
+  function sendMessageSafe(payload, cb) {
+    try {
+      chrome.runtime.sendMessage(payload, (res) => {
+        if (cb) cb(res, chrome.runtime.lastError || null);
+      });
+    } catch {
+      if (cb) cb(null, new Error('CONTEXT_INVALIDATED'));
+    }
+  }
+
   function upgradePinImageUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
-    // Upgrade small thumbnails (236x / 474x / 564x) to crisp 736x editorial resolution
     return rawUrl.replace(/\/(170x|236x|474x|564x)\//i, '/736x/');
   }
 
@@ -46,7 +59,7 @@
     openBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      chrome.runtime.sendMessage({ type: 'MINE_OPEN_STUDIO' });
+      sendMessageSafe({ type: 'MINE_OPEN_STUDIO' });
     });
 
     toast.append(dot, text, openBtn);
@@ -59,26 +72,24 @@
   }
 
   function findPinHostContainer(img) {
-    // Skip tiny avatars, profile badges, and decorative icons
     const rect = img.getBoundingClientRect();
     if (rect.width < 110 || rect.height < 110) return null;
     if (/\/75x75_RS\/|\/30x30_RS\/|\/140x140_RS\//i.test(img.src)) return null;
 
-    const host =
+    return (
       img.closest('[data-test-id="pinWrapper"]') ||
       img.closest('[data-test-id="pin"]') ||
       img.closest('[data-test-id="closeup-image"]') ||
       img.closest('div[role="listitem"]') ||
-      img.parentElement;
-
-    return host;
+      img.parentElement
+    );
   }
 
   function extractPinUrl(host) {
     const link = host.querySelector('a[href*="/pin/"]');
     if (link && link.href) return link.href;
     if (window.location.pathname.includes('/pin/')) return window.location.href;
-    return 'https://www.pinterest.com/';
+    return window.location.origin + '/';
   }
 
   function attachSaveButton(img) {
@@ -117,7 +128,7 @@
       const aspect = natW / Math.max(1, natH);
       const altText = (img.alt || '').replace(/^This contains an image of:\s*/i, '').trim();
 
-      chrome.runtime.sendMessage(
+      sendMessageSafe(
         {
           type: 'MINE_SAVE_PIN',
           imageUrl,
@@ -126,12 +137,14 @@
           aspect,
           pinUrl: extractPinUrl(host),
         },
-        (res) => {
+        (res, err) => {
           btn.classList.remove('is-saving');
-          if (chrome.runtime.lastError || !res || !res.ok) {
+          if (err || !res || !res.ok) {
             btn.dataset.state = 'error';
             btn.classList.add('is-error');
-            if (labelEl) labelEl.textContent = LABEL_RETRY;
+            if (labelEl) {
+              labelEl.textContent = res && res.error === 'QUOTA_EXCEEDED' ? LABEL_FULL : LABEL_RETRY;
+            }
             return;
           }
 
@@ -161,7 +174,8 @@
     for (const img of imgs) {
       if (img.complete) {
         attachSaveButton(img);
-      } else {
+      } else if (!observedImgs.has(img)) {
+        observedImgs.add(img);
         img.addEventListener('load', () => attachSaveButton(img), { once: true });
       }
     }
@@ -178,7 +192,6 @@
   const observer = new MutationObserver(() => scheduleScan());
   observer.observe(document.body, { childList: true, subtree: true });
 
-  // Also ensure dynamically hovered pins always get a button immediately
   document.addEventListener(
     'mouseover',
     (e) => {

@@ -494,5 +494,79 @@ test('v3.3.0 Chrome Extension MV3 & Pinterest Studio UX guards', () => {
   assert.match(respCss, /@media\s*\(max-width:\s*1620px\)\s*and\s*\(min-width:\s*1121px\)/);
 });
 
+test('v3.3.1 Launch-Lock: CWS-ready extension hardening, periodLabel propagation, Reels CSS & RFC 5545 ICS', async () => {
+  // 1. Chrome Web Store manifest hygiene (zero localhost, minimal host_permissions, i18n, 20+ regional Pinterest TLDs)
+  const manifestRaw = fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8');
+  assert.doesNotMatch(manifestRaw, /localhost/i, 'Production CWS manifest MUST NOT include localhost');
+  const manifest = JSON.parse(manifestRaw);
+  assert.equal(manifest.default_locale, 'en');
+  assert.equal(manifest.name, '__MSG_extName__');
+  assert.ok(
+    !manifest.host_permissions.some((p: string) => p.includes('pinterest.com')),
+    'host_permissions should not include pinterest.com (content_scripts.matches suffices)'
+  );
+  assert.ok(
+    manifest.content_scripts[0].matches.length >= 20,
+    `Expected >= 20 regional Pinterest domains, got ${manifest.content_scripts[0].matches.length}`
+  );
+  const enMsg = JSON.parse(fs.readFileSync(path.resolve('extension/_locales/en/messages.json'), 'utf8'));
+  const trMsg = JSON.parse(fs.readFileSync(path.resolve('extension/_locales/tr/messages.json'), 'utf8'));
+  assert.ok(enMsg.extName?.message && trMsg.extName?.message);
+
+  // 2. background.js & content-pinterest.js security/memory hardening
+  const bgSrc = fs.readFileSync(path.resolve('extension/background.js'), 'utf8');
+  assert.match(bgSrc, /OffscreenCanvas/);
+  assert.match(bgSrc, /ALLOWED_IMAGE_MIMES/);
+  assert.match(bgSrc, /withStorageLock/);
+  assert.match(bgSrc, /sender\.id !== chrome\.runtime\.id/);
+  assert.match(bgSrc, /h\.endsWith\('\.pinimg\.com'\)/);
+
+  const pinCsSrc = fs.readFileSync(path.resolve('extension/content-pinterest.js'), 'utf8');
+  assert.match(pinCsSrc, /new WeakSet/);
+  assert.match(pinCsSrc, /sendMessageSafe/);
+
+  // 3. Reels preview badge layout fix + consumer-friendly Coming Soon pill (no raw GitHub code link!)
+  const featuresCss = fs.readFileSync(path.resolve('src/styles/features.css'), 'utf8');
+  const videoWrap = featuresCss.match(/\.video-preview-wrap\s*\{[^}]+\}/);
+  assert.ok(videoWrap, '.video-preview-wrap rule must exist');
+  assert.match(videoWrap[0], /flex-direction:\s*column;/);
+  assert.match(videoWrap[0], /align-items:\s*center;/);
+
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.doesNotMatch(inspSrc, /github\.com\/ekremkrl\/mine-dream-to-vision\/tree\/main\/extension/);
+  assert.match(inspSrc, /id="pinterest-ext-soon-pill"/);
+
+  // 4. periodLabel helper & propagation across canvas + exports
+  const { getBoardPeriodLabel, toFilenamePeriodSlug } = await import('../src/types/board.ts');
+  assert.equal(getBoardPeriodLabel({ year: 2027, periodLabel: 'Summer Q3' }), 'Summer Q3');
+  assert.equal(getBoardPeriodLabel({ year: 2027, periodLabel: '   ' }), '2027');
+  assert.equal(toFilenamePeriodSlug('90 Günlük Reset'), '90-Gunluk-Reset');
+
+  // 5. RFC 5545 DTSTART alignment (Saturday 2026-12-12 -> Sunday 2026-12-13 for weekly, 2027-01-01 for monthly) & 23:59 rollover
+  const { generateRitualRecurringIcs } = await import('../src/utils/icsExport.ts');
+  const weeklyIcs = generateRitualRecurringIcs({
+    lang: 'en',
+    boardTitle: 'MINE',
+    frequency: 'weekly',
+    time: '08:30',
+    summary: 'Weekly Focus',
+    description: 'Check in',
+    startDateIso: '2026-12-12', // Saturday
+  });
+  assert.match(weeklyIcs, /DTSTART:20261213T083000/); // Aligned to Sunday!
+
+  const monthlyIcs = generateRitualRecurringIcs({
+    lang: 'en',
+    boardTitle: 'MINE',
+    frequency: 'lunar_monthly',
+    time: '23:55',
+    summary: 'Monthly Focus',
+    description: 'Check in',
+    startDateIso: '2026-12-12',
+  });
+  assert.match(monthlyIcs, /DTSTART:20270101T235500/); // Aligned to 1st of month!
+  assert.match(monthlyIcs, /DTEND:20270102T001000/); // Clean midnight rollover (never zero-duration!)
+});
+
 
 

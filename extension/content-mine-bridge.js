@@ -1,6 +1,18 @@
+/* global chrome */
 (() => {
   // Expose installed marker so MINE Studio knows the Chrome Extension is active
-  document.documentElement.dataset.mineExtension = '1.0.0';
+  document.documentElement.dataset.mineExtension = '1.0.1';
+
+  function sendMessageSafe(payload) {
+    try {
+      chrome.runtime.sendMessage(payload, () => {
+        // Consume lastError silently if service worker is waking up
+        void chrome.runtime.lastError;
+      });
+    } catch {
+      // Ignore invalidated extension context after live reload/update
+    }
+  }
 
   function deliverToWebApp(pins) {
     if (!Array.isArray(pins) || pins.length === 0) return;
@@ -28,12 +40,12 @@
     if (!data || data.source !== 'mine-web-app') return;
 
     if (data.type === 'ACK_PINS' && Array.isArray(data.ids) && data.ids.length > 0) {
-      chrome.runtime.sendMessage({ type: 'MINE_ACK_PINS', ids: data.ids });
+      sendMessageSafe({ type: 'MINE_ACK_PINS', ids: data.ids });
     } else if (data.type === 'REQUEST_PENDING_PINS') {
-      chrome.runtime.sendMessage({ type: 'MINE_BRIDGE_READY' });
+      sendMessageSafe({ type: 'MINE_BRIDGE_READY' });
     }
   });
 
   // Notify service worker once MINE mounts so any queued pins flow straight onto the board
-  chrome.runtime.sendMessage({ type: 'MINE_BRIDGE_READY' });
+  sendMessageSafe({ type: 'MINE_BRIDGE_READY' });
 })();

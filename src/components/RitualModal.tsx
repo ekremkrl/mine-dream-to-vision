@@ -11,7 +11,13 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { BoardState, Language, RitualFrequency, VisionRitualState } from '../types/board';
+import {
+  getBoardPeriodLabel,
+  type BoardState,
+  type Language,
+  type RitualFrequency,
+  type VisionRitualState,
+} from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR } from '../i18n/translations';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { computeDailySky } from '../utils/astronomy';
@@ -99,12 +105,30 @@ export const RitualModal: React.FC<RitualModalProps> = ({
   );
 
   const [notifyFeedback, setNotifyFeedback] = useState<string | null>(null);
+  // Pin the item shown when user toggles ACHIEVED so the card never teleports mid-click (lets accidental taps undo cleanly!)
+  const [pinnedItemId, setPinnedItemId] = useState<string | null>(null);
 
   const sky = useMemo(
     () => (state.astro.enabled ? computeDailySky(mountNow) : undefined),
     [state.astro.enabled, mountNow]
   );
-  const focus = useMemo(() => pickDailyFocus(state, lang, todayIso, sky), [state, lang, todayIso, sky]);
+  const rawFocus = useMemo(() => pickDailyFocus(state, lang, todayIso, sky), [state, lang, todayIso, sky]);
+  const focus = useMemo(() => {
+    if (!pinnedItemId) return rawFocus;
+    const pinned = state.items.find((it) => it.id === pinnedItemId);
+    if (!pinned) return rawFocus;
+    return {
+      ...rawFocus,
+      item: pinned,
+      title: pinned.goalTitle?.trim() || pinned.caption?.trim() || rawFocus.title,
+      why: pinned.goalWhy?.trim() || undefined,
+      imageSrc: pinned.type === 'image' ? pinned.src : undefined,
+      category: pinned.goalCategory,
+      targetMonth: pinned.targetMonth,
+      achieved: Boolean(pinned.achieved),
+    };
+  }, [pinnedItemId, rawFocus, state.items]);
+  const periodLabel = getBoardPeriodLabel(state);
   const streak = useMemo(() => computeRitualStreak(ritual.checkedInDates, todayIso), [ritual.checkedInDates, todayIso]);
   const fatigue = useMemo(() => evaluateFatigueBrake(ritual, todayIso), [ritual, todayIso]);
   const weekDots = useMemo(
@@ -323,7 +347,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                   )}
                   {focus.targetMonth && (
                     <span className="ritual-tag">
-                      {months[(focus.targetMonth - 1) % 12]} {state.year}
+                      {months[(focus.targetMonth - 1) % 12]} {periodLabel}
                     </span>
                   )}
                   {focus.skyNote && <span className="ritual-tag">{focus.skyNote}</span>}
@@ -411,7 +435,10 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
-                    if (focus.item) onToggleItemAchieved(focus.item.id);
+                    if (focus.item) {
+                      setPinnedItemId(focus.item.id);
+                      onToggleItemAchieved(focus.item.id);
+                    }
                   }}
                 >
                   <Award size={14} />

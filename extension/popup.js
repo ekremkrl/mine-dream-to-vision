@@ -59,6 +59,13 @@
       recentSection.classList.remove('hidden');
       for (const item of recent) {
         if (!item || typeof item.thumbUrl !== 'string') continue;
+        try {
+          const u = new URL(item.thumbUrl);
+          const h = u.hostname.toLowerCase();
+          if (u.protocol !== 'https:' || !(h === 'pinimg.com' || h.endsWith('.pinimg.com'))) continue;
+        } catch {
+          continue;
+        }
         const img = document.createElement('img');
         img.className = 'recent-thumb';
         img.src = item.thumbUrl;

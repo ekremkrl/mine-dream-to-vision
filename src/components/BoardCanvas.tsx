@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Award, Camera, ImageOff, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
 import {
   BOARD_RATIOS,
+  getBoardPeriodLabel,
   type BoardItem,
   type BoardState,
   type Language,
@@ -1108,7 +1109,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           )}
           {state.showSignature !== false && (
             <div className="board-signature" style={{ color: theme.mutedInk }}>
-              MINE · Dream to Vision {state.year}
+              MINE · Dream to Vision {getBoardPeriodLabel(state)}
             </div>
           )}
 
@@ -1351,7 +1352,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       >
                         <div className="flip-back-head">
                           <span>
-                            {item.targetMonth ? `${months[(item.targetMonth - 1) % 12]} ${state.year}` : `${state.year}`}
+                            {item.targetMonth
+                              ? `${months[(item.targetMonth - 1) % 12]} ${getBoardPeriodLabel(state)}`
+                              : getBoardPeriodLabel(state)}
                           </span>
                           <button
                             type="button"
@@ -1682,8 +1685,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             <div className="flip-back-head">
               <span>
                 {mobileFlippedItem.targetMonth
-                  ? `${months[(mobileFlippedItem.targetMonth - 1) % 12]} ${state.year}`
-                  : `${state.year}`}
+                  ? `${months[(mobileFlippedItem.targetMonth - 1) % 12]} ${getBoardPeriodLabel(state)}`
+                  : getBoardPeriodLabel(state)}
               </span>
               <button
                 type="button"

@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import {
   BOARD_RATIOS,
+  getBoardPeriodLabel,
+  toFilenamePeriodSlug,
   type BoardItem,
   type BoardRatioId,
   type BoardState,
@@ -367,9 +369,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     onClose();
   };
 
+  const periodLabel = getBoardPeriodLabel(state);
+  const periodSlug = toFilenamePeriodSlug(periodLabel);
+
   const handleDownloadPng = () => {
     if (!previewResult) return;
-    triggerBlobDownload(previewResult.blob, `MINE-DreamToVision-${state.year}-${state.ratioId}.png`);
+    triggerBlobDownload(previewResult.blob, `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`);
     onDownloaded();
   };
 
@@ -377,8 +382,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!previewResult) return;
     const outcome = await shareOrDownloadBlob(
       previewResult.blob,
-      `MINE-DreamToVision-${state.year}-${state.ratioId}.png`,
-      `MINE ${state.year}`
+      `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`,
+      `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : undefined);
@@ -387,7 +392,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleDownloadVideo = () => {
     if (!videoResult) return;
-    triggerBlobDownload(videoResult.blob, `MINE-${state.year}-Reels-Story.${videoResult.extension}`);
+    triggerBlobDownload(videoResult.blob, `MINE-${periodSlug}-Reels-Story.${videoResult.extension}`);
     onDownloaded(t(lang, 'exportVideoDownloaded'));
   };
 
@@ -395,8 +400,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!videoResult) return;
     const outcome = await shareOrDownloadBlob(
       videoResult.blob,
-      `MINE-${state.year}-Reels-Story.${videoResult.extension}`,
-      `MINE ${state.year} Reels`
+      `MINE-${periodSlug}-Reels-Story.${videoResult.extension}`,
+      `MINE ${periodLabel} Reels`
     );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
@@ -405,7 +410,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleDownloadWrapped = () => {
     if (!wrappedResult) return;
-    triggerBlobDownload(wrappedResult.blob, `MINE-${state.year}-Wrapped-Story.png`);
+    triggerBlobDownload(wrappedResult.blob, `MINE-${periodSlug}-Wrapped-Story.png`);
     onDownloaded(t(lang, 'exportWrappedDownloaded'));
   };
 
@@ -413,8 +418,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!wrappedResult) return;
     const outcome = await shareOrDownloadBlob(
       wrappedResult.blob,
-      `MINE-${state.year}-Wrapped-Story.png`,
-      `MINE ${state.year} Wrapped`
+      `MINE-${periodSlug}-Wrapped-Story.png`,
+      `MINE ${periodLabel} Wrapped`
     );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportWrappedDownloaded'));
@@ -423,7 +428,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleDownloadBeforeAfter = () => {
     if (!beforeAfterResult) return;
-    triggerBlobDownload(beforeAfterResult.blob, `MINE-${state.year}-Dreamed-vs-Lived.png`);
+    triggerBlobDownload(beforeAfterResult.blob, `MINE-${periodSlug}-Dreamed-vs-Lived.png`);
     onDownloaded(t(lang, 'beforeAfterDownloaded'));
   };
 
@@ -431,8 +436,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!beforeAfterResult) return;
     const outcome = await shareOrDownloadBlob(
       beforeAfterResult.blob,
-      `MINE-${state.year}-Dreamed-vs-Lived.png`,
-      `MINE ${state.year}`
+      `MINE-${periodSlug}-Dreamed-vs-Lived.png`,
+      `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'beforeAfterDownloaded'));
@@ -673,7 +678,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           <i />
                           <i />
                         </span>
-                        <span>MINE {state.year}</span>
+                        <span>MINE {periodLabel}</span>
                         <span>09:41</span>
                       </div>
                       <img

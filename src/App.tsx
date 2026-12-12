@@ -649,23 +649,27 @@ export function App() {
       if (!data || data.source !== 'mine-chrome-extension' || data.type !== 'ADD_PINS') return;
       if (!Array.isArray(data.pins) || data.pins.length === 0) return;
 
-      const freshPins = data.pins.filter((p) => {
-        if (!p || typeof p.id !== 'string' || typeof p.dataUrl !== 'string') return false;
-        if (processedExtPinIdsRef.current.has(p.id)) return false;
-        processedExtPinIdsRef.current.add(p.id);
-        return true;
-      });
+      const freshPins = data.pins
+        .filter((p) => {
+          if (!p || typeof p.id !== 'string' || typeof p.dataUrl !== 'string') return false;
+          if (processedExtPinIdsRef.current.has(p.id)) return false;
+          processedExtPinIdsRef.current.add(p.id);
+          return true;
+        })
+        .slice(0, 10);
       if (freshPins.length === 0) return;
 
       void (async () => {
         const prepared: Array<{ id: string; dataUrl: string; aspect: number; title?: string }> = [];
-        const ackIds: string[] = [];
+        const invalidIds: string[] = [];
 
         for (const pin of freshPins) {
           const pinId = pin.id!;
-          ackIds.push(pinId);
           const safeUrl = sanitizeImageSrc(pin.dataUrl!, { allowSvgSticker: false });
-          if (!safeUrl || !safeUrl.startsWith('data:image/')) continue;
+          if (!safeUrl || !safeUrl.startsWith('data:image/')) {
+            invalidIds.push(pinId);
+            continue;
+          }
           try {
             const img = await loadImage(safeUrl);
             const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
@@ -680,9 +684,12 @@ export function App() {
               title: cleanTitle,
             });
           } catch {
-            // Skip malformed extension image payload
+            // Allow retry on transient decode failure instead of silently dropping from queue
+            processedExtPinIdsRef.current.delete(pinId);
           }
         }
+
+        const ackIds: string[] = [...invalidIds];
 
         if (prepared.length > 0) {
           const activeLang = langRef.current;
@@ -736,13 +743,13 @@ export function App() {
             };
           }, true);
 
+          for (const entry of prepared) ackIds.push(entry.id);
           if (lastCreatedId) setSelectedId(lastCreatedId);
-          setActiveTab('studio');
           playPasteSound(soundOn);
           triggerToast(
             activeLang === 'tr'
-              ? `Pinterest’ten ${prepared.length} görsel panona eklendi! ✨`
-              : `Added ${prepared.length} Pinterest ${prepared.length === 1 ? 'photo' : 'photos'} to your board! ✨`
+              ? `Pinterest’ten ${prepared.length} görsel Stüdyo panona eklendi! ✨`
+              : `Added ${prepared.length} Pinterest ${prepared.length === 1 ? 'photo' : 'photos'} to your Studio board! ✨`
           );
         }
 
@@ -1433,20 +1440,39 @@ export function App() {
     const cleanTitle = patch.title.trim();
     if (!cleanTitle) return;
     const safeMonth = Math.max(1, Math.min(12, Math.round(patch.month)));
-    updateActiveBoard((prev) => ({
-      ...prev,
-      monthlySteps: prev.monthlySteps.map((s) =>
-        s.id === stepId
-          ? {
-              ...s,
-              title: cleanTitle,
-              category: patch.category,
-              month: safeMonth,
-              source: 'custom',
-            }
-          : s
-      ),
-    }));
+    updateActiveBoard((prev) => {
+      const targetStep = prev.monthlySteps.find((s) => s.id === stepId);
+      const linkedId = targetStep?.linkedItemId;
+      const isPrimaryLinkedTarget = Boolean(linkedId && stepId === `board-target-${linkedId}`);
+      const nextItems = isPrimaryLinkedTarget
+        ? prev.items.map((it) =>
+            it.id === linkedId && !it.locked
+              ? {
+                  ...it,
+                  goalTitle: cleanTitle,
+                  goalCategory: patch.category,
+                  targetMonth: safeMonth,
+                }
+              : it
+          )
+        : prev.items;
+
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: prev.monthlySteps.map((s) =>
+          s.id === stepId
+            ? {
+                ...s,
+                title: cleanTitle,
+                category: patch.category,
+                month: safeMonth,
+                source: 'custom',
+              }
+            : s
+        ),
+      };
+    }, true);
     playPasteSound(state.soundEnabled);
     triggerToast(lang === 'tr' ? 'Adım güncellendi.' : 'Step updated.');
   };

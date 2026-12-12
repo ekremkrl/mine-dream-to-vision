@@ -1,7 +1,7 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.3.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "pack:extension": "python3 -c \"import os, zipfile; os.makedirs('dist-extension', exist_ok=True); zf = zipfile.ZipFile('dist-extension/mine-pinterest-extension-v1.0.0.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print('Packed dist-extension/mine-pinterest-extension-v1.0.0.zip')\""
+    "pack:extension": "python3 -c \"import os, zipfile; os.makedirs('dist-extension', exist_ok=True); zf = zipfile.ZipFile('dist-extension/mine-pinterest-extension-v1.0.1.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print('Packed dist-extension/mine-pinterest-extension-v1.0.1.zip')\""
   },
   "dependencies": {
     "@noble/curves": "^1.9.7",

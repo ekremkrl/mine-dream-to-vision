@@ -815,9 +815,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                         href: 'https://www.pinterest.com/',
                       },
                       {
-                        labelTr: '2027 Vision Board',
-                        labelEn: '2027 Vision Board',
-                        href: 'https://www.pinterest.com/search/pins/?q=2027+vision+board+aesthetic',
+                        labelTr: 'Vision Board Estetiği',
+                        labelEn: 'Vision Board Aesthetic',
+                        href: 'https://www.pinterest.com/search/pins/?q=vision+board+aesthetic',
                       },
                       {
                         labelTr: 'Minimalist Ev',
@@ -921,15 +921,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       </p>
                     </div>
                     {!extensionInstalled && (
-                      <a
-                        href="https://github.com/ekremkrl/mine-dream-to-vision/tree/main/extension"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-secondary pinterest-ext-cta"
-                      >
-                        <span>{isTr ? 'Eklenti Kurulumu' : 'Setup Extension'}</span>
-                        <ExternalLink size={12} />
-                      </a>
+                      <span className="pinterest-ext-soon-pill" id="pinterest-ext-soon-pill">
+                        {isTr ? 'Chrome Web Store · Yakında' : 'Chrome Web Store · Coming Soon'}
+                      </span>
                     )}
                   </div>
                 </>
