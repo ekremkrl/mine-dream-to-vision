@@ -568,5 +568,113 @@ test('v3.3.1 Launch-Lock: CWS-ready extension hardening, periodLabel propagation
   assert.match(monthlyIcs, /DTEND:20270102T001000/); // Clean midnight rollover (never zero-duration!)
 });
 
+test('v3.4.0 editorial bleed & Canva mobile studio: photos bleed halfway off edges while text/stickers stay strictly inside', async () => {
+  const {
+    BOARD_EDGE_PADDING,
+    clampItemResizeToBoard,
+    clampItemToBoardBounds,
+    clampWarpCornerToBoard,
+    isEditorialBleedPhoto,
+  } = await import('../src/utils/boardBounds.ts');
+
+  const unitCorners: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+
+  const photo = {
+    type: 'image' as const,
+    isSticker: false,
+    x: -100,
+    y: -110,
+    width: 240,
+    height: 260,
+    rotation: 0,
+    borderStyle: 'minimal' as const,
+    corners: unitCorners,
+  };
+  assert.equal(isEditorialBleedPhoto(photo), true);
+
+  // Regular photo bleeding ~42% past left & top edges MUST be preserved cleanly!
+  const photoHalfOut = clampItemToBoardBounds(photo, 1200, 750, BOARD_EDGE_PADDING);
+  assert.equal(photoHalfOut.x, -100, 'Photo should bleed halfway past left edge');
+  assert.equal(photoHalfOut.y, -110, 'Photo should bleed halfway past top edge');
+  assert.equal(photoHalfOut.hitEdge, false);
+
+  // Extreme off-canvas photo MUST still clamp safely to keep >= 42% (min 56px) grabbable inside
+  const photoExtremeLeft = clampItemToBoardBounds({ ...photo, x: -500 }, 1200, 750, BOARD_EDGE_PADDING);
+  assert.ok(photoExtremeLeft.x < 0, 'Photo clamps with editorial bleed (negative x)');
+  assert.ok(photoExtremeLeft.x + photo.width >= 100, 'At least 42% (~101px) of photo stays grabbable inside board');
+  assert.equal(photoExtremeLeft.hitEdge, true);
+
+  const photoExtremeRight = clampItemToBoardBounds({ ...photo, x: 1400 }, 1200, 750, BOARD_EDGE_PADDING);
+  assert.ok(photoExtremeRight.x + photo.width > 1200, 'Photo bleeds past right edge');
+  assert.ok(1200 - photoExtremeRight.x >= 100, 'At least 42% of photo stays grabbable on right edge');
+
+  // Photo resize can grow past board right edge (editorial bleed)
+  const resizedPhoto = clampItemResizeToBoard(
+    { ...photo, x: 1020, y: 100, width: 200, height: 200 },
+    320,
+    320,
+    1200,
+    750,
+    true,
+    BOARD_EDGE_PADDING
+  );
+  assert.equal(resizedPhoto.width, 320);
+  assert.ok(resizedPhoto.x + resizedPhoto.width > 1200, 'Resized photo may bleed past right edge');
+
+  // Text note MUST stay strictly inside [8, boardW - 8] (never negative, never clipped!)
+  const textNote = {
+    type: 'text' as const,
+    x: -60,
+    y: -40,
+    width: 260,
+    height: 90,
+    rotation: 0,
+    borderStyle: 'none' as const,
+    corners: unitCorners,
+  };
+  assert.equal(isEditorialBleedPhoto(textNote), false);
+  const clampedText = clampItemToBoardBounds(textNote, 1200, 750, BOARD_EDGE_PADDING);
+  assert.equal(clampedText.x, BOARD_EDGE_PADDING);
+  assert.equal(clampedText.y, BOARD_EDGE_PADDING);
+  assert.equal(clampedText.hitEdge, true);
+
+  const clampedTextRight = clampItemToBoardBounds({ ...textNote, x: 1100, y: 720 }, 1200, 750, BOARD_EDGE_PADDING);
+  assert.equal(clampedTextRight.x + textNote.width, 1200 - BOARD_EDGE_PADDING);
+  assert.equal(clampedTextRight.y + textNote.height, 750 - BOARD_EDGE_PADDING);
+
+  // Sticker MUST stay strictly inside [8, boardW - 8]
+  const sticker = { ...photo, isSticker: true, x: -50, y: -50, width: 120, height: 120 };
+  assert.equal(isEditorialBleedPhoto(sticker), false);
+  const clampedSticker = clampItemToBoardBounds(sticker, 1200, 750, BOARD_EDGE_PADDING);
+  assert.equal(clampedSticker.x, BOARD_EDGE_PADDING);
+  assert.equal(clampedSticker.y, BOARD_EDGE_PADDING);
+
+  // Warp corner: photo can bleed outside left edge, sticker stays inside
+  const photoCorner = clampWarpCornerToBoard({ ...photo, x: 10, y: 100 }, -0.4, 0, 1200, 750);
+  assert.ok(photoCorner.x < -0.2, 'Photo warp corner should bleed past left edge');
+  const stickerCorner = clampWarpCornerToBoard({ ...sticker, x: 10, y: 100 }, -0.4, 0, 1200, 750);
+  assert.ok(stickerCorner.x >= -0.02, 'Sticker warp corner must stay inside board edge');
+
+  // Canva-style Studio controls & Mobile Thumb-Zone UI guards
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="canvas-studio-controls"/);
+  assert.match(canvasSrc, /id="btn-layers-toggle"/);
+  assert.match(canvasSrc, /id="btn-studio-focus"/);
+  assert.match(canvasSrc, /id="layers-drawer-panel"/);
+
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(toolbarSrc, /id="btn-inspector-done"/);
+  assert.match(toolbarSrc, /id="btn-opacity-item"/);
+  assert.match(toolbarSrc, /id="btn-nudge-item"/);
+  assert.match(toolbarSrc, /id="btn-set-as-bg"/);
+  assert.doesNotMatch(toolbarSrc, /dock-pinterest-btn hide-mobile/, 'Pinterest button must stay visible on mobile dock');
+});
+
+
 
 

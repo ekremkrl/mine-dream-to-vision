@@ -528,7 +528,8 @@ export async function renderBoardToReelsVideo(
       }
 
       ctx.save();
-      ctx.globalAlpha = alphaAnim;
+      const itemOpacity = Math.max(0.15, Math.min(1, item.opacity ?? 1));
+      ctx.globalAlpha = alphaAnim * itemOpacity;
       ctx.translate(cx, cy);
       ctx.rotate(((item.rotation + rotDelta) * Math.PI) / 180);
       ctx.scale(scaleAnim, scaleAnim);

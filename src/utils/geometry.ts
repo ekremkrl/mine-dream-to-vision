@@ -1,6 +1,5 @@
 import {
   BOARD_RATIOS,
-  DEFAULT_CORNERS,
   getBoardPeriodLabel,
   type BoardItem,
   type BoardRatioId,
@@ -19,15 +18,27 @@ import {
   supportsCanvasFilter,
 } from './colorDna';
 import { loadImage } from './storage';
+import {
+  BOARD_EDGE_PADDING,
+  clampItemResizeToBoard,
+  clampItemToBoardBounds,
+  clampWarpCornerToBoard,
+  getItemVisualHeight,
+  getRotatedCornerExtents,
+  getWarpPad,
+  isEditorialBleedPhoto,
+  isWarped,
+} from './boardBounds';
 
-export function isWarped(corners: QuadCorners): boolean {
-  const eps = 0.004;
-  return corners.some(
-    (pt, idx) =>
-      Math.abs(pt.x - DEFAULT_CORNERS[idx].x) > eps ||
-      Math.abs(pt.y - DEFAULT_CORNERS[idx].y) > eps
-  );
-}
+export {
+  BOARD_EDGE_PADDING,
+  clampItemResizeToBoard,
+  clampItemToBoardBounds,
+  clampWarpCornerToBoard,
+  getWarpPad,
+  isEditorialBleedPhoto,
+  isWarped,
+};
 
 /**
  * Shared typography mapping used consistently by Live Canvas, AddTextModal preview,
@@ -152,189 +163,6 @@ export function computeDecorationTransforms(
   };
 }
 
-export const BOARD_EDGE_PADDING = 8;
-
-function getItemVisualHeight(item: Pick<BoardItem, 'type' | 'borderStyle' | 'height'>): number {
-  return item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
-}
-
-function getRotatedCornerExtents(
-  width: number,
-  visualH: number,
-  rotationDeg: number,
-  corners?: QuadCorners
-): { minRx: number; maxRx: number; minRy: number; maxRy: number } {
-  const rad = (rotationDeg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const pts = corners && corners.length === 4 ? corners : DEFAULT_CORNERS;
-
-  let minRx = Infinity;
-  let maxRx = -Infinity;
-  let minRy = Infinity;
-  let maxRy = -Infinity;
-
-  for (const pt of pts) {
-    const lx = pt.x * width - width / 2;
-    const ly = pt.y * visualH - visualH / 2;
-    const rx = lx * cos - ly * sin;
-    const ry = lx * sin + ly * cos;
-    if (rx < minRx) minRx = rx;
-    if (rx > maxRx) maxRx = rx;
-    if (ry < minRy) minRy = ry;
-    if (ry > maxRy) maxRy = ry;
-  }
-
-  return { minRx, maxRx, minRy, maxRy };
-}
-
-/**
- * Strictly keeps an item's full rotated (and optionally 4-corner warped) bounding box
- * inside the physical vision board frame so no corner can ever be sheared outside.
- */
-export function clampItemToBoardBounds(
-  item: Pick<BoardItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'type' | 'borderStyle' | 'corners'>,
-  boardW: number,
-  boardH: number,
-  pad = BOARD_EDGE_PADDING
-): { x: number; y: number; hitEdge: boolean } {
-  const visualH = getItemVisualHeight(item);
-  const { minRx, maxRx, minRy, maxRy } = getRotatedCornerExtents(
-    item.width,
-    visualH,
-    item.rotation,
-    item.corners
-  );
-
-  const minX = pad - (item.width / 2 + minRx);
-  const maxX = boardW - pad - (item.width / 2 + maxRx);
-  const minY = pad - (visualH / 2 + minRy);
-  const maxY = boardH - pad - (visualH / 2 + maxRy);
-
-  const clampedX =
-    minX <= maxX ? Math.max(minX, Math.min(maxX, item.x)) : (minX + maxX) / 2;
-  const clampedY =
-    minY <= maxY ? Math.max(minY, Math.min(maxY, item.y)) : (minY + maxY) / 2;
-
-  const finalX = Math.round(clampedX);
-  const finalY = Math.round(clampedY);
-  const hitEdge =
-    Math.abs(finalX - Math.round(item.x)) >= 1 || Math.abs(finalY - Math.round(item.y)) >= 1;
-
-  return { x: finalX, y: finalY, hitEdge };
-}
-
-/**
- * Clamps interactive resize dimensions so an item stops cleanly against the physical
- * board wall without pushing past right/bottom edges or exceeding the frame size.
- */
-export function clampItemResizeToBoard(
-  item: Pick<BoardItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'type' | 'borderStyle' | 'corners'>,
-  rawW: number,
-  rawH: number,
-  boardW: number,
-  boardH: number,
-  preserveAspect: boolean,
-  pad = BOARD_EDGE_PADDING
-): { width: number; height: number; x: number; y: number } {
-  const polaroidExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
-  const rad = (item.rotation * Math.PI) / 180;
-  const absCos = Math.abs(Math.cos(rad));
-  const absSin = Math.abs(Math.sin(rad));
-
-  const maxAvailW = Math.max(80, boardW - pad * 2);
-  const maxAvailH = Math.max(80, boardH - pad * 2);
-  const aspect = Math.max(0.2, item.width / Math.max(1, item.height));
-
-  let w = Math.max(68, rawW);
-  let h = preserveAspect ? Math.max(48, Math.round(w / aspect)) : Math.max(48, rawH);
-
-  // First cap overall size so rotated box can never exceed the board itself
-  const fitCheck = (tw: number, th: number) => {
-    const vh = th + polaroidExtra;
-    const bboxW = tw * absCos + vh * absSin;
-    const bboxH = tw * absSin + vh * absCos;
-    return { bboxW, bboxH };
-  };
-
-  const initialFit = fitCheck(w, h);
-  if (initialFit.bboxW > maxAvailW || initialFit.bboxH > maxAvailH) {
-    const shrink = Math.min(maxAvailW / initialFit.bboxW, maxAvailH / initialFit.bboxH);
-    w = Math.max(68, Math.floor(w * shrink));
-    h = preserveAspect ? Math.max(48, Math.round(w / aspect)) : Math.max(48, Math.floor(h * shrink));
-  }
-
-  // Also cap growth against remaining space from anchored top-left (x, y) when unrotated/lightly rotated
-  const availFromAnchorW = Math.max(68, boardW - pad - item.x);
-  const availFromAnchorH = Math.max(48, boardH - pad - item.y - polaroidExtra);
-  if (Math.abs(item.rotation) < 0.5 && !isWarped(item.corners)) {
-    if (preserveAspect) {
-      const cappedW = Math.min(w, availFromAnchorW, Math.floor(availFromAnchorH * aspect));
-      w = Math.max(68, Math.round(cappedW));
-      h = Math.max(48, Math.round(w / aspect));
-    } else {
-      w = Math.max(68, Math.min(w, Math.round(availFromAnchorW)));
-      h = Math.max(48, Math.min(h, Math.round(availFromAnchorH)));
-    }
-  }
-
-  const clampedPos = clampItemToBoardBounds(
-    { ...item, width: w, height: h },
-    boardW,
-    boardH,
-    pad
-  );
-
-  return { width: w, height: h, x: clampedPos.x, y: clampedPos.y };
-}
-
-/**
- * Clamps a 4-corner warp handle point so the corner stays physically inside the board frame.
- */
-export function clampWarpCornerToBoard(
-  item: Pick<BoardItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'type' | 'borderStyle'>,
-  nx: number,
-  ny: number,
-  boardW: number,
-  boardH: number,
-  pad = BOARD_EDGE_PADDING
-): { x: number; y: number } {
-  const visualH = getItemVisualHeight(item);
-  const cx = item.x + item.width / 2;
-  const cy = item.y + visualH / 2;
-  const rad = (item.rotation * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-
-  const clampedNx = Math.max(-0.45, Math.min(1.45, nx));
-  const clampedNy = Math.max(-0.45, Math.min(1.45, ny));
-
-  const lx = clampedNx * item.width - item.width / 2;
-  const ly = clampedNy * visualH - visualH / 2;
-  const worldX = cx + lx * cos - ly * sin;
-  const worldY = cy + lx * sin + ly * cos;
-
-  const safeWX = Math.max(pad, Math.min(boardW - pad, worldX));
-  const safeWY = Math.max(pad, Math.min(boardH - pad, worldY));
-
-  const dx = safeWX - cx;
-  const dy = safeWY - cy;
-  const safeLx = dx * cos + dy * sin;
-  const safeLy = -dx * sin + dy * cos;
-
-  const finalNx = Math.max(-0.45, Math.min(1.45, (safeLx + item.width / 2) / Math.max(1, item.width)));
-  const finalNy = Math.max(-0.45, Math.min(1.45, (safeLy + visualH / 2) / Math.max(1, visualH)));
-
-  return { x: +finalNx.toFixed(3), y: +finalNy.toFixed(3) };
-}
-
-/**
- * Dynamic offscreen padding around warped items so corners pulled out to [-0.45, 1.45]
- * never clip on large photos in either live WarpedImageCanvas or 2x PNG export.
- */
-export function getWarpPad(width: number, height: number): number {
-  return Math.ceil(Math.max(120, Math.max(width, height) * 0.52));
-}
 
 /**
  * Smartly reflows all items when switching canvas aspect ratio (e.g., 16:10 Desktop -> 9:16 Phone)
@@ -893,6 +721,7 @@ export async function renderBoardToCanvas(
 
   for (const item of sorted) {
     ctx.save();
+    ctx.globalAlpha = Math.max(0.15, Math.min(1, item.opacity ?? 1));
     const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
     const visualH = item.height + bottomExtra;
     const cx = item.x + item.width / 2;

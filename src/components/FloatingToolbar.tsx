@@ -1,11 +1,19 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
   Award,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Copy,
+  Crosshair,
+  Droplets,
   FlipHorizontal2,
   Frame,
+  Image as ImageIcon,
   ImagePlus,
   Layers,
   Lock,
@@ -37,6 +45,7 @@ interface FloatingToolbarProps {
   flippedId: string | null;
   warpMode: boolean;
   hasSelfPortrait: boolean;
+  onDeselect: () => void;
   onToggleWarp: () => void;
   onToggleFlipCard: () => void;
   onDuplicateSelected: () => void;
@@ -45,6 +54,10 @@ interface FloatingToolbarProps {
   onOpenGoalModal: () => void;
   onFocusPolaroidCaption: () => void;
   onUpdateSelected: (patch: Partial<BoardItem>) => void;
+  onLiveOpacityChange: (opacity: number) => void;
+  onCommitOpacity: (nextOpacity: number, startOpacity?: number) => void;
+  onNudgeSelected: (dx: number, dy: number) => void;
+  onSetAsBackground: () => void;
   onMoveLayer: (dir: 'up' | 'down') => void;
   onDeleteSelected: () => void;
   onUploadClick: () => void;
@@ -56,6 +69,7 @@ interface FloatingToolbarProps {
 
 const DECO_CYCLE: DecorationStyle[] = ['none', 'tape-top', 'tape-corners', 'pin'];
 const BORDER_CYCLE: BorderStyle[] = ['none', 'minimal', 'polaroid', 'sticker'];
+const OPACITY_PRESETS = [1, 0.8, 0.6, 0.4, 0.25] as const;
 
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   lang,
@@ -63,6 +77,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   flippedId,
   warpMode,
   hasSelfPortrait,
+  onDeselect,
   onToggleWarp,
   onToggleFlipCard,
   onDuplicateSelected,
@@ -71,6 +86,10 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onOpenGoalModal,
   onFocusPolaroidCaption,
   onUpdateSelected,
+  onLiveOpacityChange,
+  onCommitOpacity,
+  onNudgeSelected,
+  onSetAsBackground,
   onMoveLayer,
   onDeleteSelected,
   onUploadClick,
@@ -80,6 +99,29 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onOpenSelfFinale,
 }) => {
   const isLocked = Boolean(selectedItem?.locked);
+  const [popoverState, setPopoverState] = useState<{
+    itemId: string;
+    kind: 'opacity' | 'nudge';
+  } | null>(null);
+  const [nudgeStep, setNudgeStep] = useState<4 | 12>(4);
+  const isDraggingOpacityRef = useRef(false);
+  const opacityStartRef = useRef<number>(1);
+  const opacityLatestRef = useRef<number>(1);
+
+  const activePopover =
+    selectedItem && !isLocked && popoverState?.itemId === selectedItem.id
+      ? popoverState.kind
+      : null;
+
+  const togglePopover = (kind: 'opacity' | 'nudge') => {
+    if (!selectedItem || isLocked) return;
+    isDraggingOpacityRef.current = false;
+    setPopoverState((curr) =>
+      curr && curr.itemId === selectedItem.id && curr.kind === kind
+        ? null
+        : { itemId: selectedItem.id, kind }
+    );
+  };
 
   const nextDeco = () => {
     if (!selectedItem || selectedItem.locked) return;
@@ -119,12 +161,148 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
     (selectedItem.decoration === 'tape-top' || selectedItem.decoration === 'tape-corners');
   const currentTape = getTapeColors(selectedItem?.tapeColor);
   const isCardFlipped = !!selectedItem && flippedId === selectedItem.id;
+  const currentOpacity = Math.max(0.15, Math.min(1, selectedItem?.opacity ?? 1));
+  const opacityPct = Math.round(currentOpacity * 100);
 
   return (
     <>
-      {/* Contextual Top Inspector when an item is selected */}
+      {/* Canva-Style Compact Floating Popover (Opacity Slider or Precision Nudge D-Pad) */}
+      {selectedItem && !isLocked && activePopover && (
+        <div
+          id="inspector-popover-card"
+          className="inspector-popover-card"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {activePopover === 'opacity' && (
+            <div className="inspector-opacity-pop">
+              <div className="inspector-pop-head">
+                <span>{lang === 'tr' ? 'Opaklık' : 'Opacity'}</span>
+                <strong>{opacityPct}%</strong>
+              </div>
+              <input
+                id="input-item-opacity"
+                type="range"
+                min={15}
+                max={100}
+                step={1}
+                value={opacityPct}
+                className="inspector-opacity-slider"
+                aria-label={lang === 'tr' ? 'Opaklık yüzdesi' : 'Opacity percentage'}
+                onPointerDown={() => {
+                  isDraggingOpacityRef.current = true;
+                  opacityStartRef.current = currentOpacity;
+                  opacityLatestRef.current = currentOpacity;
+                }}
+                onChange={(e) => {
+                  const next = Math.max(0.15, Math.min(1, Number(e.target.value) / 100));
+                  opacityLatestRef.current = next;
+                  if (isDraggingOpacityRef.current) {
+                    onLiveOpacityChange(next);
+                  } else {
+                    onCommitOpacity(next, currentOpacity);
+                  }
+                }}
+                onPointerUp={() => {
+                  if (!isDraggingOpacityRef.current) return;
+                  isDraggingOpacityRef.current = false;
+                  onCommitOpacity(opacityLatestRef.current, opacityStartRef.current);
+                }}
+                onPointerCancel={() => {
+                  if (!isDraggingOpacityRef.current) return;
+                  isDraggingOpacityRef.current = false;
+                  onCommitOpacity(opacityLatestRef.current, opacityStartRef.current);
+                }}
+              />
+              <div className="inspector-opacity-presets">
+                {OPACITY_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={`opacity-preset-chip ${Math.abs(currentOpacity - preset) < 0.03 ? 'active' : ''}`}
+                    onClick={() => onCommitOpacity(preset, currentOpacity)}
+                  >
+                    {Math.round(preset * 100)}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activePopover === 'nudge' && (
+            <div className="inspector-nudge-pop" id="popover-nudge">
+              <div className="inspector-pop-head">
+                <span>{lang === 'tr' ? 'Hassas Hizalama' : 'Precision Nudge'}</span>
+                <button
+                  type="button"
+                  className="nudge-step-pill"
+                  onClick={() => setNudgeStep((s) => (s === 4 ? 12 : 4))}
+                >
+                  {nudgeStep}px
+                </button>
+              </div>
+              <div className="nudge-pad-row">
+                <button
+                  id="nudge-left"
+                  type="button"
+                  className="nudge-dir-btn"
+                  onClick={(e) => onNudgeSelected(-(e.shiftKey ? 12 : nudgeStep), 0)}
+                  title={lang === 'tr' ? 'Sola kaydır' : 'Nudge left'}
+                  aria-label={lang === 'tr' ? 'Sola kaydır' : 'Nudge left'}
+                >
+                  <ChevronLeft size={16} strokeWidth={2.2} />
+                </button>
+                <button
+                  id="nudge-up"
+                  type="button"
+                  className="nudge-dir-btn"
+                  onClick={(e) => onNudgeSelected(0, -(e.shiftKey ? 12 : nudgeStep))}
+                  title={lang === 'tr' ? 'Yukarı kaydır' : 'Nudge up'}
+                  aria-label={lang === 'tr' ? 'Yukarı kaydır' : 'Nudge up'}
+                >
+                  <ChevronUp size={16} strokeWidth={2.2} />
+                </button>
+                <button
+                  id="nudge-down"
+                  type="button"
+                  className="nudge-dir-btn"
+                  onClick={(e) => onNudgeSelected(0, e.shiftKey ? 12 : nudgeStep)}
+                  title={lang === 'tr' ? 'Aşağı kaydır' : 'Nudge down'}
+                  aria-label={lang === 'tr' ? 'Aşağı kaydır' : 'Nudge down'}
+                >
+                  <ChevronDown size={16} strokeWidth={2.2} />
+                </button>
+                <button
+                  id="nudge-right"
+                  type="button"
+                  className="nudge-dir-btn"
+                  onClick={(e) => onNudgeSelected(e.shiftKey ? 12 : nudgeStep, 0)}
+                  title={lang === 'tr' ? 'Sağa kaydır' : 'Nudge right'}
+                  aria-label={lang === 'tr' ? 'Sağa kaydır' : 'Nudge right'}
+                >
+                  <ChevronRight size={16} strokeWidth={2.2} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Contextual Inspector (Top on Desktop, Canva Thumb-Zone Bottom on Mobile <= 768px) */}
       {selectedItem && (
         <div className="inspector-bar" id="item-inspector">
+          {/* Mobile-only Left-Pinned Done Button for effortless 1-thumb deselect */}
+          <button
+            id="btn-inspector-done"
+            type="button"
+            className="inspector-btn inspector-done-mobile"
+            onClick={onDeselect}
+            title={lang === 'tr' ? 'Seçimi Kapat' : 'Done'}
+            aria-label={lang === 'tr' ? 'Seçimi Kapat' : 'Done'}
+          >
+            <Check size={14} strokeWidth={2.4} />
+            <span>{lang === 'tr' ? 'Tamam' : 'Done'}</span>
+          </button>
+
           {selectedItem.type === 'text' && (
             <>
               <button
@@ -264,9 +442,50 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 <FlipHorizontal2 size={14} strokeWidth={1.7} />
               </button>
 
+              {!selectedItem.isSticker && (
+                <button
+                  id="btn-set-as-bg"
+                  type="button"
+                  className="inspector-btn"
+                  onClick={onSetAsBackground}
+                  disabled={isLocked}
+                  title={lang === 'tr' ? 'Fotoğrafı pano arka planı yap' : 'Set photo as board background'}
+                >
+                  <ImageIcon size={14} strokeWidth={1.7} />
+                  <span>{lang === 'tr' ? 'Arka Plan Yap' : 'Set as BG'}</span>
+                </button>
+              )}
+
               <div className="inspector-divider" />
             </>
           )}
+
+          {/* Canva-style Opacity & Precision Nudge Mini Controls */}
+          <button
+            id="btn-opacity-item"
+            type="button"
+            className={`inspector-btn ${activePopover === 'opacity' || opacityPct < 100 ? 'active-soft' : ''}`}
+            onClick={() => togglePopover('opacity')}
+            disabled={isLocked}
+            title={lang === 'tr' ? 'Opaklık / Saydamlık' : 'Opacity / Transparency'}
+          >
+            <Droplets size={14} strokeWidth={1.7} />
+            <span>{opacityPct}%</span>
+          </button>
+
+          <button
+            id="btn-nudge-item"
+            type="button"
+            className={`inspector-btn ${activePopover === 'nudge' ? 'active' : ''}`}
+            onClick={() => togglePopover('nudge')}
+            disabled={isLocked}
+            title={lang === 'tr' ? 'Hassas Hizalama (Oklar)' : 'Precision Nudge'}
+          >
+            <Crosshair size={14} strokeWidth={1.7} />
+            <span>{lang === 'tr' ? 'Hizala' : 'Nudge'}</span>
+          </button>
+
+          <div className="inspector-divider" />
 
           <button
             id="btn-duplicate-item"
@@ -340,8 +559,11 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div className="warp-hint-banner">{t(lang, 'warpHint')}</div>
       )}
 
-      {/* Main Minimalist Floating Studio Dock — Fits 100% inside 390px mobile without cutoff */}
-      <div className="floating-dock" id="studio-floating-dock">
+      {/* Main Minimalist Floating Studio Dock — 5-button Mobile Dock with Pinterest (swaps cleanly to Inspector when selected) */}
+      <div
+        className={`floating-dock ${selectedItem ? 'mobile-hide-when-selected' : ''}`}
+        id="studio-floating-dock"
+      >
         <button
           id="dock-upload-btn"
           type="button"
@@ -367,11 +589,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <button
           id="dock-pinterest-btn"
           type="button"
-          className="dock-btn dock-pinterest-btn hide-mobile"
+          className="dock-btn dock-pinterest-btn"
           onClick={onOpenPinterest}
         >
           <span className="pinterest-dot" aria-hidden="true" />
           <span className="label-full">Pinterest</span>
+          <span className="label-short">Pin</span>
         </button>
 
         <button

@@ -2281,3 +2281,513 @@ body.studio-scroll-lock {
   }
 }
 
+/* ==========================================================================
+   V3.4.0 — Editorial Bleed + Canva-Grade Mobile Studio, Zoom, Layers & Focus
+   ========================================================================== */
+
+.studio-viewport.is-zoomed {
+  cursor: grab;
+}
+
+.studio-viewport.is-zoomed:active {
+  cursor: grabbing;
+}
+
+/* Focus / Fullscreen Canvas Mode (hides TopBar to reclaim maximum board space) */
+.app-shell.studio-focus-mode .topbar {
+  display: none;
+}
+
+.app-shell.studio-focus-mode .studio-main {
+  padding-top: 14px;
+}
+
+.app-shell.studio-focus-mode .inspector-bar {
+  top: 12px;
+}
+
+.app-shell.studio-focus-mode .inspector-popover-card {
+  top: 64px;
+}
+
+/* Mobile-only Done button hidden on desktop */
+.inspector-done-mobile {
+  display: none;
+}
+
+/* Floating Studio Viewport Controls Pill (Layers · Zoom · Focus) */
+.canvas-studio-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 5px;
+  border-radius: var(--radius-pill);
+  background: hsla(40, 33%, 99%, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-md);
+}
+
+.canvas-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.canvas-ctrl-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.canvas-ctrl-btn.active {
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+.canvas-ctrl-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.canvas-ctrl-count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.canvas-ctrl-zoom-label {
+  min-width: 42px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.canvas-ctrl-zoom-label:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.canvas-ctrl-zoom-label.is-active {
+  color: var(--ink-primary);
+  background: var(--accent-soft);
+}
+
+.canvas-ctrl-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-hairline);
+  margin: 0 2px;
+}
+
+/* Canva-Style Layers Mini-Drawer */
+.layers-drawer {
+  position: absolute;
+  right: 10px;
+  bottom: 52px;
+  z-index: 42;
+  width: 256px;
+  max-height: min(360px, 62vh);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: hsla(40, 33%, 99%, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: fadeIn 140ms ease;
+}
+
+.layers-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 12.5px;
+  color: var(--ink-primary);
+}
+
+.layers-drawer-head .icon-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+}
+
+.layers-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.layer-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.layer-row:hover {
+  background: var(--bg-subtle);
+}
+
+.layer-row.active {
+  background: var(--accent-soft);
+  border-color: rgba(140, 109, 70, 0.36);
+}
+
+.layer-row-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+}
+
+.layer-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.layer-row-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.layer-row-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layer-row-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.layer-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.layer-order-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast);
+}
+
+.layer-order-btn:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.layer-order-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Inspector Floating Mini Popovers (Opacity Slider & Precision Nudge D-Pad) */
+.inspector-popover-card {
+  position: fixed;
+  top: calc(var(--header-h) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 41;
+  min-width: 244px;
+  max-width: calc(100vw - 24px);
+  padding: 11px 14px;
+  border-radius: var(--radius-lg);
+  background: hsla(40, 33%, 99%, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  animation: fadeIn 120ms ease;
+}
+
+.inspector-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.inspector-pop-head strong {
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector-opacity-pop {
+  display: flex;
+  flex-direction: column;
+}
+
+.inspector-opacity-slider {
+  width: 100%;
+  accent-color: var(--ink-primary);
+  cursor: pointer;
+  margin: 2px 0 9px;
+}
+
+.inspector-opacity-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.opacity-preset-chip {
+  flex: 1;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-app);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: all var(--transition-fast);
+}
+
+.opacity-preset-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.opacity-preset-chip.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+.inspector-nudge-pop {
+  display: flex;
+  flex-direction: column;
+}
+
+.nudge-step-pill {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.nudge-pad-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.nudge-dir-btn {
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+}
+
+.nudge-dir-btn:hover {
+  background: var(--bg-subtle);
+}
+
+.nudge-dir-btn:active {
+  transform: scale(0.95);
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+/* ==========================================================================
+   Canva-Style Mobile Studio Layout (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Edge-to-edge mobile canvas — zero wasted top/side padding */
+  .studio-main,
+  .app-shell.studio-focus-mode .studio-main {
+    padding: 8px 4px calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Swap bottom floating dock cleanly into thumb-zone inspector when an item is selected */
+  .floating-dock.mobile-hide-when-selected {
+    display: none;
+  }
+
+  .inspector-bar,
+  .app-shell.studio-focus-mode .inspector-bar {
+    top: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 14px);
+    max-width: 520px;
+    padding: 6px 24px 6px 6px;
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-lg);
+    z-index: 40;
+  }
+
+  /* Left-pinned Canva "Done" pill stays under thumb even while scrolling inspector tools */
+  .inspector-done-mobile {
+    display: inline-flex;
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: var(--ink-primary);
+    color: var(--accent-ink);
+    font-weight: 600;
+    padding: 0 11px;
+    box-shadow: 6px 0 12px rgba(250, 249, 246, 0.94);
+  }
+
+  .inspector-done-mobile:hover {
+    background: var(--ink-primary);
+    color: var(--accent-ink);
+  }
+
+  /* Popovers float cleanly right above the bottom thumb-zone inspector */
+  .inspector-popover-card,
+  .app-shell.studio-focus-mode .inspector-popover-card {
+    top: auto;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Top-right compact Studio controls (Layers · Zoom · Focus) never collide with bottom bar */
+  .canvas-studio-controls {
+    top: 6px;
+    right: 6px;
+    bottom: auto;
+    padding: 3px 4px;
+    gap: 1px;
+  }
+
+  .canvas-ctrl-btn {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 6px;
+  }
+
+  .canvas-ctrl-zoom-label {
+    min-width: 38px;
+    height: 32px;
+    font-size: 11px;
+  }
+
+  .layers-drawer {
+    top: 46px;
+    right: 6px;
+    bottom: auto;
+    width: min(264px, calc(100vw - 16px));
+    max-height: min(320px, 52dvh);
+  }
+
+  /* 5-Button Mobile Dock including Pinterest — fits 100% cleanly inside 390px with 0 overflow */
+  .floating-dock {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 12px);
+    max-width: 440px;
+    padding: 5px;
+    gap: 3px;
+    justify-content: space-between;
+    overflow-x: visible;
+  }
+
+  .dock-divider {
+    display: none;
+  }
+
+  .dock-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+    height: 46px;
+    padding: 4px 2px;
+    font-size: 10.5px;
+    justify-content: center;
+    border-radius: var(--radius-md);
+  }
+
+  .dock-self-btn {
+    flex: 1.15 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+    height: 46px;
+    padding: 4px 4px;
+    font-size: 10.5px;
+    justify-content: center;
+    border-radius: var(--radius-md);
+  }
+
+  .dock-pinterest-btn .pinterest-dot {
+    width: 11px;
+    height: 11px;
+    margin-bottom: 1px;
+  }
+
+  .floating-dock .label-full {
+    display: none;
+  }
+
+  .floating-dock .label-short {
+    display: inline;
+  }
+}
+
+

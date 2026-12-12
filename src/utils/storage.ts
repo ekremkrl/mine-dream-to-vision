@@ -257,6 +257,13 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
         ? (r.borderStyle as BorderStyle)
         : 'none',
     shadow: r.shadow !== false,
+    opacity:
+      r.opacity !== undefined
+        ? (() => {
+            const v = +finiteNum(r.opacity, 1, 0.15, 1).toFixed(2);
+            return v >= 0.995 ? undefined : v;
+          })()
+        : undefined,
     locked: Boolean(r.locked),
     isSticker,
     stickerId,

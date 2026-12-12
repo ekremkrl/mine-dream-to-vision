@@ -97,6 +97,7 @@ interface HistorySnapshot {
   items: BoardItem[];
   ratioId: BoardRatioId;
   themeId?: BoardThemeId;
+  customBgImage?: string;
   personalMantra?: string;
   sealedAt?: string;
 }
@@ -109,7 +110,12 @@ interface EditorState {
 
 type EditorAction =
   | { type: 'HYDRATE'; workspace: WorkspaceState }
-  | { type: 'UPDATE_BOARD'; updater: (prev: BoardState) => BoardState; recordHistory?: boolean }
+  | {
+      type: 'UPDATE_BOARD';
+      updater: (prev: BoardState) => BoardState;
+      recordHistory?: boolean;
+      historyBaselineItems?: BoardItem[];
+    }
   | { type: 'MAP_BOARDS'; mapper: (board: BoardState) => BoardState }
   | { type: 'UNDO' }
   | { type: 'REDO' }
@@ -210,9 +216,10 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       };
       if (action.recordHistory) {
         const snap: HistorySnapshot = {
-          items: current.items,
+          items: action.historyBaselineItems ?? current.items,
           ratioId: current.ratioId,
           themeId: current.themeId,
+          customBgImage: current.customBgImage,
           personalMantra: current.personalMantra,
           sealedAt: current.sealedAt,
         };
@@ -253,6 +260,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         items: current.items,
         ratioId: current.ratioId,
         themeId: current.themeId,
+        customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
       };
@@ -261,6 +269,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         items: previous.items,
         ratioId: previous.ratioId,
         themeId: previous.themeId ?? current.themeId,
+        customBgImage: previous.customBgImage,
         personalMantra: previous.personalMantra,
         sealedAt: previous.sealedAt,
         updatedAt: new Date().toISOString(),
@@ -283,6 +292,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         items: current.items,
         ratioId: current.ratioId,
         themeId: current.themeId,
+        customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
       };
@@ -291,6 +301,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         items: nextSnap.items,
         ratioId: nextSnap.ratioId,
         themeId: nextSnap.themeId ?? current.themeId,
+        customBgImage: nextSnap.customBgImage,
         personalMantra: nextSnap.personalMantra,
         sealedAt: nextSnap.sealedAt,
         updatedAt: new Date().toISOString(),
@@ -367,7 +378,7 @@ function detectInitialLang(): Language {
 }
 
 function detectInitialRatio(): BoardRatioId {
-  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
     return 'phone';
   }
   return 'desktop';
@@ -426,6 +437,7 @@ export function App() {
   const [hydrated, setHydrated] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [focusMode, setFocusMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [warpMode, setWarpMode] = useState(false);
@@ -511,8 +523,12 @@ export function App() {
   const hasSelfPortrait = state.items.some((i) => i.isSelfPortrait);
 
   const updateActiveBoard = useCallback(
-    (updater: (prev: BoardState) => BoardState, recordHistory = false) => {
-      dispatch({ type: 'UPDATE_BOARD', updater, recordHistory });
+    (
+      updater: (prev: BoardState) => BoardState,
+      recordHistory = false,
+      historyBaselineItems?: BoardItem[]
+    ) => {
+      dispatch({ type: 'UPDATE_BOARD', updater, recordHistory, historyBaselineItems });
     },
     []
   );
@@ -967,6 +983,77 @@ export function App() {
     [state.ratioId, state.items, state.soundEnabled, commitItems, triggerToast, lang]
   );
 
+  const handleNudgeSelected = useCallback(
+    (dx: number, dy: number) => {
+      if (!selectedItem || selectedItem.locked) return;
+      handleUpdateItem(
+        selectedItem.id,
+        { x: Math.round(selectedItem.x + dx), y: Math.round(selectedItem.y + dy) },
+        true
+      );
+    },
+    [selectedItem, handleUpdateItem]
+  );
+
+  const handleLiveOpacityChange = useCallback(
+    (opacity: number) => {
+      if (!selectedItem || selectedItem.locked) return;
+      const clamped = Math.max(0.15, Math.min(1, +opacity.toFixed(2)));
+      handleUpdateItem(selectedItem.id, { opacity: clamped >= 0.995 ? undefined : clamped }, false);
+    },
+    [selectedItem, handleUpdateItem]
+  );
+
+  const handleCommitOpacity = useCallback(
+    (nextOpacity: number, startOpacity?: number) => {
+      if (!selectedItem || selectedItem.locked) return;
+      const targetId = selectedItem.id;
+      const clamped = Math.max(0.15, Math.min(1, +nextOpacity.toFixed(2)));
+      const normalized = clamped >= 0.995 ? undefined : clamped;
+      const startNorm =
+        startOpacity !== undefined
+          ? Math.max(0.15, Math.min(1, +startOpacity.toFixed(2)))
+          : selectedItem.opacity ?? 1;
+
+      if (Math.abs(clamped - startNorm) < 0.005) {
+        handleUpdateItem(targetId, { opacity: normalized }, false);
+        return;
+      }
+
+      const baselineOpacity = startNorm >= 0.995 ? undefined : startNorm;
+      const baselineItems = state.items.map((it) =>
+        it.id === targetId ? { ...it, opacity: baselineOpacity } : it
+      );
+
+      updateActiveBoard(
+        (prev) => ({
+          ...prev,
+          items: prev.items.map((it) =>
+            it.id === targetId && !it.locked ? { ...it, opacity: normalized } : it
+          ),
+        }),
+        true,
+        baselineItems
+      );
+    },
+    [selectedItem, state.items, handleUpdateItem, updateActiveBoard]
+  );
+
+  const handleSetSelectedAsBackground = useCallback(() => {
+    if (!selectedItem || selectedItem.type !== 'image' || selectedItem.isSticker || selectedItem.locked) {
+      return;
+    }
+    const bgSrc = selectedItem.originalSrc || selectedItem.src;
+    if (!bgSrc) return;
+    updateActiveBoard((prev) => ({ ...prev, customBgImage: bgSrc }), true);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? 'Fotoğraf pano arka planı yapıldı! ✨'
+        : 'Photo set as board background! ✨'
+    );
+  }, [selectedItem, state.soundEnabled, updateActiveBoard, triggerToast, lang]);
+
   const anyModalOpen =
     showGallery ||
     showBoardsModal ||
@@ -990,6 +1077,7 @@ export function App() {
     handleRedo,
     handleDuplicateSelected,
     handleDeleteSelected,
+    handleNudgeSelected,
     addUploadedFiles,
     handleAddCustomUrlRef: handleAddCustomUrl,
     triggerToast,
@@ -1005,6 +1093,7 @@ export function App() {
       handleRedo,
       handleDuplicateSelected,
       handleDeleteSelected,
+      handleNudgeSelected,
       addUploadedFiles,
       handleAddCustomUrlRef: handleAddCustomUrl,
       triggerToast,
@@ -1019,6 +1108,7 @@ export function App() {
     handleRedo,
     handleDuplicateSelected,
     handleDeleteSelected,
+    handleNudgeSelected,
     addUploadedFiles,
     handleAddCustomUrl,
     triggerToast,
@@ -1029,6 +1119,7 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const h = shortcutHandlersRef.current;
       if (e.key === 'Escape') {
+        setFocusMode(false);
         setWarpMode(false);
         setFlippedId(null);
         setSelectedId(null);
@@ -1067,6 +1158,17 @@ export function App() {
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && h.selectedId && h.activeTab === 'studio') {
         e.preventDefault();
         h.handleDeleteSelected();
+      } else if (
+        h.selectedId &&
+        h.activeTab === 'studio' &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 12 : 4;
+        if (e.key === 'ArrowLeft') h.handleNudgeSelected(-step, 0);
+        else if (e.key === 'ArrowRight') h.handleNudgeSelected(step, 0);
+        else if (e.key === 'ArrowUp') h.handleNudgeSelected(0, -step);
+        else if (e.key === 'ArrowDown') h.handleNudgeSelected(0, step);
       }
     };
 
@@ -1376,22 +1478,30 @@ export function App() {
   };
 
   // Normalized sequential 1..N layer swap (fixes 0-lock and zIndex collision bugs)
+  const handleMoveItemLayer = useCallback(
+    (targetId: string, dir: 'up' | 'down') => {
+      const target = state.items.find((i) => i.id === targetId);
+      if (!target || target.locked) return;
+      commitItems((prev) => {
+        const ordered = [...prev].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
+        const idx = ordered.findIndex((i) => i.id === targetId);
+        if (idx === -1) return prev;
+        const swapIdx = dir === 'up' ? idx + 1 : idx - 1;
+        if (swapIdx < 0 || swapIdx >= ordered.length) return prev;
+        const temp = ordered[idx];
+        ordered[idx] = ordered[swapIdx];
+        ordered[swapIdx] = temp;
+        const zMap = new Map<string, number>();
+        ordered.forEach((it, index) => zMap.set(it.id, index + 1));
+        return prev.map((it) => ({ ...it, zIndex: zMap.get(it.id) ?? it.zIndex }));
+      }, true);
+    },
+    [state.items, commitItems]
+  );
+
   const handleMoveLayer = (dir: 'up' | 'down') => {
     if (!selectedItem || selectedItem.locked) return;
-    const targetId = selectedItem.id;
-    commitItems((prev) => {
-      const ordered = [...prev].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
-      const idx = ordered.findIndex((i) => i.id === targetId);
-      if (idx === -1) return prev;
-      const swapIdx = dir === 'up' ? idx + 1 : idx - 1;
-      if (swapIdx < 0 || swapIdx >= ordered.length) return prev;
-      const temp = ordered[idx];
-      ordered[idx] = ordered[swapIdx];
-      ordered[swapIdx] = temp;
-      const zMap = new Map<string, number>();
-      ordered.forEach((it, index) => zMap.set(it.id, index + 1));
-      return prev.map((it) => ({ ...it, zIndex: zMap.get(it.id) ?? it.zIndex }));
-    }, true);
+    handleMoveItemLayer(selectedItem.id, dir);
   };
 
   const handleSaveGoalNote = (patch: Partial<BoardItem>) => {
@@ -1758,7 +1868,7 @@ export function App() {
   );
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${focusMode && activeTab === 'studio' ? 'studio-focus-mode' : ''}`}>
       <TopBar
         lang={lang}
         onLangChange={(nextLang) => {
@@ -1776,6 +1886,7 @@ export function App() {
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
+          if (tab !== 'studio') setFocusMode(false);
           setWarpMode(false);
           setFlippedId(null);
         }}
@@ -1846,8 +1957,11 @@ export function App() {
             selectedId={selectedId}
             flippedId={flippedId}
             warpMode={warpMode}
+            focusMode={focusMode}
             captionFocusId={captionFocusId}
             onCaptionFocusHandled={() => setCaptionFocusId(null)}
+            onToggleFocusMode={() => setFocusMode((v) => !v)}
+            onMoveItemLayer={handleMoveItemLayer}
             onSelect={(id) => {
               setSelectedId(id);
               if (id !== selectedId) {
@@ -1889,6 +2003,11 @@ export function App() {
             flippedId={flippedId}
             warpMode={warpMode}
             hasSelfPortrait={hasSelfPortrait}
+            onDeselect={() => {
+              setSelectedId(null);
+              setFlippedId(null);
+              setWarpMode(false);
+            }}
             onToggleWarp={() => {
               if (selectedItem?.locked) return;
               setFlippedId(null);
@@ -1928,6 +2047,10 @@ export function App() {
               if (selectedItem.locked && patch.locked === undefined) return;
               handleUpdateItem(selectedItem.id, patch, true);
             }}
+            onLiveOpacityChange={handleLiveOpacityChange}
+            onCommitOpacity={handleCommitOpacity}
+            onNudgeSelected={handleNudgeSelected}
+            onSetAsBackground={handleSetSelectedAsBackground}
             onMoveLayer={handleMoveLayer}
             onDeleteSelected={handleDeleteSelected}
             onUploadClick={() => fileInputRef.current?.click()}
@@ -2168,6 +2291,7 @@ export function App() {
             onClose={() => setShowGuide(false)}
             onNavigateTab={(tab) => {
               setActiveTab(tab);
+              if (tab !== 'studio') setFocusMode(false);
               setWarpMode(false);
               setFlippedId(null);
             }}

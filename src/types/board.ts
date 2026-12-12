@@ -71,6 +71,8 @@ export interface BoardItem {
   tapeColor?: TapeColorId;
   borderStyle: BorderStyle;
   shadow: boolean;
+  /** Optional editorial transparency (0.15..1, defaults to 1) */
+  opacity?: number;
   locked?: boolean;
   isSticker?: boolean;
   /** Editorial sticker catalog ID so bilingual SVG stickers localize on TR <-> EN switch */

@@ -1,5 +1,23 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Award, Camera, ImageOff, ImagePlus, Lock, RotateCw, Sparkles, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Award,
+  Camera,
+  ImageOff,
+  ImagePlus,
+  Layers,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  RotateCw,
+  Sparkles,
+  Type,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   BOARD_RATIOS,
   getBoardPeriodLabel,
@@ -187,6 +205,9 @@ interface BoardCanvasProps {
   onApplyTemplate?: (templateId: BoardTemplateId) => void;
   onOpenPinterest?: () => void;
   onOpenGuide: () => void;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
+  onMoveItemLayer?: (id: string, dir: 'up' | 'down') => void;
 }
 
 export const BoardCanvas: React.FC<BoardCanvasProps> = ({
@@ -208,6 +229,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onApplyTemplate,
   onOpenPinterest,
   onOpenGuide,
+  focusMode = false,
+  onToggleFocusMode,
+  onMoveItemLayer,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -216,6 +240,37 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const activeTouchLocksRef = useRef<Set<() => void>>(new Set());
   const [scale, setScale] = useState(1);
   const scaleRef = useRef(1);
+  // Canva-style Canvas Pinch-to-Zoom & Pan (1.0x .. 2.6x) + Layers Mini-Drawer
+  const [viewTransform, setViewTransform] = useState<{
+    ratioId: BoardState['ratioId'];
+    zoom: number;
+    pan: { x: number; y: number };
+  }>({ ratioId: state.ratioId, zoom: 1, pan: { x: 0, y: 0 } });
+  const isActiveRatioView = viewTransform.ratioId === state.ratioId;
+  const viewZoom = isActiveRatioView ? viewTransform.zoom : 1;
+  const viewPanX = isActiveRatioView ? viewTransform.pan.x : 0;
+  const viewPanY = isActiveRatioView ? viewTransform.pan.y : 0;
+  const viewPan = { x: viewPanX, y: viewPanY };
+  const viewZoomRef = useRef(1);
+  const viewPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [showLayers, setShowLayers] = useState(false);
+  const vpPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const vpPinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    startMidX: number;
+    startMidY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
+  const vpPanDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  } | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   // Maps item.id -> failed src string so updating item.src automatically clears broken state
   const [brokenImgSrcs, setBrokenImgSrcs] = useState<Record<string, string>>({});
@@ -306,7 +361,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           target.tagName === 'TEXTAREA' ||
           target.closest('.mobile-flip-sheet') ||
           target.closest('.flip-card-back') ||
-          target.closest('.empty-board-card'))
+          target.closest('.empty-board-card') ||
+          target.closest('.layers-drawer'))
       ) {
         return;
       }
@@ -317,6 +373,161 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       vp.removeEventListener('touchmove', preventCanvasTouchScroll);
     };
   }, []);
+
+  const clampViewPan = useCallback(
+    (px: number, py: number, z: number) => {
+      if (z <= 1.01) return { x: 0, y: 0 };
+      const baseW = dims.width * scaleRef.current;
+      const baseH = dims.height * scaleRef.current;
+      const maxX = Math.max(80, (baseW * (z - 1)) / 2 + 80);
+      const maxY = Math.max(80, (baseH * (z - 1)) / 2 + 80);
+      return {
+        x: Math.round(Math.max(-maxX, Math.min(maxX, px))),
+        y: Math.round(Math.max(-maxY, Math.min(maxY, py))),
+      };
+    },
+    [dims.width, dims.height]
+  );
+
+  const applyViewZoom = useCallback(
+    (nextZoomRaw: number, nextPan?: { x: number; y: number }) => {
+      const z = +Math.max(1, Math.min(2.6, nextZoomRaw)).toFixed(3);
+      const p = nextPan
+        ? clampViewPan(nextPan.x, nextPan.y, z)
+        : clampViewPan(viewPanRef.current.x, viewPanRef.current.y, z);
+      viewZoomRef.current = z;
+      viewPanRef.current = p;
+      setViewTransform({ ratioId: state.ratioId, zoom: z, pan: p });
+    },
+    [clampViewPan, state.ratioId]
+  );
+
+  const resetViewTransform = useCallback(() => {
+    viewZoomRef.current = 1;
+    viewPanRef.current = { x: 0, y: 0 };
+    setViewTransform({ ratioId: state.ratioId, zoom: 1, pan: { x: 0, y: 0 } });
+  }, [state.ratioId]);
+
+  useEffect(() => {
+    viewZoomRef.current = viewZoom;
+    viewPanRef.current = { x: viewPanX, y: viewPanY };
+  }, [viewZoom, viewPanX, viewPanY]);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const onWheel = (ev: WheelEvent) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      const factor = ev.deltaY < 0 ? 1.12 : 0.89;
+      applyViewZoom(viewZoomRef.current * factor);
+    };
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    return () => vp.removeEventListener('wheel', onWheel);
+  }, [applyViewZoom]);
+
+  const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.closest('.board-item') ||
+        target.closest('.canvas-studio-controls') ||
+        target.closest('.layers-drawer') ||
+        target.closest('.empty-board-card') ||
+        target.closest('.mobile-flip-sheet'))
+    ) {
+      return;
+    }
+
+    vpPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (vpPointersRef.current.size === 2) {
+      vpPanDragRef.current = null;
+      const pts = Array.from(vpPointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      vpPinchRef.current = {
+        startDist: Math.max(20, dist),
+        startZoom: viewZoomRef.current,
+        startMidX: (pts[0].x + pts[1].x) / 2,
+        startMidY: (pts[0].y + pts[1].y) / 2,
+        startPanX: viewPanRef.current.x,
+        startPanY: viewPanRef.current.y,
+      };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors
+      }
+      return;
+    }
+
+    if (vpPointersRef.current.size === 1) {
+      if (viewZoomRef.current > 1.02) {
+        vpPanDragRef.current = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          startPanX: viewPanRef.current.x,
+          startPanY: viewPanRef.current.y,
+          moved: false,
+        };
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture errors
+        }
+      } else {
+        onSelect(null);
+        onToggleFlipCard(null);
+      }
+    }
+  };
+
+  const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!vpPointersRef.current.has(e.pointerId)) return;
+    vpPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (vpPinchRef.current && vpPointersRef.current.size >= 2) {
+      const pts = Array.from(vpPointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const nextZ = vpPinchRef.current.startZoom * (dist / vpPinchRef.current.startDist);
+      const nextPan = {
+        x: vpPinchRef.current.startPanX + (midX - vpPinchRef.current.startMidX),
+        y: vpPinchRef.current.startPanY + (midY - vpPinchRef.current.startMidY),
+      };
+      applyViewZoom(nextZ, nextPan);
+      return;
+    }
+
+    const pan = vpPanDragRef.current;
+    if (pan && pan.pointerId === e.pointerId) {
+      const dx = e.clientX - pan.startX;
+      const dy = e.clientY - pan.startY;
+      if (Math.hypot(dx, dy) > 5) pan.moved = true;
+      if (pan.moved) {
+        const clamped = clampViewPan(pan.startPanX + dx, pan.startPanY + dy, viewZoomRef.current);
+        viewPanRef.current = clamped;
+        setViewTransform({ ratioId: state.ratioId, zoom: viewZoomRef.current, pan: clamped });
+      }
+    }
+  };
+
+  const handleViewportPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    vpPointersRef.current.delete(e.pointerId);
+    if (vpPointersRef.current.size < 2) {
+      vpPinchRef.current = null;
+    }
+    const pan = vpPanDragRef.current;
+    if (pan && pan.pointerId === e.pointerId) {
+      if (!pan.moved) {
+        onSelect(null);
+        onToggleFlipCard(null);
+      }
+      vpPanDragRef.current = null;
+    }
+  };
 
   const acquireTouchScrollLock = () => {
     const blockTouchMove = (ev: TouchEvent) => {
@@ -384,8 +595,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
     const recalc = () => {
       const rect = el.getBoundingClientRect();
-      const padX = 16;
-      const padY = 16;
+      const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+      const padX = isNarrow ? 6 : 16;
+      const padY = isNarrow ? 6 : 16;
       const availW = Math.max(240, rect.width - padX);
       const availH = Math.max(240, rect.height - padY);
       const nextScale = Math.min(availW / dims.width, availH / dims.height, 1.05);
@@ -400,7 +612,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   }, [dims.width, dims.height]);
 
   const toBoardDelta = (dxScreen: number, dyScreen: number) => {
-    const s = Math.max(0.1, scaleRef.current);
+    const s = Math.max(0.1, scaleRef.current * viewZoomRef.current);
     return {
       dx: dxScreen / s,
       dy: dyScreen / s,
@@ -1033,21 +1245,24 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   return (
     <div
       ref={viewportRef}
-      className="studio-viewport"
-      onPointerDown={() => {
-        onSelect(null);
-        onToggleFlipCard(null);
-      }}
+      className={`studio-viewport ${viewZoom > 1.02 ? 'is-zoomed' : ''}`}
+      onPointerDown={handleViewportPointerDown}
+      onPointerMove={handleViewportPointerMove}
+      onPointerUp={handleViewportPointerEnd}
+      onPointerCancel={handleViewportPointerEnd}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       <div
+        className="studio-stage-pan-layer"
         style={{
           width: dims.width * scale,
           height: dims.height * scale,
           position: 'relative',
           flexShrink: 0,
+          transform: `translate(${viewPan.x}px, ${viewPan.y}px) scale(${viewZoom})`,
+          transformOrigin: 'center center',
         }}
       >
         <div
@@ -1062,15 +1277,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               transformOrigin: 'top left',
               color: theme.inkColor,
               backgroundColor: state.customBgColor || undefined,
-              '--board-scale': scale,
+              '--board-scale': scale * viewZoom,
             } as React.CSSProperties
           }
-          onPointerDown={(e) => {
-            if (e.target === e.currentTarget) {
-              onSelect(null);
-              onToggleFlipCard(null);
-            }
-          }}
         >
           {/* Optional Custom Wallpaper Background Photo */}
           {state.customBgImage && (
@@ -1267,7 +1476,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   <div className={`flip-card-scene ${isFlipped ? 'is-flipped' : ''}`}>
                     <div className="flip-card-inner">
                       {/* Front Face */}
-                      <div className={`flip-card-front ${frameClass} ${effectClass}`}>
+                      <div
+                        className={`flip-card-front ${frameClass} ${effectClass}`}
+                        style={{ opacity: item.opacity ?? 1 }}
+                      >
                         {isBrokenImg ? (
                           <div className="broken-img-placeholder">
                             <ImageOff size={22} strokeWidth={1.6} />
@@ -1461,6 +1673,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     style={{
                       width: '100%',
                       height: '100%',
+                      opacity: item.opacity ?? 1,
                       padding: '12px 18px',
                       display: 'flex',
                       alignItems: 'center',
@@ -1772,6 +1985,181 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Canva-style Floating Viewport Controls: Layers, Zoom (- / 100% / +) & Focus Expand */}
+      {state.items.length > 0 && (
+        <div
+          id="canvas-studio-controls"
+          className="canvas-studio-controls"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button
+            id="btn-layers-toggle"
+            type="button"
+            className={`canvas-ctrl-btn ${showLayers ? 'active' : ''}`}
+            onClick={() => setShowLayers((v) => !v)}
+            title={lang === 'tr' ? 'Katmanlar (Alttaki öğeyi seç)' : 'Layers (Select any item)'}
+            aria-label={lang === 'tr' ? 'Katmanlar' : 'Layers'}
+          >
+            <Layers size={14} strokeWidth={1.9} />
+            <span className="canvas-ctrl-count">{state.items.length}</span>
+          </button>
+
+          <span className="canvas-ctrl-sep" aria-hidden="true" />
+
+          <button
+            id="btn-zoom-out"
+            type="button"
+            className="canvas-ctrl-btn"
+            disabled={viewZoom <= 1.01}
+            onClick={() => applyViewZoom(viewZoomRef.current - 0.3)}
+            title={lang === 'tr' ? 'Uzaklaştır' : 'Zoom Out'}
+            aria-label={lang === 'tr' ? 'Uzaklaştır' : 'Zoom Out'}
+          >
+            <Minus size={13} strokeWidth={2.1} />
+          </button>
+
+          <button
+            id="btn-zoom-reset"
+            type="button"
+            className={`canvas-ctrl-zoom-label ${viewZoom > 1.02 ? 'is-active' : ''}`}
+            onClick={resetViewTransform}
+            title={lang === 'tr' ? 'Panoyu Ekrana Sığdır' : 'Fit Board to Screen'}
+          >
+            {Math.round(viewZoom * 100)}%
+          </button>
+
+          <button
+            id="btn-zoom-in"
+            type="button"
+            className="canvas-ctrl-btn"
+            disabled={viewZoom >= 2.55}
+            onClick={() => applyViewZoom(viewZoomRef.current + 0.35)}
+            title={lang === 'tr' ? 'Yakınlaştır' : 'Zoom In'}
+            aria-label={lang === 'tr' ? 'Yakınlaştır' : 'Zoom In'}
+          >
+            <Plus size={13} strokeWidth={2.1} />
+          </button>
+
+          {onToggleFocusMode && (
+            <>
+              <span className="canvas-ctrl-sep" aria-hidden="true" />
+              <button
+                id="btn-studio-focus"
+                type="button"
+                className={`canvas-ctrl-btn ${focusMode ? 'active' : ''}`}
+                onClick={onToggleFocusMode}
+                title={
+                  focusMode
+                    ? lang === 'tr'
+                      ? 'Üst Çubuğu Göster (Esc)'
+                      : 'Exit Focus Mode (Esc)'
+                    : lang === 'tr'
+                    ? 'Odak Modu (Panoyu Büyüt)'
+                    : 'Focus Mode (Expand Canvas)'
+                }
+                aria-label={lang === 'tr' ? 'Odak Modu' : 'Focus Mode'}
+              >
+                {focusMode ? <Minimize2 size={14} strokeWidth={2} /> : <Maximize2 size={14} strokeWidth={1.9} />}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Canva-Style Layers Mini-Drawer — 1-tap select & reorder buried photos */}
+      {showLayers && state.items.length > 0 && (
+        <aside
+          id="layers-drawer-panel"
+          className="layers-drawer"
+          aria-label={lang === 'tr' ? 'Pano Katmanları' : 'Board Layers'}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="layers-drawer-head">
+            <strong>
+              {lang === 'tr' ? `Katmanlar (${state.items.length})` : `Layers (${state.items.length})`}
+            </strong>
+            <button
+              id="btn-close-layers"
+              type="button"
+              className="icon-btn"
+              onClick={() => setShowLayers(false)}
+              aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="layers-drawer-list">
+            {[...sortedItems].reverse().map((it, revIdx) => {
+              const active = selectedId === it.id;
+              const isTop = revIdx === 0;
+              const isBottom = revIdx === sortedItems.length - 1;
+              const label =
+                it.type === 'text'
+                  ? (it.text || '').trim().slice(0, 28) || (lang === 'tr' ? 'Metin Notu' : 'Text Note')
+                  : it.goalTitle?.trim() ||
+                    it.caption?.trim() ||
+                    (it.isSelfPortrait
+                      ? t(lang, 'selfBadge')
+                      : it.isSticker
+                      ? lang === 'tr'
+                        ? 'Sticker'
+                        : 'Sticker'
+                      : `${lang === 'tr' ? 'Fotoğraf' : 'Photo'} #${sortedItems.length - revIdx}`);
+
+              return (
+                <div
+                  key={it.id}
+                  className={`layer-row ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    onSelect(it.id);
+                    onToggleFlipCard(null);
+                  }}
+                >
+                  <div className="layer-row-thumb">
+                    {it.type === 'image' && it.src ? (
+                      <img src={it.src} alt="" />
+                    ) : (
+                      <Type size={14} strokeWidth={1.9} />
+                    )}
+                  </div>
+                  <div className="layer-row-info">
+                    <span className="layer-row-title">{label}</span>
+                    <span className="layer-row-sub">
+                      {it.locked ? (lang === 'tr' ? 'Kilitli · ' : 'Locked · ') : ''}
+                      {Math.round((it.opacity ?? 1) * 100)}%
+                    </span>
+                  </div>
+                  {onMoveItemLayer && !it.locked && (
+                    <div className="layer-row-actions" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="layer-order-btn"
+                        disabled={isTop}
+                        onClick={() => onMoveItemLayer(it.id, 'up')}
+                        title={t(lang, 'bringForward')}
+                        aria-label={t(lang, 'bringForward')}
+                      >
+                        <ArrowUp size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="layer-order-btn"
+                        disabled={isBottom}
+                        onClick={() => onMoveItemLayer(it.id, 'down')}
+                        title={t(lang, 'sendBackward')}
+                        aria-label={t(lang, 'sendBackward')}
+                      >
+                        <ArrowDown size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </aside>
       )}
     </div>
   );
