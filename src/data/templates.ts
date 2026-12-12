@@ -173,7 +173,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'b',
-        source: { kind: 'pexels', pexelsId: 34334377 },
+        source: { kind: 'pexels', pexelsId: 36177121 },
         rotation: -1.6,
         decoration: 'pin',
         borderStyle: 'polaroid',

@@ -229,7 +229,7 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(8769384, 'Güneşli Şehirde Enerjik Koşu', 'Sunny City Morning Run', 'koşu şehir sağlık aktif yaşam cardio', 'wellness', 'wellness', 6),
   pexels(38055044, 'Güç Antrenmanı & Disiplin', 'Strength Training & Focus', 'spor salonu gym ağırlık kas güç fitness dumbbell', 'wellness', 'wellness', 2),
   pexels(17092544, 'Minimalist Ağırlık & Form Hedefi', 'Minimalist Gym Strength Aesthetic', 'gym dambıl spor güç fitness estetik workout', 'wellness', 'wellness', 1),
-  pexels(34334377, 'Matcha Latte & Sakin Sabah Tepsisi', 'Matcha Latte Morning Self-Care Tray', 'matcha kahvaltı sağlıklı beslenme sabah ritüeli', 'wellness', 'wellness', 2),
+  pexels(312418, 'Sabah Kahvesi & Sakin Ritüel', 'Morning Latte & Slow Self-Care Ritual', 'kahve latte kahvaltı sağlıklı beslenme sabah ritüeli', 'wellness', 'wellness', 2),
   pexels(36177121, 'Sağlıklı Kahvaltı & Temiz Beslenme', 'Healthy Breakfast & Matcha Tea', 'kahvaltı salata sağlıklı yemek diyet clean eating', 'wellness', 'wellness', 3),
   pexels(33675674, 'Avokado Tost & Yeşil Enerji', 'Avocado Toast & Matcha Latte', 'avokado tost sağlıklı beslenme brunch', 'wellness', 'wellness', 4),
   pexels(6724446, 'Gua Sha, Mum & Akşam Bakım Ritüeli', 'Jade Roller, Candle & Skincare Ritual', 'cilt bakımı spa gua sha mum huzur skincare', 'wellness', 'wellness', 1),
