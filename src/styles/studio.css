@@ -1,0 +1,696 @@
+/* ==========================================================================
+   Studio Workspace & Interactive Board Canvas
+   ========================================================================== */
+
+.studio-main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 66px 24px 96px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.studio-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.board-stage-frame {
+  position: relative;
+  border-radius: 6px;
+  box-shadow: var(--shadow-board);
+  overflow: hidden;
+  transition: background-color var(--transition-smooth), box-shadow var(--transition-smooth);
+  touch-action: none;
+}
+
+/* Tactile Surface Textures for the 5 Themes */
+.board-texture-paper {
+  background-color: #f7f5f0;
+  background-image:
+    radial-gradient(rgba(60, 52, 42, 0.045) 1px, transparent 0),
+    linear-gradient(145deg, #f9f7f2 0%, #efece4 100%);
+  background-size: 22px 22px, 100% 100%;
+}
+
+.board-texture-kraft {
+  background-color: #efe6d8;
+  background-image:
+    radial-gradient(rgba(110, 82, 54, 0.09) 1px, transparent 0),
+    radial-gradient(rgba(160, 128, 92, 0.07) 1px, transparent 0),
+    linear-gradient(150deg, #f2e9db 0%, #e4d7c3 100%);
+  background-size: 18px 18px, 29px 29px, 100% 100%;
+  background-position: 0 0, 9px 11px, 0 0;
+}
+
+.board-texture-cork {
+  background-color: #c8a57e;
+  background-image:
+    radial-gradient(rgba(82, 54, 28, 0.16) 1.2px, transparent 0),
+    radial-gradient(rgba(255, 240, 214, 0.16) 1px, transparent 0),
+    linear-gradient(135deg, #cea982 0%, #b58f67 100%);
+  background-size: 13px 13px, 19px 19px, 100% 100%;
+  background-position: 0 0, 6px 8px, 0 0;
+}
+
+.board-texture-linen {
+  background-color: #e6eae4;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(64, 82, 66, 0.035) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(90deg, rgba(64, 82, 66, 0.035) 0 1px, transparent 1px 7px),
+    linear-gradient(160deg, #eaeee8 0%, #d8dfd5 100%);
+}
+
+.board-texture-starlight {
+  background-color: #161920;
+  background-image:
+    radial-gradient(rgba(243, 232, 206, 0.36) 1px, transparent 0),
+    radial-gradient(rgba(243, 232, 206, 0.18) 1px, transparent 0),
+    linear-gradient(155deg, #171b23 0%, #11141a 100%);
+  background-size: 94px 94px, 53px 53px, 100% 100%;
+  background-position: 12px 18px, 34px 9px, 0 0;
+}
+
+.board-texture-dotgrid {
+  background-color: #fbf7ea;
+  background-image:
+    radial-gradient(rgba(98, 86, 68, 0.24) 1.1px, transparent 0),
+    linear-gradient(155deg, #fcf8ec 0%, #f3ecd8 100%);
+  background-size: 24px 24px, 100% 100%;
+}
+
+.board-texture-blush {
+  background-color: #f6eae7;
+  background-image:
+    radial-gradient(rgba(148, 98, 92, 0.065) 1px, transparent 0),
+    linear-gradient(150deg, #f8eeeb 0%, #ecd9d4 100%);
+  background-size: 20px 20px, 100% 100%;
+}
+
+.board-texture-stone {
+  background-color: #e7e2d9;
+  background-image:
+    radial-gradient(rgba(105, 96, 84, 0.09) 1.2px, transparent 0),
+    repeating-linear-gradient(12deg, rgba(255, 252, 244, 0.09) 0 2px, transparent 2px 14px),
+    linear-gradient(145deg, #ebe6dd 0%, #d8d1c4 100%);
+  background-size: 17px 17px, 100% 100%, 100% 100%;
+}
+
+.board-texture-mist {
+  background-color: #e5ecf0;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(52, 74, 92, 0.032) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, rgba(52, 74, 92, 0.032) 0 1px, transparent 1px 8px),
+    linear-gradient(155deg, #ebf1f5 0%, #d4e0e7 100%);
+}
+
+.board-texture-velvet {
+  background-color: #2b221d;
+  background-image:
+    radial-gradient(circle at 50% 34%, rgba(255, 240, 218, 0.08), transparent 62%),
+    radial-gradient(rgba(255, 245, 232, 0.04) 1px, transparent 0),
+    linear-gradient(150deg, #2f2520 0%, #1d1613 100%);
+  background-size: 100% 100%, 22px 22px, 100% 100%;
+}
+
+.board-texture-matcha {
+  background-color: #202d24;
+  background-image:
+    radial-gradient(circle at 50% 35%, rgba(232, 244, 232, 0.07), transparent 62%),
+    radial-gradient(rgba(235, 245, 235, 0.035) 1px, transparent 0),
+    linear-gradient(155deg, #243329 0%, #17211a 100%);
+  background-size: 100% 100%, 24px 24px, 100% 100%;
+}
+
+.board-texture-wine {
+  background-color: #3a1d24;
+  background-image:
+    radial-gradient(circle at 50% 35%, rgba(255, 232, 236, 0.08), transparent 62%),
+    radial-gradient(rgba(255, 238, 240, 0.04) 1px, transparent 0),
+    linear-gradient(155deg, #412129 0%, #271217 100%);
+  background-size: 100% 100%, 22px 22px, 100% 100%;
+}
+
+.board-custom-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Lock Screen Clock Safe-Zone Guide (9:16 Phone Ratio) */
+.clock-safe-guide {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 68%;
+  padding: 14px 12px;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(120, 115, 108, 0.42);
+  background: rgba(255, 255, 255, 0.18);
+  text-align: center;
+  pointer-events: none;
+  z-index: 999;
+}
+
+.clock-safe-time {
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  opacity: 0.45;
+}
+
+.clock-safe-date {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.48;
+  margin-bottom: 4px;
+}
+
+/* Empty State Overlay positioned at native 1:1 scale inside .studio-viewport */
+.empty-board-prompt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.empty-board-card {
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-width: 440px;
+  padding: 28px 24px;
+  border-radius: var(--radius-lg);
+  background: hsla(40, 33%, 99%, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-md);
+}
+
+.empty-board-title {
+  font-family: var(--font-serif);
+  font-size: clamp(24px, 4.8vw, 32px);
+  line-height: 1.12;
+  margin: 0 0 10px;
+  color: var(--ink-primary);
+  font-weight: 400;
+}
+
+.empty-board-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0 0 20px;
+}
+
+.empty-board-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.empty-board-actions > button {
+  min-height: 44px;
+  padding: 0 18px;
+}
+
+/* Drag & Drop File Overlay */
+.drop-overlay {
+  position: absolute;
+  inset: 12px;
+  border-radius: var(--radius-md);
+  border: 2px dashed var(--ink-primary);
+  background: hsla(40, 33%, 99%, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 15px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Board Items, Tactile Decorations, Selection & 4-Corner Warp Handles
+   ========================================================================== */
+
+.board-item {
+  position: absolute;
+  cursor: grab;
+  transform-origin: center center;
+  touch-action: none;
+}
+
+.board-item:active {
+  cursor: grabbing;
+}
+
+.board-item.selected {
+  outline: 1.5px solid rgba(24, 24, 27, 0.65);
+  outline-offset: 4px;
+}
+
+.board-item.warp-active {
+  outline: 1.5px dashed rgba(125, 103, 76, 0.85);
+  outline-offset: 2px;
+  cursor: default;
+}
+
+.item-frame-minimal {
+  background: #ffffff;
+  color: #1c1b18;
+  padding: 8px;
+  border-radius: 3px;
+}
+
+.item-frame-polaroid {
+  background: #ffffff;
+  color: #1c1b18;
+  padding: 11px 11px 40px;
+  border-radius: 3px;
+}
+
+.item-shadow-on {
+  filter: drop-shadow(0 12px 18px rgba(24, 21, 16, 0.22));
+}
+
+.item-sticker-border {
+  filter:
+    drop-shadow(2px 0 0 #ffffff)
+    drop-shadow(-2px 0 0 #ffffff)
+    drop-shadow(0 2px 0 #ffffff)
+    drop-shadow(0 -2px 0 #ffffff)
+    drop-shadow(0 8px 14px rgba(24, 21, 16, 0.2));
+}
+
+.board-item.is-flipped-item {
+  transition: left 260ms cubic-bezier(0.22, 1, 0.36, 1), top 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.polaroid-caption-input {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 5px;
+  height: 30px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: 17.5px;
+  line-height: 1;
+  color: #2c2823;
+  outline: none;
+  cursor: text;
+  user-select: text;
+  z-index: 8;
+  transition: background var(--transition-fast);
+}
+
+.polaroid-caption-input::placeholder {
+  color: rgba(120, 112, 100, 0.56);
+  font-size: 16px;
+}
+
+.polaroid-caption-input.is-selected:hover,
+.polaroid-caption-input:focus {
+  background: rgba(24, 24, 27, 0.045);
+}
+
+.polaroid-warped-caption-editor {
+  position: absolute;
+  left: 50%;
+  bottom: -36px;
+  transform: translateX(-50%);
+  width: 190px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-hand);
+  font-size: 17px;
+  text-align: center;
+  color: #2c2823;
+  outline: none;
+  user-select: text;
+  z-index: 26;
+}
+
+/* Washi Tape & Push Pin (positioned dynamically via warped corner math) */
+.deco-tape-top {
+  position: absolute;
+  width: 74px;
+  height: 20px;
+  background: rgba(238, 229, 210, 0.78);
+  border: 1px solid rgba(182, 168, 142, 0.35);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.deco-tape-left {
+  position: absolute;
+  width: 56px;
+  height: 16px;
+  background: rgba(238, 229, 210, 0.78);
+  border: 1px solid rgba(182, 168, 142, 0.35);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.deco-tape-right {
+  position: absolute;
+  width: 56px;
+  height: 16px;
+  background: rgba(238, 229, 210, 0.78);
+  border: 1px solid rgba(182, 168, 142, 0.35);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.deco-pin {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e5bc7d, #b58241 65%, #785020);
+  box-shadow: 2px 3px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* Self Portrait Badge & Achieved Stamp */
+.self-portrait-badge {
+  position: absolute;
+  bottom: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: #18181b;
+  color: #faf9f6;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  z-index: 8;
+}
+
+.achieved-stamp-badge {
+  position: absolute;
+  top: 16%;
+  right: 8%;
+  transform: rotate(-12deg);
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 2px solid var(--stamp-red);
+  background: rgba(255, 250, 244, 0.92);
+  color: var(--stamp-red);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  z-index: 9;
+  box-shadow: 0 2px 8px rgba(158, 56, 50, 0.16);
+}
+
+.goal-dot-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 24, 27, 0.72);
+  color: #faf9f6;
+  font-size: 10px;
+  font-weight: 500;
+  max-width: calc(100% - 16px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+  pointer-events: none;
+  z-index: 7;
+}
+
+.board-item:hover .goal-dot-tag,
+.board-item.selected .goal-dot-tag {
+  opacity: 1;
+}
+
+/* Transform Handles (Resize, Rotate, 4-Corner Warp) — counter-scaled for 44px mobile touch ergonomics */
+.handle-resize {
+  --inv-scale: clamp(1, calc(1 / var(--board-scale, 1)), 5);
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid var(--ink-primary);
+  box-shadow: var(--shadow-xs);
+  cursor: nwse-resize;
+  z-index: 20;
+  transform: scale(var(--inv-scale));
+  transform-origin: center;
+  touch-action: none;
+}
+
+.handle-resize::before,
+.handle-rotate::before,
+.warp-corner-handle::before {
+  content: '';
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+}
+
+.handle-rotate {
+  --inv-scale: clamp(1, calc(1 / var(--board-scale, 1)), 5);
+  position: absolute;
+  top: calc(-30px * var(--inv-scale));
+  left: 50%;
+  transform: translateX(-50%) scale(var(--inv-scale));
+  transform-origin: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-xs);
+  cursor: grab;
+  z-index: 20;
+  touch-action: none;
+}
+
+.handle-rotate::after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  width: 1px;
+  height: 11px;
+  background: rgba(24, 24, 27, 0.45);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.warp-corner-handle {
+  --inv-scale: clamp(1, calc(1 / var(--board-scale, 1)), 5);
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+  cursor: move;
+  z-index: 30;
+  transform: scale(var(--inv-scale));
+  transform-origin: center;
+  touch-action: none;
+  transition: box-shadow 100ms ease;
+}
+
+.warp-corner-handle:hover,
+.warp-corner-handle:active {
+  transform: scale(calc(var(--inv-scale) * 1.18));
+}
+
+.board-mantra-bar {
+  position: absolute;
+  left: 24px;
+  bottom: 16px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 20px;
+  opacity: 0.78;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.board-signature {
+  position: absolute;
+  right: 22px;
+  bottom: 16px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  opacity: 0.48;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ==========================================================================
+   Contextual Item Inspector & Bottom Floating Studio Dock
+   ========================================================================== */
+
+.inspector-bar {
+  position: fixed;
+  top: calc(var(--header-h) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: hsla(40, 33%, 99%, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-md);
+  z-index: 35;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+}
+
+.inspector-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border-hairline);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.inspector-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.inspector-btn:hover {
+  background: var(--bg-subtle);
+}
+
+.inspector-btn.active {
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+.inspector-btn.danger:hover {
+  background: rgba(158, 56, 50, 0.12);
+  color: var(--stamp-red);
+}
+
+.warp-hint-banner {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-primary);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+  z-index: 34;
+  white-space: nowrap;
+}
+
+.floating-dock {
+  position: fixed;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-pill);
+  background: hsla(40, 33%, 99%, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-lg);
+  z-index: 38;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+}
+
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  background: transparent;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.dock-btn:hover {
+  background: var(--bg-subtle);
+}

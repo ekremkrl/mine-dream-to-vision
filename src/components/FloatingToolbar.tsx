@@ -123,6 +123,22 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       {/* Contextual Top Inspector when an item is selected */}
       {selectedItem && (
         <div className="inspector-bar" id="item-inspector">
+          {selectedItem.type === 'text' && (
+            <>
+              <button
+                id="btn-goal-tag"
+                type="button"
+                className={`inspector-btn ${selectedItem.achieved ? 'active' : 'active-soft'}`}
+                onClick={onOpenGoalModal}
+                disabled={isLocked}
+              >
+                <Type size={14} strokeWidth={1.9} />
+                <span>{lang === 'tr' ? 'Yazı Stili & Hedef' : 'Text Style & Goal'}</span>
+              </button>
+              <div className="inspector-divider" />
+            </>
+          )}
+
           {selectedItem.type === 'image' && (
             <>
               <button
@@ -164,6 +180,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 type="button"
                 className={`inspector-btn ${isCardFlipped ? 'active' : ''}`}
                 onClick={onToggleFlipCard}
+                disabled={isLocked}
                 title={t(lang, 'flipCardBtn')}
               >
                 <Repeat2 size={14} strokeWidth={1.8} />
@@ -244,10 +261,10 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               >
                 <FlipHorizontal2 size={14} strokeWidth={1.7} />
               </button>
+
+              <div className="inspector-divider" />
             </>
           )}
-
-          <div className="inspector-divider" />
 
           <button
             id="btn-duplicate-item"
@@ -290,15 +307,18 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             <ArrowDownToLine size={14} strokeWidth={1.7} />
           </button>
 
-          <button
-            id="btn-goal-tag"
-            type="button"
-            className={`inspector-btn ${selectedItem.achieved ? 'active' : ''}`}
-            onClick={onOpenGoalModal}
-          >
-            <Award size={14} strokeWidth={1.8} />
-            <span>{t(lang, 'goalTagBtn')}</span>
-          </button>
+          {selectedItem.type === 'image' && (
+            <button
+              id="btn-goal-tag"
+              type="button"
+              className={`inspector-btn ${selectedItem.achieved ? 'active' : ''}`}
+              onClick={onOpenGoalModal}
+              disabled={isLocked}
+            >
+              <Award size={14} strokeWidth={1.8} />
+              <span>{t(lang, 'goalTagBtn')}</span>
+            </button>
+          )}
 
           <button
             id="btn-delete-item"

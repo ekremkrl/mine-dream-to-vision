@@ -81,11 +81,59 @@ const VALID_ZODIAC = new Set<ZodiacSignId>([
 
 const SAFE_HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SAFE_B64_RE = /^[A-Za-z0-9+/=]+$/;
+
+/**
+ * Validates that a YYYY-MM-DD string represents an actual calendar date
+ * (e.g. rejects '2027-02-31' or '2027-13-01' that JS Date silently rolls over).
+ */
+export function isRealIsoCalendarDate(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !ISO_DATE_RE.test(raw)) return false;
+  const [yStr, mStr, dStr] = raw.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const day = Number(dStr);
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, day));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() + 1 === m &&
+    dt.getUTCDate() === day
+  );
+}
+
+const DANGEROUS_SVG_PATTERN =
+  /<script\b|on[a-z]+\s*=|javascript:|data:\s*text\/html|<foreignObject\b|<iframe\b|<embed\b|<object\b|<use\b|xlink:href\s*=\s*["']?(?!#)|<image[^>]+href\s*=\s*["']?https?:/i;
+
+function decodeSvgDataUrlPayload(svgDataUrl: string): string | null {
+  try {
+    const commaIdx = svgDataUrl.indexOf(',');
+    if (commaIdx < 0) return null;
+    const header = svgDataUrl.slice(0, commaIdx).toLowerCase();
+    const body = svgDataUrl.slice(commaIdx + 1).trim();
+    if (!body) return null;
+
+    if (header.includes(';base64')) {
+      const cleanB64 = body.replace(/\s+/g, '');
+      if (!SAFE_B64_RE.test(cleanB64)) return null;
+      const bin = atob(cleanB64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    }
+
+    return decodeURIComponent(body);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Validates and sanitizes image URLs before storing, rendering, or injecting into CSS.
- * Blocks SVG script payloads (`data:image/svg+xml` unless explicitly internal stickers),
- * `javascript:`, `http://` mixed content, and malformed URLs.
+ * Blocks SVG script payloads (`data:image/svg+xml` — both base64 and percent-encoded — unless
+ * verified safe internal stickers), `javascript:`, `http://` mixed content, and malformed URLs.
  */
 export function sanitizeImageSrc(
   raw: unknown,
@@ -100,10 +148,10 @@ export function sanitizeImageSrc(
     return trimmed;
   }
 
-  // Only allow internal SVG data URLs on stickers after rejecting any script/event attributes
-  if (options.allowSvgSticker && /^data:image\/svg\+xml/i.test(trimmed)) {
-    const decoded = decodeURIComponent(trimmed);
-    if (!/<script|on[a-z]+\s*=|javascript:|foreignObject/i.test(decoded)) {
+  // Only allow internal SVG data URLs on stickers after decoding (base64 or URI) and rejecting active payloads
+  if (options.allowSvgSticker && /^data:image\/svg\+xml[;,]/i.test(trimmed)) {
+    const decodedSvg = decodeSvgDataUrlPayload(trimmed);
+    if (decodedSvg && /<svg\b/i.test(decodedSvg) && !DANGEROUS_SVG_PATTERN.test(decodedSvg)) {
       return trimmed;
     }
     return undefined;
@@ -176,6 +224,10 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
     typeof r.goalCategory === 'string' && VALID_CATEGORIES.has(r.goalCategory as GoalCategory)
       ? (r.goalCategory as GoalCategory)
       : undefined;
+  const stickerId =
+    isSticker && typeof r.stickerId === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(r.stickerId)
+      ? r.stickerId
+      : undefined;
 
   return {
     id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, 80) : `item-${Date.now()}-${idx}`,
@@ -205,6 +257,7 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
     shadow: r.shadow !== false,
     locked: Boolean(r.locked),
     isSticker,
+    stickerId,
     caption: typeof r.caption === 'string' ? r.caption.slice(0, 80) : undefined,
     text: type === 'text' && typeof r.text === 'string' ? r.text.slice(0, 500) : undefined,
     fontFamily:
@@ -224,10 +277,7 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
       r.targetMonth !== undefined ? Math.round(finiteNum(r.targetMonth, 1, 1, 12)) : undefined,
     achieved: Boolean(r.achieved),
     achievedPhotoSrc,
-    achievedDate:
-      typeof r.achievedDate === 'string' && ISO_DATE_RE.test(r.achievedDate)
-        ? r.achievedDate
-        : undefined,
+    achievedDate: isRealIsoCalendarDate(r.achievedDate) ? r.achievedDate : undefined,
     achievedNote: typeof r.achievedNote === 'string' ? r.achievedNote.slice(0, 200) : undefined,
     isSelfPortrait: Boolean(r.isSelfPortrait),
     warmHarmony: Boolean(r.warmHarmony),
@@ -259,14 +309,25 @@ function sanitizeStep(raw: unknown, idx: number): MonthlyActionStep | null {
   };
 }
 
+function sanitizeB64Field(val: unknown, maxLen: number): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.length > maxLen || !SAFE_B64_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
 function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
-  if (typeof r.message !== 'string' || !r.message.trim()) return undefined;
-  const unlockDate =
-    typeof r.unlockDate === 'string' && ISO_DATE_RE.test(r.unlockDate)
-      ? r.unlockDate
-      : '2028-01-01';
+
+  const encryptedPayload = sanitizeB64Field(r.encryptedPayload, 32000);
+  const payloadIv = sanitizeB64Field(r.payloadIv, 64);
+  const hasV3Ciphertext = Boolean(encryptedPayload && payloadIv);
+
+  const rawMessage = typeof r.message === 'string' ? r.message : '';
+  if (!hasV3Ciphertext && !rawMessage.trim()) return undefined;
+
+  const unlockDate = isRealIsoCalendarDate(r.unlockDate) ? r.unlockDate : '2028-01-01';
   const sealedAt =
     typeof r.sealedAt === 'string' && !Number.isNaN(Date.parse(r.sealedAt))
       ? r.sealedAt
@@ -280,6 +341,21 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
     : undefined;
   const lockMode =
     r.lockMode === 'strict' || r.lockMode === 'passcode' ? r.lockMode : undefined;
+
+  const timelockRound =
+    typeof r.timelockRound === 'number' && Number.isInteger(r.timelockRound) && r.timelockRound >= 1
+      ? r.timelockRound
+      : undefined;
+  const timelockWrappedKey = sanitizeB64Field(r.timelockWrappedKey, 512);
+  const passcodeWrappedKey =
+    lockMode === 'passcode' ? sanitizeB64Field(r.passcodeWrappedKey, 512) : undefined;
+  const passcodeWrapIv =
+    lockMode === 'passcode' ? sanitizeB64Field(r.passcodeWrapIv, 64) : undefined;
+  const pbkdf2Iterations =
+    lockMode === 'passcode' && typeof r.pbkdf2Iterations === 'number'
+      ? Math.round(finiteNum(r.pbkdf2Iterations, 210000, 50000, 1000000))
+      : undefined;
+
   const passcodeHash =
     typeof r.passcodeHash === 'string' && /^[a-f0-9]{64}$/i.test(r.passcodeHash)
       ? r.passcodeHash.toLowerCase()
@@ -290,13 +366,25 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
       : undefined;
 
   return {
-    message: r.message.slice(0, 8000),
+    message: hasV3Ciphertext && !openedAt ? '' : rawMessage.slice(0, 8000),
     unlockDate,
     sealedAt,
     openedAt,
-    promises: promises && promises.length > 0 ? promises : undefined,
+    promises:
+      hasV3Ciphertext && !openedAt
+        ? undefined
+        : promises && promises.length > 0
+        ? promises
+        : undefined,
     lockMode,
-    passcodeHash: lockMode === 'passcode' ? passcodeHash : undefined,
+    encryptedPayload: hasV3Ciphertext && !openedAt ? encryptedPayload : undefined,
+    payloadIv: hasV3Ciphertext && !openedAt ? payloadIv : undefined,
+    timelockRound: hasV3Ciphertext && !openedAt ? timelockRound : undefined,
+    timelockWrappedKey: hasV3Ciphertext && !openedAt ? timelockWrappedKey : undefined,
+    passcodeWrappedKey: hasV3Ciphertext && !openedAt ? passcodeWrappedKey : undefined,
+    passcodeWrapIv: hasV3Ciphertext && !openedAt ? passcodeWrapIv : undefined,
+    pbkdf2Iterations: hasV3Ciphertext && !openedAt ? pbkdf2Iterations : undefined,
+    passcodeHash: lockMode === 'passcode' && !hasV3Ciphertext ? passcodeHash : undefined,
     passcodeSalt: lockMode === 'passcode' ? passcodeSalt : undefined,
   };
 }
@@ -359,10 +447,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
     monthlySteps,
     astro: {
       enabled: rawAstro.enabled !== false,
-      birthDate:
-        typeof rawAstro.birthDate === 'string' && ISO_DATE_RE.test(rawAstro.birthDate)
-          ? rawAstro.birthDate
-          : '',
+      birthDate: isRealIsoCalendarDate(rawAstro.birthDate) ? rawAstro.birthDate : '',
       birthTime:
         typeof rawAstro.birthTime === 'string' && /^\d{2}:\d{2}$/.test(rawAstro.birthTime)
           ? rawAstro.birthTime
@@ -433,6 +518,7 @@ function compactBoardForStorage(board: BoardState): BoardState {
 }
 
 const lastSavedStampByBoard = new Map<string, string>();
+let legacyKeysPurged = false;
 
 export async function saveWorkspaceToDB(
   workspace: WorkspaceState,
@@ -466,7 +552,14 @@ export async function saveWorkspaceToDB(
         }
       }
 
+      // Purge obsolete V1 / V2 monolithic entries once V3 boards are safely persisted
+      if (!legacyKeysPurged) {
+        store.delete(LEGACY_WORKSPACE_KEY);
+        store.delete(LEGACY_BOARD_KEY);
+      }
+
       tx.oncomplete = () => {
+        legacyKeysPurged = true;
         for (const board of workspace.boards) {
           lastSavedStampByBoard.set(board.id, board.updatedAt);
         }
@@ -677,6 +770,52 @@ function canvasHasTransparency(ctx: CanvasRenderingContext2D, w: number, h: numb
 }
 
 /**
+ * Converts an already-loaded CORS-clean `HTMLImageElement` (e.g. from Pinterest / custom URL)
+ * into a compact on-device DataURL (JPEG 0.88 for opaque photos, WebP/PNG for transparent cutouts)
+ * so board items work 100% offline forever without hotlink rot or proxy outages.
+ */
+export function imageElementToOptimizedDataUrl(
+  img: HTMLImageElement,
+  maxDimension = 1280,
+  checkAlpha = true
+): { dataUrl: string; width: number; height: number; aspect: number } {
+  let width = img.naturalWidth || img.width || 600;
+  let height = img.naturalHeight || img.height || 600;
+  const aspect = Math.max(0.2, Math.min(5, width / Math.max(1, height)));
+  if (width > maxDimension || height > maxDimension) {
+    const ratio = Math.min(maxDimension / width, maxDimension / height);
+    width = Math.max(1, Math.round(width * ratio));
+    height = Math.max(1, Math.round(height * ratio));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: checkAlpha });
+    if (!ctx) {
+      throw new Error('Canvas context unavailable');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+    const hasAlpha = checkAlpha && canvasHasTransparency(ctx, width, height);
+
+    let dataUrl: string;
+    if (!hasAlpha) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    } else {
+      const webpAttempt = canvas.toDataURL('image/webp', 0.9);
+      dataUrl = webpAttempt.startsWith('data:image/webp')
+        ? webpAttempt
+        : canvas.toDataURL('image/png');
+    }
+    return { dataUrl, width, height, aspect };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/**
  * Decodes an uploaded image via ObjectURL (avoiding 2x FileReader base64 RAM bloat),
  * resizes to `maxDimension`, and encodes intelligently:
  * - Opaque photos (including opaque PNG/WebP) -> crisp JPEG 0.88 (10-25x smaller & 100% iOS Safari native)
@@ -691,45 +830,11 @@ export function fileToOptimizedDataUrl(
     const img = new Image();
     img.onload = () => {
       try {
-        let width = img.naturalWidth || img.width;
-        let height = img.naturalHeight || img.height;
-        if (width > maxDimension || height > maxDimension) {
-          const ratio = Math.min(maxDimension / width, maxDimension / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) {
-          URL.revokeObjectURL(objUrl);
-          reject(new Error('Canvas context unavailable'));
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
         const mayHaveAlpha =
           file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif';
-        const hasAlpha = mayHaveAlpha && canvasHasTransparency(ctx, width, height);
-
-        let dataUrl: string;
-        if (!hasAlpha) {
-          dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-        } else {
-          // Probe WebP encoding (iOS Safari silently returns PNG for image/webp)
-          const webpAttempt = canvas.toDataURL('image/webp', 0.9);
-          dataUrl = webpAttempt.startsWith('data:image/webp')
-            ? webpAttempt
-            : canvas.toDataURL('image/png');
-        }
-
-        // Release GPU backing buffer immediately for iOS Safari canvas limits
-        canvas.width = 0;
-        canvas.height = 0;
+        const res = imageElementToOptimizedDataUrl(img, maxDimension, mayHaveAlpha);
         URL.revokeObjectURL(objUrl);
-        resolve({ dataUrl, width, height });
+        resolve({ dataUrl: res.dataUrl, width: res.width, height: res.height });
       } catch (e) {
         URL.revokeObjectURL(objUrl);
         reject(e);

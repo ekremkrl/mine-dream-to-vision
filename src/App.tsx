@@ -25,6 +25,7 @@ import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   exportBoardToJsonFile,
   fileToOptimizedDataUrl,
+  imageElementToOptimizedDataUrl,
   loadImage,
   loadWorkspaceFromDB,
   parseImportedBoardJson,
@@ -77,6 +78,8 @@ const MAX_HISTORY_STEPS = 30;
 interface HistorySnapshot {
   items: BoardItem[];
   ratioId: BoardRatioId;
+  personalMantra?: string;
+  sealedAt?: string;
 }
 
 interface EditorState {
@@ -165,7 +168,12 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         boards: state.workspace.boards.map((b) => (b.id === current.id ? nextBoard : b)),
       };
       if (action.recordHistory) {
-        const snap: HistorySnapshot = { items: current.items, ratioId: current.ratioId };
+        const snap: HistorySnapshot = {
+          items: current.items,
+          ratioId: current.ratioId,
+          personalMantra: current.personalMantra,
+          sealedAt: current.sealedAt,
+        };
         return {
           workspace: nextWorkspace,
           past: [...state.past.slice(-(MAX_HISTORY_STEPS - 1)), snap],
@@ -199,11 +207,18 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       if (state.past.length === 0) return state;
       const current = getActiveBoard(state.workspace);
       const previous = state.past[state.past.length - 1];
-      const currentSnap: HistorySnapshot = { items: current.items, ratioId: current.ratioId };
+      const currentSnap: HistorySnapshot = {
+        items: current.items,
+        ratioId: current.ratioId,
+        personalMantra: current.personalMantra,
+        sealedAt: current.sealedAt,
+      };
       const restoredBoard: BoardState = {
         ...current,
         items: previous.items,
         ratioId: previous.ratioId,
+        personalMantra: previous.personalMantra,
+        sealedAt: previous.sealedAt,
         updatedAt: new Date().toISOString(),
       };
       return {
@@ -220,11 +235,18 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       if (state.future.length === 0) return state;
       const current = getActiveBoard(state.workspace);
       const nextSnap = state.future[0];
-      const currentSnap: HistorySnapshot = { items: current.items, ratioId: current.ratioId };
+      const currentSnap: HistorySnapshot = {
+        items: current.items,
+        ratioId: current.ratioId,
+        personalMantra: current.personalMantra,
+        sealedAt: current.sealedAt,
+      };
       const restoredBoard: BoardState = {
         ...current,
         items: nextSnap.items,
         ratioId: nextSnap.ratioId,
+        personalMantra: nextSnap.personalMantra,
+        sealedAt: nextSnap.sealedAt,
         updatedAt: new Date().toISOString(),
       };
       return {
@@ -484,15 +506,22 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [workspace, hydrated, lang, triggerToast]);
 
-  // Flush unsaved edits immediately on pagehide / beforeunload (zero 350ms data loss window)
+  // Flush unsaved edits immediately on visibilitychange (hidden), pagehide & beforeunload (iOS Safari safe!)
   useEffect(() => {
     const flushNow = () => {
       if (!hydratedRef.current) return;
       saveWorkspaceToDB(latestWorkspaceRef.current);
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushNow();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', flushNow);
     window.addEventListener('beforeunload', flushNow);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', flushNow);
       window.removeEventListener('beforeunload', flushNow);
     };
@@ -526,12 +555,21 @@ export function App() {
 
   const handleUpdateItem = useCallback(
     (id: string, patch: Partial<BoardItem>, commitHistory = true) => {
-      if (patch.achieved) {
-        const curr = state.items.find((it) => it.id === id);
-        if (curr && !curr.achieved) playStampSound(state.soundEnabled);
+      const curr = state.items.find((it) => it.id === id);
+      // Enforce layer lock globally: only unlocking (`patch.locked === false`) is permitted while locked
+      if (curr?.locked && patch.locked !== false) {
+        return;
+      }
+      if (patch.achieved && curr && !curr.achieved) {
+        playStampSound(state.soundEnabled);
       }
       commitItems(
-        (prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+        (prev) =>
+          prev.map((it) => {
+            if (it.id !== id) return it;
+            if (it.locked && patch.locked !== false) return it;
+            return { ...it, ...patch };
+          }),
         commitHistory
       );
     },
@@ -678,9 +716,21 @@ export function App() {
     [state.ratioId, state.items, state.soundEnabled, commitItems, triggerToast, lang]
   );
 
+  const anyModalOpen =
+    showGallery ||
+    showBoardsModal ||
+    showMindMovie ||
+    showGuide ||
+    showCutout ||
+    showSelfFinale ||
+    showGoalModal ||
+    showAddText ||
+    showExport;
+
   // Register global keyboard + clipboard listeners ONCE using latest-handlers ref (zero 60fps thrashing!)
   const shortcutHandlersRef = useRef({
     activeTab,
+    anyModalOpen,
     lang,
     selectedId,
     handleUndo,
@@ -694,6 +744,7 @@ export function App() {
   useEffect(() => {
     shortcutHandlersRef.current = {
       activeTab,
+      anyModalOpen,
       lang,
       selectedId,
       handleUndo,
@@ -706,6 +757,7 @@ export function App() {
     };
   }, [
     activeTab,
+    anyModalOpen,
     lang,
     selectedId,
     handleUndo,
@@ -736,6 +788,8 @@ export function App() {
         return;
       }
 
+      if (h.anyModalOpen) return;
+
       const target = e.target as HTMLElement | null;
       const typing =
         target &&
@@ -760,7 +814,7 @@ export function App() {
 
     const onPaste = (e: ClipboardEvent) => {
       const h = shortcutHandlersRef.current;
-      if (h.activeTab !== 'studio') return;
+      if (h.activeTab !== 'studio' || h.anyModalOpen) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -804,21 +858,16 @@ export function App() {
             const result = await fetchPinterestTarget(parsed);
             const first = result.pins[0];
             if (!first) return;
-            let chosenUrl = first.fullUrl;
-            let aspect = first.aspect;
+            let img: HTMLImageElement;
             try {
-              const img = await loadImage(first.fullUrl);
-              aspect =
-                (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+              img = await loadImage(first.fullUrl);
             } catch {
-              const fb = await loadImage(first.fallbackUrl);
-              chosenUrl = first.fallbackUrl;
-              aspect =
-                (fb.naturalWidth || fb.width || 1) / Math.max(1, fb.naturalHeight || fb.height || 1);
+              img = await loadImage(first.fallbackUrl);
             }
+            const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
             shortcutHandlersRef.current.handleAddCustomUrlRef(
-              chosenUrl,
-              aspect,
+              encoded.dataUrl,
+              encoded.aspect,
               first.title || undefined
             );
           })
@@ -922,6 +971,7 @@ export function App() {
       borderStyle: 'none',
       shadow: true,
       isSticker: true,
+      stickerId: sticker.id,
     };
 
     commitItems((prev) => [...prev, newItem], true);
@@ -1087,13 +1137,15 @@ export function App() {
   };
 
   const handleSaveGoalNote = (patch: Partial<BoardItem>) => {
-    if (!selectedItem) return;
+    if (!selectedItem || selectedItem.locked) return;
     if (patch.achieved && !selectedItem.achieved) {
       playStampSound(state.soundEnabled);
     }
     const targetId = selectedItem.id;
     updateActiveBoard((prev) => {
-      const nextItems = prev.items.map((it) => (it.id === targetId ? { ...it, ...patch } : it));
+      const nextItems = prev.items.map((it) =>
+        it.id === targetId && !it.locked ? { ...it, ...patch } : it
+      );
       return {
         ...prev,
         items: nextItems,
@@ -1105,11 +1157,11 @@ export function App() {
 
   const handleToggleBoardItemAchieved = (itemId: string) => {
     const target = state.items.find((i) => i.id === itemId);
-    if (!target) return;
+    if (!target || target.locked) return;
     const nextAchieved = !target.achieved;
     if (nextAchieved) playStampSound(state.soundEnabled);
     commitItems(
-      (prev) => prev.map((it) => (it.id === itemId ? { ...it, achieved: nextAchieved } : it)),
+      (prev) => prev.map((it) => (it.id === itemId && !it.locked ? { ...it, achieved: nextAchieved } : it)),
       true
     );
   };
@@ -1420,6 +1472,10 @@ export function App() {
               }
             }}
             onToggleFlipCard={(id) => {
+              if (id) {
+                const target = state.items.find((i) => i.id === id);
+                if (target?.locked) return;
+              }
               setFlippedId(id);
               setWarpMode(false);
             }}
@@ -1431,6 +1487,7 @@ export function App() {
             }}
             onUpdateItem={handleUpdateItem}
             onDoubleClickItem={(item) => {
+              if (item.locked) return;
               setSelectedId(item.id);
               setShowGoalModal(true);
             }}
@@ -1452,7 +1509,7 @@ export function App() {
               setWarpMode((w) => !w);
             }}
             onToggleFlipCard={() => {
-              if (!selectedItem || selectedItem.type !== 'image') return;
+              if (!selectedItem || selectedItem.type !== 'image' || selectedItem.locked) return;
               setWarpMode(false);
               setFlippedId((curr) => (curr === selectedItem.id ? null : selectedItem.id));
             }}
@@ -1469,7 +1526,10 @@ export function App() {
               if (selectedItem?.locked) return;
               setShowCutout(true);
             }}
-            onOpenGoalModal={() => setShowGoalModal(true)}
+            onOpenGoalModal={() => {
+              if (selectedItem?.locked) return;
+              setShowGoalModal(true);
+            }}
             onFocusPolaroidCaption={() => {
               if (!selectedItem || selectedItem.locked) return;
               setFlippedId(null);
@@ -1517,6 +1577,7 @@ export function App() {
       {activeTab === 'astrology' && (
         <Suspense fallback={lazyFallback}>
           <AstrologyView
+            key={state.id}
             lang={lang}
             astro={state.astro}
             boardTitle={state.title}
@@ -1541,14 +1602,23 @@ export function App() {
               playSealChime(state.soundEnabled);
               triggerToast(t(lang, 'capsuleSealedToast'));
             }}
-            onOpenCapsule={() => {
+            onOpenCapsule={(decrypted) => {
               updateActiveBoard((prev) =>
                 prev.timeCapsule
                   ? {
                       ...prev,
                       timeCapsule: {
                         ...prev.timeCapsule,
+                        message: decrypted?.message ?? prev.timeCapsule.message,
+                        promises: decrypted?.promises ?? prev.timeCapsule.promises,
                         openedAt: new Date().toISOString(),
+                        encryptedPayload: undefined,
+                        payloadIv: undefined,
+                        timelockRound: undefined,
+                        timelockWrappedKey: undefined,
+                        passcodeWrappedKey: undefined,
+                        passcodeWrapIv: undefined,
+                        pbkdf2Iterations: undefined,
                       },
                     }
                   : prev

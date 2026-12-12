@@ -33,6 +33,7 @@ import { BOARD_THEMES, getThemeById } from '../data/themes';
 import { t } from '../i18n/translations';
 import { BOARD_FILTERS, extractBoardColorDna, type BoardColorDna } from '../utils/colorDna';
 import { fileToOptimizedDataUrl, toSafeCssUrl } from '../utils/storage';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface TopBarProps {
   lang: Language;
@@ -109,9 +110,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [showThemePopover, setShowThemePopover] = useState(false);
   const [colorDna, setColorDna] = useState<BoardColorDna | null>(null);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const latestItemsRef = useRef<BoardItem[]>(items);
+
+  useFocusTrap(mobileSheetRef, showMobileSettings);
 
   useEffect(() => {
     latestItemsRef.current = items;
@@ -119,6 +123,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const activeTheme = getThemeById(themeId);
   const activeSwatch = customBgColor || activeTheme.swatch;
+  const closeLabel = lang === 'tr' ? 'Kapat' : 'Close';
 
   const itemsImageSignature = useMemo(
     () =>
@@ -131,7 +136,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   useEffect(() => {
     if (!showMobileSettings && !showThemePopover) return;
-    const onOutside = (e: MouseEvent) => {
+    const onOutside = (e: PointerEvent) => {
       if (showMobileSettings && settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
         setShowMobileSettings(false);
       }
@@ -139,8 +144,18 @@ export const TopBar: React.FC<TopBarProps> = ({
         setShowThemePopover(false);
       }
     };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowMobileSettings(false);
+        setShowThemePopover(false);
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [showMobileSettings, showThemePopover]);
 
   // Extract real 5-color 2027 Color DNA on-device ONLY when popover opens or image sources / filter change (never on drag)
@@ -165,6 +180,54 @@ export const TopBar: React.FC<TopBarProps> = ({
       // Ignore invalid image file
     }
   };
+
+  const renderHarmonyAndDna = (idPrefix: string, isMobile: boolean) => (
+    <>
+      <span className="mobile-settings-label">{t(lang, 'boardHarmonyLabel')}</span>
+      <div className="film-filter-row">
+        {BOARD_FILTERS.map((flt) => (
+          <button
+            key={flt.id}
+            id={`${idPrefix}${flt.id}`}
+            type="button"
+            className={`film-filter-chip ${boardFilter === flt.id ? 'active' : ''}`}
+            onClick={() => onBoardFilterChange(flt.id)}
+          >
+            <span className="film-filter-dot" style={{ background: flt.swatch }} />
+            <span>{lang === 'tr' ? flt.labelTr : flt.labelEn}</span>
+          </button>
+        ))}
+      </div>
+
+      {colorDna && colorDna.swatches.length > 0 && (
+        <div
+          className="color-dna-card"
+          id={isMobile ? undefined : 'board-color-dna-card'}
+          style={isMobile ? { marginTop: 4 } : undefined}
+        >
+          <div className="color-dna-head">
+            <span className="color-dna-eyebrow">
+              <Sparkles size={11} />
+              <span>{t(lang, 'colorDnaTitle')}</span>
+            </span>
+            <div className="color-dna-swatches">
+              {colorDna.swatches.map((sw) => (
+                <span
+                  key={sw.hex}
+                  className="color-dna-dot"
+                  style={{ backgroundColor: sw.hex }}
+                  title={sw.hex}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="color-dna-aura">
+            {lang === 'tr' ? colorDna.auraTitleTr : colorDna.auraTitleEn}
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <header className="topbar" id="mine-topbar">
@@ -223,10 +286,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         {/* Desktop inline segmented navigation */}
-        <nav className="segmented-nav topbar-nav-desktop" aria-label="Main workspace navigation">
+        <nav
+          className="segmented-nav topbar-nav-desktop"
+          aria-label={lang === 'tr' ? 'Ana çalışma alanı gezintisi' : 'Main workspace navigation'}
+        >
           <button
             id="nav-studio"
             className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
+            aria-current={activeTab === 'studio' ? 'page' : undefined}
             onClick={() => onTabChange('studio')}
             type="button"
           >
@@ -236,6 +303,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             id="nav-plan"
             className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
+            aria-current={activeTab === 'plan' ? 'page' : undefined}
             onClick={() => onTabChange('plan')}
             type="button"
           >
@@ -245,6 +313,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             id="nav-astrology"
             className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
+            aria-current={activeTab === 'astrology' ? 'page' : undefined}
             onClick={() => onTabChange('astrology')}
             type="button"
             style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
@@ -255,6 +324,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             id="nav-capsule"
             className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+            aria-current={activeTab === 'capsule' ? 'page' : undefined}
             onClick={() => onTabChange('capsule')}
             type="button"
             title={t(lang, 'capsuleBtnTitle')}
@@ -274,6 +344,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   id="btn-open-theme-picker"
                   type="button"
                   className={`theme-picker-trigger ${showThemePopover ? 'active' : ''}`}
+                  aria-expanded={showThemePopover}
                   onClick={() => setShowThemePopover((v) => !v)}
                   title={t(lang, 'themePickerTitle')}
                 >
@@ -290,7 +361,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
 
                 {showThemePopover && (
-                  <div className="theme-picker-popover" id="theme-picker-popover">
+                  <div className="theme-picker-popover" id="theme-picker-popover" role="dialog" aria-label={t(lang, 'themePickerTitle')}>
                     <div className="mobile-settings-head">
                       <span>{t(lang, 'themePickerTitle')}</span>
                       <button
@@ -298,7 +369,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         className="icon-btn"
                         style={{ height: 24, minWidth: 24 }}
                         onClick={() => setShowThemePopover(false)}
-                        aria-label="Close"
+                        aria-label={closeLabel}
                       >
                         <X size={13} />
                       </button>
@@ -331,49 +402,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                       })}
                     </div>
 
-                    {/* V2.2: One-Click Analog Film Harmony Tone */}
                     <div className="theme-harmony-section">
-                      <span className="mobile-settings-label">{t(lang, 'boardHarmonyLabel')}</span>
-                      <div className="film-filter-row">
-                        {BOARD_FILTERS.map((flt) => (
-                          <button
-                            key={flt.id}
-                            id={`filter-${flt.id}`}
-                            type="button"
-                            className={`film-filter-chip ${boardFilter === flt.id ? 'active' : ''}`}
-                            onClick={() => onBoardFilterChange(flt.id)}
-                          >
-                            <span className="film-filter-dot" style={{ background: flt.swatch }} />
-                            <span>{lang === 'tr' ? flt.labelTr : flt.labelEn}</span>
-                          </button>
-                        ))}
-                      </div>
+                      {renderHarmonyAndDna('filter-', false)}
                     </div>
-
-                    {/* V2.2: Live 2027 Color DNA & Aura Palette */}
-                    {colorDna && colorDna.swatches.length > 0 && (
-                      <div className="color-dna-card" id="board-color-dna-card">
-                        <div className="color-dna-head">
-                          <span className="color-dna-eyebrow">
-                            <Sparkles size={11} />
-                            <span>{t(lang, 'colorDnaTitle')}</span>
-                          </span>
-                          <div className="color-dna-swatches">
-                            {colorDna.swatches.map((sw) => (
-                              <span
-                                key={sw.hex}
-                                className="color-dna-dot"
-                                style={{ backgroundColor: sw.hex }}
-                                title={sw.hex}
-                              />
-                            ))}
-                          </div>
-                        </div>
-                        <div className="color-dna-aura">
-                          {lang === 'tr' ? colorDna.auraTitleTr : colorDna.auraTitleEn}
-                        </div>
-                      </div>
-                    )}
 
                     {/* Custom Color + Custom Wallpaper + Watermark Toggle */}
                     <div className="theme-custom-controls">
@@ -397,6 +428,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                               style={{ height: 24, minWidth: 24 }}
                               onClick={() => onCustomBgColorChange(undefined)}
                               title={t(lang, 'cancelBtn')}
+                              aria-label={t(lang, 'cancelBtn')}
                             >
                               <X size={12} />
                             </button>
@@ -423,6 +455,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                             style={{ height: 32, minWidth: 32, border: '1px solid var(--border-strong)' }}
                             onClick={() => onCustomBgImageChange(undefined)}
                             title={t(lang, 'themeCustomImageClear')}
+                            aria-label={t(lang, 'themeCustomImageClear')}
                           >
                             <Trash2 size={13} />
                           </button>
@@ -464,6 +497,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className={`icon-btn hide-mobile ${showClockGuide ? 'active' : ''}`}
                   onClick={onToggleClockGuide}
                   title={t(lang, 'clockSafeZone')}
+                  aria-label={t(lang, 'clockSafeZone')}
                 >
                   <Smartphone size={15} strokeWidth={1.7} />
                 </button>
@@ -476,6 +510,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 onClick={onUndo}
                 disabled={!canUndo}
                 title={`${t(lang, 'undo')} (Ctrl+Z)`}
+                aria-label={t(lang, 'undo')}
               >
                 <Undo2 size={15} strokeWidth={1.7} />
               </button>
@@ -487,6 +522,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 onClick={onRedo}
                 disabled={!canRedo}
                 title={`${t(lang, 'redo')} (Ctrl+Y)`}
+                aria-label={t(lang, 'redo')}
               >
                 <Redo2 size={15} strokeWidth={1.7} />
               </button>
@@ -497,6 +533,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="icon-btn hide-mobile"
                 onClick={onToggleSound}
                 title={soundEnabled ? t(lang, 'soundOn') : t(lang, 'soundOff')}
+                aria-label={soundEnabled ? t(lang, 'soundOn') : t(lang, 'soundOff')}
               >
                 {soundEnabled ? <Volume2 size={15} strokeWidth={1.7} /> : <VolumeX size={15} strokeWidth={1.7} />}
               </button>
@@ -517,7 +554,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <button
                   id="btn-mobile-settings"
                   type="button"
-                  className={`icon-btn ${showMobileSettings ? 'active' : ''}`}
+                  className={`icon-btn mobile-settings-trigger ${showMobileSettings ? 'active' : ''}`}
+                  aria-expanded={showMobileSettings}
                   onClick={() => setShowMobileSettings((v) => !v)}
                   title={t(lang, 'studioSettingsTitle')}
                   aria-label={t(lang, 'studioSettingsTitle')}
@@ -526,15 +564,22 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
 
                 {showMobileSettings && (
-                  <div className="mobile-settings-popover" id="mobile-settings-sheet">
+                  <div
+                    ref={mobileSheetRef}
+                    className="mobile-settings-popover"
+                    id="mobile-settings-sheet"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={t(lang, 'studioSettingsTitle')}
+                  >
                     <div className="mobile-settings-head">
                       <span>{t(lang, 'studioSettingsTitle')}</span>
                       <button
                         type="button"
                         className="icon-btn"
-                        style={{ height: 26, minWidth: 26 }}
+                        style={{ height: 32, minWidth: 32 }}
                         onClick={() => setShowMobileSettings(false)}
-                        aria-label="Close"
+                        aria-label={closeLabel}
                       >
                         <X size={14} />
                       </button>
@@ -580,7 +625,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         <button
                           type="button"
                           className="btn-secondary"
-                          style={{ flex: 1, height: 30, fontSize: 11.5, padding: '0 8px' }}
+                          style={{ flex: 1, height: 34, fontSize: 11.5, padding: '0 8px' }}
                           onClick={() => bgFileInputRef.current?.click()}
                         >
                           <ImageIcon size={12} />
@@ -591,44 +636,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
                     {/* Mobile Analog Film Tone & Color DNA */}
                     <div className="mobile-settings-section">
-                      <span className="mobile-settings-label">{t(lang, 'boardHarmonyLabel')}</span>
-                      <div className="film-filter-row">
-                        {BOARD_FILTERS.map((flt) => (
-                          <button
-                            key={flt.id}
-                            id={`mobile-filter-${flt.id}`}
-                            type="button"
-                            className={`film-filter-chip ${boardFilter === flt.id ? 'active' : ''}`}
-                            onClick={() => onBoardFilterChange(flt.id)}
-                          >
-                            <span className="film-filter-dot" style={{ background: flt.swatch }} />
-                            <span>{lang === 'tr' ? flt.labelTr : flt.labelEn}</span>
-                          </button>
-                        ))}
-                      </div>
-
-                      {colorDna && colorDna.swatches.length > 0 && (
-                        <div className="color-dna-card" style={{ marginTop: 4 }}>
-                          <div className="color-dna-head">
-                            <span className="color-dna-eyebrow">
-                              <Sparkles size={11} />
-                              <span>{t(lang, 'colorDnaTitle')}</span>
-                            </span>
-                            <div className="color-dna-swatches">
-                              {colorDna.swatches.map((sw) => (
-                                <span
-                                  key={sw.hex}
-                                  className="color-dna-dot"
-                                  style={{ backgroundColor: sw.hex }}
-                                />
-                              ))}
-                            </div>
-                          </div>
-                          <div className="color-dna-aura">
-                            {lang === 'tr' ? colorDna.auraTitleTr : colorDna.auraTitleEn}
-                          </div>
-                        </div>
-                      )}
+                      {renderHarmonyAndDna('mobile-filter-', true)}
                     </div>
 
                     <div className="mobile-settings-section">
@@ -708,7 +716,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       id="mobile-btn-mind-movie"
                       type="button"
                       className="btn-primary"
-                      style={{ width: '100%', height: 36, fontSize: 12.5 }}
+                      style={{ width: '100%', height: 38, fontSize: 12.5 }}
                       onClick={() => {
                         setShowMobileSettings(false);
                         onOpenMindMovie();
@@ -722,7 +730,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       id="mobile-btn-guide"
                       type="button"
                       className="btn-secondary"
-                      style={{ width: '100%', height: 34, fontSize: 12 }}
+                      style={{ width: '100%', height: 38, fontSize: 12 }}
                       onClick={() => {
                         setShowMobileSettings(false);
                         onOpenGuide();
@@ -737,11 +745,16 @@ export const TopBar: React.FC<TopBarProps> = ({
             </>
           )}
 
-          <div className="lang-toggle" role="group" aria-label="Language switch">
+          <div
+            className="lang-toggle"
+            role="group"
+            aria-label={lang === 'tr' ? 'Dil seçimi' : 'Language switch'}
+          >
             <button
               id="lang-tr"
               type="button"
               className={`lang-pill ${lang === 'tr' ? 'active' : ''}`}
+              aria-pressed={lang === 'tr'}
               onClick={() => onLangChange('tr')}
             >
               TR
@@ -750,6 +763,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               id="lang-en"
               type="button"
               className={`lang-pill ${lang === 'en' ? 'active' : ''}`}
+              aria-pressed={lang === 'en'}
               onClick={() => onLangChange('en')}
             >
               EN
@@ -772,10 +786,14 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       {/* Dedicated clean Row 2 mobile navigation bar (4 primary tabs) */}
-      <nav className="segmented-nav topbar-nav-mobile" aria-label="Mobile workspace navigation">
+      <nav
+        className="segmented-nav topbar-nav-mobile"
+        aria-label={lang === 'tr' ? 'Mobil çalışma alanı gezintisi' : 'Mobile workspace navigation'}
+      >
         <button
           id="mobile-nav-studio"
           className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
+          aria-current={activeTab === 'studio' ? 'page' : undefined}
           onClick={() => onTabChange('studio')}
           type="button"
         >
@@ -785,6 +803,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           id="mobile-nav-plan"
           className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
+          aria-current={activeTab === 'plan' ? 'page' : undefined}
           onClick={() => onTabChange('plan')}
           type="button"
         >
@@ -794,6 +813,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           id="mobile-nav-astrology"
           className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
+          aria-current={activeTab === 'astrology' ? 'page' : undefined}
           onClick={() => onTabChange('astrology')}
           type="button"
           style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
@@ -804,6 +824,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           id="mobile-nav-capsule"
           className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+          aria-current={activeTab === 'capsule' ? 'page' : undefined}
           onClick={() => onTabChange('capsule')}
           type="button"
         >

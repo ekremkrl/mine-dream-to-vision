@@ -1,8 +1,9 @@
 /**
  * Zero-cost ($0) client-side Pinterest Pin, Board & Profile importer for MINE.
- * Uses Pinterest's official public widget JSONP endpoints (widgets.pinterest.com/v3/pidgets/)
- * plus wsrv.nl CORS-safe image delivery so imported pins work seamlessly with
- * HTML5 Canvas features (Cutout Studio, 4-Corner Warp, Color DNA, PNG & MP4 Reels export).
+ * Uses Pinterest's official public widget CORS JSON endpoints (widgets.pinterest.com/v3/pidgets/)
+ * via standard `fetch` (ZERO third-party <script> JSONP injection — compatible with strict CSP
+ * `script-src 'self'`), plus one-time CORS image fetching so imported pins are stored permanently
+ * on-device as offline DataURLs.
  */
 
 export type PinterestTarget =
@@ -15,8 +16,11 @@ export type PinterestTarget =
 export interface PinterestPinItem {
   id: string;
   title: string;
+  /** Direct i.pinimg.com thumbnail URL for fast, rate-limit-free grid browsing */
   thumbUrl: string;
+  /** CORS-enabled 1080px proxy URL used once when encoding the chosen pin to an offline DataURL */
   fullUrl: string;
+  /** Secondary CORS-enabled proxy URL (original size variant) if 736x upgrade isn't available */
   fallbackUrl: string;
   rawPinimgUrl: string;
   aspect: number;
@@ -64,8 +68,10 @@ const RESERVED_PINTEREST_SEGMENTS = new Set([
   'oembed.json',
 ]);
 
-const SAFE_SLUG_RE = /^[a-zA-Z0-9_.-]{1,90}$/;
+// Strict slug whitelist: alphanumeric, underscore, hyphen ONLY (no dots -> blocks `..` / `%2e%2e` traversal)
+const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]{1,90}$/;
 const PIN_ID_RE = /^\d{5,25}$/;
+const SHORTLINK_SEG_RE = /^[a-zA-Z0-9_-]{3,40}$/;
 
 function isPinterestMainHost(host: string): boolean {
   // Matches pinterest.com, www.pinterest.com, tr.pinterest.com, uk.pinterest.com, pinterest.co.uk, pinterest.de, etc.
@@ -94,17 +100,26 @@ export function upgradePinimgUrl(url: string): string {
 
 /**
  * Wraps an external HTTPS image URL via wsrv.nl (open-source Cloudflare image proxy)
- * so it arrives with `Access-Control-Allow-Origin: *` for untainted Canvas export & cutouts.
+ * so it arrives with `Access-Control-Allow-Origin: *` for one-time conversion into an
+ * untainted on-device offline DataURL.
  */
-export function buildCorsSafeProxyUrl(imageUrl: string, maxWidth = 1080): string {
+export function buildCorsSafeProxyUrl(imageUrl: string, maxWidth = 1200): string {
   const params = new URLSearchParams({
     url: imageUrl,
     w: String(maxWidth),
     we: '', // without enlargement
-    output: 'webp',
-    q: '86',
+    output: 'jpg',
+    q: '88',
   });
   return `https://wsrv.nl/?${params.toString()}`;
+}
+
+function safeDecodeSegment(seg: string): string | null {
+  try {
+    return decodeURIComponent(seg).trim();
+  } catch {
+    return null;
+  }
 }
 
 /** Parses any Pinterest Pin, Board, Profile, pin.it shortlink, or direct i.pinimg.com image URL */
@@ -137,18 +152,25 @@ export function parsePinterestUrl(raw: string): PinterestTarget | null {
 
   // 2. Mobile app short link (https://pin.it/XXXX)
   if (host === 'pin.it' || host === 'www.pin.it') {
-    const seg = parsed.pathname.replace(/^\/+|\/+$/g, '');
-    if (!seg) return null;
+    const rawSeg = parsed.pathname.replace(/^\/+|\/+$/g, '').split('/')[0] || '';
+    const seg = safeDecodeSegment(rawSeg);
+    if (!seg || !SHORTLINK_SEG_RE.test(seg)) return null;
     return { kind: 'shortlink', url: `https://pin.it/${seg}` };
   }
 
   // 3. Pinterest main domains (pin / board / profile)
   if (!isPinterestMainHost(host)) return null;
 
-  const segments = parsed.pathname
-    .split('/')
-    .map((s) => decodeURIComponent(s).trim())
-    .filter(Boolean);
+  const rawSegments = parsed.pathname.split('/').filter(Boolean);
+  const segments: string[] = [];
+  for (const rawSeg of rawSegments) {
+    const decoded = safeDecodeSegment(rawSeg);
+    if (decoded === null) return null;
+    if (decoded === '.' || decoded === '..' || decoded.includes('/') || decoded.includes('\\')) {
+      return null;
+    }
+    if (decoded) segments.push(decoded);
+  }
 
   if (segments.length === 0) return null;
 
@@ -166,6 +188,7 @@ export function parsePinterestUrl(raw: string): PinterestTarget | null {
     return null;
   }
 
+  // Reject any path containing dot-traversal anywhere in subsequent segments too
   const first = segments[0];
   if (RESERVED_PINTEREST_SEGMENTS.has(first.toLowerCase()) || !SAFE_SLUG_RE.test(first)) {
     return null;
@@ -175,18 +198,19 @@ export function parsePinterestUrl(raw: string): PinterestTarget | null {
   if (segments.length >= 2) {
     const second = segments[1];
     if (
-      second &&
-      !RESERVED_PINTEREST_SEGMENTS.has(second.toLowerCase()) &&
-      !second.startsWith('_') &&
-      SAFE_SLUG_RE.test(second)
+      !second ||
+      RESERVED_PINTEREST_SEGMENTS.has(second.toLowerCase()) ||
+      second.startsWith('_') ||
+      !SAFE_SLUG_RE.test(second)
     ) {
-      return {
-        kind: 'board',
-        username: first,
-        boardSlug: second,
-        normalizedUrl: `https://www.pinterest.com/${first}/${second}/`,
-      };
+      return null;
     }
+    return {
+      kind: 'board',
+      username: first,
+      boardSlug: second,
+      normalizedUrl: `https://www.pinterest.com/${first}/${second}/`,
+    };
   }
 
   // 3c. Public Profile: /username/
@@ -221,62 +245,51 @@ interface RawPidgetResponse {
       };
 }
 
-/** Secure JSONP call strictly restricted to https://widgets.pinterest.com/v3/pidgets/ */
-function fetchPinterestWidgetJsonpOnce(endpointPath: string, timeoutMs = 8500): Promise<RawPidgetResponse> {
-  return new Promise((resolve, reject) => {
-    const cbName = `__minePinCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const win = window as unknown as Record<string, unknown>;
-    const script = document.createElement('script');
-    let settled = false;
-
-    const cleanup = () => {
-      try {
-        delete win[cbName];
-      } catch {
-        win[cbName] = undefined;
-      }
-      if (script.parentNode) {
-        script.parentNode.removeChild(script);
-      }
-    };
-
-    const timer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(new PinterestError('NETWORK_TIMEOUT', 'Pinterest request timed out'));
-    }, timeoutMs);
-
-    win[cbName] = (payload: RawPidgetResponse) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      cleanup();
-      resolve(payload);
-    };
-
-    script.onerror = () => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      cleanup();
-      reject(new PinterestError('NOT_FOUND_OR_PRIVATE', 'Pinterest widget script failed to load'));
-    };
-
-    const sep = endpointPath.includes('?') ? '&' : '?';
-    script.src = `https://widgets.pinterest.com/v3/pidgets/${endpointPath}${sep}callback=${cbName}`;
-    script.async = true;
-    script.referrerPolicy = 'no-referrer';
-    document.head.appendChild(script);
-  });
+/**
+ * Pure CORS JSON fetch against https://widgets.pinterest.com/v3/pidgets/
+ * (No <script> JSONP injection — third-party origins never execute code in our page!)
+ */
+async function fetchPinterestWidgetJsonOnce(
+  endpointPath: string,
+  timeoutMs = 8000
+): Promise<RawPidgetResponse> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`https://widgets.pinterest.com/v3/pidgets/${endpointPath}`, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new PinterestError('NOT_FOUND_OR_PRIVATE', `Pinterest HTTP ${res.status}`);
+    }
+    return (await res.json()) as RawPidgetResponse;
+  } catch (err) {
+    if (err instanceof PinterestError) throw err;
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new PinterestError('NETWORK_TIMEOUT', 'Pinterest request timed out');
+    }
+    throw new PinterestError('NOT_FOUND_OR_PRIVATE', 'Pinterest widget fetch failed');
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
-async function fetchPinterestWidgetJsonp(endpointPath: string): Promise<RawPidgetResponse> {
+async function fetchPinterestWidgetJson(endpointPath: string): Promise<RawPidgetResponse> {
   try {
-    return await fetchPinterestWidgetJsonpOnce(endpointPath, 8000);
-  } catch {
-    await new Promise((r) => window.setTimeout(r, 350));
-    return fetchPinterestWidgetJsonpOnce(endpointPath, 8500);
+    return await fetchPinterestWidgetJsonOnce(endpointPath, 7500);
+  } catch (firstErr) {
+    if (firstErr instanceof PinterestError && firstErr.code === 'NOT_FOUND_OR_PRIVATE') {
+      // Retry once after a short backoff in case of transient edge glitch
+      await new Promise((r) => window.setTimeout(r, 320));
+      return fetchPinterestWidgetJsonOnce(endpointPath, 8000);
+    }
+    await new Promise((r) => window.setTimeout(r, 320));
+    return fetchPinterestWidgetJsonOnce(endpointPath, 8000);
   }
 }
 
@@ -298,16 +311,21 @@ function mapRawPin(raw: RawPidgetPin, index: number): PinterestPinItem | null {
   const aspect = Math.max(0.35, Math.min(2.8, w / Math.max(1, h)));
   const upgraded = upgradePinimgUrl(rawFullUrl);
   const cleanTitle = (raw.description || '').replace(/\s+/g, ' ').trim().slice(0, 72);
+  const safeColor =
+    typeof raw.dominant_color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(raw.dominant_color)
+      ? raw.dominant_color
+      : undefined;
 
   return {
     id: raw.id || `pin-${index}-${Date.now()}`,
     title: cleanTitle,
-    thumbUrl: buildCorsSafeProxyUrl(rawThumbUrl, 420),
-    fullUrl: buildCorsSafeProxyUrl(upgraded, 1080),
-    fallbackUrl: buildCorsSafeProxyUrl(rawFullUrl, 1080),
+    // Direct i.pinimg.com CDN URL for fast, zero-proxy grid thumbnails
+    thumbUrl: rawThumbUrl,
+    fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
+    fallbackUrl: buildCorsSafeProxyUrl(rawFullUrl, 1200),
     rawPinimgUrl: upgraded,
     aspect,
-    dominantColor: raw.dominant_color,
+    dominantColor: safeColor,
   };
 }
 
@@ -317,6 +335,8 @@ async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchRe
   const timer = window.setTimeout(() => controller.abort(), 6000);
   try {
     const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(shortUrl)}`, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -351,9 +371,9 @@ async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchRe
           {
             id: `pinit-${Date.now()}`,
             title: (json?.data?.title || '').slice(0, 72),
-            thumbUrl: buildCorsSafeProxyUrl(imgUrl, 420),
-            fullUrl: buildCorsSafeProxyUrl(upgraded, 1080),
-            fallbackUrl: buildCorsSafeProxyUrl(imgUrl, 1080),
+            thumbUrl: imgUrl,
+            fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
+            fallbackUrl: buildCorsSafeProxyUrl(imgUrl, 1200),
             rawPinimgUrl: upgraded,
             aspect: Math.max(0.35, Math.min(2.8, w / Math.max(1, h))),
           },
@@ -381,9 +401,9 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
         {
           id: `pinimg-${Date.now()}`,
           title: '',
-          thumbUrl: buildCorsSafeProxyUrl(target.imageUrl, 420),
-          fullUrl: buildCorsSafeProxyUrl(upgraded, 1080),
-          fallbackUrl: buildCorsSafeProxyUrl(target.imageUrl, 1080),
+          thumbUrl: target.imageUrl,
+          fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
+          fallbackUrl: buildCorsSafeProxyUrl(target.imageUrl, 1200),
           rawPinimgUrl: upgraded,
           aspect: 0.8,
         },
@@ -396,7 +416,7 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
   }
 
   if (target.kind === 'pin') {
-    const res = await fetchPinterestWidgetJsonp(`pins/info/?pin_ids=${encodeURIComponent(target.pinId)}`);
+    const res = await fetchPinterestWidgetJson(`pins/info/?pin_ids=${encodeURIComponent(target.pinId)}`);
     const rawList = Array.isArray(res?.data) ? res.data : [];
     const pins = rawList.map(mapRawPin).filter((p): p is PinterestPinItem => p !== null);
     if (res?.status !== 'success' || pins.length === 0) {
@@ -411,7 +431,7 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
   }
 
   if (target.kind === 'board') {
-    const res = await fetchPinterestWidgetJsonp(
+    const res = await fetchPinterestWidgetJson(
       `boards/${encodeURIComponent(target.username)}/${encodeURIComponent(target.boardSlug)}/pins/`
     );
     const dataObj = res?.data && !Array.isArray(res.data) ? res.data : null;
@@ -429,7 +449,7 @@ export async function fetchPinterestTarget(target: PinterestTarget): Promise<Pin
   }
 
   // Public user profile pins
-  const res = await fetchPinterestWidgetJsonp(`users/${encodeURIComponent(target.username)}/pins/`);
+  const res = await fetchPinterestWidgetJson(`users/${encodeURIComponent(target.username)}/pins/`);
   const dataObj = res?.data && !Array.isArray(res.data) ? res.data : null;
   const rawPins = dataObj?.pins || [];
   const pins = rawPins.map(mapRawPin).filter((p): p is PinterestPinItem => p !== null);

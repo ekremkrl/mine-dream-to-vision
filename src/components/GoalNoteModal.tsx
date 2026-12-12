@@ -89,8 +89,9 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
     if (item.type === 'text') {
       const nextText = textValue.trim() || item.text || '';
       const explicitLines = nextText.split(/\r?\n/).length;
-      const estLines = Math.max(explicitLines, Math.ceil(nextText.length / 22));
-      const nextH = Math.max(item.height, Math.min(260, Math.round(estLines * fontSize * 1.32 + 34)));
+      const charsPerLine = Math.max(10, Math.floor((item.width - 28) / Math.max(8, fontSize * 0.56)));
+      const estLines = Math.max(explicitLines, Math.ceil(nextText.length / charsPerLine));
+      const nextH = Math.max(58, Math.min(280, Math.round(estLines * fontSize * 1.32 + 34)));
       onSave({
         ...basePatch,
         text: nextText,
@@ -111,7 +112,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={t(lang, 'goalModalTitle')}
+      aria-label={item.type === 'text' ? t(lang, 'textStyleEditTitle') : t(lang, 'goalModalTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <form
@@ -124,7 +125,12 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
           <h2 className="modal-title">
             {item.type === 'text' ? t(lang, 'textStyleEditTitle') : t(lang, 'goalModalTitle')}
           </h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>
@@ -217,11 +223,19 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                 ))}
               </div>
 
-              {/* Color Swatches + Font Size Slider */}
+              {/* Color Swatches + Auto Reset + Font Size Slider */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'center' }}>
                 <div className="field-group">
                   <span className="field-label">{t(lang, 'textColorLabel')}</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className={`shape-btn ${!textColor ? 'active' : ''}`}
+                      style={{ height: 24, padding: '0 7px', fontSize: 11 }}
+                      onClick={() => setTextColor('')}
+                    >
+                      {lang === 'tr' ? 'Oto' : 'Auto'}
+                    </button>
                     {TEXT_COLOR_PRESETS.map((hex) => (
                       <button
                         key={hex}

@@ -213,7 +213,14 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </span>
         </div>
 
-        <p className="plan-drag-tip">{t(lang, 'planDragHint')}</p>
+        <p className="plan-drag-tip">
+          <span className="plan-tip-desktop">{t(lang, 'planDragHint')}</span>
+          <span className="plan-tip-mobile">
+            {lang === 'tr'
+              ? 'İpucu: Adımların yanındaki ay seçiciyle istediğin aya taşıyabilir, üzerine dokunarak tamamlandı işaretleyebilirsin.'
+              : 'Tip: Use the month selector next to any step to move it across months, or tap a step to mark it complete.'}
+          </span>
+        </p>
 
         {items.filter((i) => i.goalTitle).length === 0 && (
           <p className="control-hint" style={{ marginBottom: 16 }}>

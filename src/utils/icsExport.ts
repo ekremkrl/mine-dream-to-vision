@@ -1,11 +1,10 @@
 import type { BoardItem, Language, TimeCapsuleLetter } from '../types/board';
 import type { DailySkySnapshot } from './astronomy';
-import { triggerBlobDownload } from './storage';
+import { isRealIsoCalendarDate, triggerBlobDownload } from './storage';
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
+// Account-neutral Google Calendar Import page (avoids forcing /u/0/ on multi-account users)
 export const GOOGLE_CALENDAR_IMPORT_URL =
-  'https://calendar.google.com/calendar/u/0/r/settings/export';
+  'https://calendar.google.com/calendar/r/settings/export';
 
 export interface CalendarEventPayload {
   title: string;
@@ -13,10 +12,11 @@ export interface CalendarEventPayload {
   description: string;
 }
 
-function isValidIsoDate(dateIso: string): boolean {
-  if (!ISO_DATE_RE.test(dateIso)) return false;
-  const d = new Date(`${dateIso}T12:00:00Z`);
-  return !Number.isNaN(d.getTime());
+function toLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function formatIcsDate(dateIso: string): string {
@@ -24,8 +24,9 @@ function formatIcsDate(dateIso: string): string {
 }
 
 function nextDayIso(dateIso: string): string {
-  if (!isValidIsoDate(dateIso)) return '2028-01-02';
-  const d = new Date(`${dateIso}T12:00:00Z`);
+  if (!isRealIsoCalendarDate(dateIso)) return '2028-01-02';
+  const [y, m, day] = dateIso.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1, day));
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
@@ -41,12 +42,48 @@ function escapeIcs(text: string): string {
     .replace(/\n/g, '\\n');
 }
 
+/**
+ * RFC 5545 Section 3.1: Content lines MUST NOT exceed 75 octets (UTF-8 bytes) excluding CRLF.
+ * Continuation lines begin with a single linear white-space character (' ').
+ * Splits strictly on Unicode code-point boundaries so multi-byte Turkish & emoji UTF-8 sequences never tear!
+ */
+export function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+
+  const chunks: string[] = [];
+  let current = '';
+  let currentBytes = 0;
+  let limit = 75;
+
+  for (const ch of line) {
+    const chBytes = encoder.encode(ch).length;
+    if (currentBytes + chBytes > limit && current.length > 0) {
+      chunks.push(current);
+      current = ch;
+      currentBytes = chBytes;
+      limit = 74; // Continuation lines start with 1 space octet (' '), leaving 74 octets
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+  return chunks.join('\r\n ');
+}
+
+function serializeIcsLines(lines: string[]): string {
+  return lines.map(foldIcsLine).join('\r\n') + '\r\n';
+}
+
 function sanitizeUid(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 80);
 }
 
 function safeDateOrFallback(dateIso: string, fallback = '2027-01-01'): string {
-  return isValidIsoDate(dateIso) ? dateIso : fallback;
+  return isRealIsoCalendarDate(dateIso) ? dateIso : fallback;
 }
 
 /** Builds a direct 1-click Google Calendar all-day event link */
@@ -62,7 +99,7 @@ export function buildGoogleCalendarUrl(event: CalendarEventPayload): string {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-/** Builds a direct 1-click Outlook.com / Microsoft 365 all-day event link */
+/** Builds a direct 1-click Outlook.com Web all-day event link */
 export function buildOutlookCalendarUrl(event: CalendarEventPayload): string {
   const start = safeDateOrFallback(event.dateIso);
   const end = nextDayIso(start);
@@ -108,8 +145,8 @@ export function getTimeCapsuleCalendarEvent(
         : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
     description:
       lang === 'tr'
-        ? 'Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve balmumu mührü kır.'
-        : 'Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal.',
+        ? 'Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve şifresiz balmumu mührü kır.'
+        : 'Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal in one click.',
   };
 }
 
@@ -127,10 +164,10 @@ export function getUpcomingBoardCalendarEvent(options: {
 }): CalendarEventPayload {
   const { lang, boardTitle, year, items, sky, preferSky } = options;
   const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toLocalIsoDate(new Date());
 
   const skyEvent: CalendarEventPayload | null =
-    sky?.nextNewMoonDate && isValidIsoDate(sky.nextNewMoonDate)
+    sky?.nextNewMoonDate && isRealIsoCalendarDate(sky.nextNewMoonDate)
       ? {
           dateIso: sky.nextNewMoonDate,
           title:
@@ -180,11 +217,10 @@ export function getUpcomingBoardCalendarEvent(options: {
 }
 
 /**
- * Generates an RFC 5545 .ics calendar file containing:
+ * Generates an RFC 5545 compliant (75-octet folded) .ics calendar file containing:
  * - Next New Moon (Intention Ritual) & Next Full Moon (Reflection Ritual)
  * - Monthly Vision Board Goal Checkpoints
  * - Optional Time Capsule Unlock Day
- * Works natively in Apple Calendar, Google Calendar, Outlook, and Samsung Calendar ($0 cost).
  */
 export function downloadMineCalendarIcs(options: {
   lang: Language;
@@ -206,7 +242,7 @@ export function downloadMineCalendarIcs(options: {
   ];
 
   const pushAllDayEvent = (uid: string, dateIso: string, summary: string, description: string) => {
-    if (!isValidIsoDate(dateIso)) return;
+    if (!isRealIsoCalendarDate(dateIso)) return;
     lines.push(
       'BEGIN:VEVENT',
       `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
@@ -219,7 +255,7 @@ export function downloadMineCalendarIcs(options: {
     );
   };
 
-  if (sky?.nextNewMoonDate && isValidIsoDate(sky.nextNewMoonDate)) {
+  if (sky?.nextNewMoonDate && isRealIsoCalendarDate(sky.nextNewMoonDate)) {
     pushAllDayEvent(
       `new-moon-${sky.nextNewMoonDate}`,
       sky.nextNewMoonDate,
@@ -230,7 +266,7 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  if (sky?.nextFullMoonDate && isValidIsoDate(sky.nextFullMoonDate)) {
+  if (sky?.nextFullMoonDate && isRealIsoCalendarDate(sky.nextFullMoonDate)) {
     pushAllDayEvent(
       `full-moon-${sky.nextFullMoonDate}`,
       sky.nextFullMoonDate,
@@ -241,7 +277,7 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
-  if (timeCapsule?.unlockDate && isValidIsoDate(timeCapsule.unlockDate)) {
+  if (timeCapsule?.unlockDate && isRealIsoCalendarDate(timeCapsule.unlockDate)) {
     const ev = getTimeCapsuleCalendarEvent(timeCapsule, boardTitle, lang);
     pushAllDayEvent(`capsule-${ev.dateIso}`, ev.dateIso, ev.title, ev.description);
   }
@@ -275,7 +311,7 @@ export function downloadMineCalendarIcs(options: {
 
   lines.push('END:VCALENDAR');
 
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const blob = new Blob([serializeIcsLines(lines)], { type: 'text/calendar;charset=utf-8' });
   triggerBlobDownload(blob, `MINE-${safeYear}-Calendar.ics`);
 }
 
@@ -307,6 +343,6 @@ export function downloadTimeCapsuleIcs(
     'END:VCALENDAR',
   ];
 
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const blob = new Blob([serializeIcsLines(lines)], { type: 'text/calendar;charset=utf-8' });
   triggerBlobDownload(blob, `MINE-TimeCapsule-${ev.dateIso}.ics`);
 }

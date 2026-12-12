@@ -183,9 +183,22 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     if (!file) return;
     stopCamera();
     setCameraError('');
-    const { dataUrl } = await fileToOptimizedDataUrl(file, 1200);
-    setRawSrc(dataUrl);
-    e.target.value = '';
+    try {
+      const { dataUrl } = await fileToOptimizedDataUrl(file, 1200);
+      if (mountedRef.current) {
+        setRawSrc(dataUrl);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setCameraError(
+          lang === 'tr'
+            ? 'Bu görsel formatı okunamadı — lütfen JPG, PNG veya WebP bir fotoğraf seç.'
+            : 'Could not decode this image format — please pick a JPG, PNG, or WebP photo.'
+        );
+      }
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleClose = () => {
@@ -211,7 +224,12 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
       <div ref={dialogRef} className="modal-card" id="self-finale-modal" style={{ maxWidth: 720 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'selfTitle')}</h2>
-          <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>

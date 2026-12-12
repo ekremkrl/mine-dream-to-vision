@@ -85,7 +85,12 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
       <form ref={dialogRef} className="modal-card compact" id="add-text-modal" onSubmit={handleSubmit}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'textModalTitle')}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>

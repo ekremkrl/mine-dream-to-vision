@@ -1,6 +1,7 @@
 import * as Astronomy from 'astronomy-engine';
 import type { BoardItem, GoalCategory, Language, ZodiacSignId } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations';
+import { isRealIsoCalendarDate } from './storage';
 import {
   ASTRO_CITIES,
   ASTRO_COUNTRIES,
@@ -94,7 +95,8 @@ export interface PersonalizedBoardGuidance {
 function lonToPlanetPosition(lon: number, isRetrograde?: boolean): PlanetPosition {
   const normalized = ((lon % 360) + 360) % 360;
   const idx = Math.floor(normalized / 30) % 12;
-  const degreeInSign = +(normalized % 30).toFixed(1);
+  // Floor to 0.1° (capped at 29.9°) so 29°58' never prematurely displays "30°" in the current sign
+  const degreeInSign = Math.min(29.9, Math.floor((normalized % 30) * 10) / 10);
   return {
     sign: ZODIAC_ORDER[idx],
     degreeInSign,
@@ -207,8 +209,9 @@ export function computeNatalChart(
   birthTime?: string,
   cityId = 'istanbul'
 ): NatalBigThree | null {
-  if (!birthDate || birthDate.length < 10) return null;
-  const [y, m, d] = birthDate.split('-').map(Number);
+  const cleanDate = (birthDate || '').trim().slice(0, 10);
+  if (!isRealIsoCalendarDate(cleanDate)) return null;
+  const [y, m, d] = cleanDate.split('-').map(Number);
   if ([y, m, d].some((n) => Number.isNaN(n)) || y < 1800 || y > 2200) return null;
 
   const hasBirthTime = Boolean(birthTime && birthTime.length >= 5);
@@ -669,9 +672,15 @@ export function generatePersonalizedGuidance(
         ? `♀ Venüs Retrosu (${ZODIAC_META[sky.venus.sign].tr}) aktif: İlişkilerde ve bütçe kararlarında acele etme, gerçek değerlerini gözden geçir.`
         : `♀ Venus Retrograde (${ZODIAC_META[sky.venus.sign].en}) active: Reflect on relationships and spending values before making bold leaps.`;
   } else if (sky.retrogradePlanets.length > 0) {
+    const trPlanetNames: Record<DailySkySnapshot['retrogradePlanets'][number], string> = {
+      mercury: 'MERKÜR',
+      venus: 'VENÜS',
+      mars: 'MARS',
+      jupiter: 'JÜPİTER',
+    };
     retroNote =
       lang === 'tr'
-        ? `✦ Gökyüzünde içsel revizyon enerjisi aktif (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — panondaki öncelikleri sakinlikle gözden geçir.`
+        ? `✦ Gökyüzünde içsel revizyon enerjisi aktif (${sky.retrogradePlanets.map((p) => trPlanetNames[p] || p.toUpperCase()).join(', ')} Rx) — panondaki öncelikleri sakinlikle gözden geçir.`
         : `✦ Reflective retrograde energy active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — great time to refine board priorities.`;
   }
 

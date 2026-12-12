@@ -8,6 +8,7 @@ import {
   EyeOff,
   Feather,
   KeyRound,
+  Loader2,
   Lock,
   MailOpen,
   RotateCcw,
@@ -20,9 +21,12 @@ import type { BoardState, Language, TimeCapsuleLetter } from '../types/board';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { downloadTimeCapsuleIcs, getTimeCapsuleCalendarEvent } from '../utils/icsExport';
 import {
-  hashCapsulePasscode,
+  CapsuleUnlockError,
+  sealCapsuleDualEnvelope,
+  unsealCapsuleViaPasscode,
+  unsealCapsuleViaTimelock,
   validatePasscodeStrength,
-  verifyCapsulePasscode,
+  type DecryptedCapsulePayload,
 } from '../utils/capsuleCrypto';
 import { playWaxCrackSound } from '../utils/sound';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -33,16 +37,23 @@ interface TimeCapsuleViewProps {
   lang: Language;
   onBackToStudio: () => void;
   onSealCapsule: (capsule: TimeCapsuleLetter) => void;
-  onOpenCapsule: () => void;
+  onOpenCapsule: (decrypted?: DecryptedCapsulePayload) => void;
   onResetCapsule: () => void;
   onCalendarDownloaded: (customMessage?: string) => void;
   onExportBackup: () => void;
 }
 
+function toLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function addDaysIso(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  return toLocalIsoDate(d);
 }
 
 function formatReadableDate(dateIso: string, lang: Language): string {
@@ -59,6 +70,19 @@ function formatReadableDate(dateIso: string, lang: Language): string {
   }
 }
 
+function formatStationeryBrandHeader(title: string, year: number): string {
+  const clean = (title || '').trim();
+  if (!clean) return `MINE · ${year}`;
+  const norm = clean.toLowerCase().replace(/\s+/g, ' ');
+  if (norm === `mine ${year}` || norm === `mine · ${year}` || norm === 'mine') {
+    return `MINE · ${year}`;
+  }
+  if (norm.startsWith('mine ')) {
+    return clean.includes(String(year)) ? clean : `${clean} · ${year}`;
+  }
+  return clean.includes(String(year)) ? `MINE · ${clean}` : `MINE · ${year} · ${clean}`;
+}
+
 export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   state,
   lang,
@@ -69,25 +93,29 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onCalendarDownloaded,
   onExportBackup,
 }) => {
+  const isTr = lang === 'tr';
   const capsule = state.timeCapsule;
-  const [message, setMessage] = useState(capsule?.message || '');
+  const [message, setMessage] = useState(capsule?.openedAt ? capsule.message : '');
   const [unlockDate, setUnlockDate] = useState(capsule?.unlockDate || `${state.year + 1}-01-01`);
-  const [promiseLine, setPromiseLine] = useState(capsule?.promises?.[0] || '');
+  const [promiseLine, setPromiseLine] = useState(capsule?.openedAt ? capsule.promises?.[0] || '' : '');
 
-  // Step 2: Seal Confirmation Dialog + Strong Early-Break Passcode (or Strict Lock)
+  // Step 2: Seal Confirmation Dialog + Dual-Envelope Timelock / Optional Early-Break Passcode
   const [showSealConfirm, setShowSealConfirm] = useState(false);
   const [lockMode, setLockMode] = useState<'passcode' | 'strict'>('passcode');
   const [sealPasscode, setSealPasscode] = useState('');
   const [showSealPasscode, setShowSealPasscode] = useState(false);
   const [sealingBusy, setSealingBusy] = useState(false);
+  const [sealError, setSealError] = useState('');
   const confirmDialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(confirmDialogRef, showSealConfirm);
 
-  // Early-Break Passcode Prompt + Wrong-Code Shake + Unsealing Wax-Crack Animation
+  // Unlock / Early-Break Prompt + Wrong-Code Shake + Unsealing Wax-Crack Animation
   const [showUnlockPrompt, setShowUnlockPrompt] = useState(false);
   const [unlockPasscodeInput, setUnlockPasscodeInput] = useState('');
   const [showUnlockPasscode, setShowUnlockPasscode] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [timelockNotice, setTimelockNotice] = useState('');
+  const [unlockingBusy, setUnlockingBusy] = useState(false);
   const [envelopeShake, setEnvelopeShake] = useState(false);
   const [isUnsealing, setIsUnsealing] = useState(false);
   const [confirmLegacyBreak, setConfirmLegacyBreak] = useState(false);
@@ -109,13 +137,20 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [showSealConfirm]);
 
-  const [dateSnapshot] = useState(() => ({
-    nowMs: Date.now(),
-    todayIso: new Date().toISOString().slice(0, 10),
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [datePresets] = useState(() => ({
+    todayIso: toLocalIsoDate(new Date()),
     minIso: addDaysIso(1),
     in6Months: addDaysIso(180),
     in1Year: addDaysIso(365),
   }));
+
+  // Live 60-second ticker so countdown updates dynamically while the tab stays open
+  useEffect(() => {
+    if (!capsule || capsule.openedAt) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [capsule]);
 
   const visuals = useMemo(
     () => state.items.filter((i) => i.type === 'image' && !i.isSticker),
@@ -130,58 +165,60 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   const countdown = useMemo(() => {
     if (!capsule?.unlockDate) return { ready: false, days: 0, hours: 0 };
     const targetMs = new Date(`${capsule.unlockDate}T00:00:00`).getTime();
-    const diff = targetMs - dateSnapshot.nowMs;
+    const diff = targetMs - nowMs;
     if (diff <= 0) return { ready: true, days: 0, hours: 0 };
     const days = Math.floor(diff / (24 * 3600 * 1000));
     const hours = Math.floor((diff % (24 * 3600 * 1000)) / (3600 * 1000));
     return { ready: false, days, hours };
-  }, [capsule, dateSnapshot.nowMs]);
+  }, [capsule, nowMs]);
 
   const passcodeChecks = useMemo(() => validatePasscodeStrength(sealPasscode), [sealPasscode]);
-  const canConfirmSeal =
-    !sealingBusy && (lockMode === 'strict' || passcodeChecks.ok);
+  const canConfirmSeal = !sealingBusy && (lockMode === 'strict' || passcodeChecks.ok);
 
   // Step 1 submit -> opens confirmation modal instead of locking immediately!
   const handleRequestSeal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
+    setSealError('');
     setShowSealConfirm(true);
   };
 
-  // Step 2 confirm -> hashes strong passcode with salted SHA-256 (or strict lock) and seals!
+  // Step 2 confirm -> encrypts with AES-256-GCM + drand Quicknet BLS12-381 Timelock (+ optional PBKDF2 210k wrap)
   const handleConfirmSeal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canConfirmSeal || !message.trim()) return;
     setSealingBusy(true);
+    setSealError('');
     try {
-      let passcodeHash: string | undefined;
-      let passcodeSalt: string | undefined;
-      if (lockMode === 'passcode') {
-        const hashed = await hashCapsulePasscode(sealPasscode);
-        passcodeHash = hashed.hash;
-        passcodeSalt = hashed.salt;
-      }
-      onSealCapsule({
+      const sealed = await sealCapsuleDualEnvelope({
         message: message.trim(),
-        unlockDate: unlockDate || `${state.year + 1}-01-01`,
-        sealedAt: new Date().toISOString(),
         promises: promiseLine.trim() ? [promiseLine.trim()] : undefined,
+        unlockDate: unlockDate || `${state.year + 1}-01-01`,
         lockMode,
-        passcodeHash,
-        passcodeSalt,
+        passcode: lockMode === 'passcode' ? sealPasscode : undefined,
       });
+      onSealCapsule(sealed);
+      setMessage('');
+      setPromiseLine('');
       setShowSealConfirm(false);
       setSealPasscode('');
+    } catch {
+      setSealError(
+        isTr
+          ? 'Tarayıcında WebCrypto şifreleme motoru başlatılamadı — lütfen güncel HTTPS sekmesinde tekrar dene.'
+          : 'Could not initialize WebCrypto encryption in this browser — please retry in an HTTPS tab.'
+      );
     } finally {
       setSealingBusy(false);
     }
   };
 
   // Dramatic 1.45s wax-crack + 3D flap + gliding letter reveal ceremony
-  const triggerUnsealCeremony = () => {
+  const triggerUnsealCeremony = (decrypted?: DecryptedCapsulePayload) => {
     if (isUnsealing) return;
     setShowUnlockPrompt(false);
     setUnlockError('');
+    setTimelockNotice('');
     setUnlockPasscodeInput('');
     setConfirmLegacyBreak(false);
     playWaxCrackSound(state.soundEnabled);
@@ -191,31 +228,80 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (prefersReduced) {
-      onOpenCapsule();
+      onOpenCapsule(decrypted);
       return;
     }
 
     setIsUnsealing(true);
     unsealTimerRef.current = window.setTimeout(() => {
       setIsUnsealing(false);
-      onOpenCapsule();
+      onOpenCapsule(decrypted);
     }, 1450);
+  };
+
+  const hasPasscodeLock = Boolean(
+    capsule?.lockMode === 'passcode' &&
+      ((capsule.passcodeWrappedKey && capsule.passcodeWrapIv && capsule.passcodeSalt) ||
+        (capsule.passcodeHash && capsule.passcodeSalt))
+  );
+
+  // 1-Click Zero-Passcode Unlock on/after unlockDate via League of Entropy drand Timelock!
+  const handleTimelockOpen = async () => {
+    if (!capsule || unlockingBusy || isUnsealing) return;
+    setUnlockingBusy(true);
+    setTimelockNotice('');
+    setUnlockError('');
+    try {
+      const decrypted = await unsealCapsuleViaTimelock(capsule);
+      triggerUnsealCeremony(decrypted);
+    } catch (err) {
+      if (err instanceof CapsuleUnlockError && err.code === 'TOO_EARLY_NETWORK_TIME') {
+        setTimelockNotice(
+          isTr
+            ? 'Kriptografik zaman kilidi ağı (League of Entropy) henüz açılış gününün gelmediğini doğruladı. Cihaz saati ileri alınsa bile zaman kilidi yalnızca gerçek açılış gününde çözülür.'
+            : 'The League of Entropy cryptographic timelock network verified that the unlock date has not arrived yet — advancing the device clock cannot bypass the mathematical seal.'
+        );
+        setEnvelopeShake(true);
+        window.setTimeout(() => setEnvelopeShake(false), 520);
+      } else if (err instanceof CapsuleUnlockError && err.code === 'OFFLINE_TIMELOCK') {
+        setTimelockNotice(
+          hasPasscodeLock
+            ? isTr
+              ? 'Şifresiz açılış anahtarını çekmek için kısa bir internet bağlantısı gerekiyor — veya çevrimdışıysan aşağıdan erken açma şifrenle hemen açabilirsin.'
+              : 'A brief internet connection is needed for zero-passcode timelock opening — or enter your early-break passcode below to open offline right now.'
+            : isTr
+            ? 'Şifresiz kriptografik mührü çözmek için lütfen internete bağlanıp tekrar dokun.'
+            : 'Please connect to the internet and tap again to fetch the public unlock-day timelock key.'
+        );
+        if (hasPasscodeLock) {
+          setShowUnlockPrompt(true);
+        }
+      } else {
+        setTimelockNotice(
+          isTr
+            ? 'Mühür doğrulanırken bir hata oluştu — lütfen birkaç saniye sonra tekrar dene.'
+            : 'Could not verify the cryptographic seal — please try again in a moment.'
+        );
+      }
+    } finally {
+      setUnlockingBusy(false);
+    }
   };
 
   const handleVerifyEarlyPasscode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!capsule?.passcodeHash || !capsule.passcodeSalt) return;
-    const valid = await verifyCapsulePasscode(
-      unlockPasscodeInput,
-      capsule.passcodeSalt,
-      capsule.passcodeHash
-    );
-    if (valid) {
-      triggerUnsealCeremony();
-    } else {
+    if (!capsule || !hasPasscodeLock || unlockingBusy) return;
+    setUnlockingBusy(true);
+    setUnlockError('');
+    try {
+      const decrypted = await unsealCapsuleViaPasscode(capsule, unlockPasscodeInput);
+      triggerUnsealCeremony(decrypted);
+    } catch {
       setUnlockError(t(lang, 'capsuleUnlockPasscodeWrong'));
       setEnvelopeShake(true);
       window.setTimeout(() => setEnvelopeShake(false), 520);
+    } finally {
+      setUnlockingBusy(false);
     }
   };
 
@@ -234,8 +320,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   const isLocked = Boolean(capsule && !capsule.openedAt);
   const isOpened = Boolean(capsule && capsule.openedAt);
   const isStrictLocked = capsule?.lockMode === 'strict';
-  const hasPasscodeLock =
-    capsule?.lockMode === 'passcode' && Boolean(capsule.passcodeHash && capsule.passcodeSalt);
+  const isV3Encrypted = Boolean(capsule?.encryptedPayload && capsule?.timelockRound);
+  const unlockYearLabel = capsule?.unlockDate?.slice(0, 4) || String(state.year + 1);
 
   const writingPrompts = [
     t(lang, 'capsuleDeskPrompt1'),
@@ -244,7 +330,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   ];
 
   return (
-    <div className="page-scroll" id="time-capsule-view">
+    <main className="page-scroll" id="time-capsule-view">
       <div className="page-container">
         <header className="editorial-header">
           <div>
@@ -277,15 +363,13 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
         <div className="capsule-desk-grid">
           {/* PRIMARY EDITORIAL WRITING / VAULT STAGE */}
           <section className="capsule-desk-main">
-            {/* STATE 1: Write Letter -> Opens 2-Step Confirmation + Strong Passcode Modal */}
+            {/* STATE 1: Write Letter -> Opens 2-Step Confirmation + Dual-Envelope Encryption Modal */}
             {!capsule && (
               <form onSubmit={handleRequestSeal} className="capsule-compose-card">
                 <div className="capsule-stationery capsule-stationery-lg">
                   <div className="capsule-stationery-head">
-                    <span>
-                      MINE · {state.year} · {state.title}
-                    </span>
-                    <span>{formatReadableDate(dateSnapshot.todayIso, lang)}</span>
+                    <span>{formatStationeryBrandHeader(state.title, state.year)}</span>
+                    <span>{formatReadableDate(datePresets.todayIso, lang)}</span>
                   </div>
                   <textarea
                     id="capsule-letter-input"
@@ -319,8 +403,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   <div className="capsule-date-presets">
                     <button
                       type="button"
-                      className={`shape-btn ${unlockDate === dateSnapshot.in6Months ? 'active' : ''}`}
-                      onClick={() => setUnlockDate(dateSnapshot.in6Months)}
+                      className={`shape-btn ${unlockDate === datePresets.in6Months ? 'active' : ''}`}
+                      onClick={() => setUnlockDate(datePresets.in6Months)}
                     >
                       {t(lang, 'capsulePreset6m')}
                     </button>
@@ -333,8 +417,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      className={`shape-btn ${unlockDate === dateSnapshot.in1Year ? 'active' : ''}`}
-                      onClick={() => setUnlockDate(dateSnapshot.in1Year)}
+                      className={`shape-btn ${unlockDate === datePresets.in1Year ? 'active' : ''}`}
+                      onClick={() => setUnlockDate(datePresets.in1Year)}
                     >
                       {t(lang, 'capsulePreset1y')}
                     </button>
@@ -344,7 +428,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     type="date"
                     className="text-input"
                     value={unlockDate}
-                    min={dateSnapshot.minIso}
+                    min={datePresets.minIso}
                     onChange={(e) => setUnlockDate(e.target.value)}
                     required
                   />
@@ -365,7 +449,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
               </form>
             )}
 
-            {/* STATE 2: Sealed Wax-Envelope Vault (with 3D Unsealing Animation & Passcode Protection) */}
+            {/* STATE 2: Sealed Wax-Envelope Vault (AES-256-GCM + Zero-Passcode Timelock) */}
             {isLocked && capsule && (
               <div className="capsule-vault-card">
                 <div
@@ -374,7 +458,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                 >
                   {/* Gliding letter sheet visible as flap opens during unsealing animation */}
                   <div className="wax-rising-letter" aria-hidden="true">
-                    <span className="wax-rising-eyebrow">MINE · {state.year}</span>
+                    <span className="wax-rising-eyebrow">MINE · {unlockYearLabel}</span>
                     <div className="wax-rising-line" />
                     <div className="wax-rising-line short" />
                     <div className="wax-rising-line" />
@@ -384,9 +468,9 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   <div className="wax-envelope-flap" />
 
                   <div className="wax-envelope-to">
-                    <span>{lang === 'tr' ? 'Kime:' : 'To:'}</span>
+                    <span>{isTr ? 'Kime:' : 'To:'}</span>
                     <strong>
-                      {lang === 'tr' ? `Gelecekteki Ben (${state.year})` : `Future Me (${state.year})`}
+                      {isTr ? `Gelecekteki Ben (${unlockYearLabel})` : `Future Me (${unlockYearLabel})`}
                     </strong>
                   </div>
 
@@ -394,7 +478,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   <div className="wax-seal-stage" aria-hidden="true">
                     <div className="wax-seal-medallion">
                       <span>MINE</span>
-                      <small>{state.year}</small>
+                      <small>{unlockYearLabel}</small>
                     </div>
                     <div className="wax-seal-half wax-seal-half-left">
                       <span>MI</span>
@@ -428,9 +512,14 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         type="button"
                         className="btn-wax"
                         style={{ width: '100%', maxWidth: 440, height: 44 }}
-                        onClick={triggerUnsealCeremony}
+                        disabled={unlockingBusy}
+                        onClick={() => void handleTimelockOpen()}
                       >
-                        <Sparkles size={15} />
+                        {unlockingBusy ? (
+                          <Loader2 size={15} className="pinterest-spin" />
+                        ) : (
+                          <Sparkles size={15} />
+                        )}
                         <span>{t(lang, 'capsuleReadyToOpenBtn')}</span>
                       </button>
                     ) : (
@@ -450,16 +539,39 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                       </div>
                     )}
 
-                    {/* Strict Date-Only Lock Notice */}
-                    {!countdown.ready && isStrictLocked && (
+                    {timelockNotice && (
+                      <p
+                        className="capsule-unlock-error"
+                        id="capsule-timelock-notice"
+                        style={{ maxWidth: 440, textAlign: 'center', margin: '2px 0 0' }}
+                      >
+                        {timelockNotice}
+                      </p>
+                    )}
+
+                    {/* Cryptographic Dual-Envelope / Strict Lock Status Badge */}
+                    {isV3Encrypted && (
+                      <div className="capsule-strict-pill" id="capsule-crypto-status-pill">
+                        <ShieldCheck size={14} />
+                        <span>
+                          {isStrictLocked
+                            ? t(lang, 'capsuleStrictLockedNote')
+                            : isTr
+                            ? 'AES-256-GCM + Timelock ile şifrelendi — açılış gününde şifresiz tek tıkla açılır.'
+                            : 'AES-256-GCM + Timelock encrypted — opens in 1 click on unlock day with zero passcode.'}
+                        </span>
+                      </div>
+                    )}
+
+                    {!isV3Encrypted && !countdown.ready && isStrictLocked && (
                       <div className="capsule-strict-pill" id="capsule-strict-lock-pill">
                         <ShieldCheck size={14} />
                         <span>{t(lang, 'capsuleStrictLockedNote')}</span>
                       </div>
                     )}
 
-                    {/* Early-Break Passcode Verification Box */}
-                    {!countdown.ready && hasPasscodeLock && showUnlockPrompt && (
+                    {/* Early-Break (or Offline Unlock-Day Fallback) Passcode Verification Box */}
+                    {hasPasscodeLock && showUnlockPrompt && (
                       <form
                         className="capsule-unlock-box"
                         id="capsule-passcode-unlock-box"
@@ -487,7 +599,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                             type="button"
                             className="passcode-eye-btn"
                             onClick={() => setShowUnlockPasscode((v) => !v)}
-                            aria-label="Toggle visibility"
+                            aria-label={isTr ? 'Şifreyi göster veya gizle' : 'Toggle passcode visibility'}
                           >
                             {showUnlockPasscode ? <EyeOff size={15} /> : <Eye size={15} />}
                           </button>
@@ -515,9 +627,13 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                             type="submit"
                             className="btn-danger"
                             style={{ height: 34, fontSize: 12 }}
-                            disabled={!unlockPasscodeInput}
+                            disabled={!unlockPasscodeInput || unlockingBusy}
                           >
-                            <MailOpen size={13} />
+                            {unlockingBusy ? (
+                              <Loader2 size={13} className="pinterest-spin" />
+                            ) : (
+                              <MailOpen size={13} />
+                            )}
                             <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
                           </button>
                         </div>
@@ -550,8 +666,11 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         </button>
                       )}
 
-                      {/* Legacy backward-compatible early break (for pre-V2.5 capsules without passcodeHash) */}
-                      {!countdown.ready && !isStrictLocked && !hasPasscodeLock &&
+                      {/* Legacy backward-compatible early break (for pre-V2.5 capsules without passcode) */}
+                      {!countdown.ready &&
+                        !isV3Encrypted &&
+                        !isStrictLocked &&
+                        !hasPasscodeLock &&
                         (!confirmLegacyBreak ? (
                           <button
                             id="btn-break-seal-ask"
@@ -567,7 +686,12 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                             id="btn-break-seal-confirm"
                             type="button"
                             className="btn-danger"
-                            onClick={triggerUnsealCeremony}
+                            onClick={() =>
+                              triggerUnsealCeremony({
+                                message: capsule.message,
+                                promises: capsule.promises,
+                              })
+                            }
                           >
                             <MailOpen size={13} />
                             <span>{t(lang, 'capsuleBreakConfirmBtn')}</span>
@@ -575,7 +699,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         ))}
                     </div>
 
-                    {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click .mine.json backup */}
+                    {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click encrypted .mine.json backup */}
                     <div className="capsule-safeguard-box" id="capsule-safeguard-box">
                       <div className="capsule-safeguard-head">
                         <ShieldAlert size={15} strokeWidth={1.8} />
@@ -618,7 +742,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   <div className="capsule-opened-stats">
                     <Award size={15} />
                     <span>
-                      {lang === 'tr'
+                      {isTr
                         ? `Panonda şu ana kadar ${achievedCount} / ${visuals.length} hedef GERÇEKLEŞTİ mührü aldı.`
                         : `${achievedCount} of ${visuals.length} visuals on your board are stamped ACHIEVED.`}
                     </span>
@@ -718,7 +842,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
         </div>
       </div>
 
-      {/* 2-STEP SEAL CONFIRMATION & STRONG PASSCODE MODAL */}
+      {/* 2-STEP SEAL CONFIRMATION & DUAL-ENVELOPE ENCRYPTION MODAL */}
       {showSealConfirm && (
         <div
           className="modal-backdrop"
@@ -735,7 +859,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   type="button"
                   className="icon-btn"
                   onClick={() => setShowSealConfirm(false)}
-                  aria-label="Close"
+                  aria-label={isTr ? 'Kapat' : 'Close'}
                 >
                   <X size={18} />
                 </button>
@@ -753,6 +877,12 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     <strong>{formatReadableDate(unlockDate, lang)}</strong>
                   </span>
                 </div>
+
+                <p className="control-hint" style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
+                  {isTr
+                    ? '✦ Mektubun cihazında AES-256-GCM + kriptografik zaman kilidiyle şifrelenir (düz metin saklanmaz). Açılış günü geldiğinde şifre hatırlamana gerek kalmadan tek tıkla açılır!'
+                    : '✦ Encrypted on-device with AES-256-GCM + cryptographic timelock (zero plaintext stored). On unlock day, it opens in 1 click with no passcode to remember!'}
+                </p>
 
                 {/* Early-Break Protection Mode Switcher */}
                 <div className="field-group">
@@ -807,7 +937,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         type="button"
                         className="passcode-eye-btn"
                         onClick={() => setShowSealPasscode((v) => !v)}
-                        aria-label="Toggle visibility"
+                        aria-label={isTr ? 'Şifreyi göster veya gizle' : 'Toggle passcode visibility'}
                       >
                         {showSealPasscode ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
@@ -832,6 +962,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     </div>
                   </div>
                 )}
+
+                {sealError && <p className="capsule-unlock-error">{sealError}</p>}
               </div>
 
               <div className="modal-footer modal-footer-responsive">
@@ -849,7 +981,11 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                   disabled={!canConfirmSeal}
                   style={{ height: 40, padding: '0 20px', fontSize: 13 }}
                 >
-                  <Lock size={14} />
+                  {sealingBusy ? (
+                    <Loader2 size={14} className="pinterest-spin" />
+                  ) : (
+                    <Lock size={14} />
+                  )}
                   <span>{t(lang, 'capsuleConfirmSealAction')}</span>
                 </button>
               </div>
@@ -857,6 +993,6 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };

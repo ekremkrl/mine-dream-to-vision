@@ -604,27 +604,41 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       return;
     }
 
-    const res =
-      mode === 'torn'
-        ? applyTornPaperCutout(origImgRef.current, {
-            roughness,
-            whiteRim: paperRim,
-            freehandPoints: drawPoints,
-          })
-        : applyFreehandScissorsCutout(origImgRef.current, drawPoints, paperRim);
+    try {
+      const res =
+        mode === 'torn'
+          ? applyTornPaperCutout(origImgRef.current, {
+              roughness,
+              whiteRim: paperRim,
+              freehandPoints: drawPoints,
+            })
+          : applyFreehandScissorsCutout(origImgRef.current, drawPoints, paperRim);
 
-    setPreviewUrl(res.dataUrl);
-    setResultAspect(res.width / Math.max(1, res.height));
-    setDrawPoints([]);
-    playSnipSound(soundEnabled);
+      setPreviewUrl(res.dataUrl);
+      setResultAspect(res.width / Math.max(1, res.height));
+      setDrawPoints([]);
+      playSnipSound(soundEnabled);
+    } catch {
+      setDrawPoints([]);
+      setImgError(true);
+    }
   };
 
-  const handleCanvasWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    if (mode !== 'shape' || !origImgRef.current) return;
-    e.preventDefault();
-    const delta = -e.deltaY * 0.0012;
-    setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: prev.zoom + delta }));
-  };
+  // Non-passive native wheel listener so zooming inside Shape Framing never scrolls the modal or logs passive warnings
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || mode !== 'shape' || imgError || !imgReady) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!origImgRef.current) return;
+      e.preventDefault();
+      const delta = -e.deltaY * 0.0012;
+      setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: prev.zoom + delta }));
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+    };
+  }, [mode, imgError, imgReady, clampShapeFrame]);
 
   const scheduleDebounced = (fn: () => void, ms = 150) => {
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
@@ -633,10 +647,14 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
   const runAutoTear = () => {
     if (!origImgRef.current) return;
-    const res = applyTornPaperCutout(origImgRef.current, { roughness, whiteRim: paperRim });
-    setPreviewUrl(res.dataUrl);
-    setResultAspect(res.width / Math.max(1, res.height));
-    playSnipSound(soundEnabled);
+    try {
+      const res = applyTornPaperCutout(origImgRef.current, { roughness, whiteRim: paperRim });
+      setPreviewUrl(res.dataUrl);
+      setResultAspect(res.width / Math.max(1, res.height));
+      playSnipSound(soundEnabled);
+    } catch {
+      setImgError(true);
+    }
   };
 
   const selectShape = (shape: CutoutShapeId, silent = false) => {
@@ -647,16 +665,20 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
   const runSmartBg = (tol = tolerance, fth = feather, seeds = extraSeeds, silent = false) => {
     if (!origImgRef.current) return;
-    const res = applySmartBackgroundRemoval(origImgRef.current, {
-      tolerance: tol,
-      feather: fth,
-      extraSeeds: seeds,
-      autoBorders: true,
-      crop: false,
-    });
-    setPreviewUrl(res.dataUrl);
-    setResultAspect(res.width / Math.max(1, res.height));
-    if (!silent) playSnipSound(soundEnabled);
+    try {
+      const res = applySmartBackgroundRemoval(origImgRef.current, {
+        tolerance: tol,
+        feather: fth,
+        extraSeeds: seeds,
+        autoBorders: true,
+        crop: false,
+      });
+      setPreviewUrl(res.dataUrl);
+      setResultAspect(res.width / Math.max(1, res.height));
+      if (!silent) playSnipSound(soundEnabled);
+    } catch {
+      setImgError(true);
+    }
   };
 
   const resetOriginal = () => {
@@ -692,7 +714,12 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       <div ref={dialogRef} className="modal-card" id="cutout-studio-modal">
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'cutTitle')}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>
@@ -750,21 +777,24 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               type="button"
               className={`cutout-tab ${mode === 'refine' ? 'active' : ''}`}
               onClick={async () => {
-                let bakedUrl: string | undefined;
-                if (mode === 'shape' && origImgRef.current) {
-                  const res = applyShapeCutout(
-                    origImgRef.current,
-                    selectedShape,
-                    polaroidCaption,
-                    shapeFrame
-                  );
-                  bakedUrl = res.dataUrl;
-                  setPreviewUrl(res.dataUrl);
-                  setResultAspect(res.width / Math.max(1, res.height));
+                try {
+                  let bakedUrl: string | undefined;
+                  if (mode === 'shape' && origImgRef.current) {
+                    const res = applyShapeCutout(
+                      origImgRef.current,
+                      selectedShape,
+                      polaroidCaption,
+                      shapeFrame
+                    );
+                    bakedUrl = res.dataUrl;
+                    setPreviewUrl(res.dataUrl);
+                    setResultAspect(res.width / Math.max(1, res.height));
+                  }
+                  await initRefineCanvas(bakedUrl);
+                  setMode('refine');
+                } catch {
+                  setImgError(true);
                 }
-                setMode('refine');
-                await initRefineCanvas(bakedUrl);
-                paintStage();
               }}
             >
               <Paintbrush size={14} />
@@ -801,7 +831,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
-                  onWheel={handleCanvasWheel}
                 />
               )}
               {mode === 'shape' && !imgError && (
@@ -1068,18 +1097,22 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
               // Bake interactive framed shape at crisp full resolution on Apply
               if (mode === 'shape' && origImgRef.current) {
-                const res = applyShapeCutout(
-                  origImgRef.current,
-                  selectedShape,
-                  polaroidCaption,
-                  shapeFrame
-                );
-                onApply({
-                  dataUrl: res.dataUrl,
-                  aspect: res.width / Math.max(1, res.height),
-                  caption: appliedCaption,
-                  borderStyle: 'none',
-                });
+                try {
+                  const res = applyShapeCutout(
+                    origImgRef.current,
+                    selectedShape,
+                    polaroidCaption,
+                    shapeFrame
+                  );
+                  onApply({
+                    dataUrl: res.dataUrl,
+                    aspect: res.width / Math.max(1, res.height),
+                    caption: appliedCaption,
+                    borderStyle: 'none',
+                  });
+                } catch {
+                  setImgError(true);
+                }
                 return;
               }
 

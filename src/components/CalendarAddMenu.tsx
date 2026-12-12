@@ -36,6 +36,7 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [resolvedAlign, setResolvedAlign] = useState<'left' | 'right'>(align);
+  const [dropUp, setDropUp] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const isTr = lang === 'tr';
 
@@ -43,7 +44,7 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
     const next = !open;
     if (next && wrapRef.current && typeof window !== 'undefined') {
       const rect = wrapRef.current.getBoundingClientRect();
-      const menuW = 296;
+      const menuW = Math.min(296, window.innerWidth - 24);
       const fitsRightward = rect.left + menuW <= window.innerWidth - 12;
       const fitsLeftward = rect.right - menuW >= 12;
 
@@ -55,13 +56,19 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
       } else {
         setResolvedAlign(fitsLeftward || !fitsRightward ? 'right' : 'left');
       }
+
+      // Flip upward automatically when near the bottom of the screen (mobile 390x844 & desktop!)
+      const estimatedMenuH = mode === 'series' ? 286 : 236;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setDropUp(spaceBelow < estimatedMenuH + 16 && spaceAbove > spaceBelow);
     }
     setOpen(next);
   };
 
   useEffect(() => {
     if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
@@ -69,10 +76,10 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
@@ -125,7 +132,8 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
       {open && (
         <div
           id={`${id}-popover`}
-          className={`cal-menu-popover ${resolvedAlign === 'left' ? 'align-left' : 'align-right'}`}
+          className={`cal-menu-popover ${resolvedAlign === 'left' ? 'align-left' : 'align-right'} ${dropUp ? 'drop-up' : ''}`}
+          style={dropUp ? { top: 'auto', bottom: 'calc(100% + 7px)' } : undefined}
           role="menu"
         >
           <a
@@ -187,7 +195,7 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
           >
             <span className="cal-provider-dot dot-outlook" aria-hidden="true" />
             <span className="cal-menu-item-body">
-              <strong>Outlook / Microsoft 365</strong>
+              <strong>Outlook.com (Web)</strong>
               <small>
                 {isTr ? 'Web takviminde tek tıkla açılır' : 'Opens directly in Outlook Web'}
               </small>
@@ -205,16 +213,16 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
             <span className="cal-provider-dot dot-apple" aria-hidden="true" />
             <span className="cal-menu-item-body">
               <strong>
-                {isTr ? 'Apple Takvim / Diğer (.ics)' : 'Apple Calendar / Universal (.ics)'}
+                {isTr ? 'Apple Takvim / Microsoft 365 (.ics)' : 'Apple Calendar / M365 (.ics)'}
               </strong>
               <small>
                 {mode === 'series'
                   ? isTr
-                    ? 'iPhone, Mac, Samsung — tüm etkinlikler'
-                    : 'iPhone, Mac, Samsung — all events'
+                    ? 'iPhone, Mac, Outlook 365 — tüm etkinlikler'
+                    : 'iPhone, Mac, Outlook 365 — all events'
                   : isTr
-                  ? 'iPhone, Mac ve tüm takvim uygulamaları'
-                  : 'iPhone, Mac & all calendar apps'}
+                  ? 'iPhone, Mac, Outlook ve tüm takvimler'
+                  : 'iPhone, Mac, Outlook & all calendar apps'}
               </small>
             </span>
             <Download size={12} className="cal-ext-icon" />

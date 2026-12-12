@@ -111,7 +111,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={isTr ? 'Kapat' : 'Close'}
           >
             <X size={18} />
           </button>
@@ -170,8 +170,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Kompozisyonunu Kur' : 'Compose Your Board'}</strong>
                   <p>
                     {isTr
-                      ? 'Fotoğraflarını yükle, Pinterest Pin/Pano linkinden doğrudan çek, Ctrl+V ile yapıştır veya 115+ seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi işle.'
-                      : 'Upload photos, import directly from Pinterest Pins & public Boards, paste via Ctrl+V, or curate from 115+ editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and background removal.'}
+                      ? 'Fotoğraflarını yükle, Pinterest Pin/Pano linkinden çevrimdışı kalıcı olarak çek, Ctrl+V ile yapıştır veya 120 seçkin ilham görselinden faydalan. Makas, yırtık kağıt, şekil içi kadraj ve akıllı arka plan silme ile her kareyi işle.'
+                      : 'Upload photos, import permanently offline from Pinterest Pins & public Boards, paste via Ctrl+V, or curate from 120 editorial visuals. Refine each frame with freehand scissors, torn paper, live shape framing, and background removal.'}
                   </p>
                 </div>
 
@@ -288,8 +288,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '4. Mektup (Zaman Kapsülü)' : '4. Letter (Time Capsule)'}</h3>
                   <p>
                     {isTr
-                      ? 'Gelecekteki kendine mektup yazıp seçtiğin tarihe kadar balmumuyla mühürle. Tuzlu SHA-256 şifre koruması veya Mutlak Zaman Kilidi belirle, açılış gününü tüm takvimlerine ekle ve açılışta 3D balmumu seremonisini yaşa.'
-                      : 'Write to your future self and seal it under crimson wax. Choose salted SHA-256 passcode protection or a Strict Date-Only Lock, add unlock day to any calendar, and experience the 3D unsealing ceremony.'}
+                      ? 'Mektubunu AES-256-GCM ve League of Entropy (drand) BLS12-381 zaman kilidiyle cihazında gerçekten şifrele; ne tarayıcıda ne .mine.json yedeğinde düz metin kalmaz. Açılış gününde şifresiz tek tıkla çözülür; erken kırmak için opsiyonel PBKDF2 parolası belirleyebilirsin.'
+                      : 'Encrypt your letter locally with AES-256-GCM and League of Entropy (drand) BLS12-381 timelock cryptography — zero plaintext in storage or .mine.json backups. Opens in one click with zero passcode on unlock day, or optionally via PBKDF2 early-break passcode.'}
                   </p>
                   <button
                     id="guide-jump-capsule"
@@ -506,6 +506,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                       <kbd>Ctrl / ⌘ + Shift + Z</kbd>
                     </div>
                     <div className="guide-kbd-row">
+                      <span>{isTr ? 'Yinele (Alternatif)' : 'Redo (Alt)'}</span>
+                      <kbd>Ctrl + Y</kbd>
+                    </div>
+                    <div className="guide-kbd-row">
                       <span>{isTr ? 'Seçili Öğeyi Çoğalt' : 'Duplicate Selected'}</span>
                       <kbd>Ctrl / ⌘ + D</kbd>
                     </div>
@@ -616,8 +620,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Fotoğraflarım veya mektubum bir sunucuya gönderiliyor mu?' : 'Are my photos or letters uploaded anywhere?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi tamamen kendi cihazında çalışır. Verilerin yalnızca tarayıcının yerel hafızasında (IndexedDB) saklanır.'
-                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule hashing run 100% locally and remain inside your browser’s IndexedDB.'}
+                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi (AES-256-GCM + League of Entropy drand BLS12-381 zaman kilidi) tamamen kendi cihazında çalışır. Mühürlü mektubun ne tarayıcı hafızasında ne de .mine.json yedeğinde düz metin olarak tutulmaz.'
+                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule encryption (AES-256-GCM + League of Entropy drand BLS12-381 timelock) run 100% locally. Sealed letters are never stored as plaintext in IndexedDB or .mine.json backups.'}
                   </p>
                 </details>
 
@@ -634,8 +638,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Tüm özellikler ücretsiz ve sınırsız mı?' : 'Are all features free and unlimited?'}</summary>
                   <p>
                     {isTr
-                      ? 'Evet. Tüm kesim araçları, 115+ ilham görseli, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
-                      : 'Yes — every studio tool, 115+ curated visuals, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
+                      ? 'Evet. Tüm kesim araçları, 120 ilham görseli, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
+                      : 'Yes — every studio tool, 120 curated visuals, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
                   </p>
                 </details>
 
@@ -643,8 +647,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Zaman Kapsülü şifremi unutursam mektubum kilitli mi kalır?' : 'What if I forget my Time Capsule early-break passcode?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Şifre yalnızca seçtiğin açılış tarihinden önce mührü erken kırmak istediğinde gereklidir. Açılış günü geldiğinde mektubun şifre sormadan doğrudan açılır.'
-                      : 'No. Your passcode is only required if you choose to break the seal before unlock day. Once the unlock date arrives, your letter opens directly without a passcode.'}
+                      ? 'Hayır. Şifre yalnızca seçtiğin açılış tarihinden önce mührü erken kırmak istediğinde gereklidir (PBKDF2 210.000 tur). Açılış günü geldiğinde League of Entropy (drand Quicknet) zaman kilidi turu yayımlandığı için mektubun hiçbir şifre hatırlamana gerek kalmadan tek tıkla çözülür ve cihaz saatini ileri alarak erken kırılamaz.'
+                      : 'No. Your PBKDF2 (210,000-iteration) passcode is only used if you break the seal early. Once unlock day arrives, the League of Entropy (drand Quicknet) timelock beacon round is live — your letter decrypts in one click without a passcode, while remaining immune to local clock tampering.'}
                   </p>
                 </details>
               </div>

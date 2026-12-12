@@ -328,8 +328,17 @@ export function clampWarpCornerToBoard(
 }
 
 /**
+ * Dynamic offscreen padding around warped items so corners pulled out to [-0.45, 1.45]
+ * never clip on large photos in either live WarpedImageCanvas or 2x PNG export.
+ */
+export function getWarpPad(width: number, height: number): number {
+  return Math.ceil(Math.max(120, Math.max(width, height) * 0.52));
+}
+
+/**
  * Smartly reflows all items when switching canvas aspect ratio (e.g., 16:10 Desktop -> 9:16 Phone)
- * so no photos get clipped off-screen and Phone Lock Screen keeps the top 09:41 clock zone clear.
+ * accounting for rotation & 4-corner warp bounds, keeping Phone Lock Screen's 09:41 clock zone clear
+ * while guaranteeing zero bottom-edge overflow.
  */
 export function reflowItemsForRatio(
   items: BoardItem[],
@@ -346,11 +355,14 @@ export function reflowItemsForRatio(
   let maxY = -Infinity;
 
   for (const item of items) {
-    const extraH = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
-    minX = Math.min(minX, item.x);
-    minY = Math.min(minY, item.y);
-    maxX = Math.max(maxX, item.x + item.width);
-    maxY = Math.max(maxY, item.y + item.height + extraH);
+    const visualH = getItemVisualHeight(item);
+    const cx = item.x + item.width / 2;
+    const cy = item.y + visualH / 2;
+    const ext = getRotatedCornerExtents(item.width, visualH, item.rotation, item.corners);
+    minX = Math.min(minX, cx + ext.minRx);
+    maxX = Math.max(maxX, cx + ext.maxRx);
+    minY = Math.min(minY, cy + ext.minRy);
+    maxY = Math.max(maxY, cy + ext.maxRy);
   }
 
   const bboxW = Math.max(120, maxX - minX);
@@ -374,10 +386,10 @@ export function reflowItemsForRatio(
     const nextW = Math.max(68, Math.round(item.width * scale));
     const nextH = Math.max(44, Math.round(item.height * scale));
     const rawX = Math.round(offsetX + (item.x - minX) * scale);
-    const rawY = Math.round(offsetY + (item.y - minY) * scale);
+    const rawY = Math.max(topSafe, Math.round(offsetY + (item.y - minY) * scale));
 
     const clamped = clampItemToBoardBounds(
-      { ...item, x: rawX, y: Math.max(topSafe, rawY), width: nextW, height: nextH },
+      { ...item, x: rawX, y: rawY, width: nextW, height: nextH },
       toDims.width,
       toDims.height,
       BOARD_EDGE_PADDING
@@ -386,7 +398,7 @@ export function reflowItemsForRatio(
     return {
       ...item,
       x: clamped.x,
-      y: Math.max(topSafe, clamped.y),
+      y: clamped.y,
       width: nextW,
       height: nextH,
       fontSize:
@@ -480,10 +492,17 @@ export function buildStyledImageSurface(
     drawSourceImg(ctx, pad, pad, innerW, innerH);
 
     if (isPolaroid && options.caption) {
+      const maxCapW = Math.max(24, logicalWidth - 14);
+      let capSize = 17.5;
+      ctx.font = `500 ${capSize}px "Caveat", cursive`;
+      const measured = ctx.measureText(options.caption).width;
+      if (measured > maxCapW) {
+        capSize = Math.max(13, +(capSize * (maxCapW / measured)).toFixed(1));
+        ctx.font = `500 ${capSize}px "Caveat", cursive`;
+      }
       ctx.fillStyle = '#2A2723';
-      ctx.font = '500 18px "Caveat", cursive';
       ctx.textAlign = 'center';
-      ctx.fillText(options.caption, logicalWidth / 2, logicalHeight - 14, logicalWidth - 20);
+      ctx.fillText(options.caption, logicalWidth / 2, logicalHeight - 14, maxCapW);
     }
     return { canvas, logicalWidth, logicalHeight };
   }
@@ -827,7 +846,7 @@ export function wrapTextLines(
   return lines;
 }
 
-async function renderBoardToCanvas(
+export async function renderBoardToCanvas(
   state: BoardState,
   lang: Language,
   options: { scale?: number; includeSignature?: boolean } = {}
@@ -905,7 +924,7 @@ async function renderBoardToCanvas(
         }
 
         if (warped) {
-          const pad = 120;
+          const pad = getWarpPad(styled.logicalWidth, styled.logicalHeight);
           const warpCanvas = document.createElement('canvas');
           warpCanvas.width = Math.round((styled.logicalWidth + pad * 2) * scale);
           warpCanvas.height = Math.round((styled.logicalHeight + pad * 2) * scale);

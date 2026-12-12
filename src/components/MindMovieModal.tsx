@@ -40,6 +40,8 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
   const [boardSnap, setBoardSnap] = useState<string>('');
+  const [snapFailed, setSnapFailed] = useState<boolean>(false);
+  const snapLoading = state.items.length > 0 && !boardSnap && !snapFailed;
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [ambientOn, setAmbientOn] = useState(false);
@@ -58,7 +60,9 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
         objUrl = URL.createObjectURL(blob);
         setBoardSnap(objUrl);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setSnapFailed(true);
+      });
     return () => {
       cancelled = true;
       if (objUrl) URL.revokeObjectURL(objUrl);
@@ -123,10 +127,36 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
     return () => window.clearInterval(timer);
   }, [playing, slides.length]);
 
+  // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!) with click-free ramp-down
+  const stopAudio = () => {
+    const ctx = audioCtxRef.current;
+    const gain = masterGainRef.current;
+    audioCtxRef.current = null;
+    masterGainRef.current = null;
+    if (ctx) {
+      try {
+        if (gain && ctx.state === 'running') {
+          gain.gain.cancelScheduledValues(ctx.currentTime);
+          gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.03);
+          window.setTimeout(() => {
+            ctx.close().catch(() => {});
+          }, 130);
+        } else {
+          ctx.close().catch(() => {});
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   // Escape & Arrow keys
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        stopAudio();
+        onClose();
+      }
       if (e.key === ' ') {
         e.preventDefault();
         setPlaying((p) => !p);
@@ -141,19 +171,6 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, slides.length]);
-
-  // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!)
-  const stopAudio = () => {
-    if (audioCtxRef.current) {
-      try {
-        audioCtxRef.current.close();
-      } catch {
-        // ignore
-      }
-      audioCtxRef.current = null;
-      masterGainRef.current = null;
-    }
-  };
 
   useEffect(() => {
     return () => stopAudio();
@@ -204,7 +221,14 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   const current = slides[index] || slides[0];
 
   return (
-    <div ref={dialogRef} className="mind-movie-backdrop" id="mind-movie-modal" role="dialog" aria-modal="true">
+    <div
+      ref={dialogRef}
+      className="mind-movie-backdrop"
+      id="mind-movie-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t(lang, 'mindMovieTitle')}
+    >
       <div className="mind-movie-topbar">
         <div className="mind-movie-brand">
           <Sparkles size={15} />
@@ -230,7 +254,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
               stopAudio();
               onClose();
             }}
-            aria-label="Close"
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
           >
             <X size={16} />
           </button>
@@ -245,7 +269,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
             type="button"
             className={`mind-movie-seg ${idx === index ? 'active' : idx < index ? 'done' : ''}`}
             onClick={() => setIndex(idx)}
-            aria-label={`Slide ${idx + 1}`}
+            aria-label={lang === 'tr' ? `Slayt ${idx + 1}` : `Slide ${idx + 1}`}
           />
         ))}
       </div>
@@ -254,7 +278,13 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       <div className="mind-movie-stage">
         {!current ? (
           <div className="mind-movie-empty">
-            <p>{t(lang, 'mindMovieEmpty')}</p>
+            <p>
+              {snapLoading
+                ? lang === 'tr'
+                  ? 'Sinema sahnesi hazırlanıyor…'
+                  : 'Preparing your cinema scene…'
+                : t(lang, 'mindMovieEmpty')}
+            </p>
           </div>
         ) : (
           <div key={current.id} className="mind-movie-slide">
@@ -283,7 +313,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
           type="button"
           className="movie-glass-btn"
           onClick={() => slides.length > 0 && setIndex((i) => (i - 1 + slides.length) % slides.length)}
-          aria-label="Previous"
+          aria-label={lang === 'tr' ? 'Önceki' : 'Previous'}
         >
           <ChevronLeft size={18} />
         </button>
@@ -303,7 +333,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
           type="button"
           className="movie-glass-btn"
           onClick={() => slides.length > 0 && setIndex((i) => (i + 1) % slides.length)}
-          aria-label="Next"
+          aria-label={lang === 'tr' ? 'Sonraki' : 'Next'}
         >
           <ChevronRight size={18} />
         </button>

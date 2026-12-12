@@ -4,8 +4,9 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * Zero-dependency Vite 8 plugin that stamps the built hashed assets from dist/assets/
- * and a unique build version directly into dist/sw.js for reliable offline PWA startup.
+ * Zero-dependency Vite 8 plugin that stamps ONLY the lean core Studio shell assets
+ * (plus local sample photos) into dist/sw.js so initial PWA install stays ultra-light
+ * while lazy chunks (astronomy, mediabunny MP4, timelock BLS, modals) cache on demand.
  */
 function injectSwPrecacheManifest(): Plugin {
   let outDir = 'dist';
@@ -21,11 +22,25 @@ function injectSwPrecacheManifest(): Plugin {
       if (!fs.existsSync(swPath)) return;
 
       const assetsDir = path.join(distRoot, 'assets');
-      const assetUrls: string[] = [];
+      const coreAssetUrls: string[] = [];
       if (fs.existsSync(assetsDir)) {
         for (const entry of fs.readdirSync(assetsDir)) {
-          if (/\.(js|css|woff2?|png|jpg|jpeg|svg|webp)$/i.test(entry)) {
-            assetUrls.push(`./assets/${entry}`);
+          const isCoreShellAsset =
+            /^index-[A-Za-z0-9_-]+\.(js|css)$/i.test(entry) ||
+            /^rolldown-runtime-[A-Za-z0-9_-]+\.js$/i.test(entry) ||
+            /^vendor-icons-[A-Za-z0-9_-]+\.js$/i.test(entry);
+          if (isCoreShellAsset) {
+            coreAssetUrls.push(`./assets/${entry}`);
+          }
+        }
+      }
+
+      const samplesDir = path.join(distRoot, 'samples');
+      const sampleUrls: string[] = [];
+      if (fs.existsSync(samplesDir)) {
+        for (const entry of fs.readdirSync(samplesDir)) {
+          if (/\.(jpe?g|png|webp)$/i.test(entry)) {
+            sampleUrls.push(`./samples/${entry}`);
           }
         }
       }
@@ -36,9 +51,10 @@ function injectSwPrecacheManifest(): Plugin {
         './manifest.webmanifest',
         './icon-192.png',
         './icon-512.png',
-        ...assetUrls,
+        ...sampleUrls,
+        ...coreAssetUrls,
       ];
-      const version = `mine-v2-9-${Date.now().toString(36)}`;
+      const version = `mine-v3-0-${Date.now().toString(36)}`;
       const raw = fs.readFileSync(swPath, 'utf8');
       const injected = raw
         .replaceAll("'__CACHE_VERSION__'", JSON.stringify(version))
@@ -57,6 +73,7 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules/astronomy-engine')) return 'vendor-astronomy';
           if (id.includes('node_modules/mediabunny')) return 'vendor-mediabunny';
+          if (id.includes('node_modules/@noble/')) return 'vendor-timelock';
           if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
         },
       },

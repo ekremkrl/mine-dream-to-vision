@@ -1,3 +1,29 @@
+/**
+ * MINE V3.0 — Dual-Key Cryptographic Time Capsule Envelope ($0 cost, 100% client-side)
+ *
+ * Architecture:
+ * 1. Content Encryption: The letter (`message` + `promises`) is encrypted on-device with a random
+ *    32-byte Content Encryption Key (`CEK`) via WebCrypto `AES-256-GCM` (`message: ""` at rest —
+ *    ZERO plaintext in IndexedDB or `.mine.json` backups!).
+ * 2. Lock 1 — Zero-Passcode Unlock-Day Timelock (`drand` Quicknet BLS12-381 Fujisaki-Okamoto IBE):
+ *    `CEK` is encrypted offline to the future League of Entropy `quicknet` round corresponding to
+ *    `unlockDate 00:00` local time (`bls-unchained-g1-rfc9380`).
+ *    - Before unlock day: impossible to decrypt — even via DevTools, `.mine.json` inspection, or
+ *      advancing the device's system clock to 2030, because the BLS threshold signature doesn't exist yet!
+ *    - On/after unlock day: browser fetches the 96-byte public round signature from 4 redundant
+ *      League of Entropy CDNs, verifies the BLS12-381 pairing, unwraps `CEK`, and decrypts the letter
+ *      in 1 click with ZERO passcode to remember!
+ * 3. Lock 2 — Optional Early-Break Passcode (`PBKDF2-HMAC-SHA256` 210,000 iterations + `AES-256-GCM`):
+ *    In `passcode` mode, `CEK` is ALSO wrapped with a strong user passcode so the user can break
+ *    the seal early if desired (while forgetting the passcode never blocks opening on unlock day!).
+ *    In `strict` mode, Lock 2 is omitted so nobody — not even the author — can open early.
+ */
+
+import { bls12_381 } from '@noble/curves/bls12-381';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils';
+import type { TimeCapsuleLetter } from '../types/board';
+
 export interface PasscodeChecks {
   length: boolean;
   upper: boolean;
@@ -6,6 +32,42 @@ export interface PasscodeChecks {
   symbol: boolean;
   ok: boolean;
 }
+
+export interface DecryptedCapsulePayload {
+  message: string;
+  promises?: string[];
+}
+
+export type CapsuleUnlockErrorCode =
+  | 'TOO_EARLY_NETWORK_TIME'
+  | 'OFFLINE_TIMELOCK'
+  | 'WRONG_PASSCODE'
+  | 'CORRUPT_CIPHERTEXT';
+
+export class CapsuleUnlockError extends Error {
+  code: CapsuleUnlockErrorCode;
+  constructor(code: CapsuleUnlockErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+// Official League of Entropy Mainnet `quicknet` (unchained G1 RFC9380, 3s period)
+export const QUICKNET_CHAIN_HASH =
+  '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971';
+const QUICKNET_PUBLIC_KEY_HEX =
+  '83cf0f2896adee7eb8b5f01fcad3912212c437e0073e911fb90022d3e760183c8c4b450b6a0a6c3ac6a5776a2d1064510d1fec758c921cc22b0e17e63aaf4bcb5ed66304de9cf809bd274ca73bab4af5a6e9c76a4bc09e76eae8991ef5ece45a';
+const QUICKNET_GENESIS_SEC = 1692803367;
+const QUICKNET_PERIOD_SEC = 3;
+const QUICKNET_DST = 'BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_';
+const QUICKNET_ENDPOINTS = [
+  'https://drand.cloudflare.com',
+  'https://api.drand.sh',
+  'https://api2.drand.sh',
+  'https://api3.drand.sh',
+] as const;
+
+export const DEFAULT_PBKDF2_ITERATIONS = 210_000;
 
 /**
  * Enforces a strong multi-character-class passcode for breaking a sealed Time Capsule early:
@@ -27,133 +89,467 @@ export function validatePasscodeStrength(code: string): PasscodeChecks {
   };
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+/** Deterministic drand Quicknet round number for a given Unix millisecond timestamp */
+export function quicknetRoundAt(unixMs: number): number {
+  const sec = Math.floor(unixMs / 1000);
+  if (sec < QUICKNET_GENESIS_SEC) return 1;
+  return Math.floor((sec - QUICKNET_GENESIS_SEC) / QUICKNET_PERIOD_SEC) + 1;
 }
 
-function generateSaltHex(byteLen = 16): string {
-  const arr = new Uint8Array(byteLen);
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    crypto.getRandomValues(arr);
-  } else {
-    for (let i = 0; i < byteLen; i++) {
-      arr[i] = Math.floor(Math.random() * 256);
+function csprngBytes(byteLen: number): Uint8Array {
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Secure WebCrypto CSPRNG unavailable');
+  }
+  const out = new Uint8Array(byteLen);
+  crypto.getRandomValues(out);
+  return out;
+}
+
+function requireSubtle(): SubtleCrypto {
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    throw new Error('WebCrypto SubtleCrypto unavailable');
+  }
+  return crypto.subtle;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64.trim());
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(u8.byteLength);
+  copy.set(u8);
+  return copy.buffer;
+}
+
+function roundToQuicknetDigest(round: number): Uint8Array {
+  const buf = new ArrayBuffer(8);
+  new DataView(buf).setBigUint64(0, BigInt(round), false);
+  return sha256(new Uint8Array(buf));
+}
+
+function roundToG1IdentityPoint(round: number) {
+  const digest = roundToQuicknetDigest(round);
+  const hashed = bls12_381.G1.hashToCurve(digest, { DST: QUICKNET_DST });
+  return bls12_381.G1.ProjectivePoint.fromAffine(hashed.toAffine());
+}
+
+const ENC_H2_TAG = new TextEncoder().encode('IBE-H2');
+const ENC_H3_TAG = new TextEncoder().encode('IBE-H3');
+const ENC_H4_TAG = new TextEncoder().encode('IBE-H4');
+
+function ibeH2(gidBytes: Uint8Array): Uint8Array {
+  return sha256(concatBytes(ENC_H2_TAG, gidBytes));
+}
+
+function ibeH3(sigma: Uint8Array, msg32: Uint8Array): bigint {
+  const digest = sha256(concatBytes(ENC_H3_TAG, sigma, msg32));
+  let acc = 0n;
+  for (let i = 0; i < digest.length; i++) {
+    acc = (acc << 8n) | BigInt(digest[i]);
+  }
+  const r = acc % bls12_381.fields.Fr.ORDER;
+  return r === 0n ? 1n : r;
+}
+
+function ibeH4(sigma: Uint8Array): Uint8Array {
+  return sha256(concatBytes(ENC_H4_TAG, sigma));
+}
+
+function xor32(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i++) {
+    out[i] = a[i] ^ b[i];
+  }
+  return out;
+}
+
+/**
+ * Offline Fujisaki-Okamoto CCA2 Identity-Based Encryption of a 32-byte CEK
+ * towards future Quicknet `round` (G1 signature / G2 master public key).
+ * Output layout: `U (96B compressed G2) || V (32B) || W (32B)` = 160 bytes -> base64.
+ */
+export function wrapCekForQuicknetRound(cek32: Uint8Array, round: number): string {
+  if (cek32.length !== 32) throw new Error('CEK must be 32 bytes');
+  const pk = bls12_381.G2.ProjectivePoint.fromHex(QUICKNET_PUBLIC_KEY_HEX);
+  const qId = roundToG1IdentityPoint(round);
+
+  const sigma = csprngBytes(32);
+  const r = ibeH3(sigma, cek32);
+  const U = bls12_381.G2.ProjectivePoint.BASE.multiply(r);
+  const gid = bls12_381.pairing(qId, pk.multiply(r));
+  const gidBytes = bls12_381.fields.Fp12.toBytes(gid);
+
+  const V = xor32(sigma, ibeH2(gidBytes));
+  const W = xor32(cek32, ibeH4(sigma));
+  sigma.fill(0);
+
+  return bytesToBase64(concatBytes(U.toRawBytes(true), V, W));
+}
+
+/**
+ * Verifies the 96-byte BLS12-381 threshold signature for `round` against League of Entropy
+ * Quicknet master public key and unwraps the 32-byte CEK via Fujisaki-Okamoto CCA2 check.
+ */
+export function unwrapCekWithQuicknetSignature(
+  wrappedB64: string,
+  round: number,
+  signatureHex: string
+): Uint8Array {
+  const packed = base64ToBytes(wrappedB64);
+  if (packed.length !== 160) {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid timelock key envelope length');
+  }
+  const uBytes = packed.slice(0, 96);
+  const V = packed.slice(96, 128);
+  const W = packed.slice(128, 160);
+
+  const pk = bls12_381.G2.ProjectivePoint.fromHex(QUICKNET_PUBLIC_KEY_HEX);
+  const qId = roundToG1IdentityPoint(round);
+  const sigPoint = bls12_381.G1.ProjectivePoint.fromHex(hexToBytes(signatureHex.trim()));
+
+  // Verify threshold BLS signature: e(sig, G2) == e(H(round), PK)
+  const lhs = bls12_381.pairing(sigPoint, bls12_381.G2.ProjectivePoint.BASE);
+  const rhs = bls12_381.pairing(qId, pk);
+  if (!bls12_381.fields.Fp12.eql(lhs, rhs)) {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid BLS signature for round');
+  }
+
+  const U = bls12_381.G2.ProjectivePoint.fromHex(uBytes);
+  const gid = bls12_381.pairing(sigPoint, U);
+  const gidBytes = bls12_381.fields.Fp12.toBytes(gid);
+
+  const sigma = xor32(V, ibeH2(gidBytes));
+  const cek = xor32(W, ibeH4(sigma));
+  const rCheck = ibeH3(sigma, cek);
+  sigma.fill(0);
+
+  const uExpected = bls12_381.G2.ProjectivePoint.BASE.multiply(rCheck);
+  if (!U.equals(uExpected)) {
+    cek.fill(0);
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Fujisaki-Okamoto integrity check failed');
+  }
+  return cek;
+}
+
+async function derivePasscodeAesKey(
+  passcode: string,
+  saltBytes: Uint8Array,
+  iterations: number,
+  usage: KeyUsage[]
+): Promise<CryptoKey> {
+  const subtle = requireSubtle();
+  const baseKey = await subtle.importKey(
+    'raw',
+    toArrayBuffer(new TextEncoder().encode(passcode)),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return subtle.deriveKey(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBuffer(saltBytes),
+      iterations,
+      hash: 'SHA-256',
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    usage
+  );
+}
+
+async function aesGcmEncrypt(
+  rawKey32: Uint8Array | CryptoKey,
+  plaintext: Uint8Array
+): Promise<{ ciphertextB64: string; ivB64: string }> {
+  const subtle = requireSubtle();
+  const iv = csprngBytes(12);
+  const cryptoKey =
+    rawKey32 instanceof Uint8Array
+      ? await subtle.importKey('raw', toArrayBuffer(rawKey32), { name: 'AES-GCM' }, false, ['encrypt'])
+      : rawKey32;
+  const ctBuf = await subtle.encrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, cryptoKey, toArrayBuffer(plaintext));
+  return {
+    ciphertextB64: bytesToBase64(new Uint8Array(ctBuf)),
+    ivB64: bytesToBase64(iv),
+  };
+}
+
+async function aesGcmDecrypt(
+  rawKey32: Uint8Array | CryptoKey,
+  ciphertextB64: string,
+  ivB64: string
+): Promise<Uint8Array> {
+  const subtle = requireSubtle();
+  const ct = base64ToBytes(ciphertextB64);
+  const iv = base64ToBytes(ivB64);
+  const cryptoKey =
+    rawKey32 instanceof Uint8Array
+      ? await subtle.importKey('raw', toArrayBuffer(rawKey32), { name: 'AES-GCM' }, false, ['decrypt'])
+      : rawKey32;
+  const ptBuf = await subtle.decrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, cryptoKey, toArrayBuffer(ct));
+  return new Uint8Array(ptBuf);
+}
+
+/**
+ * Seals a Time Capsule using V3.0 Dual-Envelope cryptography:
+ * - Zero plaintext stored (`message: ""`)
+ * - Offline BLS12-381 Timelock wrap for `unlockDate 00:00` local time (zero passcode needed on unlock day!)
+ * - Optional PBKDF2 (210k SHA-256) + AES-256-GCM wrap when `lockMode === 'passcode'`
+ */
+export async function sealCapsuleDualEnvelope(params: {
+  message: string;
+  promises?: string[];
+  unlockDate: string;
+  lockMode: 'passcode' | 'strict';
+  passcode?: string;
+}): Promise<TimeCapsuleLetter> {
+  const cleanMessage = params.message.trim();
+  const cleanPromises = params.promises?.map((p) => p.trim()).filter(Boolean);
+  const unlockTargetMs = new Date(`${params.unlockDate}T00:00:00`).getTime();
+  const timelockRound = quicknetRoundAt(
+    Number.isFinite(unlockTargetMs) ? unlockTargetMs : Date.now() + 86_400_000
+  );
+
+  const cek = csprngBytes(32);
+  try {
+    const encodedBody = new TextEncoder().encode(
+      JSON.stringify({
+        v: 3,
+        message: cleanMessage,
+        promises: cleanPromises && cleanPromises.length > 0 ? cleanPromises : undefined,
+      })
+    );
+    const { ciphertextB64: encryptedPayload, ivB64: payloadIv } = await aesGcmEncrypt(cek, encodedBody);
+    const timelockWrappedKey = wrapCekForQuicknetRound(cek, timelockRound);
+
+    let passcodeWrappedKey: string | undefined;
+    let passcodeWrapIv: string | undefined;
+    let passcodeSalt: string | undefined;
+    let pbkdf2Iterations: number | undefined;
+
+    if (params.lockMode === 'passcode' && params.passcode) {
+      const saltBytes = csprngBytes(16);
+      passcodeSalt = bytesToHex(saltBytes);
+      pbkdf2Iterations = DEFAULT_PBKDF2_ITERATIONS;
+      const kek = await derivePasscodeAesKey(params.passcode, saltBytes, pbkdf2Iterations, ['encrypt']);
+      const wrapped = await aesGcmEncrypt(kek, cek);
+      passcodeWrappedKey = wrapped.ciphertextB64;
+      passcodeWrapIv = wrapped.ivB64;
+    }
+
+    return {
+      message: '',
+      unlockDate: params.unlockDate,
+      sealedAt: new Date().toISOString(),
+      lockMode: params.lockMode,
+      encryptedPayload,
+      payloadIv,
+      timelockRound,
+      timelockWrappedKey,
+      passcodeWrappedKey,
+      passcodeWrapIv,
+      pbkdf2Iterations,
+      passcodeSalt,
+    };
+  } finally {
+    cek.fill(0);
+  }
+}
+
+function decodeDecryptedBody(plainBytes: Uint8Array): DecryptedCapsulePayload {
+  const parsed = JSON.parse(new TextDecoder().decode(plainBytes)) as {
+    message?: unknown;
+    promises?: unknown;
+  };
+  if (typeof parsed?.message !== 'string') {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Decrypted capsule missing message');
+  }
+  const promises = Array.isArray(parsed.promises)
+    ? parsed.promises.filter((p): p is string => typeof p === 'string' && Boolean(p.trim()))
+    : undefined;
+  return {
+    message: parsed.message,
+    promises: promises && promises.length > 0 ? promises : undefined,
+  };
+}
+
+interface QuicknetBeaconJson {
+  round?: number;
+  signature?: string;
+}
+
+async function fetchQuicknetSignature(round: number): Promise<string> {
+  let sawTooEarlyHttp = false;
+
+  for (const base of QUICKNET_ENDPOINTS) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5500);
+    try {
+      const res = await fetch(`${base}/${QUICKNET_CHAIN_HASH}/public/${round}`, {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: controller.signal,
+      });
+      if (res.status === 404 || res.status === 400 || res.status === 425) {
+        // Double-check `/public/latest` on this healthy node to confirm the round hasn't been emitted yet!
+        try {
+          const latestRes = await fetch(`${base}/${QUICKNET_CHAIN_HASH}/public/latest`, {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: controller.signal,
+          });
+          if (latestRes.ok) {
+            const latestJson = (await latestRes.json()) as QuicknetBeaconJson;
+            if (typeof latestJson.round === 'number' && latestJson.round < round) {
+              throw new CapsuleUnlockError(
+                'TOO_EARLY_NETWORK_TIME',
+                `Unlock round ${round} has not arrived yet (current network round: ${latestJson.round})`
+              );
+            }
+          }
+        } catch (innerErr) {
+          if (innerErr instanceof CapsuleUnlockError) throw innerErr;
+        }
+        sawTooEarlyHttp = true;
+        continue;
+      }
+
+      if (!res.ok) continue;
+      const json = (await res.json()) as QuicknetBeaconJson;
+      if (json.round === round && typeof json.signature === 'string' && /^[0-9a-fA-F]{192}$/.test(json.signature)) {
+        return json.signature;
+      }
+    } catch (err) {
+      if (err instanceof CapsuleUnlockError) throw err;
+      // Network timeout or offline on this mirror — try next mirror
+    } finally {
+      window.clearTimeout(timer);
     }
   }
-  return bytesToHex(arr);
+
+  if (sawTooEarlyHttp) {
+    throw new CapsuleUnlockError(
+      'TOO_EARLY_NETWORK_TIME',
+      'Cryptographic unlock date has not arrived on the drand network yet'
+    );
+  }
+  throw new CapsuleUnlockError(
+    'OFFLINE_TIMELOCK',
+    'Could not reach League of Entropy drand beacon while offline'
+  );
 }
 
-/** Pure-JS fallback SHA-256 (FIPS 180-4) used only if SubtleCrypto is unavailable on insecure HTTP */
-function fallbackSha256Hex(input: string): string {
-  const K = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ];
-  const bytes = new TextEncoder().encode(input);
-  const bitLen = bytes.length * 8;
-  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
-  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-
-  const w = new Uint32Array(64);
-  const rotr = (v: number, n: number) => (v >>> n) | (v << (32 - n));
-
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
-      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-
-    for (let i = 0; i < 64; i++) {
-      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
-      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
+/**
+ * Opens a Time Capsule on/after `unlockDate` with ZERO passcode by fetching the public
+ * League of Entropy Quicknet round signature and unwrapping the AES-256-GCM key.
+ */
+export async function unsealCapsuleViaTimelock(
+  capsule: TimeCapsuleLetter
+): Promise<DecryptedCapsulePayload> {
+  // Backward compatibility for legacy pre-V3 capsules
+  if (!capsule.encryptedPayload || !capsule.payloadIv) {
+    return { message: capsule.message, promises: capsule.promises };
+  }
+  if (!capsule.timelockRound || !capsule.timelockWrappedKey) {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Missing timelock envelope metadata');
   }
 
-  return [h0, h1, h2, h3, h4, h5, h6, h7]
-    .map((n) => n.toString(16).padStart(8, '0'))
-    .join('');
-}
-
-async function sha256Hex(payload: string): Promise<string> {
-  if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
-    const data = new TextEncoder().encode(payload);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return bytesToHex(new Uint8Array(digest));
+  const signatureHex = await fetchQuicknetSignature(capsule.timelockRound);
+  const cek = unwrapCekWithQuicknetSignature(
+    capsule.timelockWrappedKey,
+    capsule.timelockRound,
+    signatureHex
+  );
+  try {
+    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv);
+    return decodeDecryptedBody(plainBytes);
+  } catch (err) {
+    if (err instanceof CapsuleUnlockError) throw err;
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'AES-256-GCM payload authentication failed');
+  } finally {
+    cek.fill(0);
   }
-  return fallbackSha256Hex(payload);
 }
 
-/** Salted SHA-256 hash for early-break passcode (never stores user's passcode in plaintext) */
-export async function hashCapsulePasscode(passcode: string): Promise<{ hash: string; salt: string }> {
-  const salt = generateSaltHex(16);
-  const hash = await sha256Hex(`mine-capsule-v1:${salt}:${passcode}`);
-  return { hash, salt };
-}
-
-/** Constant-time verification of entered passcode against salted SHA-256 digest */
-export async function verifyCapsulePasscode(
+/** Legacy constant-time salted SHA-256 verification (for pre-V3 capsules only) */
+export async function verifyLegacyCapsulePasscode(
   passcode: string,
   salt: string,
   expectedHash: string
 ): Promise<boolean> {
   if (!salt || !expectedHash) return false;
-  const candidate = await sha256Hex(`mine-capsule-v1:${salt}:${passcode}`);
+  const payload = new TextEncoder().encode(`mine-capsule-v1:${salt}:${passcode}`);
+  const candidate = bytesToHex(sha256(payload));
   if (candidate.length !== expectedHash.length) return false;
   let diff = 0;
   for (let i = 0; i < candidate.length; i++) {
     diff |= candidate.charCodeAt(i) ^ expectedHash.charCodeAt(i);
   }
   return diff === 0;
+}
+
+/**
+ * Unwraps a `passcode`-mode Time Capsule early (or offline on unlock day) via
+ * PBKDF2-HMAC-SHA256 (210,000 iterations) + AES-256-GCM.
+ */
+export async function unsealCapsuleViaPasscode(
+  capsule: TimeCapsuleLetter,
+  passcode: string
+): Promise<DecryptedCapsulePayload> {
+  // Legacy V2.5 capsule compatibility
+  if (!capsule.encryptedPayload || !capsule.payloadIv) {
+    if (!capsule.passcodeSalt || !capsule.passcodeHash) {
+      throw new CapsuleUnlockError('WRONG_PASSCODE', 'No passcode configured');
+    }
+    const ok = await verifyLegacyCapsulePasscode(passcode, capsule.passcodeSalt, capsule.passcodeHash);
+    if (!ok) {
+      throw new CapsuleUnlockError('WRONG_PASSCODE', 'Incorrect passcode');
+    }
+    return { message: capsule.message, promises: capsule.promises };
+  }
+
+  if (!capsule.passcodeWrappedKey || !capsule.passcodeWrapIv || !capsule.passcodeSalt) {
+    throw new CapsuleUnlockError('WRONG_PASSCODE', 'Strict timelock capsule has no passcode wrap');
+  }
+
+  const saltBytes = hexToBytes(capsule.passcodeSalt);
+  const iterations = capsule.pbkdf2Iterations || DEFAULT_PBKDF2_ITERATIONS;
+  const kek = await derivePasscodeAesKey(passcode, saltBytes, iterations, ['decrypt']);
+
+  let cek: Uint8Array;
+  try {
+    cek = await aesGcmDecrypt(kek, capsule.passcodeWrappedKey, capsule.passcodeWrapIv);
+  } catch {
+    throw new CapsuleUnlockError('WRONG_PASSCODE', 'Incorrect passcode');
+  }
+
+  try {
+    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv);
+    return decodeDecryptedBody(plainBytes);
+  } catch (err) {
+    if (err instanceof CapsuleUnlockError) throw err;
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'AES-256-GCM payload decryption failed');
+  } finally {
+    cek.fill(0);
+  }
 }

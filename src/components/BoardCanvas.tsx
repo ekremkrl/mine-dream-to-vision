@@ -19,10 +19,12 @@ import {
   computeDecorationTransforms,
   drawWarpedImage,
   getTextFontSpec,
+  getWarpPad,
   isWarped,
 } from '../utils/geometry';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { loadImage } from '../utils/storage';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 interface WarpedPreviewProps {
   src: string;
@@ -49,8 +51,10 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const surfaceCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const surfaceSizeRef = useRef<{ logicalWidth: number; logicalHeight: number } | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string>('');
+  const [surfaceVersion, setSurfaceVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,10 +82,10 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
     };
   }, []);
 
+  // Effect 1: Rebuild styled source surface ONLY when visual appearance changes (NOT during 60fps corner drag!)
   useEffect(() => {
-    const canvas = canvasRef.current;
     const img = imgRef.current;
-    if (!canvas || !img || loadedSrc !== src) return;
+    if (!img || loadedSrc !== src) return;
 
     if (!surfaceCanvasRef.current) {
       surfaceCanvasRef.current = document.createElement('canvas');
@@ -97,10 +101,32 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
       dpr,
       reuseCanvas: surfaceCanvasRef.current,
     });
+    surfaceSizeRef.current = {
+      logicalWidth: styled.logicalWidth,
+      logicalHeight: styled.logicalHeight,
+    };
+    setSurfaceVersion((v) => v + 1);
+  }, [loadedSrc, src, width, height, borderStyle, caption, flipX, warmHarmony, cssFilter]);
 
-    const pad = 120;
-    const totalW = Math.ceil(styled.logicalWidth + pad * 2);
-    const totalH = Math.ceil(styled.logicalHeight + pad * 2);
+  const stickerShift = borderStyle === 'sticker' ? -6 : 0;
+  const estLogicalW = Math.max(10, width + (borderStyle === 'sticker' ? 12 : 0));
+  const estLogicalH = Math.max(
+    10,
+    height + (borderStyle === 'polaroid' ? 40 : 0) + (borderStyle === 'sticker' ? 12 : 0)
+  );
+  const pad = getWarpPad(estLogicalW, estLogicalH);
+
+  // Effect 2: Lightweight 60fps mesh triangle redraw when corners change
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const surfaceCanvas = surfaceCanvasRef.current;
+    const surfaceSize = surfaceSizeRef.current;
+    if (!canvas || !surfaceCanvas || !surfaceSize || surfaceVersion === 0) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const activePad = getWarpPad(surfaceSize.logicalWidth, surfaceSize.logicalHeight);
+    const totalW = Math.ceil(surfaceSize.logicalWidth + activePad * 2);
+    const totalH = Math.ceil(surfaceSize.logicalHeight + activePad * 2);
     const targetW = Math.round(totalW * dpr);
     const targetH = Math.round(totalH * dpr);
 
@@ -115,19 +141,25 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, totalW, totalH);
-    ctx.translate(pad, pad);
-    drawWarpedImage(ctx, styled.canvas, styled.logicalWidth, styled.logicalHeight, corners, 10, false);
-  }, [loadedSrc, src, width, height, corners, borderStyle, caption, flipX, warmHarmony, cssFilter]);
-
-  const stickerShift = borderStyle === 'sticker' ? -6 : 0;
+    ctx.translate(activePad, activePad);
+    drawWarpedImage(
+      ctx,
+      surfaceCanvas,
+      surfaceSize.logicalWidth,
+      surfaceSize.logicalHeight,
+      corners,
+      10,
+      false
+    );
+  }, [surfaceVersion, corners]);
 
   return (
     <canvas
       ref={canvasRef}
       style={{
         position: 'absolute',
-        left: -120 + stickerShift,
-        top: -120 + stickerShift,
+        left: -pad + stickerShift,
+        top: -pad + stickerShift,
         pointerEvents: 'none',
       }}
     />
@@ -173,11 +205,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const mobileFlipSheetRef = useRef<HTMLDivElement | null>(null);
   const itemElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const activeTouchLocksRef = useRef<Set<() => void>>(new Set());
   const [scale, setScale] = useState(1);
   const scaleRef = useRef(1);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [brokenImgIds, setBrokenImgIds] = useState<Record<string, boolean>>({});
+  // Maps item.id -> failed src string so updating item.src automatically clears broken state
+  const [brokenImgSrcs, setBrokenImgSrcs] = useState<Record<string, string>>({});
 
   // Live imperative transform ref so mid-drag React re-renders (select, snap guides, edge glow)
   // NEVER snap the dragged/resized/rotated item back to its stale pre-drag coordinates!
@@ -227,6 +262,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     scaleRef.current = scale;
   }, [scale]);
 
+  // Guarantee zero window touchmove scroll-lock leaks if BoardCanvas unmounts mid-gesture
+  useEffect(() => {
+    const locks = activeTouchLocksRef.current;
+    return () => {
+      locks.forEach((release) => release());
+      locks.clear();
+    };
+  }, []);
+
   // Synchronously re-apply active drag/resize/rotate DOM coordinates before paint if any mid-drag
   // React re-render occurs (e.g. selection outline, snap guide lines, edge-contact glow, or viewport resize)
   useLayoutEffect(() => {
@@ -273,9 +317,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       if (ev.cancelable) ev.preventDefault();
     };
     window.addEventListener('touchmove', blockTouchMove, { passive: false });
-    return () => {
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
       window.removeEventListener('touchmove', blockTouchMove);
+      activeTouchLocksRef.current.delete(release);
     };
+    activeTouchLocksRef.current.add(release);
+    return release;
   };
 
   const commitBackDraft = (item: BoardItem) => {
@@ -287,6 +337,30 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     }
     setBackDraft(null);
   };
+
+  // Auto-flush unsaved backside draft if flipped card is closed externally (e.g. Escape key or canvas click)
+  const latestFlushCtxRef = useRef({ backDraft, items: state.items, onUpdateItem });
+  useEffect(() => {
+    latestFlushCtxRef.current = { backDraft, items: state.items, onUpdateItem };
+  }, [backDraft, state.items, onUpdateItem]);
+
+  useEffect(() => {
+    const draft = latestFlushCtxRef.current.backDraft;
+    if (!draft || flippedId === draft.id) return;
+    const target = latestFlushCtxRef.current.items.find((i) => i.id === draft.id);
+    if (target && !target.locked) {
+      const titleChanged = draft.title !== (target.goalTitle || '');
+      const whyChanged = draft.why !== (target.goalWhy || '');
+      if (titleChanged || whyChanged) {
+        latestFlushCtxRef.current.onUpdateItem(
+          target.id,
+          { goalTitle: draft.title, goalWhy: draft.why },
+          true
+        );
+      }
+    }
+    setBackDraft(null);
+  }, [flippedId]);
 
   useEffect(() => {
     if (!captionFocusId) return;
@@ -948,6 +1022,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     isCompactScale && flippedId
       ? state.items.find((i) => i.id === flippedId && i.type === 'image') || null
       : null;
+  useFocusTrap(mobileFlipSheetRef, Boolean(mobileFlippedItem));
 
   return (
     <div
@@ -1051,6 +1126,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 : '';
 
             const visualHeight = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
+            const warpSvgPad = showWarpHandles ? getWarpPad(item.width, visualHeight) : 120;
 
             const effectClass =
               item.borderStyle === 'sticker' && !itemWarped
@@ -1087,11 +1163,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             const textFontSpec = item.type === 'text' ? getTextFontSpec(item.fontFamily) : null;
             const currentCaptionValue =
               captionDraft?.id === item.id ? captionDraft.value : item.caption || '';
+            const availCaptionPx = Math.max(80, item.width - 14);
+            const estCaptionNeedPx = Math.max(1, currentCaptionValue.length) * 8.1;
+            const autoCaptionFontPx =
+              estCaptionNeedPx > availCaptionPx
+                ? Math.max(13, +(17.5 * (availCaptionPx / estCaptionNeedPx)).toFixed(1))
+                : 17.5;
             const currentBackTitle =
               backDraft?.id === item.id ? backDraft.title : item.goalTitle || '';
             const currentBackWhy =
               backDraft?.id === item.id ? backDraft.why : item.goalWhy || '';
-            const isBrokenImg = Boolean(brokenImgIds[item.id]);
+            const isBrokenImg = Boolean(item.src && brokenImgSrcs[item.id] === item.src);
 
             return (
               <div
@@ -1118,6 +1200,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
+                  if (item.locked) return;
                   if (item.type === 'image') {
                     onToggleFlipCard(flippedId === item.id ? null : item.id);
                   } else {
@@ -1201,9 +1284,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                             alt={item.goalTitle || 'Vision item'}
                             crossOrigin={/^https?:\/\//i.test(item.src) ? 'anonymous' : undefined}
                             draggable={false}
-                            onError={() =>
-                              setBrokenImgIds((prev) => ({ ...prev, [item.id]: true }))
-                            }
+                            onError={() => {
+                              const failedSrc = item.src;
+                              if (failedSrc) {
+                                setBrokenImgSrcs((prev) => ({ ...prev, [item.id]: failedSrc }));
+                              }
+                            }}
                             style={{
                               width: '100%',
                               height: '100%',
@@ -1216,13 +1302,16 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           />
                         )}
 
-                        {/* Directly click-to-edit Polaroid caption strip (locked until selected so mobile dragging never pops up the keyboard!) */}
+                        {/* Directly click-to-edit Polaroid caption strip (auto-fits text width & locked until selected so mobile dragging never pops up the keyboard!) */}
                         {item.borderStyle === 'polaroid' && !itemWarped && !isFlipped && (
                           <input
                             id={`polaroid-caption-input-${item.id}`}
                             type="text"
                             className={`polaroid-caption-input ${isSelected ? 'is-selected' : ''}`}
-                            style={{ pointerEvents: isSelected ? 'auto' : 'none' }}
+                            style={{
+                              pointerEvents: isSelected ? 'auto' : 'none',
+                              fontSize: `${autoCaptionFontPx}px`,
+                            }}
                             tabIndex={isSelected ? 0 : -1}
                             value={currentCaptionValue}
                             placeholder={isSelected ? t(lang, 'polaroidInlinePlaceholder') : ''}
@@ -1246,11 +1335,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         )}
                       </div>
 
-                      {/* Desktop 3D Cream Paper Backside */}
+                      {/* Desktop 3D Cream Paper Backside (inert + aria-hidden when unflipped so off-face controls never hijack Tab focus!) */}
                       <div
                         className="flip-card-back"
                         id={`flip-back-${item.id}`}
                         style={{ width: backW, height: backH }}
+                        aria-hidden={!isFlipped}
+                        inert={!isFlipped || undefined}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
                         <div className="flip-back-head">
@@ -1443,17 +1534,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     <svg
                       style={{
                         position: 'absolute',
-                        left: -120,
-                        top: -120,
-                        width: item.width + 240,
-                        height: visualHeight + 240,
+                        left: -warpSvgPad,
+                        top: -warpSvgPad,
+                        width: item.width + warpSvgPad * 2,
+                        height: visualHeight + warpSvgPad * 2,
                         pointerEvents: 'none',
                         zIndex: 25,
                       }}
                     >
                       <polygon
                         points={activeCorners
-                          .map((c) => `${c.x * item.width + 120},${c.y * visualHeight + 120}`)
+                          .map((c) => `${c.x * item.width + warpSvgPad},${c.y * visualHeight + warpSvgPad}`)
                           .join(' ')}
                         fill="none"
                         stroke="rgba(125, 103, 76, 0.85)"
@@ -1536,6 +1627,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           className="mobile-flip-sheet-backdrop"
           role="dialog"
           aria-modal="true"
+          aria-label={t(lang, 'flipCardBtn')}
           onPointerDown={(e) => {
             e.stopPropagation();
             if (e.target === e.currentTarget) {
@@ -1545,6 +1637,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           }}
         >
           <div
+            ref={mobileFlipSheetRef}
             className="mobile-flip-sheet"
             id={`flip-back-${mobileFlippedItem.id}`}
             onPointerDown={(e) => e.stopPropagation()}

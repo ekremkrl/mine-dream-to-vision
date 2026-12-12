@@ -1,4 +1,5 @@
 import { DEFAULT_CORNERS, type BoardItem } from '../types/board';
+import { EDITORIAL_STICKERS, getStickerDataUrl } from './stickers';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -219,6 +220,12 @@ export function localizeAutoBoardTitle(title: string, nextLang: 'tr' | 'en'): st
   return title;
 }
 
+const BILINGUAL_STICKERS = EDITORIAL_STICKERS.filter((s) => Boolean(s.svgMarkupTr)).map((stk) => ({
+  id: stk.id,
+  trUrl: getStickerDataUrl(stk, 'tr'),
+  enUrl: getStickerDataUrl(stk, 'en'),
+}));
+
 export function localizeBuiltInBoardItems(
   items: BoardItem[],
   nextLang: 'tr' | 'en',
@@ -237,10 +244,24 @@ export function localizeBuiltInBoardItems(
     const nextCaption = localizeBuiltInText(item.caption, nextLang, extraLookup);
     const nextText = localizeBuiltInText(item.text, nextLang, extraLookup);
 
+    let nextStickerSrc = item.src;
+    if (item.isSticker && item.src) {
+      const matched = BILINGUAL_STICKERS.find(
+        (s) =>
+          (item.stickerId && s.id === item.stickerId) ||
+          item.src === s.trUrl ||
+          item.src === s.enUrl
+      );
+      if (matched) {
+        nextStickerSrc = nextLang === 'tr' ? matched.trUrl : matched.enUrl;
+      }
+    }
+
     if (
       nextGoalTitle === item.goalTitle &&
       nextCaption === item.caption &&
-      nextText === item.text
+      nextText === item.text &&
+      nextStickerSrc === item.src
     ) {
       return item;
     }
@@ -251,6 +272,12 @@ export function localizeBuiltInBoardItems(
       ...(nextGoalTitle !== item.goalTitle ? { goalTitle: nextGoalTitle } : {}),
       ...(nextCaption !== item.caption ? { caption: nextCaption } : {}),
       ...(nextText !== item.text ? { text: nextText } : {}),
+      ...(nextStickerSrc !== item.src
+        ? {
+            src: nextStickerSrc,
+            ...(item.originalSrc ? { originalSrc: nextStickerSrc } : {}),
+          }
+        : {}),
     };
   });
 

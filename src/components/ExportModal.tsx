@@ -287,7 +287,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   ]);
 
   const handleUploadRealMoment = async (file: File) => {
-    if (!activeBaItem) return;
+    if (!activeBaItem || activeBaItem.locked) return;
     try {
       const res = await fileToOptimizedDataUrl(file, 1400);
       setDemoPreviewSrc('');
@@ -365,11 +365,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleSharePng = async () => {
     if (!previewResult) return;
-    const outcome = await shareOrDownloadBlob({
-      blob: previewResult.blob,
-      filename: `MINE-DreamToVision-${state.year}-${state.ratioId}.png`,
-      title: `MINE ${state.year}`,
-    });
+    const outcome = await shareOrDownloadBlob(
+      previewResult.blob,
+      `MINE-DreamToVision-${state.year}-${state.ratioId}.png`,
+      `MINE ${state.year}`
+    );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : undefined);
     }
@@ -383,11 +383,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleShareVideo = async () => {
     if (!videoResult) return;
-    const outcome = await shareOrDownloadBlob({
-      blob: videoResult.blob,
-      filename: `MINE-${state.year}-Reels-Story.${videoResult.extension}`,
-      title: `MINE ${state.year} Reels`,
-    });
+    const outcome = await shareOrDownloadBlob(
+      videoResult.blob,
+      `MINE-${state.year}-Reels-Story.${videoResult.extension}`,
+      `MINE ${state.year} Reels`
+    );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
     }
@@ -401,11 +401,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleShareWrapped = async () => {
     if (!wrappedResult) return;
-    const outcome = await shareOrDownloadBlob({
-      blob: wrappedResult.blob,
-      filename: `MINE-${state.year}-Wrapped-Story.png`,
-      title: `MINE ${state.year} Wrapped`,
-    });
+    const outcome = await shareOrDownloadBlob(
+      wrappedResult.blob,
+      `MINE-${state.year}-Wrapped-Story.png`,
+      `MINE ${state.year} Wrapped`
+    );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportWrappedDownloaded'));
     }
@@ -419,11 +419,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleShareBeforeAfter = async () => {
     if (!beforeAfterResult) return;
-    const outcome = await shareOrDownloadBlob({
-      blob: beforeAfterResult.blob,
-      filename: `MINE-${state.year}-Dreamed-vs-Lived.png`,
-      title: `MINE ${state.year}`,
-    });
+    const outcome = await shareOrDownloadBlob(
+      beforeAfterResult.blob,
+      `MINE-${state.year}-Dreamed-vs-Lived.png`,
+      `MINE ${state.year}`
+    );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'beforeAfterDownloaded'));
     }
@@ -431,12 +431,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const canShareCurrent =
     (tab === 'png' || tab === 'mockup')
-      ? Boolean(previewResult && canNativeShareFile(previewResult.blob, 'mine.png'))
+      ? Boolean(previewResult && canNativeShareFile(previewResult.blob.type || 'image/png', 'mine.png'))
       : tab === 'video'
-      ? Boolean(videoResult && canNativeShareFile(videoResult.blob, `mine.${videoResult.extension}`))
+      ? Boolean(
+          videoResult &&
+            canNativeShareFile(
+              videoResult.blob.type || (videoResult.extension === 'mp4' ? 'video/mp4' : 'video/webm'),
+              `mine.${videoResult.extension}`
+            )
+        )
       : tab === 'wrapped'
-      ? Boolean(wrappedResult && canNativeShareFile(wrappedResult.blob, 'mine.png'))
-      : Boolean(beforeAfterResult && canNativeShareFile(beforeAfterResult.blob, 'mine.png'));
+      ? Boolean(wrappedResult && canNativeShareFile(wrappedResult.blob.type || 'image/png', 'mine.png'))
+      : Boolean(beforeAfterResult && canNativeShareFile(beforeAfterResult.blob.type || 'image/png', 'mine.png'));
 
   const handleNativeShareCurrent = () => {
     if (tab === 'png' || tab === 'mockup') handleSharePng();
@@ -456,7 +462,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <div ref={dialogRef} className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
         <div className="modal-header">
           <h2 className="modal-title">{t(lang, 'exportTitle')}</h2>
-          <button type="button" className="icon-btn" onClick={handleClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>
@@ -571,7 +582,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
             return (
               <div className="mockup-stage">
-                <div className="mockup-device-switcher" role="group" aria-label="Device preview selector">
+                <div
+                  className="mockup-device-switcher"
+                  role="group"
+                  aria-label={lang === 'tr' ? 'Cihaz önizleme seçici' : 'Device preview selector'}
+                >
                   <button
                     id="mockup-device-phone"
                     type="button"
@@ -610,7 +625,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 ) : mockupDevice === 'phone' ? (
                   <div className="phone-mockup-frame" id="phone-lockscreen-mockup">
                     <div className="phone-mockup-island" />
-                    <img src={previewResult.url} alt="Phone lock screen preview" className="phone-mockup-wallpaper" />
+                    <img
+                      src={previewResult.url}
+                      alt={lang === 'tr' ? 'Telefon kilit ekranı önizlemesi' : 'Phone lock screen preview'}
+                      className="phone-mockup-wallpaper"
+                    />
                     <div className="phone-mockup-clock">
                       <div className="phone-mockup-date">
                         {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
@@ -622,7 +641,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 ) : mockupDevice === 'tablet' ? (
                   <div className="tablet-mockup-frame" id="tablet-ipad-mockup">
                     <div className="tablet-mockup-camera" />
-                    <img src={previewResult.url} alt="Tablet lock screen preview" className="tablet-mockup-wallpaper" />
+                    <img
+                      src={previewResult.url}
+                      alt={lang === 'tr' ? 'Tablet kilit ekranı önizlemesi' : 'Tablet lock screen preview'}
+                      className="tablet-mockup-wallpaper"
+                    />
                     <div className="tablet-mockup-clock">
                       <div className="tablet-mockup-date">
                         {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
@@ -643,7 +666,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         <span>MINE {state.year}</span>
                         <span>09:41</span>
                       </div>
-                      <img src={previewResult.url} alt="Desktop wallpaper preview" className="laptop-mockup-wallpaper" />
+                      <img
+                        src={previewResult.url}
+                        alt={lang === 'tr' ? 'Masaüstü duvar kağıdı önizlemesi' : 'Desktop wallpaper preview'}
+                        className="laptop-mockup-wallpaper"
+                      />
                       <div className="laptop-mockup-dock">
                         <span /><span /><span /><span /><span />
                       </div>
@@ -683,7 +710,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 {t(lang, 'exportVideoDesc')}
               </p>
 
-              <div className="video-pacing-bar" role="group" aria-label="Video duration">
+              <div
+                className="video-pacing-bar"
+                role="group"
+                aria-label={lang === 'tr' ? 'Video süresi' : 'Video duration'}
+              >
                 <button
                   id="video-pacing-cinematic"
                   type="button"
@@ -853,6 +884,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         type="button"
                         className="btn-accent"
                         style={{ height: 36, fontSize: 12.5 }}
+                        disabled={Boolean(activeBaItem.locked)}
                         onClick={() => baFileInputRef.current?.click()}
                       >
                         <Camera size={14} />
@@ -883,11 +915,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         style={{ flex: 1, minWidth: 180, height: 36, padding: '0 11px', fontSize: 12.5 }}
                         placeholder={t(lang, 'beforeAfterNotePlaceholder')}
                         value={baNoteDraft}
+                        disabled={Boolean(activeBaItem.locked)}
                         onChange={(e) =>
                           setBaNoteOverride({ id: activeBaItem.id, value: e.target.value })
                         }
                         onBlur={() => {
-                          if (baNoteDraft !== (activeBaItem.achievedNote || '')) {
+                          if (!activeBaItem.locked && baNoteDraft !== (activeBaItem.achievedNote || '')) {
                             onUpdateItem(activeBaItem.id, { achievedNote: baNoteDraft }, true);
                           }
                         }}
@@ -912,7 +945,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       <img
                         id="before-after-story-preview"
                         src={beforeAfterResult.url}
-                        alt="Dreamed It vs Lived It Story Card"
+                        alt={lang === 'tr' ? 'Hayal Ettiğim ve Yaşadığım Story Kartı' : 'Dreamed It vs Lived It Story Card'}
                         className="export-preview-img"
                         style={{ maxHeight: 390 }}
                       />
@@ -929,7 +962,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {t(lang, 'cancelBtn')}
           </button>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
+          <div className="modal-footer-actions">
             {canShareCurrent && (
               <button
                 id="btn-share-export"

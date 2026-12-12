@@ -23,7 +23,7 @@ import {
   type EditorialSticker,
 } from '../data/stickers';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
-import { loadImage } from '../utils/storage';
+import { imageElementToOptimizedDataUrl, loadImage } from '../utils/storage';
 import {
   PinterestError,
   buildCorsSafeProxyUrl,
@@ -236,25 +236,20 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
   };
 
-  /** Loads a Pinterest pin CORS-cleanly (upgraded 736x -> fallback 564x) and adds it to the board */
+  /** Loads a Pinterest pin CORS-cleanly and encodes it as a permanent offline on-device DataURL */
   const handlePickPinterestPin = async (pin: PinterestPinItem) => {
     if (addingPinId === pin.id) return;
     setAddingPinId(pin.id);
     setPinError('');
     try {
-      let chosenUrl = pin.fullUrl;
-      let aspect = loadedAspects[`pin-${pin.id}`] || pin.aspect;
+      let img: HTMLImageElement;
       try {
-        const img = await loadImage(pin.fullUrl);
-        aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+        img = await loadImage(pin.fullUrl);
       } catch {
-        const fallbackImg = await loadImage(pin.fallbackUrl);
-        chosenUrl = pin.fallbackUrl;
-        aspect =
-          (fallbackImg.naturalWidth || fallbackImg.width || 1) /
-          Math.max(1, fallbackImg.naturalHeight || fallbackImg.height || 1);
+        img = await loadImage(pin.fallbackUrl);
       }
-      onAddCustomUrl(chosenUrl, aspect, pin.title || undefined);
+      const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
+      onAddCustomUrl(encoded.dataUrl, encoded.aspect, pin.title || undefined);
       setAddedIds((prev) => ({ ...prev, [`pin-${pin.id}`]: (prev[`pin-${pin.id}`] || 0) + 1 }));
     } catch {
       setPinError(
@@ -384,19 +379,14 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         const result = await fetchPinterestTarget(pinTarget);
         const firstPin = result.pins[0];
         if (!firstPin) throw new Error('No pin returned');
-        let chosenUrl = firstPin.fullUrl;
-        let aspect = firstPin.aspect;
+        let img: HTMLImageElement;
         try {
-          const img = await loadImage(firstPin.fullUrl);
-          aspect = (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
+          img = await loadImage(firstPin.fullUrl);
         } catch {
-          const fallbackImg = await loadImage(firstPin.fallbackUrl);
-          chosenUrl = firstPin.fallbackUrl;
-          aspect =
-            (fallbackImg.naturalWidth || fallbackImg.width || 1) /
-            Math.max(1, fallbackImg.naturalHeight || fallbackImg.height || 1);
+          img = await loadImage(firstPin.fallbackUrl);
         }
-        onAddCustomUrl(chosenUrl, aspect, firstPin.title || undefined);
+        const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
+        onAddCustomUrl(encoded.dataUrl, encoded.aspect, firstPin.title || undefined);
         setCustomUrl('');
         setShowUrlBar(false);
       } catch (err) {
@@ -407,7 +397,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       return;
     }
 
-    // 2. Standard HTTPS image URLs + automatic CORS proxy fallback
+    // 2. Standard HTTPS image URLs -> CORS fetch + permanent on-device DataURL conversion
     const resolved = resolveSmartImageUrl(trimmed);
     if (resolved.kind === 'invalid') {
       setUrlError(t(lang, 'galleryUrlInvalid'));
@@ -420,19 +410,16 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
     setUrlLoading(true);
     try {
-      let finalUrl = resolved.url;
       let img: HTMLImageElement;
       try {
         img = await loadImage(resolved.url);
       } catch {
-        // Retry once via CORS-open wsrv.nl so Canvas export & cutouts work on non-CORS hosts
-        const proxied = buildCorsSafeProxyUrl(resolved.url, 1200);
+        // Retry once via CORS-open wsrv.nl so Canvas export & offline encoding work on non-CORS hosts
+        const proxied = buildCorsSafeProxyUrl(resolved.url, 1280);
         img = await loadImage(proxied);
-        finalUrl = proxied;
       }
-      const aspect =
-        (img.naturalWidth || img.width || 1) / Math.max(1, img.naturalHeight || img.height || 1);
-      onAddCustomUrl(finalUrl, aspect);
+      const encoded = imageElementToOptimizedDataUrl(img, 1280, true);
+      onAddCustomUrl(encoded.dataUrl, encoded.aspect);
       setCustomUrl('');
       setShowUrlBar(false);
     } catch {
@@ -458,7 +445,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               <span className="inspiration-count-badge">
                 {collection === 'pinterest'
                   ? pinResult
-                    ? `${visibleCount} ${isTr ? 'pin' : 'pins'}`
+                    ? `${visibleCount} ${isTr ? 'pin' : visibleCount === 1 ? 'pin' : 'pins'}`
                     : 'Pinterest'
                   : `${visibleCount} ${collection === 'stickers' ? t(lang, 'stickersCountLabel') : t(lang, 'galleryResultsCount')}`}
               </span>
@@ -472,7 +459,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={isTr ? 'Kapat' : 'Close'}
           >
             <X size={18} />
           </button>
@@ -502,7 +489,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   type="button"
                   className="inspiration-search-clear"
                   onClick={() => setQuery('')}
-                  aria-label="Clear search"
+                  aria-label={isTr ? 'Aramayı temizle' : 'Clear search'}
                 >
                   <X size={13} />
                 </button>
@@ -571,7 +558,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             </form>
           )}
 
-          <div className="inspiration-pills" role="tablist" aria-label="Inspiration categories">
+          <div
+            className="inspiration-pills"
+            role="tablist"
+            aria-label={isTr ? 'İlham kategorileri' : 'Inspiration categories'}
+          >
             {INSPIRATION_COLLECTIONS.map((col, idx) => {
               const count = collectionCounts[col.id] || 0;
               return (
@@ -721,7 +712,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       <span>
                         {isTr
                           ? `${filteredPinterestPins.length} görsel hazır — eklemek istediklerine dokun`
-                          : `${filteredPinterestPins.length} images ready — tap any pin to add to your board`}
+                          : `${filteredPinterestPins.length} ${
+                              filteredPinterestPins.length === 1 ? 'image' : 'images'
+                            } ready — tap any pin to add to your board`}
                       </span>
                     </div>
                     <button
@@ -757,7 +750,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                             alt={pin.title || 'Pinterest pin'}
                             loading="lazy"
                             decoding="async"
-                            crossOrigin="anonymous"
+                            referrerPolicy="no-referrer"
                             onLoad={(e) => {
                               const img = e.currentTarget;
                               if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -767,8 +760,13 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                                 );
                               }
                             }}
-                            onError={() => {
-                              setBrokenIds((prev) => ({ ...prev, [`pin-${pin.id}`]: true }));
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== pin.fullUrl) {
+                                img.src = pin.fullUrl;
+                              } else {
+                                setBrokenIds((prev) => ({ ...prev, [`pin-${pin.id}`]: true }));
+                              }
                             }}
                           />
                           <span

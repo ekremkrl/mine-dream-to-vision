@@ -107,7 +107,6 @@ export const translations = {
     autoTearBtn: 'Kenarları Otomatik Yırt',
     tearRoughness: 'Yırtık Dokusu',
     paperRim: 'Beyaz Kağıt Kenarı',
-    shapeInstruction: 'Bir çerçeve veya kesim şekli seç:',
     shapeArch: 'Kemer',
     shapePolaroid: 'Polaroid',
     shapeCircle: 'Daire',
@@ -153,7 +152,6 @@ export const translations = {
     planHeaderSub: 'Panondaki görsellerden ve yaşam alanlarından türetilen somut aylık adımlar. Hayali gerçeğe çeviren şey her ay atılan küçük adımlardır.',
     planRegenerate: 'Panodan Yeniden Üret',
     planProgress: 'Tamamlanan Adım',
-    planAddStepPlaceholder: 'Bu aya yeni bir somut adım ekle...',
     planAddBtn: 'Ekle',
     planEmptyBoardTip: 'Panondaki fotoğraflara çift tıklayıp hedef etiketi eklersen planın birebir hedeflerine göre şekillenir.',
 
@@ -375,8 +373,6 @@ export const translations = {
     mockupRatioMismatchHint: 'Mevcut panon farklı oranda. Bu ekrana tam oturması için:',
     mockupAdaptRatioBtn: 'Oranına Uyarla',
     astroNatalMoonLabel: 'Ay Burcun',
-    astroCitiesTrGroup: 'Türkiye (81 İl)',
-    astroCitiesWorldGroup: 'Dünya Şehirleri',
 
     // V2.4 — Storage Safeguards, Native Share, Lock & Accessibility
     quotaExceededToast: 'Tarayıcı depolama alanı doldu! Panonu kaybetmemek için Panolar → Yedek (.mine.json) indir.',
@@ -398,8 +394,6 @@ export const translations = {
 
     // V2.5 — Progressive Auto Astrology, Time Capsule Seal Confirm + Strong Passcode + Unseal Animation, Text Styling
     astroAutoProfileTitle: 'Doğum Haritan (Otomatik)',
-    astroEnterDatePromptTitle: 'Güneş, Ay ve Yükselen burcun otomatik hesaplansın',
-    astroEnterDatePromptBody: 'Burcunu elle seçmene gerek yok. Doğum tarihini girdiğinde Güneş burcun ve günlük pano rehberin anında açılır; saat ve şehir eklediğinde Ay ve Yükselen burcun da derece hassasiyetiyle hesaplanır.',
     astroNeedTimeForRising: 'Yükselen için doğum saatini ekle',
     astroMoonTransitionDay: 'O gün Ay burç değiştiriyor — kesin Ay burcu için doğum saatini ekle',
     astroBirthTimeHint: 'Doğum Saati (Yükselen & Ay için)',
@@ -521,7 +515,6 @@ export const translations = {
     autoTearBtn: 'Auto-Tear Photo Edges',
     tearRoughness: 'Tear Roughness',
     paperRim: 'White Paper Rim',
-    shapeInstruction: 'Choose a clean cutout shape or frame:',
     shapeArch: 'Arch',
     shapePolaroid: 'Polaroid',
     shapeCircle: 'Circle',
@@ -567,7 +560,6 @@ export const translations = {
     planHeaderSub: 'Concrete monthly micro-steps derived from the goals on your vision board. Small consistent moves turn visuals into reality.',
     planRegenerate: 'Sync From Board',
     planProgress: 'Steps Completed',
-    planAddStepPlaceholder: 'Add a concrete action for this month...',
     planAddBtn: 'Add',
     planEmptyBoardTip: 'Double-click any photo on your board to tag a goal & target month so your plan adapts automatically.',
 
@@ -789,8 +781,6 @@ export const translations = {
     mockupRatioMismatchHint: 'Your board is currently in a different ratio. To fit this screen natively:',
     mockupAdaptRatioBtn: 'Adapt Ratio',
     astroNatalMoonLabel: 'Your Moon Sign',
-    astroCitiesTrGroup: 'Turkey (81 Provinces)',
-    astroCitiesWorldGroup: 'World Cities',
 
     // V2.4 — Storage Safeguards, Native Share, Lock & Accessibility
     quotaExceededToast: 'Browser storage quota is full! Download a .mine.json backup from Boards to prevent data loss.',
@@ -812,8 +802,6 @@ export const translations = {
 
     // V2.5 — Progressive Auto Astrology, Time Capsule Seal Confirm + Strong Passcode + Unseal Animation, Text Styling
     astroAutoProfileTitle: 'Your Natal Chart (Auto)',
-    astroEnterDatePromptTitle: 'Your Sun, Moon & Rising calculated automatically',
-    astroEnterDatePromptBody: 'No manual zodiac picking needed. Enter your birth date to unlock your exact Sun sign and personalized board forecast; add birth time & city to unlock your exact Moon & Rising signs.',
     astroNeedTimeForRising: 'Add birth time to calculate Rising Sign',
     astroMoonTransitionDay: 'Moon changed sign on this day — add birth time for exact Moon Sign',
     astroBirthTimeHint: 'Birth Time (For Rising & Moon)',

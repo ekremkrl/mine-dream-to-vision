@@ -73,6 +73,8 @@ export interface BoardItem {
   shadow: boolean;
   locked?: boolean;
   isSticker?: boolean;
+  /** Editorial sticker catalog ID so bilingual SVG stickers localize on TR <-> EN switch */
+  stickerId?: string;
   /** Caption shown on polaroid or text note */
   caption?: string;
   /** Text item properties */
@@ -97,16 +99,31 @@ export interface BoardItem {
 }
 
 export interface TimeCapsuleLetter {
+  /** Empty string ("") while cryptographically sealed; populated only once unsealed (or legacy pre-V3) */
   message: string;
   unlockDate: string; // YYYY-MM-DD (default e.g. 2028-01-01)
   sealedAt: string; // ISO timestamp
   openedAt?: string; // ISO timestamp once wax seal is opened
   promises?: string[];
-  /** Early-unlock protection mode: strong passcode or strict date-only lock */
+  /** Early-unlock protection mode: strong passcode + timelock, or strict timelock-only */
   lockMode?: 'passcode' | 'strict';
-  /** Salted SHA-256 digest of early-break passcode (never plaintext) */
+  /** V3.0 AES-256-GCM ciphertext (base64) of { message, promises } — zero plaintext at rest */
+  encryptedPayload?: string;
+  /** V3.0 12-byte AES-GCM IV (base64) for encryptedPayload */
+  payloadIv?: string;
+  /** V3.0 League of Entropy quicknet round number for unlockDate 00:00 local time */
+  timelockRound?: number;
+  /** V3.0 BLS12-381 Fujisaki-Okamoto IBE wrapped 32-byte CEK (base64) — unlocks with ZERO passcode on unlock day */
+  timelockWrappedKey?: string;
+  /** V3.0 Optional PBKDF2 (210k SHA-256) + AES-256-GCM wrapped 32-byte CEK (base64) for early break */
+  passcodeWrappedKey?: string;
+  /** V3.0 12-byte AES-GCM IV (base64) for passcodeWrappedKey */
+  passcodeWrapIv?: string;
+  /** V3.0 PBKDF2 iteration count (210000) */
+  pbkdf2Iterations?: number;
+  /** Legacy V2.5 salted SHA-256 digest (kept only for backward compatibility with pre-V3 capsules) */
   passcodeHash?: string;
-  /** Random hex salt for passcode verification */
+  /** 16-byte CSPRNG hex salt for PBKDF2 / legacy passcode verification */
   passcodeSalt?: string;
 }
 

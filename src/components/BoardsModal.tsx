@@ -42,7 +42,6 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   onImportBackup,
 }) => {
   const activeBoard = boards.find((b) => b.id === activeBoardId) || boards[0];
-  const [titleInput, setTitleInput] = useState(activeBoard?.title || 'MINE 2027');
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
@@ -51,7 +50,6 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
 
   const handleSwitch = (board: BoardState) => {
     onSelectBoard(board.id);
-    setTitleInput(board.title);
     setConfirmClear(false);
     setConfirmDeleteId(null);
   };
@@ -72,7 +70,12 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
               {t(lang, 'boardsSub')}
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
             <X size={18} />
           </button>
         </div>
@@ -89,11 +92,8 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                   id="active-board-title-input"
                   type="text"
                   className="text-input"
-                  value={titleInput}
-                  onChange={(e) => {
-                    setTitleInput(e.target.value);
-                    onRenameActiveBoard(e.target.value);
-                  }}
+                  value={activeBoard.title}
+                  onChange={(e) => onRenameActiveBoard(e.target.value)}
                 />
               </div>
 
