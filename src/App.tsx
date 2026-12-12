@@ -11,6 +11,7 @@ import {
   type BoardThemeId,
   type GoalCategory,
   type Language,
+  type VisionRitualState,
   type WorkspaceState,
 } from './types/board';
 import {
@@ -37,6 +38,7 @@ import {
   reflowItemsForRatio,
 } from './utils/geometry';
 import { generateMonthlyPlanFromBoard } from './utils/planner';
+import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
 import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
@@ -71,6 +73,9 @@ const MindMovieModal = lazy(() =>
 );
 const GuideModal = lazy(() =>
   import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
+);
+const RitualModal = lazy(() =>
+  import('./components/RitualModal').then((m) => ({ default: m.RitualModal }))
 );
 
 const MAX_HISTORY_STEPS = 30;
@@ -391,6 +396,7 @@ export function App() {
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showRitual, setShowRitual] = useState(false);
   const [showCutout, setShowCutout] = useState(false);
   const [showSelfFinale, setShowSelfFinale] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
@@ -721,6 +727,7 @@ export function App() {
     showBoardsModal ||
     showMindMovie ||
     showGuide ||
+    showRitual ||
     showCutout ||
     showSelfFinale ||
     showGoalModal ||
@@ -780,6 +787,7 @@ export function App() {
         setShowBoardsModal(false);
         setShowMindMovie(false);
         setShowGuide(false);
+        setShowRitual(false);
         setShowCutout(false);
         setShowSelfFinale(false);
         setShowGoalModal(false);
@@ -1403,9 +1411,13 @@ export function App() {
         boardCount={workspace.boards.length}
         items={state.items}
         hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
+        ritualNeedsCheckIn={
+          state.items.length > 0 && !(state.ritual?.checkedInDates || []).includes(getLocalTodayIso())
+        }
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenGuide={() => setShowGuide(true)}
         onOpenMindMovie={() => setShowMindMovie(true)}
+        onOpenRitual={() => setShowRitual(true)}
         themeId={state.themeId}
         boardFilter={state.boardFilter || 'none'}
         customBgColor={state.customBgColor}
@@ -1735,10 +1747,27 @@ export function App() {
             initialBeforeAfterItemId={exportBaItemId}
             onUpdateItem={handleUpdateItem}
             onRatioChange={handleRatioChange}
+            onOpenRitual={() => setShowRitual(true)}
             onClose={() => setShowExport(false)}
             onDownloaded={(customMsg) => {
               triggerToast(customMsg || t(lang, 'exportSuccessToast'));
             }}
+          />
+        </Suspense>
+      )}
+
+      {showRitual && (
+        <Suspense fallback={null}>
+          <RitualModal
+            state={state}
+            lang={lang}
+            onClose={() => setShowRitual(false)}
+            onUpdateRitual={(ritual: VisionRitualState) =>
+              updateActiveBoard((prev) => ({ ...prev, ritual }))
+            }
+            onOpenMindMovie={() => setShowMindMovie(true)}
+            onToggleItemAchieved={handleToggleBoardItemAchieved}
+            onToast={triggerToast}
           />
         </Suspense>
       )}

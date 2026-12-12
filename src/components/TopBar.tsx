@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   CalendarCheck2,
   Download,
   Feather,
@@ -44,9 +45,11 @@ interface TopBarProps {
   boardCount: number;
   items: BoardItem[];
   hasSealedCapsule: boolean;
+  ritualNeedsCheckIn?: boolean;
   onOpenBoards: () => void;
   onOpenGuide: () => void;
   onOpenMindMovie: () => void;
+  onOpenRitual: () => void;
   themeId: BoardThemeId;
   boardFilter: BoardFilterId;
   customBgColor?: string;
@@ -80,9 +83,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   boardCount,
   items,
   hasSealedCapsule,
+  ritualNeedsCheckIn = false,
   onOpenBoards,
   onOpenGuide,
   onOpenMindMovie,
+  onOpenRitual,
   themeId,
   boardFilter,
   customBgColor,
@@ -549,6 +554,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Play size={15} strokeWidth={1.9} />
               </button>
 
+              <button
+                id="btn-open-ritual"
+                type="button"
+                className="icon-btn hide-mobile ritual-bell-btn"
+                onClick={onOpenRitual}
+                title={lang === 'tr' ? 'Günlük Vizyon Ritüeli & Hatırlatıcı' : 'Daily Vision Ritual & Reminders'}
+                aria-label={lang === 'tr' ? 'Günlük Vizyon Ritüeli & Hatırlatıcı' : 'Daily Vision Ritual & Reminders'}
+              >
+                <Bell size={15} strokeWidth={1.85} />
+                {ritualNeedsCheckIn && <span className="ritual-bell-dot" aria-hidden="true" />}
+              </button>
+
               {/* Mobile Studio Settings Sheet Trigger */}
               <div className="mobile-settings-anchor show-mobile-only" ref={settingsRef}>
                 <button
@@ -711,6 +728,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                       />
                       <span>{t(lang, 'themeShowSignature')}</span>
                     </label>
+
+                    <button
+                      id="mobile-btn-ritual"
+                      type="button"
+                      className="btn-accent"
+                      style={{ width: '100%', height: 38, fontSize: 12.5 }}
+                      onClick={() => {
+                        setShowMobileSettings(false);
+                        onOpenRitual();
+                      }}
+                    >
+                      <Bell size={13} />
+                      <span>{lang === 'tr' ? 'Günlük Ritüel & Hatırlatıcı' : 'Daily Ritual & Reminders'}</span>
+                    </button>
 
                     <button
                       id="mobile-btn-mind-movie"

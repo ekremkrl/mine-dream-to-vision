@@ -161,6 +161,23 @@ export type ZodiacSignId =
   | 'aquarius'
   | 'pisces';
 
+export type RitualFrequency = 'daily' | 'weekly' | 'lunar_monthly';
+
+export interface VisionRitualState {
+  enabled: boolean;
+  frequency: RitualFrequency;
+  /** Local reminder time in HH:MM (24h), default "08:30" */
+  time: string;
+  /** Local YYYY-MM-DD dates on which user completed their 15s focus check-in */
+  checkedInDates: string[];
+  /** Most recent local YYYY-MM-DD date user engaged with ritual */
+  lastActiveDate?: string;
+  /** True once smart fatigue brake stepped daily -> weekly */
+  fatigueAutoStepped?: boolean;
+  /** ISO timestamp of last recurring calendar alarm export/sync */
+  calendarSyncedAt?: string;
+}
+
 export interface BoardState {
   id: string;
   title: string;
@@ -183,6 +200,8 @@ export interface BoardState {
   personalMantra?: string;
   /** Sealed wax-envelope letter to future self */
   timeCapsule?: TimeCapsuleLetter;
+  /** Personalized Daily/Weekly/Lunar vision ritual & streak state */
+  ritual?: VisionRitualState;
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
 }

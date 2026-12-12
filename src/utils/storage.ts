@@ -11,9 +11,11 @@ import {
   type GoalCategory,
   type MonthlyActionStep,
   type QuadCorners,
+  type RitualFrequency,
   type TapeColorId,
   type TextFontFamily,
   type TimeCapsuleLetter,
+  type VisionRitualState,
   type WorkspaceState,
   type ZodiacSignId,
 } from '../types/board';
@@ -389,6 +391,48 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
   };
 }
 
+const VALID_RITUAL_FREQ = new Set<RitualFrequency>(['daily', 'weekly', 'lunar_monthly']);
+
+function sanitizeRitual(raw: unknown): VisionRitualState | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const frequency: RitualFrequency =
+    typeof r.frequency === 'string' && VALID_RITUAL_FREQ.has(r.frequency as RitualFrequency)
+      ? (r.frequency as RitualFrequency)
+      : 'daily';
+  const time =
+    typeof r.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time.trim())
+      ? r.time.trim()
+      : '08:30';
+  const checkedInDates = Array.isArray(r.checkedInDates)
+    ? Array.from(
+        new Set(
+          r.checkedInDates.filter((d): d is string => typeof d === 'string' && isRealIsoCalendarDate(d))
+        )
+      )
+        .sort()
+        .slice(-365)
+    : [];
+  const lastActiveDate =
+    typeof r.lastActiveDate === 'string' && isRealIsoCalendarDate(r.lastActiveDate)
+      ? r.lastActiveDate
+      : undefined;
+  const calendarSyncedAt =
+    typeof r.calendarSyncedAt === 'string' && !Number.isNaN(Date.parse(r.calendarSyncedAt))
+      ? r.calendarSyncedAt
+      : undefined;
+
+  return {
+    enabled: Boolean(r.enabled),
+    frequency,
+    time,
+    checkedInDates,
+    lastActiveDate,
+    fatigueAutoStepped: Boolean(r.fatigueAutoStepped),
+    calendarSyncedAt,
+  };
+}
+
 function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallbackId: string): BoardState {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items = rawItems
@@ -444,6 +488,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
     personalMantra:
       typeof raw.personalMantra === 'string' ? raw.personalMantra.slice(0, 200) : undefined,
     timeCapsule: sanitizeTimeCapsule(raw.timeCapsule),
+    ritual: sanitizeRitual(raw.ritual),
     monthlySteps,
     astro: {
       enabled: rawAstro.enabled !== false,

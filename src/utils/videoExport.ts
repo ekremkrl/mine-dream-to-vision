@@ -24,6 +24,7 @@ import {
 } from './colorDna';
 
 export type ReelsPacing = 'fast' | 'cinematic';
+export type ReelsStyle = 'timelapse' | 'cinematic';
 
 function easeOutBack(x: number): number {
   const c1 = 1.35;
@@ -46,34 +47,104 @@ function drawTape(
   w: number,
   h: number,
   angleDeg: number,
-  tapeColor?: BoardItem['tapeColor']
+  tapeColor?: BoardItem['tapeColor'],
+  unrollP = 1
 ) {
+  if (unrollP <= 0.01) return;
+  const p = Math.max(0, Math.min(1, unrollP));
   const palette = getTapeColors(tapeColor);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((angleDeg * Math.PI) / 180);
+  // Smooth left-to-right tactile tape unroll press
+  const curW = Math.max(4, w * (0.1 + 0.9 * p));
+  ctx.globalAlpha *= Math.min(1, p * 2.2);
+  ctx.shadowColor = `rgba(28, 25, 20, ${(1 - p) * 0.24 + 0.06})`;
+  ctx.shadowBlur = 4 + (1 - p) * 10;
+  ctx.shadowOffsetY = 2 + (1 - p) * 5;
   ctx.fillStyle = palette.fill;
   ctx.strokeStyle = palette.border;
   ctx.lineWidth = 1;
-  ctx.fillRect(-w / 2, -h / 2, w, h);
-  ctx.strokeRect(-w / 2, -h / 2, w, h);
+  ctx.fillRect(-w / 2, -h / 2, curW, h);
+  ctx.strokeRect(-w / 2, -h / 2, curW, h);
   ctx.restore();
 }
 
-function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number) {
+function drawPin(ctx: CanvasRenderingContext2D, x: number, y: number, pressP = 1) {
+  if (pressP <= 0.01) return;
+  const p = Math.max(0, Math.min(1, pressP));
+  const pinScale = 1 + (1 - easeOutBack(p)) * 0.65;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.32)';
-  ctx.shadowBlur = 5;
-  ctx.shadowOffsetX = 2;
-  ctx.shadowOffsetY = 3;
-  const g = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, 8);
+  ctx.translate(x, y - (1 - p) * 14);
+  ctx.scale(pinScale, pinScale);
+  ctx.globalAlpha *= Math.min(1, p * 2.5);
+  ctx.shadowColor = 'rgba(0,0,0,0.34)';
+  ctx.shadowBlur = 5 + (1 - p) * 12;
+  ctx.shadowOffsetX = 2 + (1 - p) * 4;
+  ctx.shadowOffsetY = 3 + (1 - p) * 10;
+  const g = ctx.createRadialGradient(-2, -2, 1, 0, 0, 8);
   g.addColorStop(0, '#E3B878');
   g.addColorStop(0.65, '#B78443');
   g.addColorStop(1, '#7D5524');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(x, y, 7.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+}
+
+function drawWaxSealStamp(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  year: number,
+  stampP: number
+) {
+  if (stampP <= 0.01) return;
+  const p = Math.max(0, Math.min(1, stampP));
+  const sc = 1 + (1 - easeOutBack(p)) * 0.58;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sc, sc);
+  ctx.globalAlpha *= easeOutCubic(Math.min(1, p * 1.8));
+  ctx.shadowColor = 'rgba(92, 22, 20, 0.36)';
+  ctx.shadowBlur = 16 + (1 - p) * 18;
+  ctx.shadowOffsetY = 6 + (1 - p) * 12;
+
+  // Organic scalloped wax perimeter
+  ctx.beginPath();
+  const lobes = 12;
+  for (let i = 0; i <= 72; i++) {
+    const a = (i / 72) * Math.PI * 2;
+    const r = 34 + Math.sin(a * lobes) * 2.1 + Math.cos(a * 5) * 1.1;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  const waxGrad = ctx.createRadialGradient(-10, -10, 4, 0, 0, 38);
+  waxGrad.addColorStop(0, '#C74942');
+  waxGrad.addColorStop(0.55, '#9E322C');
+  waxGrad.addColorStop(1, '#6E1E1A');
+  ctx.fillStyle = waxGrad;
+  ctx.fill();
+
+  ctx.shadowColor = 'transparent';
+  // Embossed inner brass ring
+  ctx.strokeStyle = 'rgba(255, 228, 205, 0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, 25, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255, 241, 228, 0.94)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('MINE', 0, -6);
+  ctx.font = '600 11px "Instrument Serif", Georgia, serif';
+  ctx.fillText(String(year), 0, 8);
   ctx.restore();
 }
 
@@ -108,18 +179,21 @@ function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'we
 }
 
 /**
- * Generates an animated 9:16 vertical 4-Chapter "2027 Making-Of Story" video (Reels / TikTok / Shorts)
- * 100% locally in the browser ($0 server cost):
- * - Primary engine: Mediabunny + WebCodecs hardware-accelerated H.264 `.mp4` (5–10x faster than realtime,
- *   Instagram/TikTok/iOS Photos ready, immune to tab-switch throttling, abortable).
- * - Automatic fallback: Canvas + MediaRecorder for legacy browsers lacking WebCodecs VideoEncoder.
+ * Generates an animated 9:16 vertical video (Reels / TikTok / Shorts) 100% locally ($0 cost):
+ * - `'timelapse'` (Default Viral Mode): True tactile Creation Time-Lapse — empty board desk establish ->
+ *   each photo drops onto the surface in order with elevated drop-shadow landing -> washi tape unrolls /
+ *   brass push-pin clicks into place -> subtle live desk camera micro-follow -> Self Portrait finale +
+ *   crimson wax seal stamp + mantra!
+ * - `'cinematic'`: Calm 4-Chapter Editorial Story reveal.
+ * Primary encoder: Mediabunny + WebCodecs hardware-accelerated H.264 `.mp4`; automatic MediaRecorder fallback.
  */
 export async function renderBoardToReelsVideo(
   state: BoardState,
   lang: Language,
   onProgress?: (pct: number) => void,
   pacing: ReelsPacing = 'cinematic',
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  style: ReelsStyle = 'timelapse'
 ): Promise<ReelsVideoResult> {
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
@@ -140,7 +214,7 @@ export async function renderBoardToReelsVideo(
       ? state.items
       : reflowItemsForRatio(state.items, state.ratioId, 'phone');
 
-  // Regular items first (by zIndex), saving user's Self Portrait for Chapter 3 grand finale
+  // Regular items first (in creation/zIndex order), saving Self Portrait for the grand finale
   const normalItems = reflowed
     .filter((i) => !i.isSelfPortrait)
     .sort((a, b) => a.zIndex - b.zIndex);
@@ -224,20 +298,39 @@ export async function renderBoardToReelsVideo(
     throw new Error('Canvas 2D unavailable');
   }
 
-  // 4-Chapter Story Choreography
-  const isCinematic = pacing === 'cinematic';
-  const introDurationMs = isCinematic ? 2000 : 1250;
-  const perItemGapMs = isCinematic
+  // Choreography timing
+  const isTimelapse = style === 'timelapse';
+  const isCinematicPacing = pacing === 'cinematic';
+  const introDurationMs = isTimelapse
+    ? isCinematicPacing
+      ? 1450
+      : 980
+    : isCinematicPacing
+    ? 2000
+    : 1250;
+
+  const perItemGapMs = isTimelapse
+    ? isCinematicPacing
+      ? Math.max(760, Math.min(1250, Math.round(7600 / Math.max(1, normalItems.length))))
+      : Math.max(420, Math.min(720, Math.round(4100 / Math.max(1, normalItems.length))))
+    : isCinematicPacing
     ? Math.max(1050, Math.min(1550, Math.round(8400 / Math.max(1, normalItems.length))))
     : Math.max(540, Math.min(860, Math.round(4500 / Math.max(1, normalItems.length))));
-  const itemAnimMs = isCinematic ? 1020 : 680;
+
+  const itemAnimMs = isTimelapse
+    ? isCinematicPacing
+      ? 860
+      : 580
+    : isCinematicPacing
+    ? 1020
+    : 680;
 
   const normalRevealSpanMs =
-    normalItems.length > 0 ? (normalItems.length - 1) * perItemGapMs + itemAnimMs : 1200;
-  const selfChapterStartMs = introDurationMs + normalRevealSpanMs + (isCinematic ? 380 : 220);
-  const selfChapterDurMs = selfItems.length > 0 ? (isCinematic ? 2350 : 1550) : 0;
+    normalItems.length > 0 ? (normalItems.length - 1) * perItemGapMs + itemAnimMs : 1100;
+  const selfChapterStartMs = introDurationMs + normalRevealSpanMs + (isCinematicPacing ? 320 : 180);
+  const selfChapterDurMs = selfItems.length > 0 ? (isCinematicPacing ? 2250 : 1500) : 0;
   const outroStartMs = selfChapterStartMs + selfChapterDurMs;
-  const outroHoldMs = isCinematic ? 2800 : 1900;
+  const outroHoldMs = isCinematicPacing ? 2750 : 1950;
   const totalDurationMs = outroStartMs + outroHoldMs;
   const durationSec = Math.round(totalDurationMs / 1000);
 
@@ -255,15 +348,15 @@ export async function renderBoardToReelsVideo(
     ctx.fillStyle = amb;
     ctx.fillRect(0, 0, outW, outH);
 
-    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header with airy spacing)
-    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 700));
+    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header)
+    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 560));
     const headerLiftP =
-      elapsedMs <= introDurationMs * 0.62
+      elapsedMs <= introDurationMs * 0.54
         ? 0
-        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.62) / (introDurationMs * 0.45)));
+        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.54) / (introDurationMs * 0.46)));
 
-    const titleSize = 72 + (46 - 72) * headerLiftP;
-    const titleCenterY = 580 + (132 - 580) * headerLiftP;
+    const titleSize = (isTimelapse ? 66 : 72) + (44 - (isTimelapse ? 66 : 72)) * headerLiftP;
+    const titleCenterY = 580 + (126 - 580) * headerLiftP;
     const eyebrowY = titleCenterY - (titleSize * 0.65 + 26);
     const subtitleY = titleCenterY + (titleSize * 0.62 + 28);
 
@@ -273,33 +366,83 @@ export async function renderBoardToReelsVideo(
     ctx.textBaseline = 'middle';
 
     ctx.fillStyle = theme.mutedInk;
-    ctx.font = '600 16px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('MINE · DREAM TO VISION', outW / 2, eyebrowY);
+    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(
+      isTimelapse
+        ? lang === 'tr'
+          ? `VİZYON PANOMU KURUYORUM · ${state.year}`
+          : `MAKING MY ${state.year} VISION BOARD`
+        : 'MINE · DREAM TO VISION',
+      outW / 2,
+      eyebrowY
+    );
 
     ctx.fillStyle = theme.inkColor;
     ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
     ctx.fillText(state.title || `MINE ${state.year}`, outW / 2, titleCenterY, outW - 76);
 
-    // Subtitle visible during Intro Chapter only
     if (headerLiftP < 0.95) {
       ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
       ctx.fillStyle = theme.mutedInk;
-      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
-      const subText =
-        lang === 'tr'
-          ? `${state.year} Hayal Panom · ${ordered.length} Vizyon`
-          : `My ${state.year} Vision Board · ${ordered.length} Visuals`;
+      ctx.font = '500 19px "Plus Jakarta Sans", sans-serif';
+      const subText = isTimelapse
+        ? lang === 'tr'
+          ? `${ordered.length} parça · Makas, bant ve niyetle`
+          : `${ordered.length} pieces · Cut, taped & claimed`
+        : lang === 'tr'
+        ? `${state.year} Hayal Panom · ${ordered.length} Vizyon`
+        : `My ${state.year} Vision Board · ${ordered.length} Visuals`;
       ctx.fillText(subText, outW / 2, subtitleY);
     }
     ctx.restore();
 
-    // Subtle Ken Burns gentle breathing scale during Chapter 4 Outro Hold
-    const outroP = elapsedMs > outroStartMs ? Math.min(1, (elapsedMs - outroStartMs) / outroHoldMs) : 0;
-    const boardBreath = 1 + 0.018 * easeInOutQuad(outroP);
+    // Dynamic Desk Camera:
+    // - Timelapse: slight settle zoom in Act 1, subtle micro-follow toward the landing piece in Act 2, smooth pull-back in Act 4
+    // - Cinematic: gentle Ken Burns breath during Outro Hold
+    let camScale = 1;
+    let camPanX = 0;
+    let camPanY = 0;
+    let placedCount = 0;
+
+    if (isTimelapse) {
+      if (elapsedMs < introDurationMs) {
+        const introP = easeOutCubic(elapsedMs / Math.max(1, introDurationMs));
+        camScale = 1.065 - 0.065 * introP;
+      } else if (elapsedMs < outroStartMs && ordered.length > 0) {
+        // Compute gentle blended focus toward the currently landing piece
+        let activeIdx = -1;
+        let localP = 0;
+        for (let idx = 0; idx < ordered.length; idx++) {
+          const isSelf = Boolean(ordered[idx].isSelfPortrait);
+          const itemStart = isSelf ? selfChapterStartMs : introDurationMs + idx * perItemGapMs;
+          if (elapsedMs >= itemStart) {
+            activeIdx = idx;
+            const dur = isSelf ? Math.min(1300, selfChapterDurMs * 0.65) : itemAnimMs;
+            localP = Math.min(1, (elapsedMs - itemStart) / Math.max(1, dur));
+          }
+        }
+        if (activeIdx >= 0) {
+          const active = ordered[activeIdx];
+          const normX = (active.x + active.width / 2) / phoneDims.width - 0.5;
+          const normY = (active.y + active.height / 2) / phoneDims.height - 0.5;
+          // Smooth bell curve so camera glides gently toward piece then releases
+          const focusWeight = Math.sin(Math.min(1, localP) * Math.PI) * 0.72 + 0.16;
+          camScale = 1 + 0.036 * focusWeight;
+          camPanX = -normX * 42 * focusWeight;
+          camPanY = -normY * 46 * focusWeight;
+        }
+      } else {
+        const outroP = Math.min(1, Math.max(0, elapsedMs - outroStartMs) / Math.max(1, outroHoldMs));
+        camScale = 1 + 0.018 * easeInOutQuad(outroP);
+      }
+    } else {
+      const outroP = elapsedMs > outroStartMs ? Math.min(1, (elapsedMs - outroStartMs) / outroHoldMs) : 0;
+      camScale = 1 + 0.018 * easeInOutQuad(outroP);
+    }
 
     ctx.save();
-    ctx.translate(outW / 2, outH / 2);
-    ctx.scale(boardBreath, boardBreath);
+    ctx.translate(outW / 2 + camPanX, outH / 2 + camPanY);
+    ctx.scale(camScale, camScale);
     ctx.translate(-outW / 2, -outH / 2);
     ctx.scale(scaleFactor, scaleFactor);
 
@@ -310,34 +453,48 @@ export async function renderBoardToReelsVideo(
     for (let idx = 0; idx < ordered.length; idx++) {
       const item = ordered[idx];
       const isSelf = Boolean(item.isSelfPortrait);
-      const itemStart = isSelf
-        ? selfChapterStartMs
-        : introDurationMs + idx * perItemGapMs;
+      const itemStart = isSelf ? selfChapterStartMs : introDurationMs + idx * perItemGapMs;
       const dur = isSelf ? Math.min(1350, selfChapterDurMs * 0.65) : itemAnimMs;
 
       if (elapsedMs < itemStart) continue;
+      placedCount = idx + 1;
 
       const p = Math.min(1, (elapsedMs - itemStart) / dur);
-      const scaleAnim = (isSelf ? 0.66 : 0.74) + (isSelf ? 0.34 : 0.26) * easeOutBack(p);
-      const alphaAnim = easeOutCubic(Math.min(1, p * 1.35));
-      const yLift = (1 - easeOutCubic(p)) * (isSelf ? 44 : 30);
 
-      // Sync bottom goal caption smoothly to photo glide speed (no harsh pop-up!)
-      const captionDelayMs = isSelf ? 160 : 120;
+      // Two-beat tactile physics in Time-Lapse mode:
+      // Beat 1 (0..0.60): photo drops onto desk from elevated scale (1.26 -> 1.0) with shrinking air-shadow
+      // Beat 2 (0.48..0.95): washi tape unrolls across edge / brass push pin presses down!
+      const dropP = isTimelapse ? Math.min(1, p / 0.62) : p;
+      const decoP = isTimelapse ? Math.max(0, Math.min(1, (p - 0.46) / 0.48)) : 1;
+
+      const scaleAnim = isTimelapse
+        ? 1.26 - 0.26 * easeOutCubic(dropP) + (dropP > 0.7 ? Math.sin(((dropP - 0.7) / 0.3) * Math.PI) * -0.022 : 0)
+        : (isSelf ? 0.66 : 0.74) + (isSelf ? 0.34 : 0.26) * easeOutBack(p);
+
+      const alphaAnim = easeOutCubic(Math.min(1, dropP * 1.9));
+      const yLift = isTimelapse
+        ? -(1 - easeOutCubic(dropP)) * (isSelf ? 58 : 42) // drops down from above desk
+        : (1 - easeOutCubic(p)) * (isSelf ? 44 : 30);
+      const rotDelta = isTimelapse
+        ? (1 - easeOutCubic(dropP)) * (idx % 2 === 0 ? -10 : 10)
+        : (1 - easeOutCubic(p)) * -5.5;
+
+      // Sync bottom goal caption smoothly to photo glide speed
+      const captionDelayMs = isSelf ? 160 : 110;
       const captionWindow = isSelf
         ? Math.max(1200, selfChapterDurMs - captionDelayMs - 140)
-        : Math.max(650, perItemGapMs - 40);
+        : Math.max(580, perItemGapMs - 30);
       const captionElapsed = elapsedMs - (itemStart + captionDelayMs);
       if (captionElapsed >= 0 && captionElapsed < captionWindow && (item.goalTitle || isSelf)) {
-        const fadeInDur = Math.min(captionWindow * 0.45, Math.max(460, dur * 0.65));
-        const fadeOutDur = Math.min(captionWindow * 0.35, 420);
+        const fadeInDur = Math.min(captionWindow * 0.42, Math.max(380, dur * 0.55));
+        const fadeOutDur = Math.min(captionWindow * 0.35, 360);
         const inP = Math.min(1, captionElapsed / fadeInDur);
         const outP = Math.min(1, (captionWindow - captionElapsed) / fadeOutDur);
         const easedIn = easeOutCubic(inP);
         const easedOut = easeInOutQuad(outP);
-        activeCaption = item.goalTitle || (lang === 'tr' ? '2027’nin Başrolü' : 'Stepping Into 2027');
+        activeCaption = item.goalTitle || (lang === 'tr' ? `${state.year}’nin Başrolü` : `Stepping Into ${state.year}`);
         activeCaptionAlpha = Math.max(0, Math.min(easedIn, easedOut));
-        activeCaptionOffsetY = (1 - easedIn) * 18 - (1 - easedOut) * 8;
+        activeCaptionOffsetY = (1 - easedIn) * 16 - (1 - easedOut) * 8;
       }
 
       const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
@@ -345,12 +502,12 @@ export async function renderBoardToReelsVideo(
       const cx = item.x + item.width / 2;
       const cy = item.y + visualH / 2 + yLift;
 
-      // Golden breathing bloom behind Self Portrait grand finale (Chapter 3)
+      // Golden breathing bloom behind Self Portrait grand finale
       if (isSelf) {
         const pulse = 1 + 0.08 * Math.sin((elapsedMs - itemStart) / 360);
         ctx.save();
-        ctx.globalAlpha = alphaAnim * 0.48;
-        const r = Math.max(item.width, visualH) * 0.92 * pulse;
+        ctx.globalAlpha = alphaAnim * 0.5;
+        const r = Math.max(item.width, visualH) * 0.94 * pulse;
         const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, r);
         glow.addColorStop(0, '#E8CA8C');
         glow.addColorStop(1, 'rgba(232, 202, 140, 0)');
@@ -364,7 +521,7 @@ export async function renderBoardToReelsVideo(
       ctx.save();
       ctx.globalAlpha = alphaAnim;
       ctx.translate(cx, cy);
-      ctx.rotate(((item.rotation + (1 - easeOutCubic(p)) * -5.5) * Math.PI) / 180);
+      ctx.rotate(((item.rotation + rotDelta) * Math.PI) / 180);
       ctx.scale(scaleAnim, scaleAnim);
       ctx.translate(-item.width / 2, -visualH / 2);
 
@@ -373,9 +530,10 @@ export async function renderBoardToReelsVideo(
         if (prep) {
           const stickerOffset = item.borderStyle === 'sticker' ? -6 : 0;
           if (item.shadow || item.borderStyle === 'sticker') {
-            ctx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.52)' : 'rgba(28, 25, 20, 0.22)';
-            ctx.shadowBlur = 18;
-            ctx.shadowOffsetY = 9;
+            const airRatio = isTimelapse ? 1 - easeOutCubic(dropP) : 0;
+            ctx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.52)' : 'rgba(28, 25, 20, 0.24)';
+            ctx.shadowBlur = 18 + airRatio * 24;
+            ctx.shadowOffsetY = 9 + airRatio * 22;
           }
           if (prep.warped) {
             drawWarpedImage(ctx, prep.surface, prep.logicalW, prep.logicalH, item.corners, 10, false);
@@ -386,12 +544,14 @@ export async function renderBoardToReelsVideo(
 
           const deco = computeDecorationTransforms(item.corners, item.width, visualH);
           if (item.decoration === 'tape-top') {
-            drawTape(ctx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor);
+            drawTape(ctx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor, decoP);
           } else if (item.decoration === 'tape-corners') {
-            drawTape(ctx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor);
-            drawTape(ctx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor);
+            const leftP = Math.min(1, decoP * 1.45);
+            const rightP = Math.max(0, Math.min(1, (decoP - 0.28) / 0.72));
+            drawTape(ctx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor, leftP);
+            drawTape(ctx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor, rightP);
           } else if (item.decoration === 'pin') {
-            drawPin(ctx, deco.pin.x, deco.pin.y);
+            drawPin(ctx, deco.pin.x, deco.pin.y, decoP);
           }
 
           if (item.isSelfPortrait) {
@@ -464,6 +624,28 @@ export async function renderBoardToReelsVideo(
 
     ctx.restore();
 
+    // Subtle Atelier Step Counter Pill in Time-Lapse mode (top-right: "02 / 06")
+    if (isTimelapse && placedCount > 0 && elapsedMs < outroStartMs + 400) {
+      const fadeOut =
+        elapsedMs >= outroStartMs ? Math.max(0, 1 - (elapsedMs - outroStartMs) / 400) : 1;
+      ctx.save();
+      ctx.globalAlpha = 0.86 * fadeOut;
+      const counterStr = `${String(placedCount).padStart(2, '0')} / ${String(ordered.length).padStart(2, '0')}`;
+      ctx.font = '600 13px "JetBrains Mono", monospace';
+      const cw = ctx.measureText(counterStr).width + 24;
+      const cxPill = outW - 26 - cw;
+      const cyPill = 36;
+      ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(24,24,27,0.08)';
+      ctx.beginPath();
+      ctx.roundRect(cxPill, cyPill, cw, 28, 14);
+      ctx.fill();
+      ctx.fillStyle = theme.inkColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(counterStr, cxPill + cw / 2, cyPill + 14.5);
+      ctx.restore();
+    }
+
     // Floating Goal Spotlight Pill gliding smoothly in sync with each photo
     if (activeCaption && activeCaptionAlpha > 0.02 && elapsedMs < outroStartMs) {
       ctx.save();
@@ -485,16 +667,20 @@ export async function renderBoardToReelsVideo(
       ctx.restore();
     }
 
-    // CHAPTER 4: Footer Mantra & Signature Reveal
+    // CHAPTER 4: Crimson Wax Seal Stamp (Time-Lapse) + Footer Mantra & Signature Reveal
     if (elapsedMs >= outroStartMs) {
-      const mp = easeOutCubic(Math.min(1, (elapsedMs - outroStartMs) / 800));
+      const mp = easeOutCubic(Math.min(1, (elapsedMs - outroStartMs) / 760));
+      if (isTimelapse) {
+        const waxP = Math.min(1, (elapsedMs - outroStartMs) / 620);
+        drawWaxSealStamp(ctx, outW - 68, outH - 96, state.year, waxP);
+      }
       ctx.save();
       ctx.globalAlpha = mp;
       if (state.personalMantra) {
-        ctx.font = 'italic 28px "Instrument Serif", Georgia, serif';
+        ctx.font = 'italic 27px "Instrument Serif", Georgia, serif';
         ctx.fillStyle = theme.inkColor;
         ctx.textAlign = 'center';
-        ctx.fillText(`“${state.personalMantra}”`, outW / 2, outH - 76, outW - 72);
+        ctx.fillText(`“${state.personalMantra}”`, outW / 2, outH - 76, outW - 140);
       }
       ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = theme.mutedInk;

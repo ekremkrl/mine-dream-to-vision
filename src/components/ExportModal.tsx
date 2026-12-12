@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   Camera,
   Check,
   Download,
@@ -33,6 +34,7 @@ import {
   renderBoardToReelsVideo,
   renderWrappedStoryCard,
   type ReelsPacing,
+  type ReelsStyle,
   type ReelsVideoResult,
   type RenderedImageBlob,
 } from '../utils/videoExport';
@@ -54,6 +56,7 @@ interface ExportModalProps {
   initialBeforeAfterItemId?: string | null;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onRatioChange?: (id: BoardRatioId) => void;
+  onOpenRitual?: () => void;
   onClose: () => void;
   onDownloaded: (msg?: string) => void;
 }
@@ -65,6 +68,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   initialBeforeAfterItemId = null,
   onUpdateItem,
   onRatioChange,
+  onOpenRitual,
   onClose,
   onDownloaded,
 }) => {
@@ -80,6 +84,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [previewRecord, setPreviewRecord] = useState<(RenderedImageBlob & { key: string }) | null>(null);
 
   // Reels Video state (cancellable via AbortController)
+  const [videoStyle, setVideoStyle] = useState<ReelsStyle>('timelapse');
   const [videoPacing, setVideoPacing] = useState<ReelsPacing>('cinematic');
   const [videoProgress, setVideoProgress] = useState<number>(0);
   const [videoRendering, setVideoRendering] = useState<boolean>(false);
@@ -313,9 +318,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setDemoPreviewSrc(altItem.src || '');
   };
 
-  const handleGenerateVideo = async (overridePacing?: ReelsPacing) => {
+  const handleGenerateVideo = async (
+    overridePacing?: ReelsPacing,
+    overrideStyle?: ReelsStyle
+  ) => {
     if (videoRendering || isEmptyBoard) return;
-    const chosen = overridePacing || videoPacing;
+    const chosenPacing = overridePacing || videoPacing;
+    const chosenStyle = overrideStyle || videoStyle;
     videoAbortRef.current?.abort();
     const controller = new AbortController();
     videoAbortRef.current = controller;
@@ -332,8 +341,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         (pct) => {
           if (!controller.signal.aborted) setVideoProgress(pct);
         },
-        chosen,
-        controller.signal
+        chosenPacing,
+        controller.signal,
+        chosenStyle
       );
       if (controller.signal.aborted) {
         URL.revokeObjectURL(res.url);
@@ -703,48 +713,77 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             );
           })()}
 
-          {/* TAB 3: Automatic 9:16 Reels / TikTok Making-Of Video (Mediabunny H.264 MP4) */}
+          {/* TAB 3: Automatic 9:16 Reels / TikTok Creation Time-Lapse & Story Video (Mediabunny H.264 MP4) */}
           {tab === 'video' && (
             <div className="video-export-stage">
               <p className="control-hint" style={{ marginBottom: 12 }}>
-                {t(lang, 'exportVideoDesc')}
+                {lang === 'tr'
+                  ? 'Boş panodan başlayıp her fotoğrafın bantlanarak yerleştiği ve finalde kendini balmumu mühürle eklediğin 9:16 Reels / TikTok yapım videosu.'
+                  : 'Generate a 9:16 Reels / TikTok Creation Time-Lapse showing every photo landing, tape rolling on, and your portrait sealing the board with crimson wax.'}
               </p>
 
-              <div
-                className="video-pacing-bar"
-                role="group"
-                aria-label={lang === 'tr' ? 'Video süresi' : 'Video duration'}
-              >
-                <button
-                  id="video-pacing-cinematic"
-                  type="button"
-                  className={`shape-btn ${videoPacing === 'cinematic' ? 'active' : ''}`}
-                  disabled={videoRendering}
-                  onClick={() => setVideoPacing('cinematic')}
+              <div className="video-controls-stack">
+                <div
+                  className="video-pacing-bar"
+                  role="group"
+                  aria-label={lang === 'tr' ? 'Video stili' : 'Video style'}
                 >
-                  {t(lang, 'exportVideoPacingCinematic')}
-                </button>
-                <button
-                  id="video-pacing-fast"
-                  type="button"
-                  className={`shape-btn ${videoPacing === 'fast' ? 'active' : ''}`}
-                  disabled={videoRendering}
-                  onClick={() => setVideoPacing('fast')}
-                >
-                  {t(lang, 'exportVideoPacingFast')}
-                </button>
-                {videoResult && !videoRendering && (
                   <button
-                    id="btn-regenerate-reels-video"
+                    id="video-style-timelapse"
                     type="button"
-                    className="btn-secondary"
-                    style={{ height: 34, fontSize: 12, marginLeft: 'auto' }}
-                    onClick={() => handleGenerateVideo(videoPacing)}
+                    className={`shape-btn ${videoStyle === 'timelapse' ? 'active' : ''}`}
+                    disabled={videoRendering}
+                    onClick={() => setVideoStyle('timelapse')}
                   >
-                    <Film size={13} />
-                    <span>{t(lang, 'exportVideoRegenerateBtn')}</span>
+                    {lang === 'tr' ? 'Yapım Time-Lapse' : 'Craft Time-Lapse'}
                   </button>
-                )}
+                  <button
+                    id="video-style-cinematic"
+                    type="button"
+                    className={`shape-btn ${videoStyle === 'cinematic' ? 'active' : ''}`}
+                    disabled={videoRendering}
+                    onClick={() => setVideoStyle('cinematic')}
+                  >
+                    {lang === 'tr' ? 'Sinematik Hikaye' : 'Cinematic Story'}
+                  </button>
+                </div>
+
+                <div
+                  className="video-pacing-bar"
+                  role="group"
+                  aria-label={lang === 'tr' ? 'Video süresi' : 'Video duration'}
+                >
+                  <button
+                    id="video-pacing-cinematic"
+                    type="button"
+                    className={`shape-btn ${videoPacing === 'cinematic' ? 'active' : ''}`}
+                    disabled={videoRendering}
+                    onClick={() => setVideoPacing('cinematic')}
+                  >
+                    {t(lang, 'exportVideoPacingCinematic')}
+                  </button>
+                  <button
+                    id="video-pacing-fast"
+                    type="button"
+                    className={`shape-btn ${videoPacing === 'fast' ? 'active' : ''}`}
+                    disabled={videoRendering}
+                    onClick={() => setVideoPacing('fast')}
+                  >
+                    {t(lang, 'exportVideoPacingFast')}
+                  </button>
+                  {videoResult && !videoRendering && (
+                    <button
+                      id="btn-regenerate-reels-video"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ height: 34, fontSize: 12, marginLeft: 'auto' }}
+                      onClick={() => handleGenerateVideo(videoPacing, videoStyle)}
+                    >
+                      <Film size={13} />
+                      <span>{t(lang, 'exportVideoRegenerateBtn')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               {videoResult ? (
@@ -784,7 +823,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         type="button"
                         className="btn-accent"
                         disabled={isEmptyBoard}
-                        onClick={() => handleGenerateVideo()}
+                        onClick={() => handleGenerateVideo(videoPacing, videoStyle)}
                       >
                         <Film size={15} />
                         <span>{t(lang, 'exportVideoGenerateBtn')}</span>
@@ -953,6 +992,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </div>
                 </>
               )}
+            </div>
+          )}
+          {onOpenRitual && !isEmptyBoard && (
+            <div className="export-ritual-nudge" id="export-ritual-nudge">
+              <div className="export-ritual-nudge-copy">
+                <Bell size={15} />
+                <div>
+                  <strong>
+                    {lang === 'tr' ? 'Her sabah 15 saniyelik vizyon ritüeli kur' : 'Set a 15-second daily vision ritual'}
+                  </strong>
+                  <span>
+                    {lang === 'tr'
+                      ? 'Panondaki hedeflerle kilit ekranına tekrarlayan hatırlatıcı ekle.'
+                      : 'Get calm lock-screen reminders featuring your own board goals.'}
+                  </span>
+                </div>
+              </div>
+              <button
+                id="btn-export-open-ritual"
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  handleClose();
+                  onOpenRitual();
+                }}
+              >
+                <span>{lang === 'tr' ? 'Ritüeli Kur' : 'Set Up Ritual'}</span>
+              </button>
             </div>
           )}
         </div>

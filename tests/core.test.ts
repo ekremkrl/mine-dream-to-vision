@@ -14,6 +14,16 @@ import {
 } from '../src/utils/capsuleCrypto.ts';
 import { decodeHtmlEntities, parsePinterestUrl } from '../src/utils/pinterest.ts';
 
+import {
+  buildRitualNotificationCopy,
+  computeRitualStreak,
+  evaluateFatigueBrake,
+  getLast7DaysActivity,
+  pickDailyFocus,
+  recordRitualCheckIn,
+} from '../src/utils/ritual.ts';
+import type { BoardState } from '../src/types/board.ts';
+
 // Real historical League of Entropy drand Quicknet (bls-unchained-g1-rfc9380) round 1000 signature (48 bytes = 96 hex)
 const REAL_QUICKNET_ROUND = 1000;
 const REAL_QUICKNET_SIG_HEX =
@@ -138,7 +148,7 @@ test('pinterest: rejects %2e%2e and dot path traversal BEFORE URL normalization 
   );
 });
 
-test('regression guards: .inspector-btn flex-shrink: 0 and strict CSP in index.html', () => {
+test('regression guards: .inspector-btn flex-shrink: 0, strict CSP, and Time-Lapse default mode', () => {
   const studioCss = fs.readFileSync(path.resolve('src/styles/studio.css'), 'utf8');
   const inspectorMatch = studioCss.match(/\.inspector-btn\s*\{[^}]+\}/);
   assert.ok(inspectorMatch, '.inspector-btn rule must exist');
@@ -147,4 +157,121 @@ test('regression guards: .inspector-btn flex-shrink: 0 and strict CSP in index.h
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /script-src\s+'self'/);
+
+  const videoSrc = fs.readFileSync(path.resolve('src/utils/videoExport.ts'), 'utf8');
+  assert.match(videoSrc, /style:\s*ReelsStyle\s*=\s*'timelapse'/);
+  assert.match(videoSrc, /drawWaxSealStamp/);
+
+  const icsSrc = fs.readFileSync(path.resolve('src/utils/icsExport.ts'), 'utf8');
+  assert.match(icsSrc, /FREQ=DAILY;COUNT=365/);
+  assert.match(icsSrc, /BEGIN:VALARM/);
+  assert.match(icsSrc, /TRIGGER:PT0M/);
 });
+
+test('ritual: streak stays alive via yesterday, updates idempotently, and computes 7-day dots accurately', () => {
+  // Checked in Dec 10 and Dec 11; on Dec 12 before today's check-in, streak is still 2!
+  const beforeToday = computeRitualStreak(['2026-12-10', '2026-12-11'], '2026-12-12');
+  assert.equal(beforeToday.currentStreak, 2);
+  assert.equal(beforeToday.checkedInToday, false);
+  assert.equal(beforeToday.longestStreak, 2);
+
+  // Completing today's check-in bumps streak to 3 and is idempotent
+  const updated = recordRitualCheckIn(
+    { enabled: true, frequency: 'daily', time: '08:30', checkedInDates: ['2026-12-10', '2026-12-11'] },
+    '2026-12-12'
+  );
+  const updatedTwice = recordRitualCheckIn(updated, '2026-12-12');
+  assert.equal(updatedTwice.checkedInDates.length, 3);
+
+  const afterToday = computeRitualStreak(updatedTwice.checkedInDates, '2026-12-12');
+  assert.equal(afterToday.currentStreak, 3);
+  assert.equal(afterToday.checkedInToday, true);
+  assert.equal(afterToday.totalCheckIns, 3);
+
+  // Skipping 2 days resets current streak to 0 while preserving longestStreak
+  const broken = computeRitualStreak(['2026-12-08', '2026-12-09', '2026-12-10'], '2026-12-12');
+  assert.equal(broken.currentStreak, 0);
+  assert.equal(broken.longestStreak, 3);
+
+  const dots = getLast7DaysActivity(updatedTwice.checkedInDates, 'tr', '2026-12-12');
+  assert.equal(dots.length, 7);
+  assert.equal(dots[6].isToday, true);
+  assert.equal(dots[6].completed, true);
+  assert.equal(dots[4].completed, true);
+  assert.equal(dots[0].completed, false);
+});
+
+test('ritual: smart fatigue brake triggers after 3+ missed days on daily mode only', () => {
+  const activeDaily = {
+    enabled: true,
+    frequency: 'daily' as const,
+    time: '08:30',
+    checkedInDates: ['2026-12-09'],
+    lastActiveDate: '2026-12-09',
+  };
+  const eval3Days = evaluateFatigueBrake(activeDaily, '2026-12-12');
+  assert.equal(eval3Days.shouldStepDown, true);
+  assert.equal(eval3Days.missedDays, 3);
+  assert.equal(eval3Days.suggestedFrequency, 'weekly');
+
+  const eval2Days = evaluateFatigueBrake(activeDaily, '2026-12-11');
+  assert.equal(eval2Days.shouldStepDown, false);
+
+  const weekly = { ...activeDaily, frequency: 'weekly' as const };
+  assert.equal(evaluateFatigueBrake(weekly, '2026-12-20').shouldStepDown, false);
+});
+
+test('ritual: picks deterministic daily focus from board goals & builds personalized notification copy', () => {
+  const sampleBoard: BoardState = {
+    id: 'board-test-1',
+    title: 'MINE 2027',
+    year: 2027,
+    updatedAt: '2026-12-12T00:00:00Z',
+    themeId: 'minimalist',
+    ratioId: 'desktop',
+    showClockSafeZone: true,
+    soundEnabled: true,
+    personalMantra: 'Sakin üret, özgür yaşa.',
+    monthlySteps: [],
+    astro: { enabled: false, birthDate: '', zodiacSign: 'sagittarius' },
+    items: [
+      {
+        id: 'goal-1',
+        type: 'image',
+        src: 'data:image/jpeg;base64,/9j/',
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 240,
+        rotation: 0,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'tape-top',
+        borderStyle: 'polaroid',
+        shadow: true,
+        goalTitle: 'Kendi stüdyomu kurmak',
+        goalWhy: 'Bağımsız ve anlamlı işler üretmek için.',
+        goalCategory: 'career',
+        targetMonth: 5,
+      },
+    ],
+  };
+
+  const focus1 = pickDailyFocus(sampleBoard, 'tr', '2026-12-12');
+  const focus2 = pickDailyFocus(sampleBoard, 'tr', '2026-12-12');
+  assert.equal(focus1.title, 'Kendi stüdyomu kurmak');
+  assert.equal(focus1.item?.id, focus2.item?.id);
+
+  const copyTr = buildRitualNotificationCopy(sampleBoard, 'tr', '2026-12-12');
+  assert.match(copyTr.title, /Kendi stüdyomu kurmak/);
+  assert.match(copyTr.body, /Sakin üret, özgür yaşa/);
+
+  const copyEn = buildRitualNotificationCopy(sampleBoard, 'en', '2026-12-12');
+  assert.match(copyEn.title, /Today’s Focus: Kendi stüdyomu kurmak/);
+});
+

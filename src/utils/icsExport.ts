@@ -346,3 +346,161 @@ export function downloadTimeCapsuleIcs(
   const blob = new Blob([serializeIcsLines(lines)], { type: 'text/calendar;charset=utf-8' });
   triggerBlobDownload(blob, `MINE-TimeCapsule-${ev.dateIso}.ics`);
 }
+
+export interface RitualCalendarOptions {
+  lang: Language;
+  boardTitle: string;
+  frequency: 'daily' | 'weekly' | 'lunar_monthly';
+  time: string; // HH:MM (local 24h)
+  summary: string;
+  description: string;
+  appUrl?: string;
+  sky?: DailySkySnapshot;
+  startDateIso?: string; // Optional override for deterministic unit testing
+}
+
+function normalizeRitualTime(time: string): { hh: number; mm: number; hhStr: string; mmStr: string } {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec((time || '').trim());
+  const hh = m ? Number(m[1]) : 8;
+  const mm = m ? Number(m[2]) : 30;
+  return {
+    hh,
+    mm,
+    hhStr: String(hh).padStart(2, '0'),
+    mmStr: String(mm).padStart(2, '0'),
+  };
+}
+
+function addMinutesToTime(hh: number, mm: number, addMin: number): { hhStr: string; mmStr: string } {
+  const total = Math.min(23 * 60 + 59, hh * 60 + mm + addMin);
+  return {
+    hhStr: String(Math.floor(total / 60)).padStart(2, '0'),
+    mmStr: String(total % 60).padStart(2, '0'),
+  };
+}
+
+function getRitualRrule(frequency: RitualCalendarOptions['frequency']): string {
+  switch (frequency) {
+    case 'weekly':
+      return 'FREQ=WEEKLY;BYDAY=SU;COUNT=52';
+    case 'lunar_monthly':
+      return 'FREQ=MONTHLY;BYMONTHDAY=1;COUNT=12';
+    case 'daily':
+    default:
+      return 'FREQ=DAILY;COUNT=365';
+  }
+}
+
+/**
+ * Generates an RFC 5545 folded `.ics` string for recurring lock-screen Vision Ritual alarms
+ * (Apple Calendar, iOS, macOS, Outlook, Google import) with `RRULE` + `BEGIN:VALARM`.
+ */
+export function generateRitualRecurringIcs(options: RitualCalendarOptions): string {
+  const { lang, boardTitle, frequency, time, summary, description, appUrl, sky, startDateIso } = options;
+  const startIso =
+    startDateIso && isRealIsoCalendarDate(startDateIso) ? startDateIso : toLocalIsoDate(new Date());
+  const { hh, mm, hhStr, mmStr } = normalizeRitualTime(time);
+  const endT = addMinutesToTime(hh, mm, 15);
+  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const rrule = getRitualRrule(frequency);
+
+  const safeUrl =
+    appUrl && /^https:\/\/[^\s]+$/i.test(appUrl.trim()) ? appUrl.trim().slice(0, 300) : '';
+  const fullDesc = safeUrl ? `${description}\n\n${safeUrl}` : description;
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MINE Dream to Vision//Vision Ritual Alarm//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:mine-ritual-${frequency}-${sanitizeUid(boardTitle)}-${hhStr}${mmStr}@mine-dream-to-vision`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART:${formatIcsDate(startIso)}T${hhStr}${mmStr}00`,
+    `DTEND:${formatIcsDate(startIso)}T${endT.hhStr}${endT.mmStr}00`,
+    `RRULE:${rrule}`,
+    `SUMMARY:${escapeIcs(summary)}`,
+    `DESCRIPTION:${escapeIcs(fullDesc)}`,
+  ];
+  if (safeUrl) {
+    lines.push(`URL:${safeUrl}`);
+  }
+  lines.push(
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${escapeIcs(summary)}`,
+    'TRIGGER:PT0M',
+    'END:VALARM',
+    'END:VEVENT'
+  );
+
+  // In Lunar & Monthly mode, also include exact upcoming New Moon & Full Moon timed alarms
+  if (frequency === 'lunar_monthly' && sky) {
+    const pushLunarAlarm = (uid: string, dateIso: string | undefined, title: string, desc: string) => {
+      if (!dateIso || !isRealIsoCalendarDate(dateIso)) return;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART:${formatIcsDate(dateIso)}T${hhStr}${mmStr}00`,
+        `DTEND:${formatIcsDate(dateIso)}T${endT.hhStr}${endT.mmStr}00`,
+        `SUMMARY:${escapeIcs(title)}`,
+        `DESCRIPTION:${escapeIcs(desc)}`,
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcs(title)}`,
+        'TRIGGER:PT0M',
+        'END:VALARM',
+        'END:VEVENT'
+      );
+    };
+
+    pushLunarAlarm(
+      `ritual-new-moon-${sky.nextNewMoonDate}`,
+      sky.nextNewMoonDate,
+      lang === 'tr' ? `🌑 Yeni Ay Niyet Ritüeli — ${boardTitle}` : `🌑 New Moon Intention Ritual — ${boardTitle}`,
+      fullDesc
+    );
+    pushLunarAlarm(
+      `ritual-full-moon-${sky.nextFullMoonDate}`,
+      sky.nextFullMoonDate,
+      lang === 'tr' ? `🌕 Dolunay Kutlama & Mühür — ${boardTitle}` : `🌕 Full Moon Reflection & Stamp — ${boardTitle}`,
+      fullDesc
+    );
+  }
+
+  lines.push('END:VCALENDAR');
+  return serializeIcsLines(lines);
+}
+
+/** Downloads the recurring Vision Ritual `.ics` file for Apple Calendar / iOS / Outlook */
+export function downloadRitualRecurringIcs(options: RitualCalendarOptions): void {
+  const ics = generateRitualRecurringIcs(options);
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  triggerBlobDownload(blob, `MINE-Vision-Ritual-${options.frequency}.ics`);
+}
+
+/** Builds a 1-click Google Calendar recurring reminder template URL with exact RRULE & local time */
+export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): string {
+  const startIso =
+    options.startDateIso && isRealIsoCalendarDate(options.startDateIso)
+      ? options.startDateIso
+      : toLocalIsoDate(new Date());
+  const { hh, mm, hhStr, mmStr } = normalizeRitualTime(options.time);
+  const endT = addMinutesToTime(hh, mm, 15);
+  const rrule = getRitualRrule(options.frequency);
+  const safeUrl =
+    options.appUrl && /^https:\/\/[^\s]+$/i.test(options.appUrl.trim()) ? options.appUrl.trim() : '';
+  const details = safeUrl ? `${options.description}\n\n${safeUrl}` : options.description;
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: options.summary,
+    dates: `${formatIcsDate(startIso)}T${hhStr}${mmStr}00/${formatIcsDate(startIso)}T${endT.hhStr}${endT.mmStr}00`,
+    recur: `RRULE:${rrule}`,
+    details,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
