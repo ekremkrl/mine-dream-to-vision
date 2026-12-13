@@ -2315,11 +2315,11 @@ body.studio-scroll-lock {
   display: none;
 }
 
-/* Floating Studio Viewport Controls Pill (Layers · Zoom · Focus) */
+/* Floating Studio Viewport Controls Pill (Arrange · Layers · Zoom · Focus) */
 .canvas-studio-controls {
   position: absolute;
-  right: 10px;
-  bottom: 8px;
+  top: 8px;
+  right: 12px;
   z-index: 32;
   display: inline-flex;
   align-items: center;
@@ -2400,8 +2400,8 @@ body.studio-scroll-lock {
 /* Canva-Style Layers Mini-Drawer */
 .layers-drawer {
   position: absolute;
-  right: 10px;
-  bottom: 52px;
+  top: 50px;
+  right: 12px;
   z-index: 42;
   width: 256px;
   max-height: min(360px, 62vh);
