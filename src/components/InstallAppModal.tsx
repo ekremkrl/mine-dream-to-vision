@@ -108,12 +108,12 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         aria-labelledby="install-modal-title"
       >
         <div className="modal-header">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span className="modal-eyebrow">
-              <Smartphone size={11} />
+          <div>
+            <span className="guide-head-eyebrow">
+              <Smartphone size={12} />
               <span>{isTr ? 'DOĞRUDAN CİHAZINA KUR' : 'INSTALL DIRECTLY TO DEVICE'}</span>
             </span>
-            <h2 id="install-modal-title" className="modal-title-serif">
+            <h2 id="install-modal-title" className="modal-title" style={{ marginTop: 2 }}>
               {isTr ? 'MINE’ı Uygulama Olarak Kur' : 'Install MINE as an App'}
             </h2>
           </div>
@@ -124,7 +124,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             onClick={onClose}
             aria-label={isTr ? 'Kapat' : 'Close'}
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 

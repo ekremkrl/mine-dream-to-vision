@@ -1024,6 +1024,10 @@
   animation: fadeIn 140ms ease;
 }
 
+.mobile-settings-popover > * {
+  flex-shrink: 0;
+}
+
 .mobile-settings-head {
   display: flex;
   align-items: center;
