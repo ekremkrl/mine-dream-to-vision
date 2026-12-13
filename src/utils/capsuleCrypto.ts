@@ -22,6 +22,7 @@
 import { bls12_381 } from '@noble/curves/bls12-381';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils';
+import { LAUNCH_CONFIG } from '../config/launch.ts';
 import type { TimeCapsuleLetter } from '../types/board';
 
 export interface PasscodeChecks {
@@ -66,6 +67,11 @@ const QUICKNET_ENDPOINTS = [
   'https://api2.drand.sh',
   'https://api3.drand.sh',
 ] as const;
+
+export function getQuicknetEndpoints(edgeOverride?: string): string[] {
+  const edge = (edgeOverride ?? LAUNCH_CONFIG.edgeProxyUrl).trim().replace(/\/+$/, '');
+  return edge ? [...QUICKNET_ENDPOINTS, `${edge}/drand`] : [...QUICKNET_ENDPOINTS];
+}
 
 export const DEFAULT_PBKDF2_ITERATIONS = 210_000;
 
@@ -460,7 +466,7 @@ interface QuicknetBeaconJson {
 async function fetchQuicknetSignature(round: number): Promise<string> {
   let sawTooEarlyHttp = false;
 
-  for (const base of QUICKNET_ENDPOINTS) {
+  for (const base of getQuicknetEndpoints()) {
     const controller = new AbortController();
     const timer = globalThis.setTimeout(() => controller.abort(), 5500);
     try {

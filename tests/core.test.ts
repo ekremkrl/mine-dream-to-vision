@@ -1028,7 +1028,8 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
 
   const aiSrc = fs.readFileSync(path.resolve('src/utils/aiCutout.ts'), 'utf8');
   assert.match(aiSrc, /export async function releaseAiCutoutMemory/);
-  assert.match(aiSrc, /matteCanvas\.width = 0;/);
+  assert.match(aiSrc, /workCanvas\.width = 0;/);
+  assert.match(aiSrc, /activeWorker\.terminate\(\)/);
   assert.match(aiSrc, /progressSubscribers/);
 });
 
@@ -1767,6 +1768,163 @@ test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, 
 
   const extBridge = fs.readFileSync(path.resolve('extension/content-mine-bridge.js'), 'utf8');
   assert.match(extBridge, /1\.0\.3/);
+});
+
+test('v3.10.0 Edge Worker SPOF Removal, AI Cutout Web Worker, Reels Settled-Layer Streaming, iOS 7-Day ITP & Pro Waitlist', async () => {
+  // 1. Cloudflare Edge Worker live fetch handler security & CORS tests (SSRF, traversal, origin allowlist)
+  const workerMod = await import('../worker/src/index.ts');
+  const worker = workerMod.default;
+
+  const healthGood = await worker.fetch(
+    new Request('https://api.visionbymine.com/health', {
+      headers: { Origin: 'https://visionbymine.com' },
+    }),
+    {}
+  );
+  assert.equal(healthGood.status, 200);
+  assert.equal(healthGood.headers.get('Access-Control-Allow-Origin'), 'https://visionbymine.com');
+  const healthJson = (await healthGood.json()) as { ok: boolean; service: string };
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.service, 'mine-edge');
+
+  // Disallowed origin MUST NOT receive Access-Control-Allow-Origin
+  const healthEvil = await worker.fetch(
+    new Request('https://api.visionbymine.com/health', {
+      headers: { Origin: 'https://evil-phish.example' },
+    }),
+    {}
+  );
+  assert.equal(healthEvil.headers.get('Access-Control-Allow-Origin'), null);
+
+  // SSRF blocks on /pin-resolve, /pin-img, /pin-meta, /drand, and non-GET methods
+  const ssrfResolve = await worker.fetch(
+    new Request('https://api.visionbymine.com/pin-resolve?url=https://169.254.169.254/latest/meta-data/'),
+    {}
+  );
+  assert.equal(ssrfResolve.status, 400);
+
+  const ssrfImg = await worker.fetch(
+    new Request('https://api.visionbymine.com/pin-img?url=https://evil.example/secret.png'),
+    {}
+  );
+  assert.equal(ssrfImg.status, 403);
+
+  const traversalMeta = await worker.fetch(
+    new Request('https://api.visionbymine.com/pin-meta?path=boards/user/../other/pins/'),
+    {}
+  );
+  assert.equal(traversalMeta.status, 400);
+
+  const badDrand = await worker.fetch(
+    new Request('https://api.visionbymine.com/drand/not-a-round'),
+    {}
+  );
+  assert.equal(badDrand.status, 400);
+
+  const postBlocked = await worker.fetch(
+    new Request('https://api.visionbymine.com/pin-resolve', { method: 'POST' }),
+    {}
+  );
+  assert.equal(postBlocked.status, 405);
+
+  // 2. Client Edge Worker routing + automatic direct fallback when unset
+  const { buildCorsSafeProxyUrl } = await import('../src/utils/pinterest.ts');
+  const viaEdge = buildCorsSafeProxyUrl('https://i.pinimg.com/736x/ab/cd.jpg', 1200, 'https://api.visionbymine.com');
+  assert.ok(
+    viaEdge.startsWith('https://api.visionbymine.com/pin-img?url='),
+    `Expected pinimg URL to route through Edge Worker, got ${viaEdge}`
+  );
+  const nonPinimgFallback = buildCorsSafeProxyUrl('https://example.com/photo.jpg', 1200, 'https://api.visionbymine.com');
+  assert.ok(nonPinimgFallback.startsWith('https://wsrv.nl/'), 'Non-pinimg URLs must not route to /pin-img');
+  const directFallback = buildCorsSafeProxyUrl('https://i.pinimg.com/736x/ab/cd.jpg', 1200, '');
+  assert.ok(directFallback.startsWith('https://wsrv.nl/'));
+
+  const { getQuicknetEndpoints } = await import('../src/utils/capsuleCrypto.ts');
+  const defaultDrand = getQuicknetEndpoints('');
+  assert.equal(defaultDrand.length, 4);
+  const withEdgeDrand = getQuicknetEndpoints('https://api.visionbymine.com');
+  assert.equal(withEdgeDrand.length, 5);
+  assert.equal(withEdgeDrand[4], 'https://api.visionbymine.com/drand');
+
+  // 3. Dedicated AI Cutout Web Worker & pure alpha matte compositing
+  const { applyAlphaMatteToRgba } = await import('../src/utils/aiCutout.ts');
+  const rgba = new Uint8ClampedArray([
+    255, 100, 50, 255, // pixel 0: background (mask 10 -> 0)
+    120, 140, 160, 255, // pixel 1: soft hair edge (mask 129 -> smooth mid)
+    10, 20, 30, 255, // pixel 2: solid subject (mask 248 -> 255)
+    200, 200, 200, 255, // pixel 3: background (mask 0 -> 0)
+  ]);
+  const alphaMask = new Uint8Array([10, 129, 248, 0]);
+  applyAlphaMatteToRgba(rgba, 2, 2, alphaMask, 2, 2);
+  assert.equal(rgba[3], 0, 'Misty background pixels (<18) must become fully transparent');
+  assert.ok(rgba[7] > 90 && rgba[7] < 160, `Soft hair edge should preserve smooth semi-transparency, got ${rgba[7]}`);
+  assert.equal(rgba[11], 255, 'Solid subject pixels (>240) must clamp to fully opaque');
+  assert.equal(rgba[15], 0);
+
+  assert.ok(fs.existsSync(path.resolve('src/workers/aiCutout.worker.ts')), 'Dedicated AI Cutout worker must exist');
+  const workerSrc = fs.readFileSync(path.resolve('src/workers/aiCutout.worker.ts'), 'utf8');
+  assert.match(workerSrc, /Xenova\/modnet/);
+  assert.match(workerSrc, /postResp/);
+
+  // 4. Reels videoExport.ts single-canvas settled-layer streaming & eviction guards
+  const videoSrc = fs.readFileSync(path.resolve('src/utils/videoExport.ts'), 'utf8');
+  assert.match(videoSrc, /export function computeSettledPrefixCount/);
+  assert.match(videoSrc, /const settledCanvas = document\.createElement\('canvas'\)/);
+  assert.match(videoSrc, /releasePreparedItem\(item\.id\)/);
+  assert.match(videoSrc, /settledCanvas\.width = 0;/);
+
+  // 5. Pro Waitlist validation + honeypot + telemetry + iOS 7-day ITP UI guards
+  const { isValidWaitlistEmail, submitProWaitlistRequest } = await import('../src/utils/proWaitlist.ts');
+  assert.equal(isValidWaitlistEmail('founder@visionbymine.com'), true);
+  assert.equal(isValidWaitlistEmail('not-an-email'), false);
+  assert.equal(isValidWaitlistEmail(''), false);
+
+  const badEmailRes = await submitProWaitlistRequest({
+    email: 'invalid',
+    tier: 'founder-lifetime',
+    lang: 'tr',
+    formKey: '',
+  });
+  assert.equal(badEmailRes.ok, false);
+  assert.equal(badEmailRes.error, 'INVALID_EMAIL');
+
+  const botRes = await submitProWaitlistRequest({
+    email: 'invalid-bot',
+    tier: 'annual',
+    lang: 'en',
+    botcheck: 'i-am-a-bot',
+    formKey: '',
+  });
+  assert.equal(botRes.ok, true);
+
+  const okRes = await submitProWaitlistRequest({
+    email: 'ekrem@minedreamtovision.com',
+    tier: 'founder-lifetime',
+    lang: 'tr',
+    formKey: '',
+  });
+  assert.equal(okRes.ok, true);
+
+  const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(indexHtml, /https:\/\/api\.visionbymine\.com/);
+  assert.match(indexHtml, /https:\/\/\*\.workers\.dev/);
+
+  const deployYml = fs.readFileSync(path.resolve('.github/workflows/deploy.yml'), 'utf8');
+  assert.match(deployYml, /VITE_EDGE_PROXY_URL/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="export-ios-itp-notice"/);
+  assert.match(exportSrc, /id="btn-export-open-pro"/);
+
+  const capsuleSrc = fs.readFileSync(path.resolve('src/components/TimeCapsuleView.tsx'), 'utf8');
+  assert.match(capsuleSrc, /id="btn-capsule-ios-add-home"/);
+
+  const boardsSrc = fs.readFileSync(path.resolve('src/components/BoardsModal.tsx'), 'utf8');
+  assert.match(boardsSrc, /id="boards-pro-sync-card"/);
+  assert.match(boardsSrc, /id="btn-boards-pro-waitlist"/);
+
+  assert.ok(fs.existsSync(path.resolve('worker/wrangler.toml')));
+  assert.ok(fs.existsSync(path.resolve('worker/README.md')));
 });
 
 

@@ -25,7 +25,9 @@ export type FunnelEventName =
   | 'layout_link_shared'
   | 'layout_link_imported'
   | 'voice_mantra_recorded'
-  | 'feedback_submitted';
+  | 'feedback_submitted'
+  | 'pro_interest_clicked'
+  | 'pro_waitlist_submitted';
 
 export interface FunnelSnapshot {
   version: 1;
@@ -55,6 +57,8 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   layout_link_imported: 0,
   voice_mantra_recorded: 0,
   feedback_submitted: 0,
+  pro_interest_clicked: 0,
+  pro_waitlist_submitted: 0,
 };
 
 let fallbackSessionId: string | null = null;

@@ -14,6 +14,7 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -42,6 +43,8 @@ interface TimeCapsuleViewProps {
   onResetCapsule: () => void;
   onCalendarDownloaded: (customMessage?: string) => void;
   onExportBackup: () => void;
+  onOpenInstall?: () => void;
+  isIosSafariNonStandalone?: boolean;
 }
 
 function toLocalIsoDate(d: Date): string {
@@ -93,6 +96,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onResetCapsule,
   onCalendarDownloaded,
   onExportBackup,
+  onOpenInstall,
+  isIosSafariNonStandalone,
 }) => {
   const isTr = lang === 'tr';
   const capsule = state.timeCapsule;
@@ -710,16 +715,30 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                         <strong>{t(lang, 'capsuleSafeguardTitle')}</strong>
                       </div>
                       <p className="capsule-safeguard-desc">{t(lang, 'capsuleSafeguardDesc')}</p>
-                      <button
-                        id="btn-capsule-backup-json"
-                        type="button"
-                        className="btn-secondary"
-                        style={{ height: 34, fontSize: 12 }}
-                        onClick={onExportBackup}
-                      >
-                        <Download size={13} />
-                        <span>{t(lang, 'capsuleBackupBtn')}</span>
-                      </button>
+                      <div className="capsule-safeguard-actions">
+                        <button
+                          id="btn-capsule-backup-json"
+                          type="button"
+                          className="btn-secondary"
+                          style={{ height: 34, fontSize: 12 }}
+                          onClick={onExportBackup}
+                        >
+                          <Download size={13} />
+                          <span>{t(lang, 'capsuleBackupBtn')}</span>
+                        </button>
+                        {isIosSafariNonStandalone && onOpenInstall && (
+                          <button
+                            id="btn-capsule-ios-add-home"
+                            type="button"
+                            className="btn-secondary"
+                            style={{ height: 34, fontSize: 12 }}
+                            onClick={onOpenInstall}
+                          >
+                            <Smartphone size={13} />
+                            <span>{isTr ? 'Ana Ekrana Ekle (iPhone Koruması)' : 'Add to Home Screen (iOS Safe)'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </>
                 )}

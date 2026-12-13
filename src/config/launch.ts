@@ -35,6 +35,14 @@ export const LAUNCH_CONFIG = {
    * lands straight in the founder's inbox with zero backend server!
    */
   feedbackFormKey: (env.VITE_WEB3FORMS_KEY || '').trim(),
+
+  /**
+   * Optional self-owned Cloudflare Edge Worker URL (e.g. https://api.visionbymine.com or
+   * https://mine-edge.<account>.workers.dev — 100k req/day free tier).
+   * Eliminates Microlink (50/day), wsrv.nl, Pinterest pidgets, and regional drand SPOFs while
+   * keeping direct endpoints as automatic fallback when unset.
+   */
+  edgeProxyUrl: (env.VITE_EDGE_PROXY_URL || '').trim().replace(/\/+$/, ''),
 } as const;
 
 export function getCanonicalShareBaseUrl(): string {

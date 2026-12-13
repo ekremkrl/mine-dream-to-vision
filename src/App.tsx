@@ -121,6 +121,9 @@ const FeedbackModal = lazy(() =>
 const InstallAppModal = lazy(() =>
   import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal }))
 );
+const ProWaitlistModal = lazy(() =>
+  import('./components/ProWaitlistModal').then((m) => ({ default: m.ProWaitlistModal }))
+);
 
 const MAX_HISTORY_STEPS = 30;
 const TEMPLATE_BILINGUAL_PAIRS = getAllTemplateBilingualPairs();
@@ -517,11 +520,22 @@ export function App() {
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showAddText, setShowAddText] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [proWaitlistSource, setProWaitlistSource] = useState<string | null>(null);
   const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
   const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
   const [pendingSharedLayout, setPendingSharedLayout] = useState<SharedLayoutPayload | null>(null);
   const [autoLayoutMode, setAutoLayoutMode] = useState<AutoLayoutMode | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const openProWaitlist = useCallback((source: string) => {
+    trackFunnelEvent('pro_interest_clicked', { source });
+    setProWaitlistSource(source);
+  }, []);
+
+  const isIosSafariNonStandalone =
+    !installPlatformInfo.isStandalone &&
+    !installedJustNow &&
+    (installPlatformInfo.platform === 'ios-safari' || installPlatformInfo.platform === 'ios-other');
 
   const openLegal = useCallback((tab: LegalTab) => {
     setLegalTab(tab);
@@ -1551,6 +1565,7 @@ export function App() {
     showInstallModal ||
     Boolean(legalTab) ||
     Boolean(pendingSharedLayout) ||
+    Boolean(proWaitlistSource) ||
     showCutout ||
     showSelfFinale ||
     showGoalModal ||
@@ -1631,6 +1646,7 @@ export function App() {
         h.closeInstallModal();
         h.closeLegal();
         h.closeSharedLayout();
+        setProWaitlistSource(null);
         setShowCutout(false);
         setShowSelfFinale(false);
         setShowGoalModal(false);
@@ -2775,6 +2791,8 @@ export function App() {
             }}
             onCalendarDownloaded={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
             onExportBackup={() => exportBoardToJsonFile(state)}
+            onOpenInstall={openInstallModal}
+            isIosSafariNonStandalone={isIosSafariNonStandalone}
           />
         </Suspense>
       )}
@@ -2822,6 +2840,7 @@ export function App() {
           onExportBackup={() => exportBoardToJsonFile(state)}
           onImportBackup={handleImportBackup}
           onOpenLegal={openLegal}
+          onOpenProWaitlist={openProWaitlist}
         />
       )}
 
@@ -2888,6 +2907,9 @@ export function App() {
             onRatioChange={handleRatioChange}
             onOpenRitual={() => setShowRitual(true)}
             onOpenFeedback={openFeedback}
+            onOpenInstall={openInstallModal}
+            isIosSafariNonStandalone={isIosSafariNonStandalone}
+            onOpenProWaitlist={openProWaitlist}
             onClose={() => setShowExport(false)}
             onDownloaded={(customMsg) => {
               trackFunnelEvent('exported_output');
@@ -2939,6 +2961,17 @@ export function App() {
           <FeedbackModal
             lang={lang}
             onClose={closeFeedback}
+            onToast={triggerToast}
+          />
+        </Suspense>
+      )}
+
+      {proWaitlistSource && (
+        <Suspense fallback={null}>
+          <ProWaitlistModal
+            lang={lang}
+            source={proWaitlistSource}
+            onClose={() => setProWaitlistSource(null)}
             onToast={triggerToast}
           />
         </Suspense>

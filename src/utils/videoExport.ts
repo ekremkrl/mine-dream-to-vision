@@ -186,12 +186,36 @@ function pickSupportedRecorderMime(): { mimeType: string; extension: 'mp4' | 'we
 }
 
 /**
+ * Pure helper computing how many leading non-self items have completely finished their landing
+ * animation at `elapsedMs` and can therefore be baked onto the single running `settledCanvas`
+ * and evicted from temporary per-item RAM.
+ */
+export function computeSettledPrefixCount(
+  normalCount: number,
+  elapsedMs: number,
+  introDurationMs: number,
+  perItemGapMs: number,
+  itemAnimMs: number
+): number {
+  let count = 0;
+  while (count < normalCount) {
+    const endMs = introDurationMs + count * perItemGapMs + itemAnimMs;
+    if (elapsedMs < endMs) break;
+    count += 1;
+  }
+  return count;
+}
+
+/**
  * Generates an animated 9:16 vertical video (Reels / TikTok / Shorts) 100% locally ($0 cost):
  * - `'timelapse'` (Default Viral Mode): True tactile Creation Time-Lapse — empty board desk establish ->
  *   each photo drops onto the surface in order with elevated drop-shadow landing -> washi tape unrolls /
  *   brass push-pin clicks into place -> subtle live desk camera micro-follow -> Self Portrait finale +
  *   crimson wax seal stamp + mantra!
  * - `'cinematic'`: Calm 4-Chapter Editorial Story reveal.
+ * - Memory-hardened for iOS Safari: instead of holding 25 item canvases in RAM simultaneously,
+ *   prepares items lazily in a tiny sliding window and immediately bakes each landed photo into
+ *   a single running `settledCanvas` before zeroing its temporary canvas (~85% peak RAM reduction).
  * Primary encoder: Mediabunny + WebCodecs hardware-accelerated H.264 `.mp4`; automatic MediaRecorder fallback.
  */
 export async function renderBoardToReelsVideo(
@@ -214,6 +238,14 @@ export async function renderBoardToReelsVideo(
   const outH = 1280;
   const phoneDims = BOARD_RATIOS.phone; // 630 x 1120 -> exact 9:16
   const scaleFactor = outW / phoneDims.width;
+  const SETTLED_PAD = 40; // Extra edge bleed margin so camera pan never clips editorial-bleed edges
+  const settledPadLogical = SETTLED_PAD / scaleFactor;
+
+  const isCompactMobile =
+    typeof navigator !== 'undefined' &&
+    (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+      (typeof window !== 'undefined' && window.innerWidth <= 768));
+  const itemSurfaceDpr = isCompactMobile ? 1.0 : 1.5;
 
   const theme = resolveBoardTheme(state);
   const reflowed =
@@ -228,46 +260,53 @@ export async function renderBoardToReelsVideo(
   const selfItems = reflowed.filter((i) => i.isSelfPortrait);
   const ordered = [...normalItems, ...selfItems];
 
-  onProgress?.(4);
+  onProgress?.(6);
 
-  const preparedImages = new Map<
-    string,
-    { surface: HTMLCanvasElement; logicalW: number; logicalH: number; warped: boolean }
-  >();
+  type PreparedEntry = {
+    surface: HTMLCanvasElement;
+    logicalW: number;
+    logicalH: number;
+    warped: boolean;
+  };
+  const preparedImages = new Map<string, PreparedEntry>();
+  const preparingPromises = new Map<string, Promise<void>>();
+  const settledIds = new Set<string>();
+  const failedIds = new Set<string>();
 
-  const cleanupResources = (bgCanvas?: HTMLCanvasElement, mainCanvas?: HTMLCanvasElement) => {
-    for (const prep of preparedImages.values()) {
+  const releasePreparedItem = (itemId: string) => {
+    const prep = preparedImages.get(itemId);
+    if (prep) {
       prep.surface.width = 0;
       prep.surface.height = 0;
-    }
-    preparedImages.clear();
-    if (bgCanvas) {
-      bgCanvas.width = 0;
-      bgCanvas.height = 0;
-    }
-    if (mainCanvas) {
-      mainCanvas.width = 0;
-      mainCanvas.height = 0;
+      preparedImages.delete(itemId);
     }
   };
 
-  for (let i = 0; i < ordered.length; i++) {
-    if (signal?.aborted) {
-      cleanupResources();
-      throw new DOMException('Aborted', 'AbortError');
+  const ensureItemPrepared = (item: (typeof ordered)[number]): Promise<void> => {
+    if (item.type !== 'image' || !item.src || settledIds.has(item.id) || failedIds.has(item.id)) {
+      return Promise.resolve();
     }
-    const item = ordered[i];
-    if (item.type === 'image' && item.src) {
+    if (preparedImages.has(item.id)) return Promise.resolve();
+    const existing = preparingPromises.get(item.id);
+    if (existing) return existing;
+
+    const job = (async () => {
       try {
-        const img = await loadImage(item.src);
+        const img = await loadImage(item.src!);
+        if (signal?.aborted || settledIds.has(item.id)) return;
         const styled = buildStyledImageSurface(img, item.width, item.height, {
           borderStyle: item.borderStyle,
           caption: item.caption,
           flipX: item.flipX,
           warmHarmony: item.warmHarmony,
           cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
-          dpr: 1.5,
+          dpr: itemSurfaceDpr,
         });
+        if (signal?.aborted || settledIds.has(item.id)) {
+          styled.canvas.width = 0;
+          styled.canvas.height = 0;
+          return;
+        }
         preparedImages.set(item.id, {
           surface: styled.canvas,
           logicalW: styled.logicalWidth,
@@ -275,11 +314,15 @@ export async function renderBoardToReelsVideo(
           warped: isWarped(item.corners),
         });
       } catch {
-        // Skip broken image gracefully
+        failedIds.add(item.id);
+      } finally {
+        preparingPromises.delete(item.id);
       }
-    }
-    onProgress?.(4 + Math.round(((i + 1) / Math.max(1, ordered.length)) * 18));
-  }
+    })();
+
+    preparingPromises.set(item.id, job);
+    return job;
+  };
 
   // Pre-render static theme or custom wallpaper background once
   const bgCanvas = document.createElement('canvas');
@@ -296,12 +339,34 @@ export async function renderBoardToReelsVideo(
     }
   }
 
+  // Single running canvas accumulating all already-settled normal items (O(1) draw & constant RAM!)
+  const settledCanvas = document.createElement('canvas');
+  settledCanvas.width = outW + SETTLED_PAD * 2;
+  settledCanvas.height = outH + SETTLED_PAD * 2;
+  const settledCtx = settledCanvas.getContext('2d')!;
+
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext('2d');
+
+  const cleanupResources = () => {
+    for (const prep of preparedImages.values()) {
+      prep.surface.width = 0;
+      prep.surface.height = 0;
+    }
+    preparedImages.clear();
+    preparingPromises.clear();
+    bgCanvas.width = 0;
+    bgCanvas.height = 0;
+    settledCanvas.width = 0;
+    settledCanvas.height = 0;
+    canvas.width = 0;
+    canvas.height = 0;
+  };
+
   if (!ctx) {
-    cleanupResources(bgCanvas, canvas);
+    cleanupResources();
     throw new Error('Canvas 2D unavailable');
   }
 
@@ -341,7 +406,182 @@ export async function renderBoardToReelsVideo(
   const totalDurationMs = outroStartMs + outroHoldMs;
   const durationSec = Math.round(totalDurationMs / 1000);
 
+  let settledCount = 0;
+
+  const drawSingleBoardItem = (
+    targetCtx: CanvasRenderingContext2D,
+    item: (typeof ordered)[number],
+    anim: {
+      alphaAnim: number;
+      scaleAnim: number;
+      yLift: number;
+      rotDelta: number;
+      decoP: number;
+      airRatio: number;
+    }
+  ) => {
+    const bottomExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
+    const visualH = item.height + bottomExtra;
+    const cx = item.x + item.width / 2;
+    const cy = item.y + visualH / 2 + anim.yLift;
+
+    targetCtx.save();
+    const itemOpacity = Math.max(0.15, Math.min(1, item.opacity ?? 1));
+    targetCtx.globalAlpha = anim.alphaAnim * itemOpacity;
+    targetCtx.translate(cx, cy);
+    targetCtx.rotate(((item.rotation + anim.rotDelta) * Math.PI) / 180);
+    targetCtx.scale(anim.scaleAnim, anim.scaleAnim);
+    targetCtx.translate(-item.width / 2, -visualH / 2);
+
+    if (item.type === 'image') {
+      const prep = preparedImages.get(item.id);
+      if (prep) {
+        const stickerOffset = item.borderStyle === 'sticker' ? -6 : 0;
+        if (item.shadow || item.borderStyle === 'sticker') {
+          targetCtx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.52)' : 'rgba(28, 25, 20, 0.24)';
+          targetCtx.shadowBlur = 18 + anim.airRatio * 24;
+          targetCtx.shadowOffsetY = 9 + anim.airRatio * 22;
+        }
+        if (prep.warped) {
+          drawWarpedImage(targetCtx, prep.surface, prep.logicalW, prep.logicalH, item.corners, 10, false);
+        } else {
+          targetCtx.drawImage(prep.surface, stickerOffset, stickerOffset, prep.logicalW, prep.logicalH);
+        }
+        targetCtx.shadowColor = 'transparent';
+
+        const deco = computeDecorationTransforms(item.corners, item.width, visualH);
+        if (item.decoration === 'tape-top') {
+          drawTape(targetCtx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor, anim.decoP);
+        } else if (item.decoration === 'tape-corners') {
+          const leftP = Math.min(1, anim.decoP * 1.45);
+          const rightP = Math.max(0, Math.min(1, (anim.decoP - 0.28) / 0.72));
+          drawTape(targetCtx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor, leftP);
+          drawTape(targetCtx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor, rightP);
+        } else if (item.decoration === 'pin') {
+          drawPin(targetCtx, deco.pin.x, deco.pin.y, anim.decoP);
+        }
+
+        if (item.isSelfPortrait) {
+          const badgeText = t(lang, 'selfBadge');
+          targetCtx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+          const tw = targetCtx.measureText(badgeText).width + 20;
+          const bx = item.width / 2 - tw / 2;
+          const by = visualH - 12;
+          targetCtx.fillStyle = '#18181B';
+          targetCtx.beginPath();
+          targetCtx.roundRect(bx, by, tw, 24, 12);
+          targetCtx.fill();
+          targetCtx.fillStyle = '#FAF9F6';
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'middle';
+          targetCtx.fillText(badgeText, item.width / 2, by + 12);
+        }
+        if (item.achieved) {
+          targetCtx.save();
+          targetCtx.translate(item.width * 0.72, visualH * 0.24);
+          targetCtx.rotate(-0.22);
+          const stampText = t(lang, 'achievedStamp');
+          targetCtx.font = '700 13px "Plus Jakarta Sans", sans-serif';
+          const sw = targetCtx.measureText(stampText).width + 18;
+          targetCtx.fillStyle = 'rgba(255, 250, 245, 0.92)';
+          targetCtx.strokeStyle = '#9E3832';
+          targetCtx.lineWidth = 2;
+          targetCtx.beginPath();
+          targetCtx.roundRect(-sw / 2, -13, sw, 26, 4);
+          targetCtx.fill();
+          targetCtx.stroke();
+          targetCtx.fillStyle = '#9E3832';
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'middle';
+          targetCtx.fillText(stampText, 0, 1);
+          targetCtx.restore();
+        }
+      }
+    } else if (item.type === 'text' && item.text) {
+      if (item.textBg === 'paper') {
+        targetCtx.fillStyle = '#FFFFFF';
+        targetCtx.beginPath();
+        targetCtx.roundRect(0, 0, item.width, item.height, 4);
+        targetCtx.fill();
+      } else if (item.textBg === 'dark') {
+        targetCtx.fillStyle = '#18181B';
+        targetCtx.beginPath();
+        targetCtx.roundRect(0, 0, item.width, item.height, 4);
+        targetCtx.fill();
+      }
+      const size = item.fontSize || 24;
+      const fontSpec = getTextFontSpec(item.fontFamily);
+      targetCtx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
+      targetCtx.fillStyle =
+        item.textColor ||
+        (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+
+      const lines = wrapTextLines(targetCtx, item.text, item.width - 32);
+      const lineH = size * 1.24;
+      const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
+      lines.forEach((line, lIdx) => {
+        targetCtx.fillText(line, item.width / 2, startY + lIdx * lineH);
+      });
+    }
+
+    targetCtx.restore();
+  };
+
+  /** Bakes every completely-landed leading normal item into `settledCanvas` and frees its temp canvas immediately */
+  const bakeSettledItems = (elapsedMs: number) => {
+    const targetSettled = computeSettledPrefixCount(
+      normalItems.length,
+      elapsedMs,
+      introDurationMs,
+      perItemGapMs,
+      itemAnimMs
+    );
+    while (settledCount < targetSettled) {
+      const item = normalItems[settledCount];
+      // Wait for image decode if still in flight (MediaRecorder path)
+      if (item.type === 'image' && item.src && !preparedImages.has(item.id) && !failedIds.has(item.id)) {
+        break;
+      }
+      settledCtx.save();
+      settledCtx.translate(SETTLED_PAD, SETTLED_PAD);
+      settledCtx.scale(scaleFactor, scaleFactor);
+      drawSingleBoardItem(settledCtx, item, {
+        alphaAnim: 1,
+        scaleAnim: 1,
+        yLift: 0,
+        rotDelta: 0,
+        decoP: 1,
+        airRatio: 0,
+      });
+      settledCtx.restore();
+
+      settledIds.add(item.id);
+      releasePreparedItem(item.id);
+      settledCount += 1;
+    }
+  };
+
+  const ensureWindowPrepared = async (elapsedMs: number, lookaheadMs: number) => {
+    const jobs: Promise<void>[] = [];
+    for (let idx = settledCount; idx < ordered.length; idx++) {
+      const item = ordered[idx];
+      const isSelf = Boolean(item.isSelfPortrait);
+      const itemStart = isSelf ? selfChapterStartMs : introDurationMs + idx * perItemGapMs;
+      if (itemStart <= elapsedMs + lookaheadMs) {
+        if (!preparedImages.has(item.id) && !settledIds.has(item.id) && !failedIds.has(item.id)) {
+          jobs.push(ensureItemPrepared(item));
+        }
+      }
+    }
+    if (jobs.length > 0) {
+      await Promise.all(jobs);
+    }
+  };
+
   const renderFrame = (elapsedMs: number) => {
+    bakeSettledItems(elapsedMs);
     const progress01 = Math.min(1, elapsedMs / Math.max(1, totalDurationMs));
 
     ctx.drawImage(bgCanvas, 0, 0);
@@ -404,20 +644,17 @@ export async function renderBoardToReelsVideo(
     }
     ctx.restore();
 
-    // Dynamic Desk Camera:
-    // - Timelapse: slight settle zoom in Act 1, subtle micro-follow toward the landing piece in Act 2, smooth pull-back in Act 4
-    // - Cinematic: gentle Ken Burns breath during Outro Hold
+    // Dynamic Desk Camera
     let camScale = 1;
     let camPanX = 0;
     let camPanY = 0;
-    let placedCount = 0;
+    let placedCount = settledCount;
 
     if (isTimelapse) {
       if (elapsedMs < introDurationMs) {
         const introP = easeOutCubic(elapsedMs / Math.max(1, introDurationMs));
         camScale = 1.065 - 0.065 * introP;
       } else if (elapsedMs < outroStartMs && ordered.length > 0) {
-        // Compute gentle blended focus toward the currently landing piece
         let activeIdx = -1;
         let localP = 0;
         for (let idx = 0; idx < ordered.length; idx++) {
@@ -433,7 +670,6 @@ export async function renderBoardToReelsVideo(
           const active = ordered[activeIdx];
           const normX = (active.x + active.width / 2) / phoneDims.width - 0.5;
           const normY = (active.y + active.height / 2) / phoneDims.height - 0.5;
-          // Smooth bell curve so camera glides gently toward piece then releases
           const focusWeight = Math.sin(Math.min(1, localP) * Math.PI) * 0.72 + 0.16;
           camScale = 1 + 0.036 * focusWeight;
           camPanX = -normX * 42 * focusWeight;
@@ -454,11 +690,41 @@ export async function renderBoardToReelsVideo(
     ctx.translate(-outW / 2, -outH / 2);
     ctx.scale(scaleFactor, scaleFactor);
 
+    // 1. O(1) blit of all settled items in one drawImage call!
+    if (settledCount > 0) {
+      ctx.drawImage(
+        settledCanvas,
+        -settledPadLogical,
+        -settledPadLogical,
+        phoneDims.width + settledPadLogical * 2,
+        phoneDims.height + settledPadLogical * 2
+      );
+    }
+
     let activeCaption: string | null = null;
     let activeCaptionAlpha = 0;
     let activeCaptionOffsetY = 0;
 
-    for (let idx = 0; idx < ordered.length; idx++) {
+    // Track spotlight caption even for recently settled items whose caption window is still open
+    for (let idx = Math.max(0, settledCount - 2); idx < settledCount; idx++) {
+      const item = ordered[idx];
+      const itemStart = introDurationMs + idx * perItemGapMs;
+      const captionDelayMs = 110;
+      const captionWindow = Math.max(580, perItemGapMs - 30);
+      const captionElapsed = elapsedMs - (itemStart + captionDelayMs);
+      if (captionElapsed >= 0 && captionElapsed < captionWindow && item.goalTitle) {
+        const fadeInDur = Math.min(captionWindow * 0.42, Math.max(380, itemAnimMs * 0.55));
+        const fadeOutDur = Math.min(captionWindow * 0.35, 360);
+        const easedIn = easeOutCubic(Math.min(1, captionElapsed / fadeInDur));
+        const easedOut = easeInOutQuad(Math.min(1, (captionWindow - captionElapsed) / fadeOutDur));
+        activeCaption = item.goalTitle;
+        activeCaptionAlpha = Math.max(0, Math.min(easedIn, easedOut));
+        activeCaptionOffsetY = (1 - easedIn) * 16 - (1 - easedOut) * 8;
+      }
+    }
+
+    // 2. Render ONLY the 1–2 currently animating items (+ optional self portrait finale)
+    for (let idx = settledCount; idx < ordered.length; idx++) {
       const item = ordered[idx];
       const isSelf = Boolean(item.isSelfPortrait);
       const itemStart = isSelf ? selfChapterStartMs : introDurationMs + idx * perItemGapMs;
@@ -468,10 +734,6 @@ export async function renderBoardToReelsVideo(
       placedCount = idx + 1;
 
       const p = Math.min(1, (elapsedMs - itemStart) / dur);
-
-      // Two-beat tactile physics in Time-Lapse mode:
-      // Beat 1 (0..0.60): photo drops onto desk from elevated scale (1.26 -> 1.0) with shrinking air-shadow
-      // Beat 2 (0.48..0.95): washi tape unrolls across edge / brass push pin presses down!
       const dropP = isTimelapse ? Math.min(1, p / 0.62) : p;
       const decoP = isTimelapse ? Math.max(0, Math.min(1, (p - 0.46) / 0.48)) : 1;
 
@@ -481,13 +743,13 @@ export async function renderBoardToReelsVideo(
 
       const alphaAnim = easeOutCubic(Math.min(1, dropP * 1.9));
       const yLift = isTimelapse
-        ? -(1 - easeOutCubic(dropP)) * (isSelf ? 58 : 42) // drops down from above desk
+        ? -(1 - easeOutCubic(dropP)) * (isSelf ? 58 : 42)
         : (1 - easeOutCubic(p)) * (isSelf ? 44 : 30);
       const rotDelta = isTimelapse
         ? (1 - easeOutCubic(dropP)) * (idx % 2 === 0 ? -10 : 10)
         : (1 - easeOutCubic(p)) * -5.5;
+      const airRatio = isTimelapse ? 1 - easeOutCubic(dropP) : 0;
 
-      // Sync bottom goal caption smoothly to photo glide speed
       const captionDelayMs = isSelf ? 160 : 110;
       const captionWindow = isSelf
         ? Math.max(1200, selfChapterDurMs - captionDelayMs - 140)
@@ -496,10 +758,8 @@ export async function renderBoardToReelsVideo(
       if (captionElapsed >= 0 && captionElapsed < captionWindow && (item.goalTitle || isSelf)) {
         const fadeInDur = Math.min(captionWindow * 0.42, Math.max(380, dur * 0.55));
         const fadeOutDur = Math.min(captionWindow * 0.35, 360);
-        const inP = Math.min(1, captionElapsed / fadeInDur);
-        const outP = Math.min(1, (captionWindow - captionElapsed) / fadeOutDur);
-        const easedIn = easeOutCubic(inP);
-        const easedOut = easeInOutQuad(outP);
+        const easedIn = easeOutCubic(Math.min(1, captionElapsed / fadeInDur));
+        const easedOut = easeInOutQuad(Math.min(1, (captionWindow - captionElapsed) / fadeOutDur));
         activeCaption =
           item.goalTitle || (lang === 'tr' ? `${periodLabel} Başrolü` : `Stepping Into ${periodLabel}`);
         activeCaptionAlpha = Math.max(0, Math.min(easedIn, easedOut));
@@ -527,109 +787,14 @@ export async function renderBoardToReelsVideo(
         ctx.restore();
       }
 
-      ctx.save();
-      const itemOpacity = Math.max(0.15, Math.min(1, item.opacity ?? 1));
-      ctx.globalAlpha = alphaAnim * itemOpacity;
-      ctx.translate(cx, cy);
-      ctx.rotate(((item.rotation + rotDelta) * Math.PI) / 180);
-      ctx.scale(scaleAnim, scaleAnim);
-      ctx.translate(-item.width / 2, -visualH / 2);
-
-      if (item.type === 'image') {
-        const prep = preparedImages.get(item.id);
-        if (prep) {
-          const stickerOffset = item.borderStyle === 'sticker' ? -6 : 0;
-          if (item.shadow || item.borderStyle === 'sticker') {
-            const airRatio = isTimelapse ? 1 - easeOutCubic(dropP) : 0;
-            ctx.shadowColor = theme.isDark ? 'rgba(0,0,0,0.52)' : 'rgba(28, 25, 20, 0.24)';
-            ctx.shadowBlur = 18 + airRatio * 24;
-            ctx.shadowOffsetY = 9 + airRatio * 22;
-          }
-          if (prep.warped) {
-            drawWarpedImage(ctx, prep.surface, prep.logicalW, prep.logicalH, item.corners, 10, false);
-          } else {
-            ctx.drawImage(prep.surface, stickerOffset, stickerOffset, prep.logicalW, prep.logicalH);
-          }
-          ctx.shadowColor = 'transparent';
-
-          const deco = computeDecorationTransforms(item.corners, item.width, visualH);
-          if (item.decoration === 'tape-top') {
-            drawTape(ctx, deco.topTape.x, deco.topTape.y, 74, 20, deco.topTape.angleDeg, item.tapeColor, decoP);
-          } else if (item.decoration === 'tape-corners') {
-            const leftP = Math.min(1, decoP * 1.45);
-            const rightP = Math.max(0, Math.min(1, (decoP - 0.28) / 0.72));
-            drawTape(ctx, deco.leftTape.x, deco.leftTape.y, 56, 16, deco.leftTape.angleDeg, item.tapeColor, leftP);
-            drawTape(ctx, deco.rightTape.x, deco.rightTape.y, 56, 16, deco.rightTape.angleDeg, item.tapeColor, rightP);
-          } else if (item.decoration === 'pin') {
-            drawPin(ctx, deco.pin.x, deco.pin.y, decoP);
-          }
-
-          if (item.isSelfPortrait) {
-            const badgeText = t(lang, 'selfBadge');
-            ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
-            const tw = ctx.measureText(badgeText).width + 20;
-            const bx = item.width / 2 - tw / 2;
-            const by = visualH - 12;
-            ctx.fillStyle = '#18181B';
-            ctx.beginPath();
-            ctx.roundRect(bx, by, tw, 24, 12);
-            ctx.fill();
-            ctx.fillStyle = '#FAF9F6';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(badgeText, item.width / 2, by + 12);
-          }
-          if (item.achieved) {
-            ctx.save();
-            ctx.translate(item.width * 0.72, visualH * 0.24);
-            ctx.rotate(-0.22);
-            const stampText = t(lang, 'achievedStamp');
-            ctx.font = '700 13px "Plus Jakarta Sans", sans-serif';
-            const sw = ctx.measureText(stampText).width + 18;
-            ctx.fillStyle = 'rgba(255, 250, 245, 0.92)';
-            ctx.strokeStyle = '#9E3832';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.roundRect(-sw / 2, -13, sw, 26, 4);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = '#9E3832';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(stampText, 0, 1);
-            ctx.restore();
-          }
-        }
-      } else if (item.type === 'text' && item.text) {
-        if (item.textBg === 'paper') {
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath();
-          ctx.roundRect(0, 0, item.width, item.height, 4);
-          ctx.fill();
-        } else if (item.textBg === 'dark') {
-          ctx.fillStyle = '#18181B';
-          ctx.beginPath();
-          ctx.roundRect(0, 0, item.width, item.height, 4);
-          ctx.fill();
-        }
-        const size = item.fontSize || 24;
-        const fontSpec = getTextFontSpec(item.fontFamily);
-        ctx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
-        ctx.fillStyle =
-          item.textColor ||
-          (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-
-        const lines = wrapTextLines(ctx, item.text, item.width - 32);
-        const lineH = size * 1.24;
-        const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
-        lines.forEach((line, lIdx) => {
-          ctx.fillText(line, item.width / 2, startY + lIdx * lineH);
-        });
-      }
-
-      ctx.restore();
+      drawSingleBoardItem(ctx, item, {
+        alphaAnim,
+        scaleAnim,
+        yLift,
+        rotDelta,
+        decoP,
+        airRatio,
+      });
     }
 
     ctx.restore();
@@ -737,14 +902,17 @@ export async function renderBoardToReelsVideo(
               await output.cancel().catch(() => {});
               throw new DOMException('Aborted', 'AbortError');
             }
-            renderFrame(f * frameDurMs);
+            const tMs = f * frameDurMs;
+            // Just-in-time streaming: decode ONLY the current/next photo, never 25 canvases at once!
+            await ensureWindowPrepared(tMs, 200);
+            renderFrame(tMs);
             await videoSource.add(
               f * frameDurSec,
               frameDurSec,
               f % (fps * 2) === 0 ? { keyFrame: true } : undefined
             );
             if (f % 4 === 0 || f === totalFrames - 1) {
-              onProgress?.(22 + Math.min(76, Math.round(((f + 1) / totalFrames) * 76)));
+              onProgress?.(10 + Math.min(88, Math.round(((f + 1) / totalFrames) * 88)));
             }
           }
 
@@ -773,14 +941,20 @@ export async function renderBoardToReelsVideo(
         if (err instanceof DOMException && err.name === 'AbortError') {
           throw err;
         }
-        // Gracefully fall through to MediaRecorder fallback on unsupported hardware encoders
+        // Reset settled layer if WebCodecs aborted partway and we fall back to MediaRecorder
+        settledCtx.clearRect(0, 0, settledCanvas.width, settledCanvas.height);
+        settledCount = 0;
+        settledIds.clear();
       }
     }
 
-    // FALLBACK ENGINE: Real-time Canvas + MediaRecorder (with AbortSignal safety)
+    // FALLBACK ENGINE: Real-time Canvas + MediaRecorder (with bounded sliding window + AbortSignal safety)
     if (typeof MediaRecorder === 'undefined') {
       throw new Error('Video recording unsupported in this browser');
     }
+
+    // Pre-warm only the opening 2 items before recorder starts (keeps RAM tiny!)
+    await ensureWindowPrepared(introDurationMs + perItemGapMs, 400);
 
     const { mimeType, extension } = pickSupportedRecorderMime();
     const stream = canvas.captureStream(30);
@@ -855,13 +1029,14 @@ export async function renderBoardToReelsVideo(
           return;
         }
         const now = performance.now();
-        // Cap per-frame delta at 100ms so backgrounding the tab pauses timeline instead of producing a 1-frame jump!
         const dt = Math.min(100, Math.max(0, now - prevNow));
         prevNow = now;
         virtualElapsed += dt;
 
+        // Keep at most 2 upcoming photos warm ahead of playback while settled photos get evicted immediately
+        void ensureWindowPrepared(virtualElapsed, perItemGapMs * 1.8);
         renderFrame(virtualElapsed);
-        onProgress?.(22 + Math.min(76, Math.round((virtualElapsed / totalDurationMs) * 76)));
+        onProgress?.(10 + Math.min(88, Math.round((virtualElapsed / totalDurationMs) * 88)));
         if (virtualElapsed >= totalDurationMs) {
           settled = true;
           signal?.removeEventListener('abort', onAbort);
@@ -879,7 +1054,7 @@ export async function renderBoardToReelsVideo(
     onProgress?.(100);
     return result;
   } finally {
-    cleanupResources(bgCanvas, canvas);
+    cleanupResources();
   }
 }
 

@@ -1,0 +1,7 @@
+name = "mine-edge"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://visionbymine.com,https://www.visionbymine.com"

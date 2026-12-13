@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Laptop,
   Share2,
+  ShieldAlert,
   Smartphone,
   Sparkles,
   SplitSquareVertical,
@@ -60,6 +61,9 @@ interface ExportModalProps {
   onRatioChange?: (id: BoardRatioId) => void;
   onOpenRitual?: () => void;
   onOpenFeedback?: () => void;
+  onOpenInstall?: () => void;
+  isIosSafariNonStandalone?: boolean;
+  onOpenProWaitlist?: (source: string) => void;
   onClose: () => void;
   onDownloaded: (msg?: string) => void;
 }
@@ -73,6 +77,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onRatioChange,
   onOpenRitual,
   onOpenFeedback,
+  onOpenInstall,
+  isIosSafariNonStandalone,
+  onOpenProWaitlist,
   onClose,
   onDownloaded,
 }) => {
@@ -1146,24 +1153,67 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
           )}
-          {onOpenFeedback && (
+          {isIosSafariNonStandalone && onOpenInstall && (
+            <div className="ios-itp-safeguard-strip" id="export-ios-itp-notice">
+              <span className="ios-itp-safeguard-copy">
+                <ShieldAlert size={15} />
+                <span>
+                  {lang === 'tr'
+                    ? 'iPhone Safari 7 gün açılmayan site verilerini silebilir — panonu kalıcı korumak için Ana Ekrana ekle.'
+                    : 'iPhone Safari may clear site storage after 7 inactive days — add MINE to your Home Screen to protect your board.'}
+                </span>
+              </span>
+              <button
+                id="btn-export-ios-add-home"
+                type="button"
+                className="btn-secondary"
+                style={{ height: 32, fontSize: 11.5, whiteSpace: 'nowrap', flexShrink: 0 }}
+                onClick={() => {
+                  handleClose();
+                  onOpenInstall();
+                }}
+              >
+                <Smartphone size={13} />
+                <span>{lang === 'tr' ? 'Ana Ekrana Ekle' : 'Add to Home'}</span>
+              </button>
+            </div>
+          )}
+
+          {(onOpenFeedback || onOpenProWaitlist) && (
             <div className="export-feedback-strip">
               <span>
                 {lang === 'tr'
                   ? '“Şöyle olsa harika olurdu” dediğin bir fikrin mi var?'
                   : 'Have an idea to make MINE even better?'}
               </span>
-              <button
-                id="btn-export-open-feedback"
-                type="button"
-                className="export-feedback-link"
-                onClick={() => {
-                  handleClose();
-                  onOpenFeedback();
-                }}
-              >
-                {lang === 'tr' ? 'Öneri Bırak →' : 'Share Feedback →'}
-              </button>
+              <div className="export-feedback-links-row">
+                {onOpenProWaitlist && (
+                  <button
+                    id="btn-export-open-pro"
+                    type="button"
+                    className="export-feedback-link"
+                    onClick={() => {
+                      handleClose();
+                      onOpenProWaitlist('export_modal');
+                    }}
+                  >
+                    {lang === 'tr' ? 'Bulut Senkron (Pro) ↗' : 'Cloud Sync (Pro) ↗'}
+                  </button>
+                )}
+                {onOpenFeedback && (
+                  <button
+                    id="btn-export-open-feedback"
+                    type="button"
+                    className="export-feedback-link"
+                    onClick={() => {
+                      handleClose();
+                      onOpenFeedback();
+                    }}
+                  >
+                    {lang === 'tr' ? 'Öneri Bırak →' : 'Share Feedback →'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

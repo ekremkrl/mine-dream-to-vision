@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
   Download,
   Eraser,
   FolderPlus,
@@ -31,6 +32,7 @@ interface BoardsModalProps {
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onOpenLegal: (tab: 'privacy' | 'terms') => void;
+  onOpenProWaitlist?: (source: string) => void;
 }
 
 export const BoardsModal: React.FC<BoardsModalProps> = ({
@@ -48,6 +50,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   onExportBackup,
   onImportBackup,
   onOpenLegal,
+  onOpenProWaitlist,
 }) => {
   const activeBoard = boards.find((b) => b.id === activeBoardId) || boards[0];
   const [confirmClear, setConfirmClear] = useState(false);
@@ -315,6 +318,39 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
               <span>{t(lang, 'boardBackupImport')}</span>
             </button>
           </div>
+
+          {onOpenProWaitlist && (
+            <div className="boards-pro-sync-card" id="boards-pro-sync-card">
+              <div className="boards-pro-sync-copy">
+                <Cloud size={16} />
+                <div>
+                  <strong>
+                    {isTr
+                      ? 'PC ↔ Telefon Bulut Senkron (Yakında)'
+                      : 'Desktop ↔ Phone Cloud Sync (Coming Soon)'}
+                  </strong>
+                  <span>
+                    {isTr
+                      ? 'Otomatik yedekleme, sınırsız pano ve filigransız 4K için erken erişim listesine katıl.'
+                      : 'Join early access for live cloud sync, iPhone 7-day protection & watermark-free 4K.'}
+                  </span>
+                </div>
+              </div>
+              <button
+                id="btn-boards-pro-waitlist"
+                type="button"
+                className="btn-secondary"
+                style={{ height: 34, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}
+                onClick={() => {
+                  onClose();
+                  onOpenProWaitlist('boards_modal');
+                }}
+              >
+                <Sparkles size={13} />
+                <span>{isTr ? 'Erken Erişim' : 'Early Access'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="modal-footer boards-modal-footer">

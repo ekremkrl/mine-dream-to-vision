@@ -1,9 +1,11 @@
+import { LAUNCH_CONFIG } from '../config/launch.ts';
+
 /**
  * Zero-cost ($0) client-side Pinterest Pin, Board & Profile importer for MINE.
- * Uses Pinterest's official public widget CORS JSON endpoints (widgets.pinterest.com/v3/pidgets/)
- * via standard `fetch` (ZERO third-party <script> JSONP injection — compatible with strict CSP
- * `script-src 'self'`), plus one-time CORS image fetching so imported pins are stored permanently
- * on-device as offline DataURLs.
+ * Uses optional self-owned Cloudflare Edge Worker (`VITE_EDGE_PROXY_URL`, 100k req/day free)
+ * as primary zero-SPOF gateway, with Pinterest's official public widget CORS JSON endpoints
+ * (`widgets.pinterest.com/v3/pidgets/`) + `wsrv.nl` as automatic fallback.
+ * ZERO third-party <script> JSONP injection — compatible with strict CSP `script-src 'self'`.
  */
 
 export type PinterestTarget =
@@ -20,7 +22,7 @@ export interface PinterestPinItem {
   thumbUrl: string;
   /** CORS-enabled 1080px proxy URL used once when encoding the chosen pin to an offline DataURL */
   fullUrl: string;
-  /** Secondary CORS-enabled proxy URL (original size variant) if 736x upgrade isn't available */
+  /** Secondary CORS-enabled proxy URL (wsrv.nl / original size variant) for multi-origin redundancy */
   fallbackUrl: string;
   rawPinimgUrl: string;
   aspect: number;
@@ -75,7 +77,7 @@ const SHORTLINK_SEG_RE = /^[a-zA-Z0-9_-]{3,40}$/;
 
 function isPinterestMainHost(host: string): boolean {
   // Matches pinterest.com, www.pinterest.com, tr.pinterest.com, uk.pinterest.com, pinterest.co.uk, pinterest.de, etc.
-  return /^(?:[a-z]{2,4}\.)?pinterest\.(?:com|co\.uk|ca|de|fr|es|it|jp|kr|pt|se|ch|at|cl|dk|ie|nz|ph|ru|com\.au|com\.mx|co\.kr)$/.test(
+  return /^(?:[a-z]{2,4}\.)?pinterest\.(?:com|co\.uk|ca|de|fr|es|it|jp|kr|pt|se|ch|at|cl|dk|ie|nz|ph|ru|tw|com\.au|com\.mx|com\.br|co\.kr)$/.test(
     host
   );
 }
@@ -98,12 +100,7 @@ export function upgradePinimgUrl(url: string): string {
   return url.replace(/\/(236x|237x|474x|564x)\//, '/736x/');
 }
 
-/**
- * Wraps an external HTTPS image URL via wsrv.nl (open-source Cloudflare image proxy)
- * so it arrives with `Access-Control-Allow-Origin: *` for one-time conversion into an
- * untainted on-device offline DataURL.
- */
-export function buildCorsSafeProxyUrl(imageUrl: string, maxWidth = 1200): string {
+function buildWsrvProxyUrl(imageUrl: string, maxWidth = 1200): string {
   const params = new URLSearchParams({
     url: imageUrl,
     w: String(maxWidth),
@@ -112,6 +109,24 @@ export function buildCorsSafeProxyUrl(imageUrl: string, maxWidth = 1200): string
     q: '88',
   });
   return `https://wsrv.nl/?${params.toString()}`;
+}
+
+/**
+ * Wraps a verified `pinimg.com` HTTPS image URL so it arrives with CORS headers for one-time
+ * conversion into an untainted on-device offline DataURL.
+ * Prefers self-owned Cloudflare Edge Worker (`VITE_EDGE_PROXY_URL/pin-img`) when configured,
+ * falling back to `wsrv.nl` cleanly.
+ */
+export function buildCorsSafeProxyUrl(
+  imageUrl: string,
+  maxWidth = 1200,
+  edgeProxyOverride?: string
+): string {
+  const edgeBase = (edgeProxyOverride ?? LAUNCH_CONFIG.edgeProxyUrl).trim().replace(/\/+$/, '');
+  if (edgeBase && isVerifiedPinimgUrl(imageUrl)) {
+    return `${edgeBase}/pin-img?url=${encodeURIComponent(imageUrl)}`;
+  }
+  return buildWsrvProxyUrl(imageUrl, maxWidth);
 }
 
 function safeDecodeSegment(seg: string): string | null {
@@ -305,18 +320,11 @@ interface RawPidgetResponse {
       };
 }
 
-/**
- * Pure CORS JSON fetch against https://widgets.pinterest.com/v3/pidgets/
- * (No <script> JSONP injection — third-party origins never execute code in our page!)
- */
-async function fetchPinterestWidgetJsonOnce(
-  endpointPath: string,
-  timeoutMs = 8000
-): Promise<RawPidgetResponse> {
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`https://widgets.pinterest.com/v3/pidgets/${endpointPath}`, {
+    const res = await fetch(url, {
       method: 'GET',
       mode: 'cors',
       credentials: 'omit',
@@ -327,7 +335,7 @@ async function fetchPinterestWidgetJsonOnce(
     if (!res.ok) {
       throw new PinterestError('NOT_FOUND_OR_PRIVATE', `Pinterest HTTP ${res.status}`);
     }
-    return (await res.json()) as RawPidgetResponse;
+    return (await res.json()) as T;
   } catch (err) {
     if (err instanceof PinterestError) throw err;
     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -335,21 +343,33 @@ async function fetchPinterestWidgetJsonOnce(
     }
     throw new PinterestError('NOT_FOUND_OR_PRIVATE', 'Pinterest widget fetch failed');
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }
 
+/**
+ * Pure CORS JSON fetch preferring self-owned Cloudflare Edge Worker (`/pin-meta`, 15-min edge cache)
+ * when configured, falling back automatically to https://widgets.pinterest.com/v3/pidgets/.
+ */
 async function fetchPinterestWidgetJson(endpointPath: string): Promise<RawPidgetResponse> {
-  try {
-    return await fetchPinterestWidgetJsonOnce(endpointPath, 7500);
-  } catch (firstErr) {
-    if (firstErr instanceof PinterestError && firstErr.code === 'NOT_FOUND_OR_PRIVATE') {
-      // Retry once after a short backoff in case of transient edge glitch
-      await new Promise((r) => window.setTimeout(r, 320));
-      return fetchPinterestWidgetJsonOnce(endpointPath, 8000);
+  const edgeBase = LAUNCH_CONFIG.edgeProxyUrl;
+  if (edgeBase) {
+    try {
+      return await fetchJsonWithTimeout<RawPidgetResponse>(
+        `${edgeBase}/pin-meta?path=${encodeURIComponent(endpointPath)}`,
+        7500
+      );
+    } catch {
+      // Edge temporarily unreachable -> seamlessly fall back to direct Pinterest widget endpoint
     }
-    await new Promise((r) => window.setTimeout(r, 320));
-    return fetchPinterestWidgetJsonOnce(endpointPath, 8000);
+  }
+
+  const directUrl = `https://widgets.pinterest.com/v3/pidgets/${endpointPath}`;
+  try {
+    return await fetchJsonWithTimeout<RawPidgetResponse>(directUrl, 7500);
+  } catch {
+    await new Promise((r) => globalThis.setTimeout(r, 320));
+    return fetchJsonWithTimeout<RawPidgetResponse>(directUrl, 8000);
   }
 }
 
@@ -382,15 +402,40 @@ function mapRawPin(raw: RawPidgetPin, index: number): PinterestPinItem | null {
     // Direct i.pinimg.com CDN URL for fast, zero-proxy grid thumbnails
     thumbUrl: rawThumbUrl,
     fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
-    fallbackUrl: buildCorsSafeProxyUrl(rawFullUrl, 1200),
+    // Multi-origin redundancy: if Edge proxy is primary, wsrv.nl acts as automatic backup!
+    fallbackUrl: LAUNCH_CONFIG.edgeProxyUrl
+      ? buildWsrvProxyUrl(upgraded, 1200)
+      : buildWsrvProxyUrl(rawFullUrl, 1200),
     rawPinimgUrl: upgraded,
     aspect,
     dominantColor: safeColor,
   };
 }
 
-/** Attempts best-effort free expansion of a pin.it mobile shortlink via CORS-open Microlink */
+/**
+ * Expands a `pin.it` mobile shortlink:
+ * 1. Primary (0 rate-limit): self-owned Cloudflare Edge Worker (`/pin-resolve`) following HTTP 301/302 directly.
+ * 2. Fallback: CORS-open Microlink metadata resolver when Edge Worker isn't configured yet.
+ */
 async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchResult> {
+  const edgeBase = LAUNCH_CONFIG.edgeProxyUrl;
+  if (edgeBase) {
+    try {
+      const edgeJson = await fetchJsonWithTimeout<{ ok?: boolean; resolvedUrl?: string }>(
+        `${edgeBase}/pin-resolve?url=${encodeURIComponent(shortUrl)}`,
+        5500
+      );
+      if (edgeJson?.ok && edgeJson.resolvedUrl) {
+        const parsedInner = parsePinterestUrl(edgeJson.resolvedUrl);
+        if (parsedInner && parsedInner.kind !== 'shortlink') {
+          return await fetchPinterestTarget(parsedInner);
+        }
+      }
+    } catch {
+      // Fall back cleanly to Microlink below if Edge is unreachable
+    }
+  }
+
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => controller.abort(), 6000);
   try {
@@ -434,7 +479,7 @@ async function resolvePinItShortlink(shortUrl: string): Promise<PinterestFetchRe
             title: decodedTitle.slice(0, 72),
             thumbUrl: imgUrl,
             fullUrl: buildCorsSafeProxyUrl(upgraded, 1200),
-            fallbackUrl: buildCorsSafeProxyUrl(imgUrl, 1200),
+            fallbackUrl: buildWsrvProxyUrl(imgUrl, 1200),
             rawPinimgUrl: upgraded,
             aspect: Math.max(0.35, Math.min(2.8, w / Math.max(1, h))),
           },
