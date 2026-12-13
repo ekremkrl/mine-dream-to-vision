@@ -123,6 +123,8 @@ export interface TimeCapsuleLetter {
   passcodeWrapIv?: string;
   /** V3.0 PBKDF2 iteration count (210000) */
   pbkdf2Iterations?: number;
+  /** V3.9 Envelope version (2 = AES-GCM with metadata AAD binding unlockDate|lockMode|timelockRound) */
+  cryptoVersion?: number;
   /** Legacy V2.5 salted SHA-256 digest (kept only for backward compatibility with pre-V3 capsules) */
   passcodeHash?: string;
   /** 16-byte CSPRNG hex salt for PBKDF2 / legacy passcode verification */

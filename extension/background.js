@@ -3,12 +3,12 @@ const MINE_STUDIO_URL = 'https://visionbymine.com/';
 const MINE_TAB_PATTERNS = [
   'https://visionbymine.com/*',
   'https://www.visionbymine.com/*',
-  'https://ekremkrl.github.io/mine-dream-to-vision/*',
 ];
 const STORAGE_PENDING_KEY = 'minePendingPins';
 const STORAGE_RECENT_KEY = 'mineRecentPins';
-const MAX_PENDING = 30;
+const MAX_PENDING = 12;
 const MAX_RECENT = 12;
+const MAX_QUEUE_BYTES = 7 * 1024 * 1024; // Hard safety ceiling below Chrome's 10 MB storage.local limit
 const MAX_FETCH_BYTES = 10 * 1024 * 1024;
 const MAX_STORED_DATAURL_CHARS = 950_000; // ~700 KB binary max per pin so 10 MB chrome.storage.local never blows up
 const ALLOWED_IMAGE_MIMES = new Set([
@@ -19,8 +19,11 @@ const ALLOWED_IMAGE_MIMES = new Set([
   'image/avif',
 ]);
 
-// Serialized storage write mutex so rapid multi-pin clicks never race or overwrite each other
+// Serialized storage write mutex so rapid multi-pin clicks and multi-tab delivery never race
 let storageMutex = Promise.resolve();
+let inFlightDeliveryUntil = 0;
+let inFlightDeliveryTabId = null;
+
 function withStorageLock(task) {
   const next = storageMutex.then(task, task);
   storageMutex = next.then(
@@ -62,8 +65,7 @@ function isAllowedMineStudioUrl(raw) {
     const u = new URL(raw);
     if (u.protocol !== 'https:') return false;
     const h = u.hostname.toLowerCase();
-    if (h === 'visionbymine.com' || h === 'www.visionbymine.com') return true;
-    return h === 'ekremkrl.github.io' && u.pathname.startsWith('/mine-dream-to-vision/');
+    return h === 'visionbymine.com' || h === 'www.visionbymine.com';
   } catch {
     return false;
   }
@@ -160,54 +162,80 @@ async function getRecentPins() {
   return Array.isArray(data[STORAGE_RECENT_KEY]) ? data[STORAGE_RECENT_KEY] : [];
 }
 
-async function saveQueueSafely(nextPending, nextRecent) {
-  let queue = [...nextPending];
-  while (queue.length > 0) {
-    try {
-      await chrome.storage.local.set({
-        [STORAGE_PENDING_KEY]: queue,
-        [STORAGE_RECENT_KEY]: nextRecent,
-      });
-      return { ok: true, count: queue.length };
-    } catch {
-      // Drop oldest queued pin to stay well inside Chrome's 10 MB storage.local limit
-      queue = queue.slice(1);
-    }
+function estimateQueueBytes(queue) {
+  let total = 0;
+  for (const item of queue) {
+    if (!item) continue;
+    total += (typeof item.dataUrl === 'string' ? item.dataUrl.length : 0) + 512;
   }
-  return { ok: false, count: 0 };
+  return total;
 }
 
-async function deliverPendingToOpenMineTabs() {
-  const pending = await getPendingPins();
-  await updateBadge(pending.length);
-  if (pending.length === 0) return false;
-
-  let delivered = false;
-  try {
-    const tabs = await chrome.tabs.query({ url: MINE_TAB_PATTERNS });
-    for (const tab of tabs) {
-      if (typeof tab.id !== 'number') continue;
-      try {
-        await chrome.tabs.sendMessage(tab.id, {
-          type: 'MINE_DELIVER_PINS',
-          pins: pending,
-        });
-        delivered = true;
-        break;
-      } catch {
-        // Content script may still be initializing
-      }
-    }
-  } catch {
-    // Ignore query errors
+async function saveQueueSafely(nextPending, nextRecent) {
+  // Never silently discard older user-selected pins — fail explicitly with QUOTA_EXCEEDED
+  // so the overlay button prompts the user to open MINE Studio and flush the queue.
+  if (nextPending.length > MAX_PENDING || estimateQueueBytes(nextPending) > MAX_QUEUE_BYTES) {
+    return { ok: false, count: nextPending.length - 1 };
   }
-  return delivered;
+  try {
+    await chrome.storage.local.set({
+      [STORAGE_PENDING_KEY]: nextPending,
+      [STORAGE_RECENT_KEY]: nextRecent,
+    });
+    return { ok: true, count: nextPending.length };
+  } catch {
+    return { ok: false, count: nextPending.length - 1 };
+  }
+}
+
+async function deliverPendingToOpenMineTabs(preferredTabId = null) {
+  return withStorageLock(async () => {
+    const pending = await getPendingPins();
+    await updateBadge(pending.length);
+    if (pending.length === 0) return false;
+
+    const now = Date.now();
+    if (inFlightDeliveryUntil > now && preferredTabId !== null && preferredTabId !== inFlightDeliveryTabId) {
+      // Another MINE Studio tab is already importing this batch; skip duplicate delivery
+      return false;
+    }
+
+    let delivered = false;
+    try {
+      const tabs = await chrome.tabs.query({ url: MINE_TAB_PATTERNS });
+      const sorted = [...tabs].sort((a, b) => {
+        if (preferredTabId !== null) {
+          if (a.id === preferredTabId) return -1;
+          if (b.id === preferredTabId) return 1;
+        }
+        return Number(Boolean(b.active)) - Number(Boolean(a.active));
+      });
+      for (const tab of sorted) {
+        if (typeof tab.id !== 'number') continue;
+        try {
+          await chrome.tabs.sendMessage(tab.id, {
+            type: 'MINE_DELIVER_PINS',
+            pins: pending,
+          });
+          inFlightDeliveryTabId = tab.id;
+          inFlightDeliveryUntil = Date.now() + 2500;
+          delivered = true;
+          break;
+        } catch {
+          // Content script may still be initializing
+        }
+      }
+    } catch {
+      // Ignore query errors
+    }
+    return delivered;
+  });
 }
 
 async function openOrFocusMineTab() {
   try {
     const tabs = await chrome.tabs.query({ url: MINE_TAB_PATTERNS });
-    const existing = tabs.find((t) => typeof t.id === 'number');
+    const existing = tabs.find((t) => t.active && typeof t.id === 'number') || tabs.find((t) => typeof t.id === 'number');
     if (existing && typeof existing.id === 'number') {
       await chrome.tabs.update(existing.id, { active: true });
       if (typeof existing.windowId === 'number') {
@@ -267,7 +295,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         const saved = await withStorageLock(async () => {
           const [pending, recent] = await Promise.all([getPendingPins(), getRecentPins()]);
-          const nextPending = [...pending.slice(-(MAX_PENDING - 1)), item];
+          if (pending.length >= MAX_PENDING) {
+            return { ok: false, count: pending.length };
+          }
+          const nextPending = [...pending, item];
           const nextRecent = [
             {
               id: pinId,
@@ -306,18 +337,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     (async () => {
+      const tabId = sender.tab && typeof sender.tab.id === 'number' ? sender.tab.id : null;
+      await deliverPendingToOpenMineTabs(tabId);
       const pending = await getPendingPins();
-      await updateBadge(pending.length);
-      if (pending.length > 0 && sender.tab && typeof sender.tab.id === 'number') {
-        try {
-          await chrome.tabs.sendMessage(sender.tab.id, {
-            type: 'MINE_DELIVER_PINS',
-            pins: pending,
-          });
-        } catch {
-          // Ignore transient send failures
-        }
-      }
       sendResponse({ ok: true, pendingCount: pending.length });
     })();
     return true;
@@ -335,6 +357,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const pending = await getPendingPins();
         const remaining = pending.filter((p) => !ackIds.has(p.id));
         await chrome.storage.local.set({ [STORAGE_PENDING_KEY]: remaining });
+        inFlightDeliveryUntil = 0;
+        inFlightDeliveryTabId = null;
         await updateBadge(remaining.length);
         return remaining.length;
       });

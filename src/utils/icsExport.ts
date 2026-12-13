@@ -1,4 +1,4 @@
-import type { BoardItem, Language, TimeCapsuleLetter } from '../types/board';
+import type { BoardItem, Language, MonthlyActionStep, TimeCapsuleLetter } from '../types/board';
 import type { DailySkySnapshot } from './astronomy';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -241,15 +241,16 @@ export function getUpcomingBoardCalendarEvent(options: {
  * - Monthly Vision Board Goal Checkpoints
  * - Optional Time Capsule Unlock Day
  */
-export function downloadMineCalendarIcs(options: {
+export function buildMineCalendarIcsString(options: {
   lang: Language;
   boardTitle: string;
   year: number;
   items: BoardItem[];
+  steps?: MonthlyActionStep[];
   sky?: DailySkySnapshot;
   timeCapsule?: TimeCapsuleLetter;
-}): void {
-  const { lang, boardTitle, year, items, sky, timeCapsule } = options;
+}): string {
+  const { lang, boardTitle, year, items, steps = [], sky, timeCapsule } = options;
   const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
   const lines: string[] = [
@@ -317,6 +318,21 @@ export function downloadMineCalendarIcs(options: {
     );
   }
 
+  // Export open Monthly Action Plan steps grouped cleanly on the 5th of each month (never skipped!)
+  const openSteps = steps.filter((s) => !s.completed && s.title.trim());
+  for (const step of openSteps) {
+    const m = String(Math.max(1, Math.min(12, step.month || 1))).padStart(2, '0');
+    const dateIso = `${safeYear}-${m}-05`;
+    pushAllDayEvent(
+      `step-${step.id}`,
+      dateIso,
+      lang === 'tr' ? `✓ MINE Adım: ${step.title}` : `✓ MINE Step: ${step.title}`,
+      lang === 'tr'
+        ? `${boardTitle} · Aylık Eylem Planı adımı.`
+        : `${boardTitle} · Monthly Action Plan step.`
+    );
+  }
+
   if (lines.length <= 5) {
     pushAllDayEvent(
       `kickoff-${safeYear}`,
@@ -329,8 +345,23 @@ export function downloadMineCalendarIcs(options: {
   }
 
   lines.push('END:VCALENDAR');
+  return serializeIcsLines(lines);
+}
 
-  const blob = new Blob([serializeIcsLines(lines)], { type: 'text/calendar;charset=utf-8' });
+export function downloadMineCalendarIcs(options: {
+  lang: Language;
+  boardTitle: string;
+  year: number;
+  items: BoardItem[];
+  steps?: MonthlyActionStep[];
+  sky?: DailySkySnapshot;
+  timeCapsule?: TimeCapsuleLetter;
+}): void {
+  const safeYear = Number.isFinite(options.year)
+    ? Math.max(2020, Math.min(2100, Math.round(options.year)))
+    : 2027;
+  const icsText = buildMineCalendarIcsString(options);
+  const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
   triggerBlobDownload(blob, `MINE-${safeYear}-Calendar.ics`);
 }
 

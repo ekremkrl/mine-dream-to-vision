@@ -191,11 +191,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   }, [playing, showVoiceDrawer, slides.length]);
 
   // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!) with click-free ramp-down
-  const stopAudio = () => {
-    if (voiceAudioRef.current) {
-      voiceAudioRef.current.pause();
-      setVoiceOn(false);
-    }
+  const stopAmbientOnly = () => {
     const ctx = audioCtxRef.current;
     const gain = masterGainRef.current;
     audioCtxRef.current = null;
@@ -215,6 +211,14 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
         // ignore
       }
     }
+  };
+
+  const stopAudio = () => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      setVoiceOn(false);
+    }
+    stopAmbientOnly();
   };
 
   // Escape & Arrow keys
@@ -264,7 +268,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
 
   const toggleAmbient = () => {
     if (ambientOn) {
-      stopAudio();
+      stopAmbientOnly();
       setAmbientOn(false);
       return;
     }

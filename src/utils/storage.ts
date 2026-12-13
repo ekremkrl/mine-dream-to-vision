@@ -393,6 +393,7 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
     passcodeWrappedKey: hasV3Ciphertext && !openedAt ? passcodeWrappedKey : undefined,
     passcodeWrapIv: hasV3Ciphertext && !openedAt ? passcodeWrapIv : undefined,
     pbkdf2Iterations: hasV3Ciphertext && !openedAt ? pbkdf2Iterations : undefined,
+    cryptoVersion: hasV3Ciphertext && !openedAt && r.cryptoVersion === 2 ? 2 : undefined,
     passcodeHash: lockMode === 'passcode' && !hasV3Ciphertext ? passcodeHash : undefined,
     passcodeSalt: lockMode === 'passcode' ? passcodeSalt : undefined,
   };

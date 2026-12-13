@@ -1,7 +1,9 @@
-// MINE — Dream to Vision PWA Service Worker (V3.0 lean core precache + stale-chunk safety)
+// MINE — Dream to Vision PWA Service Worker (V3.9 lean core precache + ORT cache + stale-HTML protection)
 const CACHE_NAME = '__CACHE_VERSION__';
 const FONT_CACHE = 'mine-google-fonts-v1';
+const ORT_WASM_CACHE = 'mine-ort-wasm-v1';
 const MAX_FONT_ENTRIES = 30;
+const MAX_ORT_ENTRIES = 8;
 const PRECACHE_URLS = __PRECACHE_ASSETS__;
 
 async function trimCache(cacheName, maxEntries) {
@@ -57,7 +59,13 @@ self.addEventListener('activate', (event) => {
         const retainedPrev = previousAppCaches.length > 0 ? previousAppCaches[previousAppCaches.length - 1] : null;
         return Promise.all(
           keys
-            .filter((k) => k !== CACHE_NAME && k !== FONT_CACHE && k !== retainedPrev)
+            .filter(
+              (k) =>
+                k !== CACHE_NAME &&
+                k !== FONT_CACHE &&
+                k !== ORT_WASM_CACHE &&
+                k !== retainedPrev
+            )
             .map((k) => caches.delete(k))
         );
       })
@@ -100,20 +108,45 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin: cache-first for immutable hashed /assets/ bundles, network-first for HTML/samples
+  // Same-origin caching
   if (url.origin === self.location.origin) {
+    // Dedicated version-independent cache for heavy ONNX Runtime WASM binaries (/ort/)
+    if (url.pathname.includes('/ort/')) {
+      event.respondWith(
+        caches.open(ORT_WASM_CACHE).then(async (cache) => {
+          const cached = await cache.match(req);
+          if (cached) return cached;
+          try {
+            const res = await fetch(req);
+            if (res && res.status === 200) {
+              cache
+                .put(req, res.clone())
+                .then(() => trimCache(ORT_WASM_CACHE, MAX_ORT_ENTRIES))
+                .catch(() => {});
+            }
+            return res;
+          } catch {
+            return new Response('', { status: 504, statusText: 'Offline' });
+          }
+        })
+      );
+      return;
+    }
+
     const isHashedAsset = url.pathname.includes('/assets/');
 
     if (isHashedAsset) {
       event.respondWith(
         (async () => {
+          const currentCache = await caches.open(CACHE_NAME);
+          const currentHit = await currentCache.match(req);
+          if (currentHit) return currentHit;
           const anyCached = await caches.match(req);
           if (anyCached) return anyCached;
           try {
             const res = await fetch(req);
             if (res && res.status === 200) {
-              const cache = await caches.open(CACHE_NAME);
-              cache.put(req, res.clone()).catch(() => {});
+              currentCache.put(req, res.clone()).catch(() => {});
             }
             return res;
           } catch {
@@ -134,9 +167,15 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(async () => {
-          const cached = await caches.match(req);
-          if (cached) return cached;
+          // Always check the active CACHE_NAME first so stale retainedPrev HTML is never served over current build
+          const currentCache = await caches.open(CACHE_NAME);
+          const currentCached = await currentCache.match(req);
+          if (currentCached) return currentCached;
+          const anyCached = await caches.match(req);
+          if (anyCached) return anyCached;
           if (req.mode === 'navigate') {
+            const currentIndex = await currentCache.match('./index.html');
+            if (currentIndex) return currentIndex;
             const fallback = await caches.match('./index.html');
             if (fallback) return fallback;
           }

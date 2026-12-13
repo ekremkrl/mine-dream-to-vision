@@ -1,4 +1,4 @@
-import { LAUNCH_CONFIG } from '../config/launch';
+import { LAUNCH_CONFIG } from '../config/launch.ts';
 
 /**
  * Cookie-free, zero-PII, GDPR/KVKK-compliant product telemetry for MINE — Dream to Vision.
@@ -156,6 +156,7 @@ export function buildPostHogCapturePayload(
     distinct_id: distinctId,
     properties: {
       $current_url: cleanUrl,
+      $ip: null,
       $process_person_profile: false,
       app: 'mine-dream-to-vision',
       ...(props || {}),

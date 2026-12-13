@@ -4,6 +4,23 @@ import './index.css';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const key = 'mine_preload_reload_ts';
+      const last = Number(sessionStorage.getItem(key) || '0');
+      const now = Date.now();
+      if (!Number.isFinite(last) || now - last > 20_000) {
+        sessionStorage.setItem(key, String(now));
+        event.preventDefault();
+        window.location.reload();
+      }
+    } catch {
+      // Ignore storage errors in restricted private browsing modes
+    }
+  });
+}
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});

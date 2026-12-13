@@ -105,13 +105,18 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
     };
   }, [src]);
 
-  // Release cached offscreen canvas on unmount
+  // Release both cached offscreen surface and rendered warp canvas on unmount (iOS canvas memory safety)
   useEffect(() => {
+    const mainCanvas = canvasRef.current;
     return () => {
       if (surfaceCanvasRef.current) {
         surfaceCanvasRef.current.width = 0;
         surfaceCanvasRef.current.height = 0;
         surfaceCanvasRef.current = null;
+      }
+      if (mainCanvas) {
+        mainCanvas.width = 0;
+        mainCanvas.height = 0;
       }
     };
   }, []);
@@ -150,19 +155,23 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
   );
   const pad = getWarpPad(estLogicalW, estLogicalH);
 
-  // Effect 2: Lightweight 60fps mesh triangle redraw when corners change
+  // Effect 2: Lightweight 60fps mesh triangle redraw when corners change (pixel-capped for iOS Safari 16.7MP limit)
   useEffect(() => {
     const canvas = canvasRef.current;
     const surfaceCanvas = surfaceCanvasRef.current;
     const surfaceSize = surfaceSizeRef.current;
     if (!canvas || !surfaceCanvas || !surfaceSize || surfaceVersion === 0) return;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rawDpr = Math.min(2, window.devicePixelRatio || 1);
     const activePad = getWarpPad(surfaceSize.logicalWidth, surfaceSize.logicalHeight);
     const totalW = Math.ceil(surfaceSize.logicalWidth + activePad * 2);
     const totalH = Math.ceil(surfaceSize.logicalHeight + activePad * 2);
-    const targetW = Math.round(totalW * dpr);
-    const targetH = Math.round(totalH * dpr);
+    const MAX_PIXELS = 8_500_000;
+    const rawPixels = totalW * totalH * rawDpr * rawDpr;
+    const dpr =
+      rawPixels > MAX_PIXELS ? Math.max(0.5, rawDpr * Math.sqrt(MAX_PIXELS / rawPixels)) : rawDpr;
+    const targetW = Math.max(1, Math.round(totalW * dpr));
+    const targetH = Math.max(1, Math.round(totalH * dpr));
 
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
@@ -331,6 +340,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     lastH: number;
     lastRot: number;
   } | null>(null);
+  const pinchCompletedRef = useRef<string | null>(null);
 
   const dims = BOARD_RATIOS[state.ratioId];
   const theme = resolveBoardTheme(state);
@@ -615,7 +625,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const rect = el.getBoundingClientRect();
       const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
       const padX = isNarrow ? 6 : 16;
-      const padY = isNarrow ? 6 : 16;
+      const padY = isNarrow ? 54 : 16;
       const availW = Math.max(240, rect.width - padX);
       const availH = Math.max(240, rect.height - padY);
       const nextScale = Math.min(availW / dims.width, availH / dims.height, 1.05);
@@ -722,7 +732,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     // Track multi-touch pointers for 2-finger pinch resize & rotate on touchscreens
     if (e.pointerType === 'touch') {
       activeTouchesRef.current.set(primaryPointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouchesRef.current.size === 2) {
+      if (activeTouchesRef.current.size === 1) {
+        pinchCompletedRef.current = null;
+      } else if (activeTouchesRef.current.size === 2) {
+        pinchCompletedRef.current = null;
         const pts = Array.from(activeTouchesRef.current.values());
         const startDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const startAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
@@ -748,7 +761,6 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const origY = item.y;
     const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
     let moved = false;
-    let pinchCompleted = false;
     let lastX = origX;
     let lastY = origY;
     let rafId = 0;
@@ -822,7 +834,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         }
       }
 
-      if (pinchGestureRef.current || pinchCompleted) return;
+      if (pinchGestureRef.current || pinchCompletedRef.current === item.id) return;
       if (ev.pointerId !== primaryPointerId) return;
 
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
@@ -874,7 +886,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         if (activeTouchesRef.current.size < 2 && pinchGestureRef.current) {
           const finalPinch = pinchGestureRef.current;
           pinchGestureRef.current = null;
-          pinchCompleted = true;
+          pinchCompletedRef.current = item.id;
           if (liveTransformRef.current?.id === item.id) {
             liveTransformRef.current = null;
           }
@@ -922,7 +934,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         setSnapGuideY(null);
       }
 
-      if (!pinchCompleted && moved && (lastX !== origX || lastY !== origY)) {
+      const wasPinched = pinchCompletedRef.current === item.id;
+      if (activeTouchesRef.current.size === 0) {
+        pinchCompletedRef.current = null;
+      }
+
+      if (!wasPinched && moved && (lastX !== origX || lastY !== origY)) {
         onUpdateItem(item.id, { x: lastX, y: lastY }, true);
       }
     };
@@ -1194,6 +1211,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
     let latestCorners: QuadCorners = origCorners;
     let moved = false;
+    let warpRafId = 0;
 
     const calcCorners = (ev: PointerEvent): QuadCorners => {
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
@@ -1223,11 +1241,20 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       if (ev.pointerId !== primaryPointerId) return;
       moved = true;
       latestCorners = calcCorners(ev);
-      setWarpDraft({ id: item.id, corners: latestCorners });
+      if (!warpRafId) {
+        warpRafId = requestAnimationFrame(() => {
+          warpRafId = 0;
+          setWarpDraft({ id: item.id, corners: latestCorners });
+        });
+      }
     };
 
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== primaryPointerId) return;
+      if (warpRafId) {
+        cancelAnimationFrame(warpRafId);
+        warpRafId = 0;
+      }
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

@@ -50,20 +50,34 @@ const VALID_CATEGORIES = new Set<GoalCategory>([
 ]);
 
 const ALLOWED_LOCAL_SAMPLES = new Set([
-  'coastal-villa.jpg',
-  'creative-studio.jpg',
-  'wellness-sunrise.jpg',
-  'travel-amalfi.jpg',
-  'financial-freedom.jpg',
+  'villa.jpg',
+  'studio.jpg',
+  'wellness.jpg',
+  'travel.jpg',
+  'freedom.jpg',
 ]);
 
+// Backward-compatible healing for any #layout= links created before v3.9.0
+const LEGACY_SAMPLE_ALIASES: Record<string, string> = {
+  'coastal-villa.jpg': 'villa.jpg',
+  'creative-studio.jpg': 'studio.jpg',
+  'wellness-sunrise.jpg': 'wellness.jpg',
+  'travel-amalfi.jpg': 'travel.jpg',
+  'financial-freedom.jpg': 'freedom.jpg',
+};
+
+function resolveLocalSampleFile(name: string): string | null {
+  const mapped = LEGACY_SAMPLE_ALIASES[name] || name;
+  return ALLOWED_LOCAL_SAMPLES.has(mapped) ? mapped : null;
+}
+
 const CATEGORY_FALLBACK_SAMPLE: Record<GoalCategory, string> = {
-  career: 'creative-studio.jpg',
-  finance: 'financial-freedom.jpg',
-  wellness: 'wellness-sunrise.jpg',
-  travel: 'travel-amalfi.jpg',
-  love: 'coastal-villa.jpg',
-  growth: 'coastal-villa.jpg',
+  career: 'studio.jpg',
+  finance: 'freedom.jpg',
+  wellness: 'wellness.jpg',
+  travel: 'travel.jpg',
+  love: 'villa.jpg',
+  growth: 'villa.jpg',
 };
 
 const PEXELS_ID_RE = /pexels-photo-(\d{4,12})\.(?:jpe?g|png|webp)/i;
@@ -265,8 +279,9 @@ export function buildSharedLayoutPayload(board: BoardState): SharedLayoutPayload
     }
 
     const sampleMatch = src.match(SAMPLE_FILE_RE);
-    if (sampleMatch && ALLOWED_LOCAL_SAMPLES.has(sampleMatch[1])) {
-      items.push({ ...base, k: 'sm', sm: sampleMatch[1] });
+    const resolvedSample = sampleMatch ? resolveLocalSampleFile(sampleMatch[1]) : null;
+    if (resolvedSample) {
+      items.push({ ...base, k: 'sm', sm: resolvedSample });
       continue;
     }
 
@@ -374,8 +389,9 @@ export async function decodeSharedLayoutFromHash(
         if (typeof raw.px !== 'string' || !/^\d{4,12}$/.test(raw.px)) continue;
         base.px = raw.px;
       } else if (k === 'sm') {
-        if (typeof raw.sm !== 'string' || !ALLOWED_LOCAL_SAMPLES.has(raw.sm)) continue;
-        base.sm = raw.sm;
+        const resolved = typeof raw.sm === 'string' ? resolveLocalSampleFile(raw.sm) : null;
+        if (!resolved) continue;
+        base.sm = resolved;
       } else if (k === 'st') {
         const sid = cleanStr(raw.st, 40);
         if (!sid) continue;
@@ -484,14 +500,15 @@ export function materializeSharedLayoutItems(
     }
 
     if (entry.k === 'sm' && entry.sm) {
-      const url = `${cleanBase}samples/${entry.sm}`;
+      const safeFile = resolveLocalSampleFile(entry.sm) || 'villa.jpg';
+      const url = `${cleanBase}samples/${safeFile}`;
       items.push({ ...common, type: 'image', src: url, originalSrc: url });
       return;
     }
 
     if (entry.k === 'sl') {
       const cat: GoalCategory = entry.gc || 'growth';
-      const fallbackFile = CATEGORY_FALLBACK_SAMPLE[cat] || 'coastal-villa.jpg';
+      const fallbackFile = CATEGORY_FALLBACK_SAMPLE[cat] || 'villa.jpg';
       const url = `${cleanBase}samples/${fallbackFile}`;
       items.push({
         ...common,

@@ -55,6 +55,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const meterCtxRef = useRef<AudioContext | null>(null);
   const meterRafRef = useRef<number | null>(null);
+  const startingRef = useRef<boolean>(false);
 
   useEffect(() => {
     onChangedRef.current = onChanged;
@@ -152,6 +153,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
   }, [stopHardware]);
 
   const startRecording = async () => {
+    if (startingRef.current || recording) return;
     if (!supported) {
       setError(
         isTr
@@ -161,6 +163,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
       return;
     }
 
+    startingRef.current = true;
     setError('');
     if (audioElRef.current) {
       audioElRef.current.pause();
@@ -294,6 +297,8 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
             : 'Microphone access was denied. Enable mic permission in your browser to record.'
         );
       }
+    } finally {
+      startingRef.current = false;
     }
   };
 

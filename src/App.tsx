@@ -602,22 +602,33 @@ export function App() {
       const rawHash = window.location.hash || '';
       const h = rawHash.toLowerCase();
       if (h === '#privacy') {
+        setShowFeedback(false);
+        setShowInstallModal(false);
         setLegalTab('privacy');
         return;
       }
       if (h === '#terms') {
+        setShowFeedback(false);
+        setShowInstallModal(false);
         setLegalTab('terms');
         return;
       }
       if (h === '#feedback') {
+        setLegalTab(null);
+        setShowInstallModal(false);
         setShowFeedback(true);
         return;
       }
       if (h === '#install') {
+        setLegalTab(null);
+        setShowFeedback(false);
         setShowInstallModal(true);
         return;
       }
       if (h === '#studio' || h === '#plan' || h === '#astrology' || h === '#capsule') {
+        setLegalTab(null);
+        setShowFeedback(false);
+        setShowInstallModal(false);
         const targetTab = h.slice(1) as ActiveTab;
         setActiveTab(targetTab);
         if (targetTab !== 'studio') setFocusMode(false);
@@ -920,7 +931,11 @@ export function App() {
         if (prepared.length > 0) {
           const activeLang = langRef.current;
           const soundOn = getActiveBoard(latestWorkspaceRef.current).soundEnabled;
-          let lastCreatedId: string | null = null;
+          const batchTs = Date.now();
+          const preGeneratedIds = prepared.map(
+            (_, idx) => `pin-ext-${batchTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`
+          );
+          const lastCreatedId = preGeneratedIds[preGeneratedIds.length - 1] || null;
 
           updateActiveBoard((prev) => {
             const dims = BOARD_RATIOS[prev.ratioId];
@@ -935,8 +950,7 @@ export function App() {
               const rawX = Math.round(24 + ((0.22 + idx * 0.17 + Math.random() * 0.35) % 0.85) * (maxX - 24));
               const rawY = Math.round(topSafe + ((0.18 + idx * 0.14 + Math.random() * 0.35) % 0.82) * (maxY - topSafe));
               maxZ += 1;
-              const itemId = `pin-ext-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
-              lastCreatedId = itemId;
+              const itemId = preGeneratedIds[idx];
               const inferred = inferGoalFromText(entry.title || '', activeLang);
               const draft: BoardItem = {
                 id: itemId,
@@ -1633,11 +1647,11 @@ export function App() {
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
       if (typing) return;
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && h.activeTab === 'studio') {
         e.preventDefault();
         if (e.shiftKey) h.handleRedo();
         else h.handleUndo();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && h.activeTab === 'studio') {
         e.preventDefault();
         h.handleRedo();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && h.selectedId && h.activeTab === 'studio') {
@@ -2373,6 +2387,10 @@ export function App() {
 
   const handleImportBackup = async (file: File) => {
     try {
+      if (file.size > 50 * 1024 * 1024) {
+        triggerToast(t(lang, 'boardImportErrorToast'));
+        return;
+      }
       const text = await file.text();
       const imported = parseImportedBoardJson(text);
       if (!imported) {

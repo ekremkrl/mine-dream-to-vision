@@ -589,7 +589,17 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       try {
         img = await loadImage(resolved.url);
       } catch {
-        // Retry once via CORS-open wsrv.nl so Canvas export & offline encoding work on non-CORS hosts
+        // Only proxy public Pinterest CDN (pinimg.com) through wsrv.nl — never leak arbitrary/signed private URLs to a 3rd-party proxy
+        let isPublicPinimg = false;
+        try {
+          const host = new URL(resolved.url).hostname.toLowerCase();
+          isPublicPinimg = host === 'pinimg.com' || host.endsWith('.pinimg.com');
+        } catch {
+          isPublicPinimg = false;
+        }
+        if (!isPublicPinimg) {
+          throw new Error('CORS_BLOCKED_DIRECT_URL');
+        }
         const proxied = buildCorsSafeProxyUrl(resolved.url, 1280);
         img = await loadImage(proxied);
       }
@@ -597,8 +607,16 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       onAddCustomUrl(encoded.dataUrl, encoded.aspect);
       setCustomUrl('');
       setShowUrlBar(false);
-    } catch {
-      setUrlError(t(lang, 'galleryCustomUrlError'));
+    } catch (err) {
+      if (err instanceof Error && err.message === 'CORS_BLOCKED_DIRECT_URL') {
+        setUrlError(
+          isTr
+            ? 'Bu web sitesi doğrudan tarayıcı içe aktarımına (CORS) izin vermiyor. Gizliliğin için özel linkleri aracı sunucuya göndermiyoruz — görseli indirip yükleyebilir veya kopyalayıp Ctrl+V ile yapıştırabilirsin.'
+            : 'This website blocks direct browser import (CORS). For your privacy, we do not route private image URLs through third-party proxies — please download & upload it or copy-paste with Ctrl+V.'
+        );
+      } else {
+        setUrlError(t(lang, 'galleryCustomUrlError'));
+      }
     } finally {
       setUrlLoading(false);
     }

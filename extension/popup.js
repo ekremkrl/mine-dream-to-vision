@@ -22,7 +22,9 @@
     document.getElementById('lbl-open-studio').textContent = 'Open MINE Studio ↗';
     document.getElementById('lbl-open-pinterest').textContent = 'Browse Pinterest ↗';
     document.getElementById('lbl-recent').textContent = 'Recently Added';
-    document.getElementById('lbl-privacy').textContent = '100% on-device · No login · Zero tracking';
+    document.getElementById('lbl-privacy').textContent = 'On-device · Zero cookies · No login';
+    const privLink = document.getElementById('lbl-privacy-link');
+    if (privLink) privLink.textContent = 'Privacy';
   }
 
   function renderStatus(res) {

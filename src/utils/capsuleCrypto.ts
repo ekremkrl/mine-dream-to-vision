@@ -96,6 +96,12 @@ export function quicknetRoundAt(unixMs: number): number {
   return Math.floor((sec - QUICKNET_GENESIS_SEC) / QUICKNET_PERIOD_SEC) + 1;
 }
 
+/** Exact UTC Unix millisecond epoch corresponding to a drand Quicknet round */
+export function quicknetTimestampMs(round: number): number {
+  const safeRound = Number.isFinite(round) && round >= 1 ? Math.floor(round) : 1;
+  return (QUICKNET_GENESIS_SEC + (safeRound - 1) * QUICKNET_PERIOD_SEC) * 1000;
+}
+
 function csprngBytes(byteLen: number): Uint8Array {
   if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
     throw new Error('Secure WebCrypto CSPRNG unavailable');
@@ -177,6 +183,10 @@ function xor32(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
+function buildCapsuleAad(unlockDate: string, lockMode: string | undefined, timelockRound: number): Uint8Array {
+  return new TextEncoder().encode(`mine-capsule-v2|${unlockDate}|${lockMode || 'passcode'}|${timelockRound}`);
+}
+
 /**
  * Offline Fujisaki-Okamoto CCA2 Identity-Based Encryption of a 32-byte CEK
  * towards future Quicknet `round` (G1 signature / G2 master public key).
@@ -209,6 +219,29 @@ export function isValidQuicknetSignatureHex(signatureHex: string): boolean {
 }
 
 /**
+ * Cryptographically verifies a 48-byte (96 hex) drand Quicknet G1 threshold signature
+ * for `round` against League of Entropy's master public key: `e(sig, G2) == e(H(round), PK)`.
+ * Never throws on malformed hex, off-curve bytes, or zero points.
+ */
+export function verifyQuicknetRoundSignature(round: number, signatureHex: string): boolean {
+  if (!Number.isInteger(round) || round < 1 || !isValidQuicknetSignatureHex(signatureHex)) {
+    return false;
+  }
+  try {
+    const sigPoint = bls12_381.G1.ProjectivePoint.fromHex(hexToBytes(signatureHex.trim()));
+    if (sigPoint.equals(bls12_381.G1.ProjectivePoint.ZERO)) return false;
+    sigPoint.assertValidity();
+    const pk = bls12_381.G2.ProjectivePoint.fromHex(QUICKNET_PUBLIC_KEY_HEX);
+    const qId = roundToG1IdentityPoint(round);
+    const lhs = bls12_381.pairing(sigPoint, bls12_381.G2.ProjectivePoint.BASE);
+    const rhs = bls12_381.pairing(qId, pk);
+    return bls12_381.fields.Fp12.eql(lhs, rhs);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Verifies the 48-byte (96 hex) BLS12-381 G1 threshold signature for `round` against League of Entropy
  * Quicknet master public key and unwraps the 32-byte CEK via Fujisaki-Okamoto CCA2 check.
  */
@@ -217,26 +250,33 @@ export function unwrapCekWithQuicknetSignature(
   round: number,
   signatureHex: string
 ): Uint8Array {
-  const packed = base64ToBytes(wrappedB64);
+  let packed: Uint8Array;
+  try {
+    packed = base64ToBytes(wrappedB64);
+  } catch {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid timelock key base64 encoding');
+  }
   if (packed.length !== 160) {
     throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid timelock key envelope length');
   }
+  if (!verifyQuicknetRoundSignature(round, signatureHex)) {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid BLS signature for round');
+  }
+
   const uBytes = packed.slice(0, 96);
   const V = packed.slice(96, 128);
   const W = packed.slice(128, 160);
 
-  const pk = bls12_381.G2.ProjectivePoint.fromHex(QUICKNET_PUBLIC_KEY_HEX);
-  const qId = roundToG1IdentityPoint(round);
-  const sigPoint = bls12_381.G1.ProjectivePoint.fromHex(hexToBytes(signatureHex.trim()));
-
-  // Verify threshold BLS signature: e(sig, G2) == e(H(round), PK)
-  const lhs = bls12_381.pairing(sigPoint, bls12_381.G2.ProjectivePoint.BASE);
-  const rhs = bls12_381.pairing(qId, pk);
-  if (!bls12_381.fields.Fp12.eql(lhs, rhs)) {
-    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Invalid BLS signature for round');
+  let sigPoint;
+  let U;
+  try {
+    sigPoint = bls12_381.G1.ProjectivePoint.fromHex(hexToBytes(signatureHex.trim()));
+    U = bls12_381.G2.ProjectivePoint.fromHex(uBytes);
+    U.assertValidity();
+  } catch {
+    throw new CapsuleUnlockError('CORRUPT_CIPHERTEXT', 'Malformed BLS12-381 curve point');
   }
 
-  const U = bls12_381.G2.ProjectivePoint.fromHex(uBytes);
   const gid = bls12_381.pairing(sigPoint, U);
   const gidBytes = bls12_381.fields.Fp12.toBytes(gid);
 
@@ -283,7 +323,8 @@ async function derivePasscodeAesKey(
 
 async function aesGcmEncrypt(
   rawKey32: Uint8Array | CryptoKey,
-  plaintext: Uint8Array
+  plaintext: Uint8Array,
+  aad?: Uint8Array
 ): Promise<{ ciphertextB64: string; ivB64: string }> {
   const subtle = requireSubtle();
   const iv = csprngBytes(12);
@@ -291,7 +332,10 @@ async function aesGcmEncrypt(
     rawKey32 instanceof Uint8Array
       ? await subtle.importKey('raw', toArrayBuffer(rawKey32), { name: 'AES-GCM' }, false, ['encrypt'])
       : rawKey32;
-  const ctBuf = await subtle.encrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, cryptoKey, toArrayBuffer(plaintext));
+  const alg: AesGcmParams = aad
+    ? { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(aad) }
+    : { name: 'AES-GCM', iv: toArrayBuffer(iv) };
+  const ctBuf = await subtle.encrypt(alg, cryptoKey, toArrayBuffer(plaintext));
   return {
     ciphertextB64: bytesToBase64(new Uint8Array(ctBuf)),
     ivB64: bytesToBase64(iv),
@@ -301,7 +345,8 @@ async function aesGcmEncrypt(
 async function aesGcmDecrypt(
   rawKey32: Uint8Array | CryptoKey,
   ciphertextB64: string,
-  ivB64: string
+  ivB64: string,
+  aad?: Uint8Array
 ): Promise<Uint8Array> {
   const subtle = requireSubtle();
   const ct = base64ToBytes(ciphertextB64);
@@ -310,13 +355,17 @@ async function aesGcmDecrypt(
     rawKey32 instanceof Uint8Array
       ? await subtle.importKey('raw', toArrayBuffer(rawKey32), { name: 'AES-GCM' }, false, ['decrypt'])
       : rawKey32;
-  const ptBuf = await subtle.decrypt({ name: 'AES-GCM', iv: toArrayBuffer(iv) }, cryptoKey, toArrayBuffer(ct));
+  const alg: AesGcmParams = aad
+    ? { name: 'AES-GCM', iv: toArrayBuffer(iv), additionalData: toArrayBuffer(aad) }
+    : { name: 'AES-GCM', iv: toArrayBuffer(iv) };
+  const ptBuf = await subtle.decrypt(alg, cryptoKey, toArrayBuffer(ct));
   return new Uint8Array(ptBuf);
 }
 
 /**
- * Seals a Time Capsule using V3.0 Dual-Envelope cryptography:
+ * Seals a Time Capsule using V3.9 Dual-Envelope cryptography:
  * - Zero plaintext stored (`message: ""`)
+ * - AES-256-GCM with metadata AAD binding (`unlockDate|lockMode|timelockRound`, `cryptoVersion: 2`)
  * - Offline BLS12-381 Timelock wrap for `unlockDate 00:00` local time (zero passcode needed on unlock day!)
  * - Optional PBKDF2 (210k SHA-256) + AES-256-GCM wrap when `lockMode === 'passcode'`
  */
@@ -333,6 +382,7 @@ export async function sealCapsuleDualEnvelope(params: {
   const timelockRound = quicknetRoundAt(
     Number.isFinite(unlockTargetMs) ? unlockTargetMs : Date.now() + 86_400_000
   );
+  const payloadAad = buildCapsuleAad(params.unlockDate, params.lockMode, timelockRound);
 
   const cek = csprngBytes(32);
   try {
@@ -343,7 +393,11 @@ export async function sealCapsuleDualEnvelope(params: {
         promises: cleanPromises && cleanPromises.length > 0 ? cleanPromises : undefined,
       })
     );
-    const { ciphertextB64: encryptedPayload, ivB64: payloadIv } = await aesGcmEncrypt(cek, encodedBody);
+    const { ciphertextB64: encryptedPayload, ivB64: payloadIv } = await aesGcmEncrypt(
+      cek,
+      encodedBody,
+      payloadAad
+    );
     const timelockWrappedKey = wrapCekForQuicknetRound(cek, timelockRound);
 
     let passcodeWrappedKey: string | undefined;
@@ -373,6 +427,7 @@ export async function sealCapsuleDualEnvelope(params: {
       passcodeWrappedKey,
       passcodeWrapIv,
       pbkdf2Iterations,
+      cryptoVersion: 2,
       passcodeSalt,
     };
   } finally {
@@ -444,9 +499,14 @@ async function fetchQuicknetSignature(round: number): Promise<string> {
 
       if (!res.ok) continue;
       const json = (await res.json()) as QuicknetBeaconJson;
-      if (json.round === round && typeof json.signature === 'string' && isValidQuicknetSignatureHex(json.signature)) {
-        return json.signature;
+      if (
+        json.round === round &&
+        typeof json.signature === 'string' &&
+        verifyQuicknetRoundSignature(round, json.signature)
+      ) {
+        return json.signature.trim();
       }
+      // Corrupted or tampered signature on this mirror — seamlessly fail over to next mirror!
     } catch (err) {
       if (err instanceof CapsuleUnlockError) throw err;
       // Network timeout or offline on this mirror — try next mirror
@@ -488,8 +548,12 @@ export async function unsealCapsuleViaTimelock(
     capsule.timelockRound,
     signatureHex
   );
+  const aad =
+    capsule.cryptoVersion === 2
+      ? buildCapsuleAad(capsule.unlockDate, capsule.lockMode, capsule.timelockRound)
+      : undefined;
   try {
-    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv);
+    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv, aad);
     return decodeDecryptedBody(plainBytes);
   } catch (err) {
     if (err instanceof CapsuleUnlockError) throw err;
@@ -551,8 +615,13 @@ export async function unsealCapsuleViaPasscode(
     throw new CapsuleUnlockError('WRONG_PASSCODE', 'Incorrect passcode');
   }
 
+  const aad =
+    capsule.cryptoVersion === 2 && capsule.timelockRound
+      ? buildCapsuleAad(capsule.unlockDate, capsule.lockMode, capsule.timelockRound)
+      : undefined;
+
   try {
-    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv);
+    const plainBytes = await aesGcmDecrypt(cek, capsule.encryptedPayload, capsule.payloadIv, aad);
     return decodeDecryptedBody(plainBytes);
   } catch (err) {
     if (err instanceof CapsuleUnlockError) throw err;

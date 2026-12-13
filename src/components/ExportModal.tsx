@@ -904,7 +904,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {videoResult ? (
                 <div className="video-preview-wrap">
                   <span className="video-format-badge" id="reels-format-badge">
-                    {videoResult.extension.toUpperCase()} · {videoResult.engine === 'webcodecs-mp4' ? 'H.264 Reels Ready' : 'WebM'}
+                    {videoResult.extension.toUpperCase()} ·{' '}
+                    {videoResult.engine === 'webcodecs-mp4'
+                      ? 'H.264 Reels Ready'
+                      : videoResult.extension === 'mp4'
+                      ? 'Reels Ready'
+                      : 'WebM'}
                   </span>
                   <video
                     id="reels-preview-video"

@@ -92,7 +92,8 @@ export function arrangeBoardImages(
   );
 
   const padX = ratioId === 'phone' ? 26 : ratioId === 'poster' ? 34 : 44;
-  const padBottom = ratioId === 'phone' ? 36 : 42;
+  // Keep bottom-right editorial MINE signature comfortably unobstructed across all ratios
+  const padBottom = ratioId === 'phone' ? 54 : 52;
   let padTop = ratioId === 'phone' ? (showClock ? 226 : 44) : 44;
   if (hasTopTextNote) {
     padTop = Math.max(padTop, ratioId === 'phone' ? (showClock ? 290 : 120) : 122);
@@ -104,13 +105,16 @@ export function arrangeBoardImages(
   const cols = chooseColumnCount(ordered.length, ratioId);
   const rows = Math.ceil(ordered.length / cols);
 
-  const gapX = mode === 'grid' ? (ratioId === 'phone' ? 14 : 18) : ratioId === 'phone' ? 16 : 22;
-  const gapY = mode === 'polaroid' ? (ratioId === 'phone' ? 22 : 26) : ratioId === 'phone' ? 16 : 20;
+  const gapX = mode === 'grid' ? (ratioId === 'phone' ? 14 : 18) : ratioId === 'phone' ? 14 : 20;
+  const gapY = mode === 'polaroid' ? (ratioId === 'phone' ? 14 : 20) : ratioId === 'phone' ? 14 : 18;
 
-  // Polaroid footer adds ~42px visual height inside BoardCanvas
+  // Polaroid footer adds ~40px visual height inside BoardCanvas
   const polaroidExtraH = mode === 'polaroid' ? 40 : 0;
 
-  const cellH = Math.max(84, (usableH - gapY * Math.max(0, rows - 1)) / rows);
+  const rawCellH = (usableH - gapY * Math.max(0, rows - 1)) / Math.max(1, rows);
+  const cellH = Math.max(polaroidExtraH + 56, rawCellH);
+  const effectiveRowStep =
+    rows > 1 ? Math.min(cellH + gapY, Math.max(48, (usableH - cellH) / (rows - 1))) : cellH;
   const updates = new Map<string, Partial<BoardItem>>();
   let zCursor = items.reduce((m, it) => Math.max(m, it.zIndex), 0);
 
@@ -131,7 +135,7 @@ export function arrangeBoardImages(
 
     const totalRowW = rowCols * cellW + Math.max(0, rowCols - 1) * gapX;
     const rowStartX = padX + (usableW - totalRowW) / 2;
-    const rowTopY = padTop + row * (cellH + gapY);
+    const rowTopY = padTop + row * effectiveRowStep;
 
     rowItems.forEach((it, colIdx) => {
       const globalIdx = startIdx + colIdx;
@@ -139,7 +143,7 @@ export function arrangeBoardImages(
       const safeAspect = Math.max(0.55, Math.min(1.85, naturalAspect));
 
       const availW = mode === 'grid' ? cellW : cellW * 0.96;
-      const availH = Math.max(68, (mode === 'grid' ? cellH : cellH * 0.95) - polaroidExtraH);
+      const availH = Math.max(54, (mode === 'grid' ? cellH : cellH * 0.95) - polaroidExtraH);
 
       let w = availW;
       let h = w / safeAspect;
@@ -149,8 +153,8 @@ export function arrangeBoardImages(
       }
 
       // Enforce sensible minimum card dimensions while never exceeding cell
-      w = Math.round(Math.max(72, Math.min(availW, w)));
-      h = Math.round(Math.max(68, Math.min(availH, h)));
+      w = Math.round(Math.max(58, Math.min(availW, w)));
+      h = Math.round(Math.max(54, Math.min(availH, h)));
 
       const cellLeft = rowStartX + colIdx * (cellW + gapX);
       let x = Math.round(cellLeft + (cellW - w) / 2);
@@ -162,9 +166,9 @@ export function arrangeBoardImages(
         y = Math.round(y + staggerY);
       }
 
-      // Strict board bounds clamp (especially bottom & top clock safe zone!)
+      // Strict board bounds clamp (especially bottom MINE signature & top 09:41 clock safe zone!)
       x = Math.max(14, Math.min(boardWidth - w - 14, x));
-      y = Math.max(padTop - 4, Math.min(boardHeight - (h + polaroidExtraH) - 14, y));
+      y = Math.max(padTop, Math.min(boardHeight - (h + polaroidExtraH) - padBottom + 10, y));
 
       const isSelf = Boolean(it.isSelfPortrait);
       let rotation = 0;
@@ -208,10 +212,25 @@ export function arrangeBoardImages(
   });
 }
 
+function overlapArea(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number
+): number {
+  const ox = Math.max(0, Math.min(ax + aw, bx + bw) - Math.max(ax, bx));
+  const oy = Math.max(0, Math.min(ay + ah, by + bh) - Math.max(ay, by));
+  return ox * oy;
+}
+
 /**
  * Places a newly uploaded batch of photos cleanly so multi-photo selection NEVER stacks
  * in a messy diagonal heap. When added to an empty board (2+ photos), lays them out as an
- * instant aesthetic grid; when appended to an existing board, lays the batch in clean tiles.
+ * instant aesthetic grid; when appended to an existing board, seeks lowest-overlap free zones.
  */
 export function placeUploadedBatch(
   existingItems: BoardItem[],
@@ -238,17 +257,60 @@ export function placeUploadedBatch(
     );
   }
 
-  // Board already has user-arranged items: arrange ONLY the newly added batch neatly
-  // without touching existing photos!
-  const arrangedNew = arrangeBoardImages(
-    newItems,
-    boardWidth,
-    boardHeight,
-    ratioId,
-    'scrapbook',
-    { showClockSafeZone }
-  );
-  const maxZ = existingItems.reduce((m, i) => Math.max(m, i.zIndex), 0);
-  const bumpedNew = arrangedNew.map((it, idx) => ({ ...it, zIndex: maxZ + idx + 1 }));
-  return [...existingItems, ...bumpedNew];
+  // Board already has user-arranged photos: find the lowest-overlap candidate slots for each new photo
+  const padTop = ratioId === 'phone' ? (showClockSafeZone ? 226 : 44) : 44;
+  const padBottom = ratioId === 'phone' ? 54 : 52;
+  const padX = 24;
+  const occupied = existingItems.map((it) => ({
+    x: it.x,
+    y: it.y,
+    w: it.width,
+    h: it.height + (it.borderStyle === 'polaroid' ? 40 : 0),
+  }));
+
+  let maxZ = existingItems.reduce((m, i) => Math.max(m, i.zIndex), 0);
+  const placedNew: BoardItem[] = newItems.map((it, idx) => {
+    const w = Math.min(it.width, Math.round(boardWidth * (ratioId === 'phone' ? 0.38 : 0.24)));
+    const aspect = it.width / Math.max(1, it.height);
+    const h = Math.max(72, Math.min(280, Math.round(w / Math.max(0.55, Math.min(1.85, aspect)))));
+
+    const maxX = Math.max(padX, boardWidth - w - padX);
+    const maxY = Math.max(padTop, boardHeight - h - padBottom);
+    const stepsX = 5;
+    const stepsY = 4;
+
+    let bestX = padX;
+    let bestY = padTop;
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    for (let gy = 0; gy <= stepsY; gy++) {
+      for (let gx = 0; gx <= stepsX; gx++) {
+        const cx = Math.round(padX + ((maxX - padX) * gx) / stepsX);
+        const cy = Math.round(padTop + ((maxY - padTop) * gy) / stepsY);
+        let score = 0;
+        for (const box of occupied) {
+          score += overlapArea(cx, cy, w, h, box.x, box.y, box.w, box.h);
+        }
+        if (score < bestScore) {
+          bestScore = score;
+          bestX = cx;
+          bestY = cy;
+        }
+      }
+    }
+
+    occupied.push({ x: bestX, y: bestY, w, h });
+    maxZ += 1;
+    return {
+      ...it,
+      x: bestX,
+      y: bestY,
+      width: w,
+      height: h,
+      rotation: SCRAPBOOK_ANGLES[idx % SCRAPBOOK_ANGLES.length],
+      zIndex: maxZ,
+    };
+  });
+
+  return [...existingItems, ...placedNew];
 }

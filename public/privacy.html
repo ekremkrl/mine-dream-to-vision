@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — MINE — Dream to Vision</title>
+    <meta
+      name="description"
+      content="Privacy Policy for MINE — Dream to Vision web studio, PWA, and Chrome Extension. 100% on-device storage, zero tracking cookies, EU cookieless analytics."
+    />
+    <link rel="canonical" href="https://visionbymine.com/privacy.html" />
+    <style>
+      :root {
+        --bg: #faf9f6;
+        --card: #ffffff;
+        --ink: #18181b;
+        --muted: #64615b;
+        --border: rgba(24, 24, 27, 0.1);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 36px 18px 72px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 780px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 36px 32px;
+      }
+      .top-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 22px;
+        letter-spacing: 0.12em;
+        color: var(--ink);
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .nav-links {
+        display: flex;
+        gap: 14px;
+        font-size: 13.5px;
+      }
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .nav-links a:hover { color: var(--ink); text-decoration: underline; }
+      h1 {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 32px;
+        font-weight: 400;
+        margin: 0 0 6px;
+      }
+      .meta {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 24px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 26px 0 8px;
+      }
+      p, li {
+        font-size: 14.5px;
+        color: #2b2926;
+      }
+      ul { padding-left: 20px; }
+      li { margin-bottom: 8px; }
+      .controller-box {
+        background: #f5f2eb;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin: 18px 0 24px;
+        font-size: 14px;
+      }
+      hr {
+        border: 0;
+        border-top: 1px solid var(--border);
+        margin: 36px 0;
+      }
+      a { color: var(--ink); }
+      @media (max-width: 600px) {
+        main { padding: 24px 18px; }
+        h1 { font-size: 26px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav class="top-nav" aria-label="Legal navigation">
+        <a class="brand" href="https://visionbymine.com/">MINE</a>
+        <div class="nav-links">
+          <a href="#tr">Türkçe</a>
+          <a href="https://visionbymine.com/terms.html">Terms of Use</a>
+          <a href="https://visionbymine.com/">Open Studio →</a>
+        </div>
+      </nav>
+
+      <h1>Privacy Policy</h1>
+      <p class="meta">Effective &amp; Last Updated: December 13, 2026 · Applies to visionbymine.com, PWA, and the MINE Chrome Extension</p>
+
+      <div class="controller-box">
+        <strong>Data Controller / Operator:</strong> MINE — Dream to Vision (Independent Studio, Ekrem K.)<br />
+        <strong>Websites:</strong> <a href="https://visionbymine.com/">https://visionbymine.com/</a> &amp; <a href="https://minedreamtovision.com/">https://minedreamtovision.com/</a><br />
+        <strong>Privacy, Support &amp; DMCA Contact:</strong> <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a> · In-app form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
+      </div>
+
+      <h2>1. 100% On-Device Architecture &amp; Zero User Accounts</h2>
+      <p>
+        MINE — Dream to Vision requires no account, sign-in, password, advertising SDK, or tracking cookies.
+        Your vision boards, uploaded photos, cutouts, polaroid captions, monthly action plans, optional birth
+        details for Astrology, voice affirmations, and ritual streaks remain strictly inside your own browser’s
+        local storage (IndexedDB / localStorage) on your device. We never operate a backend database storing your personal boards.
+      </p>
+
+      <h2>2. Time Capsule Cryptography</h2>
+      <p>
+        Time Capsule letters are encrypted locally on your device using AES-256-GCM before being saved. The encryption
+        key is wrapped to a public League of Entropy (drand Quicknet) BLS12-381 timelock round (and optionally a
+        PBKDF2-wrapped passcode key). Zero plaintext letter text is stored in IndexedDB or exported <code>.mine.json</code> files while sealed.
+      </p>
+
+      <h2>3. Transparent Third-Party Network Requests</h2>
+      <p>Your browser only contacts the following public endpoints when you actively use the corresponding feature:</p>
+      <ul>
+        <li><strong>Google Fonts (fonts.googleapis.com, fonts.gstatic.com):</strong> Loads editorial typography.</li>
+        <li><strong>Pexels CDN (images.pexels.com):</strong> Loads curated public gallery and template images you select.</li>
+        <li><strong>Public Pinterest Bridge (widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong> Contacted only when you explicitly paste a public Pinterest Pin/Board URL or use a live Pinterest example board. Private/non-Pinterest custom URLs are never forwarded to third-party proxies.</li>
+        <li><strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh):</strong> Queried only on unlock day to fetch the public beacon signature so your device can decrypt your sealed capsule locally. Your letter is never transmitted.</li>
+        <li><strong>Hugging Face (huggingface.co, *.hf.co):</strong> Contacted only if you explicitly invoke optional On-Device AI Portrait Cutout to download the open-source Apache-2.0 <code>Xenova/modnet</code> model into your browser cache. Your photos never leave your device.</li>
+        <li><strong>Web3Forms (api.web3forms.com):</strong> Contacted only if you voluntarily submit the optional Feedback form. Only the message you type (and optional contact handle if you enter one) is transmitted; boards and photos are never attached.</li>
+        <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Cookieless, anonymous aggregate product metrics hosted in Frankfurt, Germany (EU). Sent with <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code>, and <code>$ip: null</code> (no cookies, no IP storage, no cross-site tracking, and zero personal content such as photos, text notes, birth dates, or letters).</li>
+      </ul>
+
+      <h2>4. MINE Chrome Extension Privacy Disclosure</h2>
+      <p>
+        If you install the optional <strong>MINE — Save for Pinterest Vision Boards</strong> Chrome Extension:
+      </p>
+      <ul>
+        <li>The extension activates exclusively on Pinterest domains and <code>https://visionbymine.com/*</code>.</li>
+        <li>It only reads an image URL and caption when you explicitly click the <strong>“+ Add to MINE”</strong> button on a Pin.</li>
+        <li>Fetched pin images are compressed locally on your device, temporarily queued in <code>chrome.storage.local</code> (capped to 7 MB), delivered directly to your open <code>visionbymine.com</code> tab, and immediately cleared upon acknowledgment.</li>
+        <li>The extension never collects browsing history, credentials, cookies, or data from any other website, and transmits zero data to third-party servers.</li>
+      </ul>
+
+      <h2>5. Camera, Microphone, Children’s Privacy &amp; Your Rights (GDPR / KVKK)</h2>
+      <p>
+        Camera access is requested only when you take a portrait inside “Add Yourself”, and microphone access only when you record an optional 30-second local voice affirmation. Hardware streams stop immediately upon completion or modal close.
+      </p>
+      <p>
+        MINE is intended for users aged 13 and older (or 16 and older in the EEA where required by local law). Because we do not collect or hold personal accounts on remote servers, you maintain direct control to export (<code>.mine.json</code>) or permanently delete all local data at any time via <em>My Boards</em> or browser site settings. For any GDPR, KVKK, or privacy request, email <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>.
+      </p>
+
+      <hr id="tr" />
+
+      <h1>Gizlilik Politikası (TR)</h1>
+      <p class="meta">Yürürlük ve Son Güncelleme: 13 Aralık 2026 · visionbymine.com, PWA ve MINE Chrome Eklentisi için geçerlidir</p>
+
+      <p>
+        <strong>Veri Sorumlusu:</strong> MINE — Dream to Vision (Bağımsız Stüdyo, Ekrem K.) · İletişim &amp; KVKK başvuruları:
+        <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>
+      </p>
+      <p>
+        MINE herhangi bir üyelik, hesap, reklam ağı veya takip çerezi kullanmaz. Panoların, yüklediğin fotoğraflar,
+        aylık planların, doğum haritası bilgilerin, sesli olumlamaların ve Zaman Kapsülü mektupların yalnızca kendi
+        cihazındaki tarayıcı depolamasında (IndexedDB) saklanır. Mühürlü Zaman Kapsülü mektupları AES-256-GCM + drand Quicknet
+        BLS12-381 zaman kilidi ile yerel olarak şifrelenir; düz metin tutulmaz.
+      </p>
+      <p>
+        <strong>Çerezsiz Analitik (PostHog Cloud EU — Frankfurt/AB):</strong> Yalnızca anonim özellik kullanım sayıları
+        (<code>$process_person_profile: false</code>, <code>$ip: null</code>, çerezsiz <code>credentials: 'omit'</code>) ölçülür.
+        Fotoğrafların, notların, doğum tarihin veya mektupların asla gönderilmez.
+      </p>
+      <p>
+        <strong>Chrome Eklentisi:</strong> Yalnızca Pinterest ve <code>visionbymine.com</code> üzerinde çalışır; sen açıkça
+        “+ MINE’a Ekle” butonuna bastığında seçtiğin pin görselini yerel <code>chrome.storage.local</code> kuyruğuyla
+        panona aktarır ve teslim sonrası siler. Tarama geçmişi veya başka sitelerden veri toplamaz.
+      </p>
+      <p>
+        <strong>KVKK / Veri Silme &amp; iOS Uyarısı:</strong> Tüm verilerini dilediğin an <em>Panolarım</em> menüsünden veya
+        tarayıcı site verilerinden kalıcı olarak silebilirsin. Ana Ekrana eklenmemiş iOS Safari sitelerinde 7 gün
+        hareketsizlikte yerel depolama silinebileceğinden önemli panoların için <code>.mine.json</code> yedeği indirmeni öneririz.
+      </p>
+    </main>
+  </body>
+</html>

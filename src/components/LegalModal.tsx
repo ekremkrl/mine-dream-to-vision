@@ -80,14 +80,21 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           {tab === 'privacy' ? (
             <article className="legal-doc" id="legal-doc-privacy">
               <p className="legal-updated">
-                {isTr ? 'Son Güncelleme: Aralık 2026' : 'Last Updated: December 2026'}
+                {isTr
+                  ? 'Son Güncelleme: Aralık 2026 · Veri Sorumlusu: MINE — Dream to Vision · İletişim: '
+                  : 'Last Updated: December 2026 · Data Controller: MINE — Dream to Vision · Contact: '}
+                <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>
+                {' · '}
+                <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+                  {isTr ? 'Kalıcı Sayfa (/privacy.html)' : 'Static Page (/privacy.html)'}
+                </a>
               </p>
 
               <h3>{isTr ? '1. Sıfır Sunucu, %100 Cihaz İçi Mimari' : '1. Zero-Server, 100% On-Device Architecture'}</h3>
               <p>
                 {isTr
-                  ? 'MINE — Dream to Vision herhangi bir üyelik, kullanıcı hesabı, reklam ağı veya takip çerezi kullanmaz. Panoların, yüklediğin fotoğraflar, kesimlerin, aylık planların, doğum haritası bilgilerin ve ritüel serin yalnızca kendi tarayıcının yerel depolama alanında (IndexedDB) saklanır.'
-                  : 'MINE — Dream to Vision requires no account, login, ad network, or tracking cookies. Your boards, uploaded photos, cutouts, monthly action plans, birth details, and ritual streaks stay strictly inside your browser’s local storage (IndexedDB).'}
+                  ? 'MINE — Dream to Vision (visionbymine.com) herhangi bir üyelik, kullanıcı hesabı, reklam ağı veya takip çerezi kullanmaz. Panoların, yüklediğin fotoğraflar, kesimlerin, aylık planların, doğum haritası bilgilerin ve ritüel serin yalnızca kendi tarayıcının yerel depolama alanında (IndexedDB) saklanır.'
+                  : 'MINE — Dream to Vision (visionbymine.com) requires no account, login, ad network, or tracking cookies. Your boards, uploaded photos, cutouts, monthly action plans, birth details, and ritual streaks stay strictly inside your browser’s local storage (IndexedDB).'}
               </p>
 
               <h3>{isTr ? '2. Zaman Kapsülü Kriptografisi' : '2. Time Capsule Cryptography'}</h3>
@@ -105,7 +112,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </p>
               <ul>
                 <li>
-                  <strong>Google Fonts (fonts.googleapis.com):</strong>{' '}
+                  <strong>Google Fonts (fonts.googleapis.com, fonts.gstatic.com):</strong>{' '}
                   {isTr ? 'Editoryal yazı tiplerinin yüklenmesi.' : 'Loading editorial typography.'}
                 </li>
                 <li>
@@ -117,17 +124,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 <li>
                   <strong>Pinterest / Görsel Köprüsü (widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong>{' '}
                   {isTr
-                    ? 'Yalnızca kendi isteğinle bir Pinterest linki yapıştırdığında kamusal pin görselini cihazına çekmek için kullanılır; panona eklenen görsel cihazında çevrimdışı kopyalanır.'
-                    : 'Contacted only when you explicitly paste a public Pinterest URL; once added, the image is saved offline inside your local board.'}
+                    ? 'Yalnızca kendi isteğinle bir Pinterest linki yapıştırdığında kamusal pin görselini cihazına çekmek için kullanılır; panona eklenen görsel cihazında çevrimdışı kopyalanır. Özel/Pinterest dışı harici görsel URL’leri üçüncü parti proxy’den geçirilmez.'
+                    : 'Contacted only when you explicitly paste a public Pinterest URL; once added, the image is saved offline inside your local board. Non-Pinterest external URLs are never routed through third-party proxies.'}
                 </li>
                 <li>
-                  <strong>League of Entropy (drand.cloudflare.com, api.drand.sh):</strong>{' '}
+                  <strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh):</strong>{' '}
                   {isTr
-                    ? 'Yalnızca açılış günü geldiğinde zaman kilitli mektubunu şifresiz açmak için herkese açık zaman turu imzasını okur (mektubun hiçbir zaman gönderilmez).'
-                    : 'Queried only on unlock day to fetch the public round signature that decrypts your timelocked letter locally (your letter never leaves your device).'}
+                    ? 'Yalnızca açılış günü geldiğinde zaman kilitli mektubunu şifresiz açmak için herkese açık zaman turu imzasını okur ve kriptografik olarak doğrular (mektubun hiçbir zaman gönderilmez).'
+                    : 'Queried only on unlock day to fetch and cryptographically verify the public round signature that decrypts your timelocked letter locally (your letter never leaves your device).'}
                 </li>
                 <li>
-                  <strong>Hugging Face (huggingface.co, *.hf.co):</strong>{' '}
+                  <strong>Hugging Face (huggingface.co, *.huggingface.co, *.hf.co):</strong>{' '}
                   {isTr
                     ? 'Yalnızca kendi isteğinle “AI Dekupe” özelliğini çalıştırdığında açık kaynaklı (Apache-2.0) Xenova/modnet yapay zekâ modelini bir kez tarayıcı önbelleğine indirmek için bağlanır. Fotoğrafların hiçbir sunucuya yüklenmez, ayrıştırma tamamen cihazında yapılır.'
                     : 'Contacted only if you explicitly trigger “AI Cutout” to download the open-source (Apache-2.0) Xenova/modnet segmentation weights once into your browser cache. Your photos are never uploaded; all inference runs strictly on-device.'}
@@ -139,43 +146,57 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     : 'Contacted only when you explicitly submit the optional “Share an Idea or Feedback” form to deliver your message to the product maker. Your boards, goals, and photos are never included.'}
                 </li>
                 <li>
-                  <strong>PostHog Cloud EU (eu.i.posthog.com — {isTr ? 'Opsiyonel Çerezsiz Analitik' : 'Optional Cookieless Analytics'}):</strong>{' '}
+                  <strong>PostHog Cloud EU (eu.i.posthog.com — {isTr ? 'Çerezsiz, IP Gizli Anonim Ölçüm' : 'Cookieless, Zero-IP Anonymous Analytics'}):</strong>{' '}
                   {isTr
-                    ? 'Etkinleştirildiğinde yalnızca anonim, çerezsiz ve IP saklamayan buton/özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) AB/Frankfurt sunucularında toplar. Fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
-                    : 'When enabled, records strictly anonymous, cookieless, non-IP feature usage counts (e.g. board started, export count) hosted in EU/Frankfurt. Your photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
+                    ? 'Yalnızca çerezsiz, oturum bazlı rastgele kimlikli ve IP adresi atılan ($ip: null) anonim özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) AB/Frankfurt sunucularında toplar. Fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
+                    : 'Records strictly anonymous, cookieless, ephemeral-session feature usage counts with server-side IP stripping ($ip: null) hosted in EU/Frankfurt. Your photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
                 </li>
               </ul>
 
-              <h3>{isTr ? '4. Kamera, Mikrofon, Yerel Sayaçlar ve Veri Silme' : '4. Camera, Microphone, Local Counters & Data Deletion'}</h3>
+              <h3>{isTr ? '4. Chrome Eklentisi Gizliliği' : '4. Chrome Extension Privacy'}</h3>
               <p>
                 {isTr
-                  ? 'Kamera erişimi yalnızca “Kendini Ekle” adımında fotoğraf çekmek istediğinde, mikrofon erişimi ise yalnızca Günlük Ritüel veya Mind Movie içinde 30 saniyelik kişisel sesli olumlama kaydetmek istediğinde istenir. Donanım akışları çekim/kayıt bittiğinde veya pencere kapandığında derhal sonlandırılır; ses kayıtların yalnızca cihazındaki IndexedDB’de saklanır, hiçbir sunucuya gönderilmez ve tek tıkla silinebilir.'
-                  : 'Camera permission is requested solely when capturing a portrait in “Add Yourself”, and microphone permission is requested solely when you record an optional 30-second personal voice affirmation in Daily Ritual or Mind Movie. Hardware tracks stop immediately upon completion or modal close; voice recordings stay strictly inside local IndexedDB, are never uploaded, and can be deleted in one click.'}
+                  ? 'Resmi “MINE — Save for Pinterest Vision Boards” Chrome eklentisi yalnızca Pinterest üzerinde “MINE’a Ekle” butonuna açıkça tıkladığın görseli işler; görseli tarayıcı içinde sıkıştırıp geçici olarak chrome.storage.local kuyruğuna alır ve visionbymine.com sekmesine aktarıldığı anda kuyruktan siler. Göz atma geçmişi, çerez, Pinterest oturum bilgisi veya analitik toplamaz.'
+                  : 'The official “MINE — Save for Pinterest Vision Boards” Chrome extension only processes an image when you explicitly click “Add to MINE” on Pinterest; it compresses the image locally, holds it briefly in chrome.storage.local, and deletes it immediately once handed off to visionbymine.com. It collects zero browsing history, cookies, Pinterest credentials, or analytics.'}
+              </p>
+
+              <h3>{isTr ? '5. Kamera, Mikrofon, KVKK/GDPR Hakları ve Veri Silme' : '5. Camera, Microphone, GDPR/KVKK Rights & Deletion'}</h3>
+              <p>
+                {isTr
+                  ? 'Kamera erişimi yalnızca “Kendini Ekle” adımında, mikrofon erişimi ise yalnızca Günlük Ritüel veya Mind Movie içinde 30 saniyelik sesli olumlama kaydetmek istediğinde istenir. Donanım akışları işlem bittiğinde derhal sonlandırılır; ses kayıtların yalnızca cihazındaki IndexedDB’de tutulur ve tek tıkla silinebilir.'
+                  : 'Camera permission is requested solely in “Add Yourself”, and microphone permission solely when recording an optional 30-second voice affirmation in Daily Ritual or Mind Movie. Hardware tracks stop immediately upon completion; voice recordings remain strictly inside local IndexedDB and can be deleted in one click.'}
               </p>
               <p>
                 {isTr
-                  ? 'Uygulama çerezsiz ve kişisel verisiz (PII içermeyen) temel kullanım sayaçlarını (mine_funnel_v1) yalnızca yerel depolamada tutar; isteğe bağlı çerezsiz toplu ölçüm (Plausible) etkinleştirildiğinde bile hiçbir fotoğraf, hedef metni, konum veya kişisel kimlik bilgisi aktarılmaz. Tüm verilerini istediğin an Panolarım menüsünden veya tarayıcı site verilerini temizleyerek kalıcı olarak silebilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
-                  : 'MINE stores lightweight, cookie-free, zero-PII local usage counters (mine_funnel_v1) in your browser; even when optional cookie-free aggregate telemetry (Plausible) is enabled, zero photos, goal text, birth details, or personal identifiers are ever transmitted. You may delete all data permanently at any time via My Boards or browser site settings. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — save a .mine.json backup for long-term archival.'}
+                  ? 'Uygulama temel yerel huni sayaçlarını (mine_funnel_v1) cihazında saklar. KVKK ve GDPR kapsamında tüm verilerin doğrudan kendi kontrolündedir; Panolarım menüsünden veya tarayıcı site verilerini temizleyerek tüm içeriğini anında silebilir, gizlilik soruların için support@minedreamtovision.com adresine yazabilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
+                  : 'MINE stores lightweight local counters (mine_funnel_v1) on your device. Under GDPR and KVKK, your data stays directly in your control: delete all content anytime via My Boards or browser site settings, or contact support@minedreamtovision.com for privacy inquiries. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — keep a .mine.json backup for archival.'}
               </p>
             </article>
           ) : (
             <article className="legal-doc" id="legal-doc-terms">
               <p className="legal-updated">
-                {isTr ? 'Son Güncelleme: Aralık 2026' : 'Last Updated: December 2026'}
+                {isTr
+                  ? 'Son Güncelleme: Aralık 2026 · İletişim: '
+                  : 'Last Updated: December 2026 · Contact: '}
+                <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>
+                {' · '}
+                <a href="./terms.html" target="_blank" rel="noopener noreferrer">
+                  {isTr ? 'Kalıcı Sayfa (/terms.html)' : 'Static Page (/terms.html)'}
+                </a>
               </p>
 
-              <h3>{isTr ? '1. Kullanım Kapsamı' : '1. Scope of Service'}</h3>
+              <h3>{isTr ? '1. Kullanım Kapsamı ve Yaş Sınırı' : '1. Scope of Service & Age Eligibility'}</h3>
               <p>
                 {isTr
-                  ? 'MINE — Dream to Vision; kişisel vizyon panosu tasarlama, aylık eylem planı oluşturma, görselleştirme videoları üretme ve geleceğe mektup mühürleme amacıyla “olduğu gibi” ücretsiz sunulan kişisel bir üretkenlik aracıdır.'
-                  : 'MINE — Dream to Vision is provided “as is” as a free personal creativity and planning studio for composing vision boards, monthly roadmaps, visual reels, and personal time capsule letters.'}
+                  ? 'MINE — Dream to Vision; kişisel vizyon panosu tasarlama, aylık eylem planı oluşturma, görselleştirme videoları üretme ve geleceğe mektup mühürleme amacıyla “olduğu gibi” (AS IS) ücretsiz sunulan kişisel bir üretkenlik stüdyosudur. Uygulama genel kullanıcılar için en az 13 yaş (Avrupa Ekonomik Alanı’nda 16 yaş veya veli onayı) gerektirir.'
+                  : 'MINE — Dream to Vision is provided “as is” as a free personal creativity studio for composing vision boards, monthly roadmaps, visual reels, and time capsule letters. You must be at least 13 years old (or 16 in the EEA, or have parental consent) to use the service.'}
               </p>
 
-              <h3>{isTr ? '2. Görseller, Pinterest Linkleri ve Telif Hakları' : '2. User Media, External Links & Copyright'}</h3>
+              <h3>{isTr ? '2. Görseller, Pinterest Linkleri ve Telif/DMCA' : '2. User Media, External Links & Copyright / DMCA'}</h3>
               <p>
                 {isTr
-                  ? 'Uygulamaya yüklediğin fotoğrafların ve dış bağlantılardan (ör. Pinterest veya harici URL) panona eklediğin görsellerin kullanım hakları ve sorumluluğu tamamen sana aittir. Üçüncü kişilere ait telifli görselleri yalnızca kişisel ilham panon için kullanmalı, ticari dağıtım yapmamalısın. MINE, Pinterest veya Pexels ile resmi olarak bağlantılı değildir.'
-                  : 'You retain full responsibility for any photos you upload or import via external URLs (including Pinterest). Third-party copyrighted imagery should only be used for personal inspiration boards and never redistributed commercially. MINE is an independent product not affiliated with Pinterest or Pexels.'}
+                  ? 'Uygulamaya yüklediğin fotoğrafların ve dış bağlantılardan (ör. Pinterest veya harici URL) panona eklediğin görsellerin kullanım hakları ve sorumluluğu tamamen sana aittir. Üçüncü kişilere ait telifli görselleri yalnızca kişisel ilham panon için kullanmalı, ticari dağıtım yapmamalısın. MINE, Pinterest veya Pexels ile resmi olarak bağlantılı değildir. Telif veya DMCA bildirimleri için support@minedreamtovision.com adresine ulaşabilirsin.'
+                  : 'You retain full responsibility for any photos you upload or import via external URLs (including Pinterest). Third-party copyrighted imagery should only be used for personal inspiration boards and never redistributed commercially. MINE is an independent product not affiliated with Pinterest or Pexels. Copyright or DMCA notices may be sent to support@minedreamtovision.com.'}
               </p>
 
               <h3>{isTr ? '3. Astroloji & Kişisel Yorumlar' : '3. Astrology & Personal Reflection Disclaimer'}</h3>
@@ -185,11 +206,11 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   : 'Planetary and lunar positions in the Astrology tab are computed using real astronomical ephemeris math; accompanying reflections are intended solely for personal mindfulness and goal motivation, not medical, legal, or financial advice.'}
               </p>
 
-              <h3>{isTr ? '4. Yedekleme Sorumluluğu' : '4. Local Backup Responsibility'}</h3>
+              <h3>{isTr ? '4. Yedekleme, Sorumluluk Sınırı ve Uygulanacak Hukuk' : '4. Backups, Limitation of Liability & Governing Law'}</h3>
               <p>
                 {isTr
-                  ? 'MINE sunucu tarafında veri tutmadığı için cihaz sıfırlama, tarayıcı önbelleği temizliği veya unutulan erken-kırma parolası durumlarında verini kurtaramaz. Önemli panoların ve mühürlü mektupların için düzenli .mine.json yedeği indirmen önerilir.'
-                  : 'Because MINE stores zero data on remote servers, we cannot recover boards after device resets, cleared browser storage, or lost early-break passcodes. We recommend keeping periodic .mine.json backups of important boards and capsules.'}
+                  ? 'MINE sunucu tarafında veri tutmadığı için cihaz sıfırlama, tarayıcı önbelleği temizliği, üçüncü parti servis kesintileri veya unutulan erken-kırma parolası kaynaklı veri kayıplarından sorumlu tutulamaz; düzenli .mine.json yedeği alman önerilir. Bu koşullar Türkiye Cumhuriyeti kanunlarına tabidir ve uyuşmazlıklarda İstanbul mahkemeleri yetkilidir (tüketicilerin ikamet ettikleri ülkedeki emredici yasal hakları saklıdır).'
+                  : 'Because MINE stores zero data on remote servers, we are not liable for data loss caused by device resets, cleared browser storage, third-party outages, or lost early-break passcodes; keep periodic .mine.json backups. These terms are governed by the laws of the Republic of Türkiye (Istanbul courts), without limiting mandatory consumer rights in your jurisdiction.'}
               </p>
             </article>
           )}

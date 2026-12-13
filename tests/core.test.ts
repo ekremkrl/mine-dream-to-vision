@@ -81,9 +81,10 @@ test('capsuleCrypto: sealCapsuleDualEnvelope stores zero plaintext & opens via p
   });
   assert.equal(historicalSealed.passcodeWrappedKey, undefined);
 
-  // Re-wrap a fresh strict capsule targeting exact historical round 1000 to verify live beacon parsing
+  // Re-wrap a fresh strict capsule targeting exact historical round 1000 to verify live beacon parsing (v3.0 envelope without AAD)
   const realRoundCapsule = {
     ...historicalSealed,
+    cryptoVersion: undefined,
     timelockRound: REAL_QUICKNET_ROUND,
     timelockWrappedKey: wrapCekForQuicknetRound(cek, REAL_QUICKNET_ROUND),
   };
@@ -798,7 +799,9 @@ test('v3.5.0 Viral & Launch Edition: shareLayout privacy/roundtrip, Voice Mantra
   assert.equal(materialized.length, 3);
   assert.match(materialized[0].src || '', /pexels-photo-1285625\.jpeg/);
   assert.equal(materialized[0].opacity, 0.85);
-  assert.match(materialized[1].src || '', /\/samples\/creative-studio\.jpg$/);
+  assert.match(materialized[1].src || '', /\/samples\/studio\.jpg$/);
+  const sampleRelPath = (materialized[1].src || '').replace(/^.*\/samples\//, 'public/samples/');
+  assert.ok(fs.existsSync(path.resolve(sampleRelPath)), `Materialized sample file must exist on disk: ${sampleRelPath}`);
   assert.equal(materialized[2].type, 'text');
   assert.equal(materialized[2].text, 'Calm & Bold');
 
@@ -812,7 +815,7 @@ test('v3.5.0 Viral & Launch Edition: shareLayout privacy/roundtrip, Voice Mantra
   // On-device AI Cutout CSP, self-hosted ORT WASM, Voice & Launch Kit structural guards
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   assert.match(html, /script-src\s+'self'\s+'wasm-unsafe-eval'/);
-  assert.match(html, /https:\/\/huggingface\.co\s+https:\/\/\*\.hf\.co/);
+  assert.match(html, /https:\/\/huggingface\.co\s+https:\/\/\*\.huggingface\.co\s+https:\/\/\*\.hf\.co/);
 
   const viteCfg = fs.readFileSync(path.resolve('vite.config.ts'), 'utf8');
   assert.match(viteCfg, /copyOnnxWasmAssets/);
@@ -1490,6 +1493,280 @@ test('v3.8.0 Pinterest Batch Collage, Goal Classifier, Living Astrology, Editori
 
   const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
   assert.match(legalSrc, /PostHog Cloud EU/);
+});
+
+test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, autoLayout, Astrology step safety, ICS steps, frozen golden crypto & CWS lock', async () => {
+  // 1. #layout= sample resolution: ALL category fallbacks AND legacy aliases resolve to REAL files on disk under public/samples/
+  const { materializeSharedLayoutItems } = await import('../src/utils/shareLayout.ts');
+  const legacyPayload = {
+    v: 1 as const,
+    t: 'Legacy Alias Test',
+    th: 'minimalist' as const,
+    rt: 'desktop' as const,
+    it: [
+      { k: 'sm' as const, x: 40, y: 40, w: 200, h: 200, z: 1, sm: 'coastal-villa.jpg', gc: 'love' as const },
+      { k: 'sm' as const, x: 260, y: 40, w: 200, h: 200, z: 2, sm: 'creative-studio.jpg', gc: 'career' as const },
+      { k: 'sm' as const, x: 480, y: 40, w: 200, h: 200, z: 3, sm: 'travel-amalfi.jpg', gc: 'travel' as const },
+      { k: 'sm' as const, x: 700, y: 40, w: 200, h: 200, z: 4, sm: 'wellness-sunrise.jpg', gc: 'wellness' as const },
+      { k: 'sm' as const, x: 920, y: 40, w: 200, h: 200, z: 5, sm: 'financial-freedom.jpg', gc: 'finance' as const },
+      { k: 'sl' as const, x: 40, y: 280, w: 200, h: 200, z: 6, gc: 'growth' as const },
+      { k: 'sl' as const, x: 260, y: 280, w: 200, h: 200, z: 7, gc: 'career' as const },
+      { k: 'sl' as const, x: 480, y: 280, w: 200, h: 200, z: 8, gc: 'finance' as const },
+      { k: 'sl' as const, x: 700, y: 280, w: 200, h: 200, z: 9, gc: 'wellness' as const },
+      { k: 'sl' as const, x: 920, y: 280, w: 200, h: 200, z: 10, gc: 'travel' as const },
+      { k: 'sl' as const, x: 40, y: 500, w: 200, h: 200, z: 11, gc: 'love' as const },
+    ],
+  };
+  const healed = materializeSharedLayoutItems(legacyPayload, 'tr', '/');
+  assert.equal(healed.length, 11);
+  for (const item of healed) {
+    assert.ok(item.src && item.src.startsWith('/samples/'), `Expected /samples/ path, got ${item.src}`);
+    const onDisk = path.resolve('public', item.src.replace(/^\//, ''));
+    assert.ok(fs.existsSync(onDisk), `Shared layout sample MUST exist on disk (no 404): ${onDisk}`);
+  }
+
+  // 2. Turkish Unicode goalClassifier: formerly dead Turkish words now match cleanly, false positives rejected, e-commerce noise returns null
+  const { classifyGoalCategory, inferGoalFromText, inferTargetMonth } = await import(
+    '../src/utils/goalClassifier.ts'
+  );
+  assert.equal(classifyGoalCategory('Yeni iş teklifi ve şirket kurma planı'), 'career');
+  assert.equal(classifyGoalCategory('Her sabah yürüyüş ve sağlıklı yaşam'), 'wellness');
+  assert.equal(classifyGoalCategory('Maaş zammı ve pasif özgürlük bütçesi'), 'finance');
+  assert.equal(classifyGoalCategory('İtalya uçuş ve yeni şehir keşfi'), 'travel');
+  assert.equal(classifyGoalCategory('Yeni bir dil öğren ve kitap oku'), 'growth');
+  assert.equal(inferTargetMonth('Şubat ayında yeni proje', 'career'), 2);
+  assert.equal(inferTargetMonth('Kış kampı hazırlığı', 'wellness'), 12);
+
+  // False-positive substring traps MUST NOT fire!
+  assert.notEqual(classifyGoalCategory('Paraşüt macerası'), 'finance', 'paraşüt must NOT trigger para/finance');
+  assert.notEqual(classifyGoalCategory('İşte böyle bir anı'), 'career', 'işte must NOT trigger iş/career');
+  assert.notEqual(inferTargetMonth('Yazı masası düzeni', 'career'), 7, 'yazı must NOT trigger yaz/July');
+
+  // E-commerce / non-goal Pinterest noise MUST return null (never pollute Monthly Plan)
+  assert.equal(inferGoalFromText('Golden Gate Bridge // SF, CA', 'en'), null);
+  assert.equal(inferGoalFromText("OOPSCOOL AW'23 SCULPTURE COLLECTION", 'en'), null);
+  assert.equal(inferGoalFromText('The Large Rainbow Tote Bag is a celebration of color', 'en'), null);
+
+  // 3. autoLayout: high-count 22-photo Polaroid keeps 09:41 clock safe & bottom signature clearance; non-empty append avoids stacking
+  const { arrangeBoardImages, placeUploadedBatch } = await import('../src/utils/autoLayout.ts');
+  const unitCorners: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+  const makeImg = (id: string, x = 40, y = 260, w = 220, h = 240) => ({
+    id,
+    type: 'image' as const,
+    x,
+    y,
+    width: w,
+    height: h,
+    rotation: 0,
+    zIndex: 1,
+    src: 'data:image/jpeg;base64,/9j/',
+    originalSrc: 'data:image/jpeg;base64,/9j/',
+    corners: unitCorners,
+    decoration: 'tape-top' as const,
+    borderStyle: 'minimal' as const,
+    shadow: true,
+  });
+
+  const manyPhone = Array.from({ length: 22 }, (_, i) => makeImg(`m-${i}`));
+  const arrangedPolaroid = arrangeBoardImages(manyPhone, 630, 1120, 'phone', 'polaroid');
+  for (const item of arrangedPolaroid) {
+    assert.ok(item.y >= 220, `High-count Polaroid item y=${item.y} breached phone 09:41 clock zone`);
+    assert.ok(item.y + item.height + 40 <= 1120 - 40, `Polaroid bottom overlaps bottom MINE signature`);
+  }
+
+  // Non-empty board batch append picks free region instead of stacking directly onto existing photo
+  const existingLeft = [makeImg('exist-1', 20, 40, 480, 620)];
+  const appended = placeUploadedBatch(
+    existingLeft,
+    [makeImg('new-1', 0, 0, 220, 220), makeImg('new-2', 0, 0, 220, 220)],
+    1200,
+    750,
+    'desktop',
+    false
+  );
+  const placedNew1 = appended.find((i) => i.id === 'new-1')!;
+  const placedNew2 = appended.find((i) => i.id === 'new-2')!;
+  assert.ok(placedNew1.x >= 480, `Expected new-1 to choose open right side, got x=${placedNew1.x}`);
+  assert.ok(placedNew2.x >= 480, `Expected new-2 to choose open right side, got x=${placedNew2.x}`);
+  assert.ok(
+    placedNew1.x !== placedNew2.x || placedNew1.y !== placedNew2.y,
+    'Appended batch photos must not stack on identical coordinates'
+  );
+
+  // 4. Living Astrology: actionPlanStepId is ONLY set when actionTip actually references that step
+  const { computeDailySky, generatePersonalizedGuidance } = await import('../src/utils/astronomy.ts');
+  const sky = computeDailySky(new Date('2026-12-13T12:00:00Z'));
+  const probe = generatePersonalizedGuidance(sky, 'aries', [], 'tr', 'cancer', []);
+  const otherCategory = probe.luckyCategory === 'travel' ? 'finance' : 'travel';
+  const unmentionedGuidance = generatePersonalizedGuidance(
+    sky,
+    'aries',
+    [
+      {
+        ...makeImg('matched-goal-item'),
+        goalTitle: 'Evimdeki Kütüphane',
+        goalCategory: probe.luckyCategory,
+        targetMonth: 6,
+      },
+    ],
+    'tr',
+    'cancer',
+    [
+      {
+        id: 'unrelated-step-99',
+        month: 3,
+        category: otherCategory,
+        title: 'Alakasız kategori adımı',
+        completed: false,
+      },
+    ]
+  );
+  if (unmentionedGuidance.actionPlanStepId) {
+    assert.ok(
+      unmentionedGuidance.actionTip.includes('Alakasız kategori adımı'),
+      'actionPlanStepId must NEVER point to a step not mentioned in actionTip'
+    );
+  } else {
+    assert.equal(unmentionedGuidance.actionPlanStepId, undefined);
+  }
+
+  // 5. ICS export includes open Monthly Plan steps and omits completed ones
+  const { buildMineCalendarIcsString } = await import('../src/utils/icsExport.ts');
+  const icsOut = buildMineCalendarIcsString({
+    lang: 'tr',
+    boardTitle: 'MINE 2027',
+    year: 2027,
+    items: [],
+    steps: [
+      { id: 's-open', month: 4, category: 'travel', title: 'Lizbon biletini ayarla', completed: false },
+      { id: 's-done', month: 5, category: 'career', title: 'Tamamlanmış adım', completed: true },
+    ],
+  });
+  assert.ok(icsOut.includes('Lizbon biletini ayarla'), 'ICS export must include open Monthly Plan steps');
+  assert.ok(icsOut.includes('DTSTART;VALUE=DATE:20270405'), 'Open plan step must be scheduled on day 05 of target month');
+  assert.ok(!icsOut.includes('Tamamlanmış adım'), 'Completed Monthly Plan steps should not clutter calendar export');
+
+  // 6. capsuleCrypto v3.9.0: Frozen Golden Ciphertext + AAD tamper rejection + BLS mirror failover + safe error handling
+  const {
+    quicknetTimestampMs,
+    verifyQuicknetRoundSignature,
+  } = await import('../src/utils/capsuleCrypto.ts');
+
+  assert.equal(verifyQuicknetRoundSignature(REAL_QUICKNET_ROUND, REAL_QUICKNET_SIG_HEX), true);
+  assert.equal(verifyQuicknetRoundSignature(REAL_QUICKNET_ROUND + 1, REAL_QUICKNET_SIG_HEX), false);
+  assert.equal(verifyQuicknetRoundSignature(REAL_QUICKNET_ROUND, '00'.repeat(48)), false);
+  assert.equal(verifyQuicknetRoundSignature(REAL_QUICKNET_ROUND, 'not-valid'), false);
+  assert.ok(quicknetTimestampMs(1000) === (1692803367 + 999 * 3) * 1000);
+
+  assert.throws(
+    () => unwrapCekWithQuicknetSignature('!!!not-base64!!!', REAL_QUICKNET_ROUND, REAL_QUICKNET_SIG_HEX),
+    (err: unknown) => err instanceof CapsuleUnlockError && err.code === 'CORRUPT_CIPHERTEXT'
+  );
+
+  // Frozen Golden Ciphertext Vector (permanently locks 2028 decryption against library upgrades!)
+  const goldenCapsule = {
+    message: '',
+    unlockDate: '2023-08-24',
+    sealedAt: '2026-12-13T16:00:00.000Z',
+    lockMode: 'strict' as const,
+    cryptoVersion: 2,
+    timelockRound: 1000,
+    timelockWrappedKey:
+      'qoaKlzdQlE2AtEQfooPGiwSAem4Ep4Z9F17lLm1B33mJz5VRGMmfpTTzev/yHjsyBydFm4enf/4V94bBxnAs48yarRIf3S4XCACMmplmTxU0Qua2p/+64c5l6v0aGaswEp3iV7TLpCDcjy+asuQKadO5j9FeTXiFcV6B+wBCzEaTCEB/NK27WO+TTZrAFuphtV3qf7y/caO8DAUUCmV0ww==',
+    payloadIv: 'AQIDBAUGBwgJCgsM',
+    encryptedPayload:
+      '/MeOJqtDr7Znm6nCqBHolD1h6ok+iw45n7zYQOr1DFe5WCHAQazdmY2cfEt8FIAtIR9pauVvLexoTY31fi3sKhXp5oI+4g3d+X/zCF3g4KewVzUnBwuWWJrnX8mk0CCVX9Kw',
+  };
+
+  const origFetch = globalThis.fetch;
+  try {
+    // Mirror #1 returns a tampered 96-hex signature (passes hex format, fails BLS pairing!) -> must fail over to Mirror #2!
+    let fetchCalls = 0;
+    const tamperedSig = 'ff' + REAL_QUICKNET_SIG_HEX.slice(2);
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      const sig = fetchCalls === 1 ? tamperedSig : REAL_QUICKNET_SIG_HEX;
+      return new Response(JSON.stringify({ round: 1000, signature: sig }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const decryptedGolden = await unsealCapsuleViaTimelock(goldenCapsule);
+    assert.equal(fetchCalls, 2, 'Corrupted mirror #1 signature MUST cryptographically fail over to mirror #2');
+    assert.equal(decryptedGolden.message, 'Frozen 2028 golden vector — MINE');
+    assert.deepEqual(decryptedGolden.promises, ['Keep building']);
+
+    // AAD tamper test: mutating unlockDate on a cryptoVersion: 2 envelope MUST fail AES-GCM authentication!
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ round: 1000, signature: REAL_QUICKNET_SIG_HEX }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    await assert.rejects(
+      () => unsealCapsuleViaTimelock({ ...goldenCapsule, unlockDate: '2029-01-01' }),
+      (err: unknown) => err instanceof CapsuleUnlockError && err.code === 'CORRUPT_CIPHERTEXT'
+    );
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 7. Telemetry $ip: null + Static crawler-readable Privacy/Terms HTML + LegalModal sync
+  const { buildPostHogCapturePayload } = await import('../src/utils/telemetry.ts');
+  const phPayload = buildPostHogCapturePayload('phc_test', 'board_started', 'anon-1', 'https://visionbymine.com/');
+  assert.equal((phPayload.properties as Record<string, unknown>).$ip, null, 'PostHog payload MUST strip IP with $ip: null');
+  assert.equal((phPayload.properties as Record<string, unknown>).$process_person_profile, false);
+
+  const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
+  const termsHtml = fs.readFileSync(path.resolve('public/terms.html'), 'utf8');
+  assert.match(privacyHtml, /support@minedreamtovision\.com/);
+  assert.match(privacyHtml, /Chrome/i);
+  assert.match(privacyHtml, /\$ip:\s*null/);
+  assert.doesNotMatch(privacyHtml, /<script/i, 'Static privacy.html must be zero-JS crawler readable');
+  assert.match(termsHtml, /support@minedreamtovision\.com/);
+  assert.match(termsHtml, /13/);
+  assert.doesNotMatch(termsHtml, /<script/i, 'Static terms.html must be zero-JS crawler readable');
+
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalSrc, /support@minedreamtovision\.com/);
+  assert.match(legalSrc, /privacy\.html/);
+  assert.doesNotMatch(legalSrc, /Plausible/, 'Stale Plausible claim must be removed from LegalModal');
+
+  // 8. CSP, Service Worker ORT cache, main.tsx preloadError & Chrome Extension CWS lock
+  const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.doesNotMatch(indexHtml, /us\.i\.posthog\.com/, 'Unused us.i.posthog.com should be removed from CSP');
+
+  const swSrc = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  assert.match(swSrc, /ORT_WASM_CACHE/);
+  assert.match(swSrc, /const currentCache = await caches\.open\(CACHE_NAME\)/);
+
+  const mainSrc = fs.readFileSync(path.resolve('src/main.tsx'), 'utf8');
+  assert.match(mainSrc, /vite:preloadError/);
+
+  const extManifestRaw = fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8');
+  assert.doesNotMatch(extManifestRaw, /github\.io/, 'CWS manifest must NOT request github.io host permission');
+  assert.doesNotMatch(extManifestRaw, /localhost/, 'CWS manifest must NOT request localhost host permission');
+
+  const extEnLocale = JSON.parse(fs.readFileSync(path.resolve('extension/_locales/en/messages.json'), 'utf8'));
+  assert.match(extEnLocale.extName.message, /for Pinterest/i, 'CWS name must follow trademark-safe "for Pinterest" phrasing');
+
+  const extBg = fs.readFileSync(path.resolve('extension/background.js'), 'utf8');
+  assert.doesNotMatch(extBg, /github\.io/);
+  assert.match(extBg, /MAX_PENDING = 12/);
+  assert.match(extBg, /MAX_QUEUE_BYTES/);
+
+  const extPopup = fs.readFileSync(path.resolve('extension/popup.html'), 'utf8');
+  assert.match(extPopup, /v1\.0\.3/);
+  assert.match(extPopup, /https:\/\/visionbymine\.com\/privacy\.html/);
+
+  const extBridge = fs.readFileSync(path.resolve('extension/content-mine-bridge.js'), 'utf8');
+  assert.match(extBridge, /1\.0\.3/);
 });
 
 

@@ -22,6 +22,7 @@ import { CATEGORY_LABELS, t } from '../i18n/translations';
 import { downloadTimeCapsuleIcs, getTimeCapsuleCalendarEvent } from '../utils/icsExport';
 import {
   CapsuleUnlockError,
+  quicknetTimestampMs,
   sealCapsuleDualEnvelope,
   unsealCapsuleViaPasscode,
   unsealCapsuleViaTimelock,
@@ -164,7 +165,10 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
 
   const countdown = useMemo(() => {
     if (!capsule?.unlockDate) return { ready: false, days: 0, hours: 0 };
-    const targetMs = new Date(`${capsule.unlockDate}T00:00:00`).getTime();
+    const targetMs =
+      typeof capsule.timelockRound === 'number' && capsule.timelockRound >= 1
+        ? quicknetTimestampMs(capsule.timelockRound)
+        : new Date(`${capsule.unlockDate}T00:00:00`).getTime();
     const diff = targetMs - nowMs;
     if (diff <= 0) return { ready: true, days: 0, hours: 0 };
     const days = Math.floor(diff / (24 * 3600 * 1000));

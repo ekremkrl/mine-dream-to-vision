@@ -1,7 +1,7 @@
 /* global chrome */
 (() => {
   // Expose installed marker so MINE Studio knows the Chrome Extension is active
-  document.documentElement.dataset.mineExtension = '1.0.1';
+  document.documentElement.dataset.mineExtension = '1.0.3';
 
   function sendMessageSafe(payload) {
     try {

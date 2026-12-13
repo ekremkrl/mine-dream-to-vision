@@ -9,8 +9,7 @@
   "host_permissions": [
     "https://*.pinimg.com/*",
     "https://visionbymine.com/*",
-    "https://www.visionbymine.com/*",
-    "https://ekremkrl.github.io/mine-dream-to-vision/*"
+    "https://www.visionbymine.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -64,8 +63,7 @@
     {
       "matches": [
         "https://visionbymine.com/*",
-        "https://www.visionbymine.com/*",
-        "https://ekremkrl.github.io/mine-dream-to-vision/*"
+        "https://www.visionbymine.com/*"
       ],
       "js": ["content-mine-bridge.js"],
       "run_at": "document_idle"

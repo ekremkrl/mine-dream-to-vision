@@ -88,7 +88,16 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   const [quickTagDismissed, setQuickTagDismissed] = useState(false);
   const [quickTagSkippedIds, setQuickTagSkippedIds] = useState<Record<string, boolean>>({});
   const [quickTagDrafts, setQuickTagDrafts] = useState<
-    Record<string, { title: string; category: GoalCategory; month: number; manualCat?: boolean }>
+    Record<
+      string,
+      {
+        title: string;
+        category: GoalCategory;
+        month: number;
+        manualCat?: boolean;
+        manualMonth?: boolean;
+      }
+    >
   >({});
 
   const untaggedPhotos = useMemo(
@@ -118,6 +127,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
       category: guessedCat,
       month: guessedMonth,
       manualCat: false,
+      manualMonth: false,
     };
   }, [activeUntagged, quickTagDrafts]);
 
@@ -262,6 +272,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   boardTitle,
                   year,
                   items,
+                  steps,
                   sky,
                 })
               }
@@ -357,7 +368,9 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                     setQuickTagDrafts((prev) => {
                       const cur = prev[activeUntagged.id] || activeQuickDraft;
                       const nextCat = !cur.manualCat && detectedCat ? detectedCat : cur.category;
-                      const nextMonth = inferTargetMonth(nextText, nextCat);
+                      const nextMonth = cur.manualMonth
+                        ? cur.month
+                        : inferTargetMonth(nextText, nextCat);
                       return {
                         ...prev,
                         [activeUntagged.id]: {
@@ -382,6 +395,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                       [activeUntagged.id]: {
                         ...(prev[activeUntagged.id] || activeQuickDraft),
                         month: m,
+                        manualMonth: true,
                       },
                     }));
                   }}
