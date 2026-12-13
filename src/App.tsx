@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { MessageSquarePlus } from 'lucide-react';
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
@@ -97,6 +98,9 @@ const LegalModal = lazy(() =>
 );
 const SharedLayoutModal = lazy(() =>
   import('./components/SharedLayoutModal').then((m) => ({ default: m.SharedLayoutModal }))
+);
+const FeedbackModal = lazy(() =>
+  import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
 );
 
 const MAX_HISTORY_STEPS = 30;
@@ -464,6 +468,10 @@ export function App() {
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showRitual, setShowRitual] = useState(false);
+  const [showFeedback, setShowFeedback] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.hash.toLowerCase() === '#feedback';
+  });
   const [legalTab, setLegalTab] = useState<LegalTab | null>(() => {
     if (typeof window === 'undefined') return null;
     const h = window.location.hash.toLowerCase();
@@ -506,6 +514,21 @@ export function App() {
     }
   }, []);
 
+  const openFeedback = useCallback(() => {
+    setShowFeedback(true);
+  }, []);
+
+  const closeFeedback = useCallback(() => {
+    setShowFeedback(false);
+    if (typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#feedback') {
+      try {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
+
   const closeSharedLayout = useCallback(() => {
     setPendingSharedLayout(null);
     if (typeof window !== 'undefined' && window.location.hash.startsWith('#layout=')) {
@@ -529,6 +552,10 @@ export function App() {
       }
       if (h === '#terms') {
         setLegalTab('terms');
+        return;
+      }
+      if (h === '#feedback') {
+        setShowFeedback(true);
         return;
       }
       if (rawHash.startsWith('#layout=')) {
@@ -1168,6 +1195,7 @@ export function App() {
     showMindMovie ||
     showGuide ||
     showRitual ||
+    showFeedback ||
     Boolean(legalTab) ||
     Boolean(pendingSharedLayout) ||
     showCutout ||
@@ -1191,6 +1219,7 @@ export function App() {
     handleAddCustomUrlRef: handleAddCustomUrl,
     triggerToast,
     closeLegal,
+    closeFeedback,
     closeSharedLayout,
   });
   useEffect(() => {
@@ -1208,6 +1237,7 @@ export function App() {
       handleAddCustomUrlRef: handleAddCustomUrl,
       triggerToast,
       closeLegal,
+      closeFeedback,
       closeSharedLayout,
     };
   }, [
@@ -1224,6 +1254,7 @@ export function App() {
     handleAddCustomUrl,
     triggerToast,
     closeLegal,
+    closeFeedback,
     closeSharedLayout,
   ]);
 
@@ -1240,6 +1271,7 @@ export function App() {
         setShowMindMovie(false);
         setShowGuide(false);
         setShowRitual(false);
+        h.closeFeedback();
         h.closeLegal();
         h.closeSharedLayout();
         setShowCutout(false);
@@ -2013,6 +2045,7 @@ export function App() {
         }
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenGuide={() => setShowGuide(true)}
+        onOpenFeedback={openFeedback}
         onOpenMindMovie={() => setShowMindMovie(true)}
         onOpenRitual={() => setShowRitual(true)}
         themeId={state.themeId}
@@ -2374,6 +2407,7 @@ export function App() {
             onUpdateItem={handleUpdateItem}
             onRatioChange={handleRatioChange}
             onOpenRitual={() => setShowRitual(true)}
+            onOpenFeedback={openFeedback}
             onClose={() => setShowExport(false)}
             onDownloaded={(customMsg) => {
               trackFunnelEvent('exported_output');
@@ -2414,6 +2448,17 @@ export function App() {
             onLoadSampleBoard={handleLoadFullSampleBoard}
             onShareApp={handleShareApp}
             onOpenLegal={openLegal}
+            onOpenFeedback={openFeedback}
+          />
+        </Suspense>
+      )}
+
+      {showFeedback && (
+        <Suspense fallback={null}>
+          <FeedbackModal
+            lang={lang}
+            onClose={closeFeedback}
+            onToast={triggerToast}
           />
         </Suspense>
       )}
@@ -2438,6 +2483,19 @@ export function App() {
             onClose={closeSharedLayout}
           />
         </Suspense>
+      )}
+
+      {!focusMode && !anyModalOpen && (
+        <button
+          id="btn-studio-feedback"
+          type="button"
+          className="studio-feedback-pill"
+          onClick={openFeedback}
+          title={lang === 'tr' ? 'Öneri veya fikir bırak' : 'Share an idea or feedback'}
+        >
+          <MessageSquarePlus size={14} strokeWidth={1.9} />
+          <span>{lang === 'tr' ? 'Öneri Bırak' : 'Feedback'}</span>
+        </button>
       )}
 
       {toast && <div className="toast-pill">{toast}</div>}

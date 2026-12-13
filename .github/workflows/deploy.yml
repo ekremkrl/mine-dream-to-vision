@@ -30,6 +30,10 @@ jobs:
       - name: Typecheck, Lint & Unit Tests
         run: npx tsc -b && npm run lint && npm test
       - name: Build for GitHub Pages
+        env:
+          VITE_WEB3FORMS_KEY: ${{ vars.VITE_WEB3FORMS_KEY }}
+          VITE_CHROME_WEB_STORE_URL: ${{ vars.VITE_CHROME_WEB_STORE_URL }}
+          VITE_PLAUSIBLE_DOMAIN: ${{ vars.VITE_PLAUSIBLE_DOMAIN }}
         run: npx vite build --base=/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

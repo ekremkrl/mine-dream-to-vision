@@ -21,11 +21,18 @@ export const LAUNCH_CONFIG = {
   chromeWebStoreUrl: (env.VITE_CHROME_WEB_STORE_URL || '').trim(),
 
   /**
-   * Optional cookie-free Plausible domain (e.g. 'minevision.app') or custom analytics endpoint.
+   * Optional cookie-free Plausible domain (e.g. 'visionbymine.com') or custom analytics endpoint.
    * Left empty by default -> 100% on-device local funnel counter only (zero network telemetry).
    */
   plausibleDomain: (env.VITE_PLAUSIBLE_DOMAIN || '').trim(),
   analyticsEndpoint: (env.VITE_ANALYTICS_ENDPOINT || '').trim(),
+
+  /**
+   * Public Web3Forms form key (free tier, client-safe form ID from web3forms.com).
+   * When configured via VITE_WEB3FORMS_KEY or pasted below, user feedback submitted in FeedbackModal
+   * lands straight in the founder's inbox with zero backend server!
+   */
+  feedbackFormKey: (env.VITE_WEB3FORMS_KEY || '').trim(),
 } as const;
 
 export function getCanonicalShareBaseUrl(): string {

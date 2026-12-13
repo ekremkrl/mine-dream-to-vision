@@ -8,6 +8,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   LayoutGrid,
+  MessageSquarePlus,
   MoonStar,
   Palette,
   Play,
@@ -48,6 +49,7 @@ interface TopBarProps {
   ritualNeedsCheckIn?: boolean;
   onOpenBoards: () => void;
   onOpenGuide: () => void;
+  onOpenFeedback: () => void;
   onOpenMindMovie: () => void;
   onOpenRitual: () => void;
   themeId: BoardThemeId;
@@ -86,6 +88,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   ritualNeedsCheckIn = false,
   onOpenBoards,
   onOpenGuide,
+  onOpenFeedback,
   onOpenMindMovie,
   onOpenRitual,
   themeId,
@@ -769,6 +772,20 @@ export const TopBar: React.FC<TopBarProps> = ({
                     >
                       <HelpCircle size={13} />
                       <span>{t(lang, 'guideMobileBtn')}</span>
+                    </button>
+
+                    <button
+                      id="mobile-btn-feedback"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ width: '100%', height: 38, fontSize: 12 }}
+                      onClick={() => {
+                        setShowMobileSettings(false);
+                        onOpenFeedback();
+                      }}
+                    >
+                      <MessageSquarePlus size={13} />
+                      <span>{lang === 'tr' ? 'Öneri & Fikir Paylaş' : 'Share an Idea / Feedback'}</span>
                     </button>
                   </div>
                 )}

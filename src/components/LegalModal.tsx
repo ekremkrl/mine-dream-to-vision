@@ -132,6 +132,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     ? 'Yalnızca kendi isteğinle “AI Dekupe” özelliğini çalıştırdığında açık kaynaklı (Apache-2.0) Xenova/modnet yapay zekâ modelini bir kez tarayıcı önbelleğine indirmek için bağlanır. Fotoğrafların hiçbir sunucuya yüklenmez, ayrıştırma tamamen cihazında yapılır.'
                     : 'Contacted only if you explicitly trigger “AI Cutout” to download the open-source (Apache-2.0) Xenova/modnet segmentation weights once into your browser cache. Your photos are never uploaded; all inference runs strictly on-device.'}
                 </li>
+                <li>
+                  <strong>Web3Forms (api.web3forms.com):</strong>{' '}
+                  {isTr
+                    ? 'Yalnızca kendi isteğinle “Öneri & Fikir Bırak” formunu doldurup gönderdiğinde yazdığın mesajı ürün geliştiricisine iletmek için kullanılır. Panon, hedeflerin veya fotoğrafların hiçbir zaman eklenmez.'
+                    : 'Contacted only when you explicitly submit the optional “Share an Idea or Feedback” form to deliver your message to the product maker. Your boards, goals, and photos are never included.'}
+                </li>
               </ul>
 
               <h3>{isTr ? '4. Kamera, Mikrofon, Yerel Sayaçlar ve Veri Silme' : '4. Camera, Microphone, Local Counters & Data Deletion'}</h3>

@@ -59,6 +59,7 @@ interface ExportModalProps {
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onRatioChange?: (id: BoardRatioId) => void;
   onOpenRitual?: () => void;
+  onOpenFeedback?: () => void;
   onClose: () => void;
   onDownloaded: (msg?: string) => void;
 }
@@ -71,6 +72,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onUpdateItem,
   onRatioChange,
   onOpenRitual,
+  onOpenFeedback,
   onClose,
   onDownloaded,
 }) => {
@@ -1136,6 +1138,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 }}
               >
                 <span>{lang === 'tr' ? 'Ritüeli Kur' : 'Set Up Ritual'}</span>
+              </button>
+            </div>
+          )}
+          {onOpenFeedback && (
+            <div className="export-feedback-strip">
+              <span>
+                {lang === 'tr'
+                  ? '“Şöyle olsa harika olurdu” dediğin bir fikrin mi var?'
+                  : 'Have an idea to make MINE even better?'}
+              </span>
+              <button
+                id="btn-export-open-feedback"
+                type="button"
+                className="export-feedback-link"
+                onClick={() => {
+                  handleClose();
+                  onOpenFeedback();
+                }}
+              >
+                {lang === 'tr' ? 'Öneri Bırak →' : 'Share Feedback →'}
               </button>
             </div>
           )}

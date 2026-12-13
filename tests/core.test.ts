@@ -1029,6 +1029,73 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   assert.match(aiSrc, /progressSubscribers/);
 });
 
+test('v3.5.2 Suggestions & Feedback: validation, honeypot, clipboard format, CSP allowlist & Privacy disclosure', async () => {
+  const {
+    formatFeedbackClipboardText,
+    sanitizeFeedbackInput,
+    submitUserFeedback,
+  } = await import('../src/utils/feedback.ts');
+
+  assert.equal(sanitizeFeedbackInput('  Merhaba\r\nDünya  ', 20), 'Merhaba\nDünya');
+  assert.equal(sanitizeFeedbackInput('a'.repeat(50), 10).length, 10);
+
+  // Reject too-short messages cleanly
+  const tooShort = await submitUserFeedback({
+    category: 'feature',
+    message: 'hi',
+    lang: 'tr',
+  });
+  assert.equal(tooShort.ok, false);
+  assert.equal(tooShort.error, 'TOO_SHORT');
+
+  // Honeypot bot drop succeeds silently without creating a real entry
+  const botDrop = await submitUserFeedback({
+    category: 'feature',
+    message: 'buy cheap spam links now',
+    lang: 'en',
+    botcheck: 'filled-by-bot',
+  });
+  assert.equal(botDrop.ok, true);
+  assert.equal(botDrop.entry, undefined);
+
+  // Valid suggestion works gracefully offline / without remote key
+  const valid = await submitUserFeedback({
+    category: 'feature',
+    message: 'Keşke aylık planı PDF olarak da indirebilsek!',
+    contact: '@ekrem',
+    lang: 'tr',
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.entry?.category, 'feature');
+  assert.equal(valid.entry?.contact, '@ekrem');
+
+  const formatted = formatFeedbackClipboardText('feature', 'Add PDF export', '@user', 'en');
+  assert.match(formatted, /visionbymine\.com/);
+  assert.match(formatted, /Add PDF export/);
+  assert.match(formatted, /@user/);
+
+  // CSP + Privacy Policy + Entry Point structural guards
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(html, /https:\/\/api\.web3forms\.com/);
+
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalSrc, /api\.web3forms\.com/);
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /#feedback/);
+  assert.match(appSrc, /id="btn-studio-feedback"/);
+
+  const topSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  assert.match(topSrc, /id="mobile-btn-feedback"/);
+
+  const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
+  assert.match(guideSrc, /id="btn-guide-open-feedback"/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="btn-export-open-feedback"/);
+});
+
+
 
 
 

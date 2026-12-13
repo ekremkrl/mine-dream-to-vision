@@ -16,7 +16,8 @@ export type FunnelEventName =
   | 'ai_cutout_used'
   | 'layout_link_shared'
   | 'layout_link_imported'
-  | 'voice_mantra_recorded';
+  | 'voice_mantra_recorded'
+  | 'feedback_submitted';
 
 export interface FunnelSnapshot {
   version: 1;
@@ -37,6 +38,7 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   layout_link_shared: 0,
   layout_link_imported: 0,
   voice_mantra_recorded: 0,
+  feedback_submitted: 0,
 };
 
 function readSnapshot(): FunnelSnapshot {

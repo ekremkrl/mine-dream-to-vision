@@ -13,6 +13,7 @@ import {
   Keyboard,
   LayoutGrid,
   Lock,
+  MessageSquarePlus,
   MoonStar,
   Move,
   Play,
@@ -38,6 +39,7 @@ interface GuideModalProps {
   onLoadSampleBoard: () => void;
   onShareApp: () => void;
   onOpenLegal?: (tab: 'privacy' | 'terms') => void;
+  onOpenFeedback?: () => void;
 }
 
 const SECTION_TABS: { id: GuideSectionId; tr: string; en: string }[] = [
@@ -57,6 +59,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   onLoadSampleBoard,
   onShareApp,
   onOpenLegal,
+  onOpenFeedback,
 }) => {
   const [section, setSection] = useState<GuideSectionId>('overview');
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -655,32 +658,50 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 </details>
               </div>
 
-              {onOpenLegal && (
+              {(onOpenLegal || onOpenFeedback) && (
                 <div className="guide-legal-strip" id="guide-legal-strip">
-                  <button
-                    id="btn-guide-open-privacy"
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      onClose();
-                      onOpenLegal('privacy');
-                    }}
-                  >
-                    <ShieldCheck size={14} />
-                    <span>{isTr ? 'Gizlilik Politikası’nı Oku' : 'Read Privacy Policy'}</span>
-                  </button>
-                  <button
-                    id="btn-guide-open-terms"
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      onClose();
-                      onOpenLegal('terms');
-                    }}
-                  >
-                    <BookOpen size={14} />
-                    <span>{isTr ? 'Kullanım Koşulları & Telif' : 'Terms of Use & IP'}</span>
-                  </button>
+                  {onOpenLegal && (
+                    <>
+                      <button
+                        id="btn-guide-open-privacy"
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          onClose();
+                          onOpenLegal('privacy');
+                        }}
+                      >
+                        <ShieldCheck size={14} />
+                        <span>{isTr ? 'Gizlilik Politikası’nı Oku' : 'Read Privacy Policy'}</span>
+                      </button>
+                      <button
+                        id="btn-guide-open-terms"
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          onClose();
+                          onOpenLegal('terms');
+                        }}
+                      >
+                        <BookOpen size={14} />
+                        <span>{isTr ? 'Kullanım Koşulları & Telif' : 'Terms of Use & IP'}</span>
+                      </button>
+                    </>
+                  )}
+                  {onOpenFeedback && (
+                    <button
+                      id="btn-guide-faq-feedback"
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        onClose();
+                        onOpenFeedback();
+                      }}
+                    >
+                      <MessageSquarePlus size={14} />
+                      <span>{isTr ? 'Öneri & Fikir Bırak' : 'Suggest a Feature'}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -688,23 +709,40 @@ export const GuideModal: React.FC<GuideModalProps> = ({
         </div>
 
         <div className="modal-footer guide-modal-footer">
-          <button
-            id="btn-guide-share-app"
-            type="button"
-            className="btn-secondary"
-            onClick={handleShareClick}
-          >
-            {copiedJustNow ? <Check size={14} /> : <Share2 size={14} />}
-            <span>
-              {copiedJustNow
-                ? isTr
-                  ? 'Link Hazır!'
-                  : 'Link Ready!'
-                : isTr
-                ? 'Uygulamayı Paylaş / Linki Kopyala'
-                : 'Share App / Copy Link'}
-            </span>
-          </button>
+          <div className="guide-footer-left">
+            <button
+              id="btn-guide-share-app"
+              type="button"
+              className="btn-secondary"
+              onClick={handleShareClick}
+            >
+              {copiedJustNow ? <Check size={14} /> : <Share2 size={14} />}
+              <span>
+                {copiedJustNow
+                  ? isTr
+                    ? 'Link Hazır!'
+                    : 'Link Ready!'
+                  : isTr
+                  ? 'Uygulamayı Paylaş'
+                  : 'Share App'}
+              </span>
+            </button>
+
+            {onOpenFeedback && (
+              <button
+                id="btn-guide-open-feedback"
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  onClose();
+                  onOpenFeedback();
+                }}
+              >
+                <MessageSquarePlus size={14} />
+                <span>{isTr ? 'Öneri Bırak' : 'Feedback'}</span>
+              </button>
+            )}
+          </div>
 
           <div className="guide-footer-right">
             {!hasItems && (
