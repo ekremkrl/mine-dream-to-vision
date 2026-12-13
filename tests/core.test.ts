@@ -1215,6 +1215,92 @@ test('v3.6.0 PWA Direct Install: platform detection, Play-ready manifest icons/s
   assert.match(guideSrc, /id="btn-guide-install-app"/);
 });
 
+test('v3.7.0 Calm Minimal Studio: Auto-Collage engine, Option B minimal TopBar, Inspector More menu & Astroloji rename', async () => {
+  const { arrangeBoardImages, nextAutoLayoutMode, placeUploadedBatch } = await import(
+    '../src/utils/autoLayout.ts'
+  );
+  const { translations } = await import('../src/i18n/translations.ts');
+
+  // 1. Astrology tab rename (TR & EN) + calm minimalist empty copy
+  assert.equal(translations.tr.tabAstrology, 'Astroloji');
+  assert.equal(translations.en.tabAstrology, 'Astrology');
+  assert.ok(translations.tr.emptyDesc.length <= 50, 'TR emptyDesc should stay ultra-short and calm');
+  assert.ok(translations.en.emptyDesc.length <= 50, 'EN emptyDesc should stay ultra-short and calm');
+
+  // 2. Mode cycling
+  assert.equal(nextAutoLayoutMode(null), 'grid');
+  assert.equal(nextAutoLayoutMode('grid'), 'scrapbook');
+  assert.equal(nextAutoLayoutMode('scrapbook'), 'polaroid');
+  assert.equal(nextAutoLayoutMode('polaroid'), 'grid');
+
+  // 3. Auto-collage across 10 photos on Phone (9:16) respects 09:41 clock safe zone, locked items & bounds
+  const makePhoto = (idx: number, extra: Record<string, unknown> = {}) => ({
+    id: `p-${idx}`,
+    type: 'image' as const,
+    x: 100,
+    y: 300,
+    width: 240,
+    height: idx % 2 === 0 ? 300 : 180,
+    rotation: 0,
+    zIndex: idx + 1,
+    src: 'data:image/jpeg;base64,/9j/',
+    originalSrc: 'data:image/jpeg;base64,/9j/',
+    corners: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ] as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }],
+    decoration: 'tape-top' as const,
+    borderStyle: 'minimal' as const,
+    shadow: true,
+    ...extra,
+  });
+
+  const phoneBatch = Array.from({ length: 10 }, (_, idx) => makePhoto(idx));
+  const placedEmpty = placeUploadedBatch([], phoneBatch, 540, 960, 'phone', true);
+  assert.equal(placedEmpty.length, 10);
+
+  // Zero items overlap the 09:41 lockscreen clock zone (y >= 222) and all fit inside 540x960
+  const distinctPositions = new Set<string>();
+  for (const item of placedEmpty) {
+    assert.ok(item.y >= 220, `Phone auto-collage photo y=${item.y} overlaps 09:41 clock safe zone`);
+    assert.ok(item.x >= 10 && item.x + item.width <= 540, `Phone item exceeds X bounds`);
+    assert.ok(item.y + item.height <= 960, `Phone item exceeds Y bounds`);
+    assert.equal(item.rotation, 0, 'Initial multi-photo upload uses crisp 0-deg grid');
+    distinctPositions.add(`${item.x},${item.y}`);
+  }
+  assert.equal(distinctPositions.size, 10, 'Every uploaded photo must receive its own distinct cell');
+
+  // 4. Locked item must NEVER move during arrangeBoardImages
+  const lockedItem = makePhoto(99, { locked: true, x: 42, y: 555, width: 120, height: 120 });
+  const mixed = [lockedItem, makePhoto(1), makePhoto(2), makePhoto(3), makePhoto(4)];
+  const polaroidArranged = arrangeBoardImages(mixed, 1200, 750, 'desktop', 'polaroid');
+  const lockedAfter = polaroidArranged.find((i) => i.id === 'p-99');
+  assert.equal(lockedAfter?.x, 42);
+  assert.equal(lockedAfter?.y, 555);
+  assert.equal(lockedAfter?.borderStyle, 'minimal');
+  for (const it of polaroidArranged.filter((i) => i.id !== 'p-99')) {
+    assert.equal(it.borderStyle, 'polaroid');
+    assert.ok(it.x >= 14 && it.x + it.width <= 1200);
+    assert.ok(it.y >= 14 && it.y + it.height + 40 <= 750);
+  }
+
+  // 5. Structural UI guards for Option B minimal TopBar, Auto-Arrange button, and More tools drawer
+  const topSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  assert.match(topSrc, /isMinimalEmptyStudio/);
+  assert.match(topSrc, /topbar--minimal/);
+
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="btn-auto-arrange"/);
+  assert.match(canvasSrc, /empty-board-card--calm/);
+
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(toolbarSrc, /id="btn-inspector-more"/);
+  assert.match(toolbarSrc, /id="inspector-more-popover"/);
+  assert.match(toolbarSrc, /!isBoardEmpty/);
+});
+
 
 
 

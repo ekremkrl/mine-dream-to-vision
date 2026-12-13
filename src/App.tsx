@@ -50,6 +50,13 @@ import {
   clampItemToBoardBounds,
   reflowItemsForRatio,
 } from './utils/geometry';
+import {
+  arrangeBoardImages,
+  getAutoLayoutLabel,
+  nextAutoLayoutMode,
+  placeUploadedBatch,
+  type AutoLayoutMode,
+} from './utils/autoLayout';
 import { generateMonthlyPlanFromBoard } from './utils/planner';
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
@@ -512,6 +519,7 @@ export function App() {
   const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
   const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
   const [pendingSharedLayout, setPendingSharedLayout] = useState<SharedLayoutPayload | null>(null);
+  const [autoLayoutMode, setAutoLayoutMode] = useState<AutoLayoutMode | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const openLegal = useCallback((tab: LegalTab) => {
@@ -1147,14 +1155,65 @@ export function App() {
       }
 
       if (added.length > 0) {
-        commitItems((prev) => [...prev, ...added], true);
-        setSelectedId(added[added.length - 1].id);
+        const hadNoPhotos = state.items.filter((i) => i.type === 'image' && !i.isSticker).length === 0;
+        commitItems(
+          (prev) =>
+            placeUploadedBatch(
+              prev,
+              added,
+              dims.width,
+              dims.height,
+              state.ratioId,
+              state.showClockSafeZone
+            ),
+          true
+        );
+        setSelectedId(added.length === 1 ? added[0].id : null);
         setWarpMode(false);
+        setFlippedId(null);
         playPasteSound(state.soundEnabled);
+        if (added.length >= 2) {
+          if (hadNoPhotos) setAutoLayoutMode('grid');
+          triggerToast(
+            lang === 'tr'
+              ? `${added.length} fotoğraf otomatik dizildi ✨ · “Diz” ile stili değiştirebilirsin`
+              : `${added.length} photos auto-arranged ✨ · Tap “Arrange” to switch styles`
+          );
+        }
       }
     },
-    [state.ratioId, state.items, state.soundEnabled, commitItems]
+    [state.ratioId, state.items, state.soundEnabled, state.showClockSafeZone, lang, commitItems, triggerToast]
   );
+
+  const handleAutoArrange = useCallback(() => {
+    const dims = BOARD_RATIOS[state.ratioId];
+    const nextMode = nextAutoLayoutMode(autoLayoutMode);
+    setAutoLayoutMode(nextMode);
+    commitItems(
+      (prev) =>
+        arrangeBoardImages(prev, dims.width, dims.height, state.ratioId, nextMode, {
+          showClockSafeZone: state.showClockSafeZone,
+        }),
+      true
+    );
+    setWarpMode(false);
+    setFlippedId(null);
+    playPasteSound(state.soundEnabled);
+    const label = getAutoLayoutLabel(nextMode, lang);
+    triggerToast(
+      lang === 'tr'
+        ? `✦ ${label} uygulandı · Geri almak için Geri Al’a basabilirsin`
+        : `✦ ${label} applied · Undo anytime`
+    );
+  }, [
+    state.ratioId,
+    state.showClockSafeZone,
+    state.soundEnabled,
+    autoLayoutMode,
+    lang,
+    commitItems,
+    triggerToast,
+  ]);
 
   const handleAddCustomUrl = useCallback(
     (url: string, aspect: number, title?: string) => {
@@ -2019,6 +2078,11 @@ export function App() {
   };
 
   const handleCreateBoardFromTemplate = (templateId: BoardTemplateId) => {
+    if (state.items.length === 0) {
+      handleApplyTemplateToActiveBoard(templateId);
+      setShowBoardsModal(false);
+      return;
+    }
     const tpl = getBoardTemplateById(templateId);
     const dims = BOARD_RATIOS[state.ratioId];
     const items = buildTemplateBoardItems(
@@ -2140,9 +2204,12 @@ export function App() {
     </div>
   );
 
+  const isBoardEmpty = state.items.length === 0;
+  const isCalmEmptyStudio = activeTab === 'studio' && isBoardEmpty;
+
   return (
     <div className={`app-shell ${focusMode && activeTab === 'studio' ? 'studio-focus-mode' : ''}`}>
-      {!isAppInstalled && !installBannerDismissed && !focusMode && (
+      {!isAppInstalled && !installBannerDismissed && !focusMode && !isCalmEmptyStudio && (
         <div
           id="mobile-install-banner"
           className="mobile-install-banner"
@@ -2309,13 +2376,16 @@ export function App() {
             onDropFiles={addUploadedFiles}
             onTriggerUpload={() => fileInputRef.current?.click()}
             onLoadSampleBoard={handleLoadFullSampleBoard}
-            onApplyTemplate={handleApplyTemplateToActiveBoard}
+            onOpenTemplates={() => setShowBoardsModal(true)}
             onOpenPinterest={() => openGallery('pinterest')}
             onOpenGuide={() => setShowGuide(true)}
+            onAutoArrange={handleAutoArrange}
+            autoLayoutLabel={autoLayoutMode ? getAutoLayoutLabel(autoLayoutMode, lang) : undefined}
           />
 
           <FloatingToolbar
             lang={lang}
+            isBoardEmpty={isBoardEmpty}
             selectedItem={selectedItem}
             flippedId={flippedId}
             warpMode={warpMode}
@@ -2670,7 +2740,7 @@ export function App() {
         </Suspense>
       )}
 
-      {!focusMode && !anyModalOpen && (
+      {!focusMode && !anyModalOpen && !isCalmEmptyStudio && (
         <div className="studio-corner-pills">
           <button
             id="btn-studio-feedback"

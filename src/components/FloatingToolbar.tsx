@@ -17,6 +17,7 @@ import {
   ImagePlus,
   Layers,
   Lock,
+  MoreHorizontal,
   Move,
   Pin,
   Repeat2,
@@ -41,6 +42,7 @@ import { isWarped } from '../utils/geometry';
 
 interface FloatingToolbarProps {
   lang: Language;
+  isBoardEmpty?: boolean;
   selectedItem: BoardItem | null;
   flippedId: string | null;
   warpMode: boolean;
@@ -71,8 +73,11 @@ const DECO_CYCLE: DecorationStyle[] = ['none', 'tape-top', 'tape-corners', 'pin'
 const BORDER_CYCLE: BorderStyle[] = ['none', 'minimal', 'polaroid', 'sticker'];
 const OPACITY_PRESETS = [1, 0.8, 0.6, 0.4, 0.25] as const;
 
+type InspectorPopoverKind = 'more' | 'opacity' | 'nudge';
+
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   lang,
+  isBoardEmpty = false,
   selectedItem,
   flippedId,
   warpMode,
@@ -101,20 +106,23 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const isLocked = Boolean(selectedItem?.locked);
   const [popoverState, setPopoverState] = useState<{
     itemId: string;
-    kind: 'opacity' | 'nudge';
+    kind: InspectorPopoverKind;
   } | null>(null);
   const [nudgeStep, setNudgeStep] = useState<4 | 12>(4);
   const isDraggingOpacityRef = useRef(false);
   const opacityStartRef = useRef<number>(1);
   const opacityLatestRef = useRef<number>(1);
 
-  const activePopover =
-    selectedItem && !isLocked && popoverState?.itemId === selectedItem.id
-      ? popoverState.kind
+  const activePopover: InspectorPopoverKind | null =
+    selectedItem && popoverState?.itemId === selectedItem.id
+      ? isLocked && popoverState.kind !== 'more'
+        ? null
+        : popoverState.kind
       : null;
 
-  const togglePopover = (kind: 'opacity' | 'nudge') => {
-    if (!selectedItem || isLocked) return;
+  const togglePopover = (kind: InspectorPopoverKind) => {
+    if (!selectedItem) return;
+    if (isLocked && kind !== 'more') return;
     isDraggingOpacityRef.current = false;
     setPopoverState((curr) =>
       curr && curr.itemId === selectedItem.id && curr.kind === kind
@@ -122,6 +130,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         : { itemId: selectedItem.id, kind }
     );
   };
+
+  const closePopover = () => setPopoverState(null);
 
   const nextDeco = () => {
     if (!selectedItem || selectedItem.locked) return;
@@ -163,19 +173,201 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const isCardFlipped = !!selectedItem && flippedId === selectedItem.id;
   const currentOpacity = Math.max(0.15, Math.min(1, selectedItem?.opacity ?? 1));
   const opacityPct = Math.round(currentOpacity * 100);
+  const itemIsWarped = selectedItem ? isWarped(selectedItem.corners) : false;
 
   return (
     <>
-      {/* Canva-Style Compact Floating Popover (Opacity Slider or Precision Nudge D-Pad) */}
-      {selectedItem && !isLocked && activePopover && (
+      {/* Compact Floating Popover: Pro "More" Grid, Opacity Slider, or Precision Nudge D-Pad */}
+      {selectedItem && activePopover && (
         <div
           id="inspector-popover-card"
-          className="inspector-popover-card"
+          className={`inspector-popover-card ${activePopover === 'more' ? 'inspector-more-card' : ''}`}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {activePopover === 'more' && (
+            <div className="inspector-more-pop" id="inspector-more-popover">
+              <div className="inspector-pop-head">
+                <span>{lang === 'tr' ? 'Diğer Araçlar' : 'More Tools'}</span>
+                <button
+                  type="button"
+                  className="inspector-pop-back"
+                  onClick={closePopover}
+                >
+                  {lang === 'tr' ? 'Kapat' : 'Close'}
+                </button>
+              </div>
+              <div className="inspector-more-grid">
+                {selectedItem.type === 'image' && (
+                  <>
+                    <button
+                      id="btn-warp-item"
+                      type="button"
+                      className={`inspector-more-item ${warpMode ? 'active' : ''}`}
+                      disabled={isLocked}
+                      onClick={() => {
+                        onToggleWarp();
+                        closePopover();
+                      }}
+                    >
+                      <Move size={14} strokeWidth={1.8} />
+                      <span>{warpMode ? t(lang, 'warpDone') : t(lang, 'warpBtn')}</span>
+                    </button>
+
+                    <button
+                      id="btn-flip-card"
+                      type="button"
+                      className={`inspector-more-item ${isCardFlipped ? 'active' : ''}`}
+                      disabled={isLocked}
+                      onClick={() => {
+                        onToggleFlipCard();
+                        closePopover();
+                      }}
+                    >
+                      <Repeat2 size={14} strokeWidth={1.8} />
+                      <span>{isCardFlipped ? t(lang, 'flipFrontBtn') : t(lang, 'flipCardBtn')}</span>
+                    </button>
+
+                    <button
+                      id="btn-goal-tag"
+                      type="button"
+                      className={`inspector-more-item ${selectedItem.achieved ? 'active' : ''}`}
+                      disabled={isLocked}
+                      onClick={() => {
+                        onOpenGoalModal();
+                        closePopover();
+                      }}
+                    >
+                      <Award size={14} strokeWidth={1.8} />
+                      <span>{t(lang, 'goalTagBtn')}</span>
+                    </button>
+
+                    <button
+                      id="btn-toggle-shadow"
+                      type="button"
+                      className={`inspector-more-item ${selectedItem.shadow ? 'active' : ''}`}
+                      disabled={isLocked}
+                      onClick={() => !isLocked && onUpdateSelected({ shadow: !selectedItem.shadow })}
+                    >
+                      <Layers size={14} strokeWidth={1.7} />
+                      <span>{t(lang, 'shadowToggle')}</span>
+                    </button>
+
+                    <button
+                      id="btn-flip-h"
+                      type="button"
+                      className="inspector-more-item"
+                      disabled={isLocked}
+                      onClick={() => !isLocked && onUpdateSelected({ flipX: !selectedItem.flipX })}
+                    >
+                      <FlipHorizontal2 size={14} strokeWidth={1.7} />
+                      <span>{t(lang, 'flipHorizontal')}</span>
+                    </button>
+
+                    {!selectedItem.isSticker && (
+                      <button
+                        id="btn-set-as-bg"
+                        type="button"
+                        className="inspector-more-item"
+                        disabled={isLocked}
+                        onClick={() => {
+                          onSetAsBackground();
+                          closePopover();
+                        }}
+                      >
+                        <ImageIcon size={14} strokeWidth={1.7} />
+                        <span>{lang === 'tr' ? 'Arka Plan Yap' : 'Set as BG'}</span>
+                      </button>
+                    )}
+
+                    {itemIsWarped && !isLocked && (
+                      <button
+                        id="btn-warp-reset"
+                        type="button"
+                        className="inspector-more-item"
+                        onClick={() => {
+                          onResetCorners();
+                          closePopover();
+                        }}
+                      >
+                        <RotateCcw size={14} strokeWidth={1.8} />
+                        <span>{t(lang, 'warpReset')}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+
+                <button
+                  id="btn-opacity-item"
+                  type="button"
+                  className={`inspector-more-item ${opacityPct < 100 ? 'active-soft' : ''}`}
+                  disabled={isLocked}
+                  onClick={() => togglePopover('opacity')}
+                >
+                  <Droplets size={14} strokeWidth={1.7} />
+                  <span>{lang === 'tr' ? `Opaklık (${opacityPct}%)` : `Opacity (${opacityPct}%)`}</span>
+                </button>
+
+                <button
+                  id="btn-nudge-item"
+                  type="button"
+                  className="inspector-more-item"
+                  disabled={isLocked}
+                  onClick={() => togglePopover('nudge')}
+                >
+                  <Crosshair size={14} strokeWidth={1.7} />
+                  <span>{lang === 'tr' ? 'Hassas Hizala' : 'Precision Nudge'}</span>
+                </button>
+
+                <button
+                  id="btn-layer-down"
+                  type="button"
+                  className="inspector-more-item"
+                  disabled={isLocked}
+                  onClick={() => onMoveLayer('down')}
+                >
+                  <ArrowDownToLine size={14} strokeWidth={1.7} />
+                  <span>{t(lang, 'sendBackward')}</span>
+                </button>
+
+                <button
+                  id="btn-duplicate-item"
+                  type="button"
+                  className="inspector-more-item"
+                  onClick={() => {
+                    onDuplicateSelected();
+                    closePopover();
+                  }}
+                >
+                  <Copy size={14} strokeWidth={1.7} />
+                  <span>{t(lang, 'duplicateItem')}</span>
+                </button>
+
+                <button
+                  id="btn-lock-item"
+                  type="button"
+                  className={`inspector-more-item ${selectedItem.locked ? 'active' : ''}`}
+                  onClick={() => {
+                    onUpdateSelected({ locked: !selectedItem.locked });
+                    closePopover();
+                  }}
+                >
+                  {selectedItem.locked ? <Unlock size={14} strokeWidth={1.8} /> : <Lock size={14} strokeWidth={1.7} />}
+                  <span>{selectedItem.locked ? t(lang, 'unlockLayer') : t(lang, 'lockLayer')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {activePopover === 'opacity' && (
             <div className="inspector-opacity-pop">
               <div className="inspector-pop-head">
+                <button
+                  type="button"
+                  className="inspector-pop-back"
+                  onClick={() => setPopoverState({ itemId: selectedItem.id, kind: 'more' })}
+                >
+                  ← {lang === 'tr' ? 'Daha' : 'More'}
+                </button>
                 <span>{lang === 'tr' ? 'Opaklık' : 'Opacity'}</span>
                 <strong>{opacityPct}%</strong>
               </div>
@@ -194,53 +386,60 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   opacityLatestRef.current = currentOpacity;
                 }}
                 onChange={(e) => {
-                  const next = Math.max(0.15, Math.min(1, Number(e.target.value) / 100));
+                  const next = Number(e.target.value) / 100;
                   opacityLatestRef.current = next;
-                  if (isDraggingOpacityRef.current) {
-                    onLiveOpacityChange(next);
-                  } else {
-                    onCommitOpacity(next, currentOpacity);
-                  }
+                  onLiveOpacityChange(next);
                 }}
                 onPointerUp={() => {
-                  if (!isDraggingOpacityRef.current) return;
-                  isDraggingOpacityRef.current = false;
-                  onCommitOpacity(opacityLatestRef.current, opacityStartRef.current);
+                  if (isDraggingOpacityRef.current) {
+                    isDraggingOpacityRef.current = false;
+                    onCommitOpacity(opacityLatestRef.current, opacityStartRef.current);
+                  }
                 }}
-                onPointerCancel={() => {
-                  if (!isDraggingOpacityRef.current) return;
-                  isDraggingOpacityRef.current = false;
-                  onCommitOpacity(opacityLatestRef.current, opacityStartRef.current);
+                onKeyUp={(e) => {
+                  const next = Number((e.currentTarget as HTMLInputElement).value) / 100;
+                  onCommitOpacity(next);
                 }}
               />
               <div className="inspector-opacity-presets">
-                {OPACITY_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    className={`opacity-preset-chip ${Math.abs(currentOpacity - preset) < 0.03 ? 'active' : ''}`}
-                    onClick={() => onCommitOpacity(preset, currentOpacity)}
-                  >
-                    {Math.round(preset * 100)}%
-                  </button>
-                ))}
+                {OPACITY_PRESETS.map((val) => {
+                  const pct = Math.round(val * 100);
+                  const active = Math.abs(opacityPct - pct) <= 2;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      className={`inspector-preset-chip ${active ? 'active' : ''}`}
+                      onClick={() => onCommitOpacity(val, currentOpacity)}
+                    >
+                      {pct}%
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {activePopover === 'nudge' && (
-            <div className="inspector-nudge-pop" id="popover-nudge">
+            <div className="inspector-nudge-pop">
               <div className="inspector-pop-head">
-                <span>{lang === 'tr' ? 'Hassas Hizalama' : 'Precision Nudge'}</span>
                 <button
                   type="button"
-                  className="nudge-step-pill"
+                  className="inspector-pop-back"
+                  onClick={() => setPopoverState({ itemId: selectedItem.id, kind: 'more' })}
+                >
+                  ← {lang === 'tr' ? 'Daha' : 'More'}
+                </button>
+                <span>{lang === 'tr' ? 'Hassas Hizala' : 'Precision Nudge'}</span>
+                <button
+                  type="button"
+                  className="inspector-step-toggle"
                   onClick={() => setNudgeStep((s) => (s === 4 ? 12 : 4))}
                 >
                   {nudgeStep}px
                 </button>
               </div>
-              <div className="nudge-pad-row">
+              <div className="inspector-nudge-dpad">
                 <button
                   id="nudge-left"
                   type="button"
@@ -287,7 +486,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         </div>
       )}
 
-      {/* Contextual Inspector (Top on Desktop, Canva Thumb-Zone Bottom on Mobile <= 768px) */}
+      {/* Calm Minimalist Contextual Inspector — 5 Core Actions + "More" Drawer */}
       {selectedItem && (
         <div className="inspector-bar" id="item-inspector">
           {/* Mobile-only Left-Pinned Done Button for effortless 1-thumb deselect */}
@@ -303,20 +502,58 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             <span>{lang === 'tr' ? 'Tamam' : 'Done'}</span>
           </button>
 
-          {selectedItem.type === 'text' && (
+          {/* Direct 1-tap Unlock pill whenever the selected item is locked */}
+          {isLocked && (
+            <button
+              id="btn-unlock-quick"
+              type="button"
+              className="inspector-btn active"
+              onClick={() => onUpdateSelected({ locked: false })}
+              title={t(lang, 'unlockLayer')}
+            >
+              <Unlock size={14} strokeWidth={2} />
+              <span>{t(lang, 'unlockLayer')}</span>
+            </button>
+          )}
+
+          {/* Direct 1-tap Finish Warp pill whenever 4-corner warp mode is active */}
+          {selectedItem.type === 'image' && warpMode && !isLocked && (
             <>
               <button
-                id="btn-goal-tag"
+                id="btn-warp-done-quick"
                 type="button"
-                className={`inspector-btn ${selectedItem.achieved ? 'active' : 'active-soft'}`}
-                onClick={onOpenGoalModal}
-                disabled={isLocked}
+                className="inspector-btn active"
+                onClick={onToggleWarp}
               >
-                <Type size={14} strokeWidth={1.9} />
-                <span>{lang === 'tr' ? 'Yazı Stili & Hedef' : 'Text Style & Goal'}</span>
+                <Check size={14} strokeWidth={2.2} />
+                <span>{t(lang, 'warpDone')}</span>
               </button>
+              {itemIsWarped && (
+                <button
+                  id="btn-warp-reset-quick"
+                  type="button"
+                  className="inspector-btn"
+                  onClick={onResetCorners}
+                  title={t(lang, 'warpReset')}
+                >
+                  <RotateCcw size={13} strokeWidth={1.8} />
+                </button>
+              )}
               <div className="inspector-divider" />
             </>
+          )}
+
+          {selectedItem.type === 'text' && (
+            <button
+              id="btn-goal-tag"
+              type="button"
+              className={`inspector-btn ${selectedItem.achieved ? 'active' : 'active-soft'}`}
+              onClick={onOpenGoalModal}
+              disabled={isLocked}
+            >
+              <Type size={14} strokeWidth={1.9} />
+              <span>{lang === 'tr' ? 'Yazı Stili & Hedef' : 'Text Style & Goal'}</span>
+            </button>
           )}
 
           {selectedItem.type === 'image' && (
@@ -329,45 +566,32 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 disabled={isLocked}
               >
                 <Scissors size={14} strokeWidth={1.8} />
-                <span>{t(lang, 'cutoutBtn')}</span>
+                <span>{lang === 'tr' ? 'Kes' : 'Cut'}</span>
               </button>
 
               <button
-                id="btn-warp-item"
+                id="btn-cycle-border"
                 type="button"
-                className={`inspector-btn ${warpMode ? 'active' : ''}`}
-                onClick={onToggleWarp}
+                className="inspector-btn"
+                onClick={nextBorder}
                 disabled={isLocked}
               >
-                <Move size={14} strokeWidth={1.8} />
-                <span>{warpMode ? t(lang, 'warpDone') : t(lang, 'warpBtn')}</span>
+                <Frame size={14} strokeWidth={1.7} />
+                <span>{borderLabel(selectedItem.borderStyle)}</span>
               </button>
 
-              {isWarped(selectedItem.corners) && !isLocked && (
+              {selectedItem.borderStyle === 'polaroid' && (
                 <button
-                  id="btn-warp-reset"
+                  id="btn-polaroid-caption"
                   type="button"
-                  className="inspector-btn"
-                  onClick={onResetCorners}
-                  title={t(lang, 'warpReset')}
+                  className="inspector-btn active-soft"
+                  onClick={onFocusPolaroidCaption}
+                  disabled={isLocked}
                 >
-                  <RotateCcw size={13} strokeWidth={1.8} />
+                  <Type size={13} strokeWidth={1.9} />
+                  <span>{t(lang, 'polaroidCaptionBtn')}</span>
                 </button>
               )}
-
-              <button
-                id="btn-flip-card"
-                type="button"
-                className={`inspector-btn ${isCardFlipped ? 'active' : ''}`}
-                onClick={onToggleFlipCard}
-                disabled={isLocked}
-                title={t(lang, 'flipCardBtn')}
-              >
-                <Repeat2 size={14} strokeWidth={1.8} />
-                <span>{isCardFlipped ? t(lang, 'flipFrontBtn') : t(lang, 'flipCardBtn')}</span>
-              </button>
-
-              <div className="inspector-divider" />
 
               <button
                 id="btn-cycle-deco"
@@ -395,117 +619,10 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   />
                 </button>
               )}
-
-              <button
-                id="btn-cycle-border"
-                type="button"
-                className="inspector-btn"
-                onClick={nextBorder}
-                disabled={isLocked}
-              >
-                <Frame size={14} strokeWidth={1.7} />
-                <span>{borderLabel(selectedItem.borderStyle)}</span>
-              </button>
-
-              {selectedItem.borderStyle === 'polaroid' && (
-                <button
-                  id="btn-polaroid-caption"
-                  type="button"
-                  className="inspector-btn active-soft"
-                  onClick={onFocusPolaroidCaption}
-                  disabled={isLocked}
-                >
-                  <Type size={13} strokeWidth={1.9} />
-                  <span>{t(lang, 'polaroidCaptionBtn')}</span>
-                </button>
-              )}
-
-              <button
-                id="btn-toggle-shadow"
-                type="button"
-                className={`inspector-btn ${selectedItem.shadow ? 'active' : ''}`}
-                onClick={() => !isLocked && onUpdateSelected({ shadow: !selectedItem.shadow })}
-                disabled={isLocked}
-              >
-                <Layers size={14} strokeWidth={1.7} />
-                <span>{t(lang, 'shadowToggle')}</span>
-              </button>
-
-              <button
-                id="btn-flip-h"
-                type="button"
-                className="inspector-btn"
-                onClick={() => !isLocked && onUpdateSelected({ flipX: !selectedItem.flipX })}
-                disabled={isLocked}
-                title={t(lang, 'flipHorizontal')}
-              >
-                <FlipHorizontal2 size={14} strokeWidth={1.7} />
-              </button>
-
-              {!selectedItem.isSticker && (
-                <button
-                  id="btn-set-as-bg"
-                  type="button"
-                  className="inspector-btn"
-                  onClick={onSetAsBackground}
-                  disabled={isLocked}
-                  title={lang === 'tr' ? 'Fotoğrafı pano arka planı yap' : 'Set photo as board background'}
-                >
-                  <ImageIcon size={14} strokeWidth={1.7} />
-                  <span>{lang === 'tr' ? 'Arka Plan Yap' : 'Set as BG'}</span>
-                </button>
-              )}
-
-              <div className="inspector-divider" />
             </>
           )}
 
-          {/* Canva-style Opacity & Precision Nudge Mini Controls */}
-          <button
-            id="btn-opacity-item"
-            type="button"
-            className={`inspector-btn ${activePopover === 'opacity' || opacityPct < 100 ? 'active-soft' : ''}`}
-            onClick={() => togglePopover('opacity')}
-            disabled={isLocked}
-            title={lang === 'tr' ? 'Opaklık / Saydamlık' : 'Opacity / Transparency'}
-          >
-            <Droplets size={14} strokeWidth={1.7} />
-            <span>{opacityPct}%</span>
-          </button>
-
-          <button
-            id="btn-nudge-item"
-            type="button"
-            className={`inspector-btn ${activePopover === 'nudge' ? 'active' : ''}`}
-            onClick={() => togglePopover('nudge')}
-            disabled={isLocked}
-            title={lang === 'tr' ? 'Hassas Hizalama (Oklar)' : 'Precision Nudge'}
-          >
-            <Crosshair size={14} strokeWidth={1.7} />
-            <span>{lang === 'tr' ? 'Hizala' : 'Nudge'}</span>
-          </button>
-
           <div className="inspector-divider" />
-
-          <button
-            id="btn-duplicate-item"
-            type="button"
-            className="inspector-btn"
-            onClick={onDuplicateSelected}
-            title={`${t(lang, 'duplicateItem')} (Ctrl+D)`}
-          >
-            <Copy size={14} strokeWidth={1.7} />
-          </button>
-
-          <button
-            id="btn-lock-item"
-            type="button"
-            className={`inspector-btn ${selectedItem.locked ? 'active' : ''}`}
-            onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
-            title={selectedItem.locked ? t(lang, 'unlockLayer') : t(lang, 'lockLayer')}
-          >
-            {selectedItem.locked ? <Lock size={14} strokeWidth={1.8} /> : <Unlock size={14} strokeWidth={1.7} />}
-          </button>
 
           <button
             id="btn-layer-up"
@@ -514,32 +631,23 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             onClick={() => onMoveLayer('up')}
             disabled={isLocked}
             title={t(lang, 'bringForward')}
+            aria-label={t(lang, 'bringForward')}
           >
             <ArrowUpToLine size={14} strokeWidth={1.7} />
-          </button>
-          <button
-            id="btn-layer-down"
-            type="button"
-            className="inspector-btn"
-            onClick={() => onMoveLayer('down')}
-            disabled={isLocked}
-            title={t(lang, 'sendBackward')}
-          >
-            <ArrowDownToLine size={14} strokeWidth={1.7} />
+            <span className="hide-mobile">{t(lang, 'bringForward')}</span>
           </button>
 
-          {selectedItem.type === 'image' && (
-            <button
-              id="btn-goal-tag"
-              type="button"
-              className={`inspector-btn ${selectedItem.achieved ? 'active' : ''}`}
-              onClick={onOpenGoalModal}
-              disabled={isLocked}
-            >
-              <Award size={14} strokeWidth={1.8} />
-              <span>{t(lang, 'goalTagBtn')}</span>
-            </button>
-          )}
+          <button
+            id="btn-inspector-more"
+            type="button"
+            className={`inspector-btn ${activePopover ? 'active' : ''}`}
+            onClick={() => togglePopover('more')}
+            aria-expanded={Boolean(activePopover)}
+            title={lang === 'tr' ? 'Daha Fazla Araç' : 'More Tools'}
+          >
+            <MoreHorizontal size={15} strokeWidth={2} />
+            <span>{lang === 'tr' ? 'Daha' : 'More'}</span>
+          </button>
 
           <button
             id="btn-delete-item"
@@ -548,6 +656,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             onClick={onDeleteSelected}
             disabled={isLocked}
             title={t(lang, 'deleteItem')}
+            aria-label={t(lang, 'deleteItem')}
           >
             <Trash2 size={14} strokeWidth={1.8} />
           </button>
@@ -559,72 +668,74 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         <div className="warp-hint-banner">{t(lang, 'warpHint')}</div>
       )}
 
-      {/* Main Minimalist Floating Studio Dock — 5-button Mobile Dock with Pinterest (swaps cleanly to Inspector when selected) */}
-      <div
-        className={`floating-dock ${selectedItem ? 'mobile-hide-when-selected' : ''}`}
-        id="studio-floating-dock"
-      >
-        <button
-          id="dock-upload-btn"
-          type="button"
-          className="dock-btn"
-          onClick={onUploadClick}
+      {/* Main Minimalist Floating Studio Dock — Hidden on empty board to eliminate duplicate clutter */}
+      {!isBoardEmpty && (
+        <div
+          className={`floating-dock ${selectedItem ? 'mobile-hide-when-selected' : ''}`}
+          id="studio-floating-dock"
         >
-          <ImagePlus size={16} strokeWidth={1.7} />
-          <span className="label-full">{t(lang, 'uploadPhoto')}</span>
-          <span className="label-short">{t(lang, 'uploadShort')}</span>
-        </button>
+          <button
+            id="dock-upload-btn"
+            type="button"
+            className="dock-btn"
+            onClick={onUploadClick}
+          >
+            <ImagePlus size={16} strokeWidth={1.7} />
+            <span className="label-full">{t(lang, 'uploadPhoto')}</span>
+            <span className="label-short">{t(lang, 'uploadShort')}</span>
+          </button>
 
-        <button
-          id="dock-gallery-btn"
-          type="button"
-          className="dock-btn"
-          onClick={onToggleGallery}
-        >
-          <Sparkles size={16} strokeWidth={1.7} />
-          <span className="label-full">{t(lang, 'starterGallery')}</span>
-          <span className="label-short">{t(lang, 'galleryShort')}</span>
-        </button>
+          <button
+            id="dock-gallery-btn"
+            type="button"
+            className="dock-btn"
+            onClick={onToggleGallery}
+          >
+            <Sparkles size={16} strokeWidth={1.7} />
+            <span className="label-full">{t(lang, 'starterGallery')}</span>
+            <span className="label-short">{t(lang, 'galleryShort')}</span>
+          </button>
 
-        <button
-          id="dock-pinterest-btn"
-          type="button"
-          className="dock-btn dock-pinterest-btn"
-          onClick={onOpenPinterest}
-        >
-          <span className="pinterest-dot" aria-hidden="true" />
-          <span className="label-full">Pinterest</span>
-          <span className="label-short">Pin</span>
-        </button>
+          <button
+            id="dock-pinterest-btn"
+            type="button"
+            className="dock-btn dock-pinterest-btn"
+            onClick={onOpenPinterest}
+          >
+            <span className="pinterest-dot" aria-hidden="true" />
+            <span className="label-full">Pinterest</span>
+            <span className="label-short">Pin</span>
+          </button>
 
-        <button
-          id="dock-text-btn"
-          type="button"
-          className="dock-btn"
-          onClick={onOpenAddText}
-        >
-          <Type size={16} strokeWidth={1.7} />
-          <span className="label-full">{t(lang, 'addNote')}</span>
-          <span className="label-short">{t(lang, 'noteShort')}</span>
-        </button>
+          <button
+            id="dock-text-btn"
+            type="button"
+            className="dock-btn"
+            onClick={onOpenAddText}
+          >
+            <Type size={16} strokeWidth={1.7} />
+            <span className="label-full">{t(lang, 'addNote')}</span>
+            <span className="label-short">{t(lang, 'noteShort')}</span>
+          </button>
 
-        <div className="inspector-divider dock-divider" />
+          <div className="inspector-divider dock-divider" />
 
-        <button
-          id="dock-self-finale-btn"
-          type="button"
-          className="btn-accent dock-self-btn"
-          onClick={onOpenSelfFinale}
-        >
-          <UserPlus size={15} strokeWidth={2} />
-          <span className="label-full">
-            {hasSelfPortrait ? t(lang, 'finalSelfDone') : t(lang, 'finalSelfStep')}
-          </span>
-          <span className="label-short">
-            {hasSelfPortrait ? t(lang, 'selfDoneShort') : t(lang, 'selfShort')}
-          </span>
-        </button>
-      </div>
+          <button
+            id="dock-self-finale-btn"
+            type="button"
+            className="btn-accent dock-self-btn"
+            onClick={onOpenSelfFinale}
+          >
+            <UserPlus size={15} strokeWidth={2} />
+            <span className="label-full">
+              {hasSelfPortrait ? t(lang, 'finalSelfDone') : t(lang, 'finalSelfStep')}
+            </span>
+            <span className="label-short">
+              {hasSelfPortrait ? t(lang, 'selfDoneShort') : t(lang, 'selfShort')}
+            </span>
+          </button>
+        </div>
+      )}
     </>
   );
 };

@@ -172,11 +172,11 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   : 'You retain full responsibility for any photos you upload or import via external URLs (including Pinterest). Third-party copyrighted imagery should only be used for personal inspiration boards and never redistributed commercially. MINE is an independent product not affiliated with Pinterest or Pexels.'}
               </p>
 
-              <h3>{isTr ? '3. Gökyüzü Rehberi & Kişisel Yorumlar' : '3. Sky Guide & Personal Reflection Disclaimer'}</h3>
+              <h3>{isTr ? '3. Astroloji & Kişisel Yorumlar' : '3. Astrology & Personal Reflection Disclaimer'}</h3>
               <p>
                 {isTr
-                  ? 'Gökyüzü sekmesindeki gezegen ve Ay fazı konumları gerçek astronomik efemeris matematiğine dayanır; sunulan yorumlar yalnızca kişisel farkındalık, ilham ve planlama motivasyonu amaçlıdır, tıbbi, hukuki veya finansal tavsiye niteliği taşımaz.'
-                  : 'Planetary and lunar positions in Sky Guide are computed using real astronomical ephemeris math; accompanying reflections are intended solely for personal mindfulness and goal motivation, not medical, legal, or financial advice.'}
+                  ? 'Astroloji sekmesindeki gezegen ve Ay fazı konumları gerçek astronomik efemeris matematiğine dayanır; sunulan yorumlar yalnızca kişisel farkındalık, ilham ve planlama motivasyonu amaçlıdır, tıbbi, hukuki veya finansal tavsiye niteliği taşımaz.'
+                  : 'Planetary and lunar positions in the Astrology tab are computed using real astronomical ephemeris math; accompanying reflections are intended solely for personal mindfulness and goal motivation, not medical, legal, or financial advice.'}
               </p>
 
               <h3>{isTr ? '4. Yedekleme Sorumluluğu' : '4. Local Backup Responsibility'}</h3>

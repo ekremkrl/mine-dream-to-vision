@@ -7,6 +7,7 @@ import {
   ImageOff,
   ImagePlus,
   Layers,
+  LayoutGrid,
   Lock,
   Maximize2,
   Minimize2,
@@ -27,7 +28,6 @@ import {
   type QuadCorners,
 } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
-import { BOARD_TEMPLATES, type BoardTemplateId } from '../data/templates';
 import { getTapeColors } from '../data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import {
@@ -207,9 +207,11 @@ interface BoardCanvasProps {
   onDropFiles: (files: FileList) => void;
   onTriggerUpload: () => void;
   onLoadSampleBoard: () => void;
-  onApplyTemplate?: (templateId: BoardTemplateId) => void;
+  onOpenTemplates?: () => void;
   onOpenPinterest?: () => void;
   onOpenGuide: () => void;
+  onAutoArrange?: () => void;
+  autoLayoutLabel?: string;
   focusMode?: boolean;
   onToggleFocusMode?: () => void;
   onMoveItemLayer?: (id: string, dir: 'up' | 'down') => void;
@@ -231,9 +233,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onDropFiles,
   onTriggerUpload,
   onLoadSampleBoard,
-  onApplyTemplate,
+  onOpenTemplates,
   onOpenPinterest,
   onOpenGuide,
+  onAutoArrange,
+  autoLayoutLabel,
   focusMode = false,
   onToggleFocusMode,
   onMoveItemLayer,
@@ -1848,34 +1852,32 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         </div>
       </div>
 
-      {/* Viewport-Level Native 1:1 Empty Canvas Onboarding Overlay (full 44px+ buttons on mobile!) */}
+      {/* Viewport-Level Native 1:1 Calm Minimalist Empty Canvas Onboarding */}
       {state.items.length === 0 && (
         <div
           className="empty-board-prompt"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="empty-board-card">
+          <div className="empty-board-card empty-board-card--calm">
             <h1 className="empty-board-title">{t(lang, 'emptyTitle')}</h1>
             <p className="empty-board-desc">{t(lang, 'emptyDesc')}</p>
-            <div className="empty-board-actions">
-              <button
-                id="empty-upload-btn"
-                type="button"
-                className="btn-primary"
-                onClick={onTriggerUpload}
-              >
-                <ImagePlus size={15} strokeWidth={1.8} />
-                <span>{t(lang, 'emptyUploadCta')}</span>
-              </button>
-              <button
-                id="empty-sample-btn"
-                type="button"
-                className="btn-secondary"
-                onClick={onLoadSampleBoard}
-              >
-                <Sparkles size={15} strokeWidth={1.8} />
-                <span>{t(lang, 'emptySampleCta')}</span>
-              </button>
+
+            <button
+              id="empty-upload-btn"
+              type="button"
+              className="btn-primary empty-primary-cta"
+              onClick={onTriggerUpload}
+            >
+              <ImagePlus size={16} strokeWidth={1.9} />
+              <span>{t(lang, 'emptyUploadCta')}</span>
+            </button>
+            <span className="empty-multi-hint">
+              {lang === 'tr'
+                ? 'Birden fazla fotoğraf seç — otomatik kolaja dizelim'
+                : 'Select multiple photos — we’ll auto-arrange them'}
+            </span>
+
+            <div className="empty-secondary-row">
               {onOpenPinterest && (
                 <button
                   id="empty-pinterest-btn"
@@ -1884,39 +1886,43 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   onClick={onOpenPinterest}
                 >
                   <span className="pinterest-dot" aria-hidden="true" />
-                  <span>{lang === 'tr' ? 'Pinterest’ten Çek' : 'Import Pinterest'}</span>
+                  <span>{lang === 'tr' ? 'Pinterest & Galeri' : 'Pinterest & Gallery'}</span>
                 </button>
               )}
+              <button
+                id="empty-sample-btn"
+                type="button"
+                className="btn-secondary"
+                onClick={onLoadSampleBoard}
+              >
+                <Sparkles size={14} strokeWidth={1.8} />
+                <span>{t(lang, 'emptySampleCta')}</span>
+              </button>
             </div>
-            {onApplyTemplate && (
-              <div className="empty-template-block">
-                <span className="empty-template-label">
-                  {lang === 'tr' ? 'Veya 1 Tıkla Hazır Konseptle Başla' : 'Or Start In 1 Click With A Concept'}
-                </span>
-                <div className="empty-template-strip" id="empty-template-strip">
-                  {BOARD_TEMPLATES.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      id={`empty-tpl-${tpl.id}`}
-                      type="button"
-                      className="empty-template-chip"
-                      onClick={() => onApplyTemplate(tpl.id)}
-                    >
-                      <span className="empty-template-swatch" style={{ backgroundColor: tpl.swatch }} />
-                      <span>{lang === 'tr' ? tpl.nameTr : tpl.nameEn}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            <button
-              id="empty-guide-btn"
-              type="button"
-              className="empty-guide-link"
-              onClick={onOpenGuide}
-            >
-              <span>✦ {t(lang, 'emptyGuideCta')} →</span>
-            </button>
+
+            <div className="empty-quiet-links">
+              {onOpenTemplates && (
+                <>
+                  <button
+                    id="empty-templates-btn"
+                    type="button"
+                    className="empty-guide-link"
+                    onClick={onOpenTemplates}
+                  >
+                    <span>{lang === 'tr' ? 'Hazır Şablonlar (6)' : 'Templates (6)'}</span>
+                  </button>
+                  <span className="empty-quiet-dot" aria-hidden="true">·</span>
+                </>
+              )}
+              <button
+                id="empty-guide-btn"
+                type="button"
+                className="empty-guide-link"
+                onClick={onOpenGuide}
+              >
+                <span>{t(lang, 'emptyGuideCta')}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2034,26 +2040,54 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         </div>
       )}
 
-      {/* Canva-style Floating Viewport Controls: Layers, Zoom (- / 100% / +) & Focus Expand */}
-      {state.items.length > 0 && (
-        <div
-          id="canvas-studio-controls"
-          className="canvas-studio-controls"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            id="btn-layers-toggle"
-            type="button"
-            className={`canvas-ctrl-btn ${showLayers ? 'active' : ''}`}
-            onClick={() => setShowLayers((v) => !v)}
-            title={lang === 'tr' ? 'Katmanlar (Alttaki öğeyi seç)' : 'Layers (Select any item)'}
-            aria-label={lang === 'tr' ? 'Katmanlar' : 'Layers'}
+      {/* Canva-style Floating Viewport Controls: Auto-Arrange, Layers, Zoom (- / 100% / +) & Focus Expand */}
+      {state.items.length > 0 && (() => {
+        const arrangeablePhotoCount = state.items.filter(
+          (it) => it.type === 'image' && !it.locked && !it.isSticker
+        ).length;
+        return (
+          <div
+            id="canvas-studio-controls"
+            className="canvas-studio-controls"
+            onPointerDown={(e) => e.stopPropagation()}
           >
-            <Layers size={14} strokeWidth={1.9} />
-            <span className="canvas-ctrl-count">{state.items.length}</span>
-          </button>
+            {onAutoArrange && arrangeablePhotoCount >= 2 && (
+              <>
+                <button
+                  id="btn-auto-arrange"
+                  type="button"
+                  className="canvas-ctrl-btn canvas-arrange-btn"
+                  onClick={onAutoArrange}
+                  title={
+                    autoLayoutLabel
+                      ? lang === 'tr'
+                        ? `Düzeni Değiştir (Şu an: ${autoLayoutLabel})`
+                        : `Switch Layout (Current: ${autoLayoutLabel})`
+                      : lang === 'tr'
+                        ? 'Fotoğrafları Otomatik Estetik Diz (Grid / Scrapbook / Polaroid)'
+                        : 'Auto-Arrange Photos (Grid / Scrapbook / Polaroid)'
+                  }
+                >
+                  <LayoutGrid size={13} strokeWidth={2} />
+                  <span>{lang === 'tr' ? 'Diz' : 'Arrange'}</span>
+                </button>
+                <span className="canvas-ctrl-sep" aria-hidden="true" />
+              </>
+            )}
 
-          <span className="canvas-ctrl-sep" aria-hidden="true" />
+            <button
+              id="btn-layers-toggle"
+              type="button"
+              className={`canvas-ctrl-btn ${showLayers ? 'active' : ''}`}
+              onClick={() => setShowLayers((v) => !v)}
+              title={lang === 'tr' ? 'Katmanlar (Alttaki öğeyi seç)' : 'Layers (Select any item)'}
+              aria-label={lang === 'tr' ? 'Katmanlar' : 'Layers'}
+            >
+              <Layers size={14} strokeWidth={1.9} />
+              <span className="canvas-ctrl-count">{state.items.length}</span>
+            </button>
+
+            <span className="canvas-ctrl-sep" aria-hidden="true" />
 
           <button
             id="btn-zoom-out"
@@ -2112,8 +2146,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               </button>
             </>
           )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Canva-Style Layers Mini-Drawer — 1-tap select & reorder buried photos */}
       {showLayers && state.items.length > 0 && (

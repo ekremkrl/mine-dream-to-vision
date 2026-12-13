@@ -42,7 +42,7 @@ export const translations = {
     brandSubtitle: 'Dream to Vision',
     tabStudio: 'Stüdyo',
     tabPlan: 'Aylık Plan',
-    tabAstrology: 'Gökyüzü',
+    tabAstrology: 'Astroloji',
     tabCapsule: 'Mektup',
     themeLabel: 'Tema',
     ratioLabel: 'Boyut',
@@ -61,10 +61,10 @@ export const translations = {
     finalSelfDone: 'Kendi Fotoğrafın Eklendi',
 
     // Empty Canvas State
-    emptyTitle: '2027 hayallerini kendi ellerinle kes ve yerleştir.',
-    emptyDesc: 'Fotoğraflarını sürükleyip bırak, makasla kes, köşelerinden şeklini bük ve en son kendi fotoğrafını merkeze yerleştir.',
-    emptyUploadCta: 'Fotoğraf Yükle',
-    emptySampleCta: 'Örnek 2027 Panosu Yükle',
+    emptyTitle: '2027 panonu oluştur.',
+    emptyDesc: 'Fotoğraflarını seç, gerisini bize bırak.',
+    emptyUploadCta: 'Fotoğraf Seç',
+    emptySampleCta: 'Örnek Pano',
     dropHint: 'Fotoğrafı bırakarak tabloya yapıştır',
 
     // Item Inspector
@@ -156,12 +156,12 @@ export const translations = {
     planEmptyBoardTip: 'Panondaki fotoğraflara çift tıklayıp hedef etiketi eklersen planın birebir hedeflerine göre şekillenir.',
 
     // Astrology View
-    astroHeaderTitle: 'Gökyüzü Rehberi',
+    astroHeaderTitle: 'Astroloji & Doğum Haritası',
     astroHeaderSub: 'Gerçek gökyüzü konumları ve Ay fazlarına göre panondaki hedefler için günlük zamanlama rehberi.',
     astroToggleLabel: 'Astroloji',
     astroHiddenTitle: 'Minimalist Mod Aktif',
     astroHiddenDesc: 'Astroloji rehberini kapattın. Yalnızca Vision Board ve Aylık Eylem Planı ile sade şekilde ilerleyebilir veya istediğin zaman tekrar açabilirsin.',
-    astroEnableBtn: 'Gökyüzü Rehberini Aç',
+    astroEnableBtn: 'Astrolojiyi Aç',
     astroYourSign: 'Güneş Burcun',
     astroBirthDate: 'Doğum Tarihin',
     astroLiveSky: 'Bugünün Gerçek Gökyüzü',
@@ -443,14 +443,14 @@ export const translations = {
     shapeResetFrameBtn: 'Ortala',
     guideBtnTitle: 'Nasıl Kullanılır? (Rehber)',
     guideMobileBtn: 'Nasıl Kullanılır? (Rehber)',
-    emptyGuideCta: 'MINE Rehberi — Tüm özellikleri 30 saniyede keşfet',
+    emptyGuideCta: 'Nasıl Çalışır?',
     shareLinkCopiedToast: 'MINE bağlantısı panoya kopyalandı — arkadaşlarınla paylaşabilirsin!',
   },
   en: {
     brandSubtitle: 'Dream to Vision',
     tabStudio: 'Studio',
     tabPlan: 'Monthly Plan',
-    tabAstrology: 'Sky Guide',
+    tabAstrology: 'Astrology',
     tabCapsule: 'Letter',
     themeLabel: 'Theme',
     ratioLabel: 'Canvas',
@@ -469,10 +469,10 @@ export const translations = {
     finalSelfDone: 'Your Photo Added',
 
     // Empty Canvas State
-    emptyTitle: 'Cut, shape, and compose your 2027 vision by hand.',
-    emptyDesc: 'Drop your favorite photos onto the board, snip with scissors, warp the corners freely, and place yourself at the center as the finale.',
-    emptyUploadCta: 'Upload Photos',
-    emptySampleCta: 'Load Sample 2027 Board',
+    emptyTitle: 'Create your 2027 board.',
+    emptyDesc: 'Pick your photos, we’ll lay them out.',
+    emptyUploadCta: 'Select Photos',
+    emptySampleCta: 'Sample Board',
     dropHint: 'Drop photo to paste onto your board',
 
     // Item Inspector
@@ -564,12 +564,12 @@ export const translations = {
     planEmptyBoardTip: 'Double-click any photo on your board to tag a goal & target month so your plan adapts automatically.',
 
     // Astrology View
-    astroHeaderTitle: 'Daily Sky Guide',
+    astroHeaderTitle: 'Astrology & Natal Chart',
     astroHeaderSub: 'Daily timing matched to your board goals using real planetary transits and lunar phases.',
     astroToggleLabel: 'Astrology',
     astroHiddenTitle: 'Pure Minimalist Mode Active',
-    astroHiddenDesc: 'Astrology is hidden. Stay focused purely on your Vision Board and Monthly Plan, or turn Sky Guide back on anytime.',
-    astroEnableBtn: 'Enable Sky Guide',
+    astroHiddenDesc: 'Astrology is hidden. Stay focused purely on your Vision Board and Monthly Plan, or turn Astrology back on anytime.',
+    astroEnableBtn: 'Enable Astrology',
     astroYourSign: 'Your Sun Sign',
     astroBirthDate: 'Birth Date',
     astroLiveSky: 'Live Sky Today',
@@ -851,7 +851,7 @@ export const translations = {
     shapeResetFrameBtn: 'Center',
     guideBtnTitle: 'How It Works (Guide)',
     guideMobileBtn: 'How It Works (Guide)',
-    emptyGuideCta: 'MINE Guide — Discover every tool in 30 seconds',
+    emptyGuideCta: 'How It Works',
     shareLinkCopiedToast: 'MINE link copied — ready to share with friends!',
   },
 } as const;

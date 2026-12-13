@@ -239,8 +239,10 @@ export const TopBar: React.FC<TopBarProps> = ({
     </>
   );
 
+  const isMinimalEmptyStudio = activeTab === 'studio' && items.length === 0;
+
   return (
-    <header className="topbar" id="mine-topbar">
+    <header className={`topbar ${isMinimalEmptyStudio ? 'topbar--minimal' : ''}`} id="mine-topbar">
       {/* Hidden input for custom board wallpaper upload */}
       <input
         ref={bgFileInputRef}
@@ -271,82 +273,88 @@ export const TopBar: React.FC<TopBarProps> = ({
             </div>
           </div>
 
-          <button
-            id="btn-open-boards"
-            type="button"
-            className="boards-chip-btn"
-            onClick={onOpenBoards}
-            title={t(lang, 'boardsTitle')}
-          >
-            <FolderKanban size={14} strokeWidth={1.8} />
-            <span className="boards-chip-title">{boardTitle}</span>
-            {boardCount > 1 && <span className="boards-chip-count">{boardCount}</span>}
-          </button>
+          {(!isMinimalEmptyStudio || boardCount > 1) && (
+            <button
+              id="btn-open-boards"
+              type="button"
+              className="boards-chip-btn"
+              onClick={onOpenBoards}
+              title={t(lang, 'boardsTitle')}
+            >
+              <FolderKanban size={14} strokeWidth={1.8} />
+              <span className="boards-chip-title">{boardTitle}</span>
+              {boardCount > 1 && <span className="boards-chip-count">{boardCount}</span>}
+            </button>
+          )}
 
-          <button
-            id="btn-open-guide"
-            type="button"
-            className="guide-chip-btn"
-            onClick={onOpenGuide}
-            title={t(lang, 'guideBtnTitle')}
-            aria-label={t(lang, 'guideBtnTitle')}
-          >
-            <HelpCircle size={15} strokeWidth={1.85} />
-          </button>
+          {!isMinimalEmptyStudio && (
+            <button
+              id="btn-open-guide"
+              type="button"
+              className="guide-chip-btn"
+              onClick={onOpenGuide}
+              title={t(lang, 'guideBtnTitle')}
+              aria-label={t(lang, 'guideBtnTitle')}
+            >
+              <HelpCircle size={15} strokeWidth={1.85} />
+            </button>
+          )}
         </div>
 
-        {/* Desktop inline segmented navigation */}
-        <nav
-          className="segmented-nav topbar-nav-desktop"
-          aria-label={lang === 'tr' ? 'Ana çalışma alanı gezintisi' : 'Main workspace navigation'}
-        >
-          <button
-            id="nav-studio"
-            className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
-            aria-current={activeTab === 'studio' ? 'page' : undefined}
-            onClick={() => onTabChange('studio')}
-            type="button"
+        {/* Desktop inline segmented navigation (revealed once board starts or on non-studio tabs) */}
+        {!isMinimalEmptyStudio && (
+          <nav
+            className="segmented-nav topbar-nav-desktop"
+            aria-label={lang === 'tr' ? 'Ana çalışma alanı gezintisi' : 'Main workspace navigation'}
           >
-            <LayoutGrid size={15} strokeWidth={1.7} />
-            <span>{t(lang, 'tabStudio')}</span>
-          </button>
-          <button
-            id="nav-plan"
-            className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
-            aria-current={activeTab === 'plan' ? 'page' : undefined}
-            onClick={() => onTabChange('plan')}
-            type="button"
-          >
-            <CalendarCheck2 size={15} strokeWidth={1.7} />
-            <span>{t(lang, 'tabPlan')}</span>
-          </button>
-          <button
-            id="nav-astrology"
-            className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
-            aria-current={activeTab === 'astrology' ? 'page' : undefined}
-            onClick={() => onTabChange('astrology')}
-            type="button"
-            style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
-          >
-            <MoonStar size={15} strokeWidth={1.7} />
-            <span>{t(lang, 'tabAstrology')}</span>
-          </button>
-          <button
-            id="nav-capsule"
-            className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
-            aria-current={activeTab === 'capsule' ? 'page' : undefined}
-            onClick={() => onTabChange('capsule')}
-            type="button"
-            title={t(lang, 'capsuleBtnTitle')}
-          >
-            <Feather size={14} strokeWidth={1.8} />
-            <span>{t(lang, 'tabCapsule')}</span>
-            {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
-          </button>
-        </nav>
+            <button
+              id="nav-studio"
+              className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
+              aria-current={activeTab === 'studio' ? 'page' : undefined}
+              onClick={() => onTabChange('studio')}
+              type="button"
+            >
+              <LayoutGrid size={15} strokeWidth={1.7} />
+              <span>{t(lang, 'tabStudio')}</span>
+            </button>
+            <button
+              id="nav-plan"
+              className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
+              aria-current={activeTab === 'plan' ? 'page' : undefined}
+              onClick={() => onTabChange('plan')}
+              type="button"
+            >
+              <CalendarCheck2 size={15} strokeWidth={1.7} />
+              <span>{t(lang, 'tabPlan')}</span>
+            </button>
+            <button
+              id="nav-astrology"
+              className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
+              aria-current={activeTab === 'astrology' ? 'page' : undefined}
+              onClick={() => onTabChange('astrology')}
+              type="button"
+              style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
+            >
+              <MoonStar size={15} strokeWidth={1.7} />
+              <span>{t(lang, 'tabAstrology')}</span>
+            </button>
+            <button
+              id="nav-capsule"
+              className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+              aria-current={activeTab === 'capsule' ? 'page' : undefined}
+              onClick={() => onTabChange('capsule')}
+              type="button"
+              title={t(lang, 'capsuleBtnTitle')}
+            >
+              <Feather size={14} strokeWidth={1.8} />
+              <span>{t(lang, 'tabCapsule')}</span>
+              {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
+            </button>
+          </nav>
+        )}
 
         <div className="topbar-right">
-          {activeTab === 'studio' && (
+          {activeTab === 'studio' && !isMinimalEmptyStudio && (
             <>
               {/* Desktop 12-Theme + Analog Film Harmony + Color DNA Popover */}
               <div className="theme-popover-anchor hide-mobile" ref={themeRef}>
@@ -836,7 +844,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           </div>
 
-          {activeTab === 'studio' && (
+          {activeTab === 'studio' && !isMinimalEmptyStudio && (
             <button
               id="btn-export-open"
               type="button"
@@ -851,54 +859,56 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Dedicated clean Row 2 mobile navigation bar (4 primary tabs) */}
-      <nav
-        className="segmented-nav topbar-nav-mobile"
-        aria-label={lang === 'tr' ? 'Mobil çalışma alanı gezintisi' : 'Mobile workspace navigation'}
-      >
-        <button
-          id="mobile-nav-studio"
-          className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
-          aria-current={activeTab === 'studio' ? 'page' : undefined}
-          onClick={() => onTabChange('studio')}
-          type="button"
+      {/* Dedicated clean Row 2 mobile navigation bar (4 primary tabs — hidden on empty board) */}
+      {!isMinimalEmptyStudio && (
+        <nav
+          className="segmented-nav topbar-nav-mobile"
+          aria-label={lang === 'tr' ? 'Mobil çalışma alanı gezintisi' : 'Mobile workspace navigation'}
         >
-          <LayoutGrid size={13} strokeWidth={1.7} />
-          <span>{t(lang, 'tabStudio')}</span>
-        </button>
-        <button
-          id="mobile-nav-plan"
-          className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
-          aria-current={activeTab === 'plan' ? 'page' : undefined}
-          onClick={() => onTabChange('plan')}
-          type="button"
-        >
-          <CalendarCheck2 size={13} strokeWidth={1.7} />
-          <span>{t(lang, 'tabPlan')}</span>
-        </button>
-        <button
-          id="mobile-nav-astrology"
-          className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
-          aria-current={activeTab === 'astrology' ? 'page' : undefined}
-          onClick={() => onTabChange('astrology')}
-          type="button"
-          style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
-        >
-          <MoonStar size={13} strokeWidth={1.7} />
-          <span>{t(lang, 'tabAstrology')}</span>
-        </button>
-        <button
-          id="mobile-nav-capsule"
-          className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
-          aria-current={activeTab === 'capsule' ? 'page' : undefined}
-          onClick={() => onTabChange('capsule')}
-          type="button"
-        >
-          <Feather size={13} strokeWidth={1.8} />
-          <span>{t(lang, 'tabCapsule')}</span>
-          {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
-        </button>
-      </nav>
+          <button
+            id="mobile-nav-studio"
+            className={`segmented-btn ${activeTab === 'studio' ? 'active' : ''}`}
+            aria-current={activeTab === 'studio' ? 'page' : undefined}
+            onClick={() => onTabChange('studio')}
+            type="button"
+          >
+            <LayoutGrid size={13} strokeWidth={1.7} />
+            <span>{t(lang, 'tabStudio')}</span>
+          </button>
+          <button
+            id="mobile-nav-plan"
+            className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
+            aria-current={activeTab === 'plan' ? 'page' : undefined}
+            onClick={() => onTabChange('plan')}
+            type="button"
+          >
+            <CalendarCheck2 size={13} strokeWidth={1.7} />
+            <span>{t(lang, 'tabPlan')}</span>
+          </button>
+          <button
+            id="mobile-nav-astrology"
+            className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
+            aria-current={activeTab === 'astrology' ? 'page' : undefined}
+            onClick={() => onTabChange('astrology')}
+            type="button"
+            style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
+          >
+            <MoonStar size={13} strokeWidth={1.7} />
+            <span>{t(lang, 'tabAstrology')}</span>
+          </button>
+          <button
+            id="mobile-nav-capsule"
+            className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
+            aria-current={activeTab === 'capsule' ? 'page' : undefined}
+            onClick={() => onTabChange('capsule')}
+            type="button"
+          >
+            <Feather size={13} strokeWidth={1.8} />
+            <span>{t(lang, 'tabCapsule')}</span>
+            {hasSealedCapsule && <span className="nav-wax-dot" aria-hidden="true" />}
+          </button>
+        </nav>
+      )}
     </header>
   );
 };

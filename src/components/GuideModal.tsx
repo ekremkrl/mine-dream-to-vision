@@ -271,7 +271,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <div className="guide-space-icon">
                     <MoonStar size={18} />
                   </div>
-                  <h3>{isTr ? '3. Gökyüzü' : '3. Live Sky'}</h3>
+                  <h3>{isTr ? '3. Astroloji' : '3. Astrology'}</h3>
                   <p>
                     {isTr
                       ? '39 ülke ve tarihsel saat dilimi (DST) hassasiyetiyle cihazında gerçek astronomik efemeris hesabı yapar. Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu çıkarır; güncel Ay fazı ve ev geçişlerini hedeflerinle ilişkilendirir.'
@@ -283,7 +283,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     className="guide-jump-btn"
                     onClick={() => jumpToTab('astrology')}
                   >
-                    <span>{isTr ? 'Gökyüzünü Aç' : 'Open Live Sky'}</span>
+                    <span>{isTr ? 'Astrolojiyi Aç' : 'Open Astrology'}</span>
                     <ArrowRight size={13} />
                   </button>
                 </article>
@@ -485,7 +485,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? 'Sinema Modu & Tüm Takvimler' : 'Mind Movie & Universal Calendars'}</strong>
                     <p>
                       {isTr
-                        ? 'Tam ekran görselleştirme slaytı başlat; Aylık Plan, Gökyüzü ve Mektup tarihlerini Google, Apple, Outlook ve Yahoo Takvim’e tek tıkla ekle.'
+                        ? 'Tam ekran görselleştirme slaytı başlat; Aylık Plan, Astroloji ve Mektup tarihlerini Google, Apple, Outlook ve Yahoo Takvim’e tek tıkla ekle.'
                         : 'Launch a calm fullscreen slideshow; send Plan, Sky, and Time Capsule dates to Google, Apple, Outlook, or Yahoo Calendar.'}
                     </p>
                   </div>
