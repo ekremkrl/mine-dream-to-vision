@@ -51,10 +51,13 @@ function injectSwPrecacheManifest(): Plugin {
         './manifest.webmanifest',
         './icon-192.png',
         './icon-512.png',
+        './icon-maskable-192.png',
+        './icon-maskable-512.png',
+        './apple-touch-icon.png',
         ...sampleUrls,
         ...coreAssetUrls,
       ];
-      const version = `mine-v3-0-${Date.now().toString(36)}`;
+      const version = `mine-v3-6-${Date.now().toString(36)}`;
       const raw = fs.readFileSync(swPath, 'utf8');
       const injected = raw
         .replaceAll("'__CACHE_VERSION__'", JSON.stringify(version))

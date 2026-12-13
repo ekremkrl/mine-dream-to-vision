@@ -50,6 +50,7 @@ interface TopBarProps {
   onOpenBoards: () => void;
   onOpenGuide: () => void;
   onOpenFeedback: () => void;
+  onOpenInstallApp?: () => void;
   onOpenMindMovie: () => void;
   onOpenRitual: () => void;
   themeId: BoardThemeId;
@@ -89,6 +90,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenBoards,
   onOpenGuide,
   onOpenFeedback,
+  onOpenInstallApp,
   onOpenMindMovie,
   onOpenRitual,
   themeId,
@@ -773,6 +775,22 @@ export const TopBar: React.FC<TopBarProps> = ({
                       <HelpCircle size={13} />
                       <span>{t(lang, 'guideMobileBtn')}</span>
                     </button>
+
+                    {onOpenInstallApp && (
+                      <button
+                        id="mobile-btn-install-app"
+                        type="button"
+                        className="btn-secondary"
+                        style={{ width: '100%', height: 38, fontSize: 12 }}
+                        onClick={() => {
+                          setShowMobileSettings(false);
+                          onOpenInstallApp();
+                        }}
+                      >
+                        <Smartphone size={13} />
+                        <span>{lang === 'tr' ? 'Telefonuna Uygulama Olarak Kur' : 'Install as App on Phone'}</span>
+                      </button>
+                    )}
 
                     <button
                       id="mobile-btn-feedback"

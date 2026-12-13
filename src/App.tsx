@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { MessageSquarePlus } from 'lucide-react';
+import { MessageSquarePlus, Smartphone, X } from 'lucide-react';
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
@@ -54,6 +54,14 @@ import { generateMonthlyPlanFromBoard } from './utils/planner';
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
 import { trackFunnelEvent } from './utils/telemetry';
+import {
+  dismissInstallBanner,
+  getBrowserInstallInfo,
+  isInstallBannerDismissed,
+  isRunningStandalone,
+  type BeforeInstallPromptEvent,
+  type InstallPlatformInfo,
+} from './utils/pwaInstall';
 import type { SharedLayoutPayload } from './utils/shareLayout';
 import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
@@ -101,6 +109,9 @@ const SharedLayoutModal = lazy(() =>
 );
 const FeedbackModal = lazy(() =>
   import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
+);
+const InstallAppModal = lazy(() =>
+  import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal }))
 );
 
 const MAX_HISTORY_STEPS = 30;
@@ -472,6 +483,20 @@ export function App() {
     if (typeof window === 'undefined') return false;
     return window.location.hash.toLowerCase() === '#feedback';
   });
+  const [showInstallModal, setShowInstallModal] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.hash.toLowerCase() === '#install';
+  });
+  const [installPlatformInfo, setInstallPlatformInfo] = useState<InstallPlatformInfo>(() =>
+    getBrowserInstallInfo()
+  );
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
+    null
+  );
+  const [installedJustNow, setInstalledJustNow] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState<boolean>(() =>
+    isInstallBannerDismissed()
+  );
   const [legalTab, setLegalTab] = useState<LegalTab | null>(() => {
     if (typeof window === 'undefined') return null;
     const h = window.location.hash.toLowerCase();
@@ -529,6 +554,26 @@ export function App() {
     }
   }, []);
 
+  const openInstallModal = useCallback(() => {
+    setShowInstallModal(true);
+  }, []);
+
+  const closeInstallModal = useCallback(() => {
+    setShowInstallModal(false);
+    if (typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#install') {
+      try {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
+
+  const handleDismissInstallBanner = useCallback(() => {
+    dismissInstallBanner();
+    setInstallBannerDismissed(true);
+  }, []);
+
   const closeSharedLayout = useCallback(() => {
     setPendingSharedLayout(null);
     if (typeof window !== 'undefined' && window.location.hash.startsWith('#layout=')) {
@@ -556,6 +601,16 @@ export function App() {
       }
       if (h === '#feedback') {
         setShowFeedback(true);
+        return;
+      }
+      if (h === '#install') {
+        setShowInstallModal(true);
+        return;
+      }
+      if (h === '#studio' || h === '#plan' || h === '#astrology' || h === '#capsule') {
+        const targetTab = h.slice(1) as ActiveTab;
+        setActiveTab(targetTab);
+        if (targetTab !== 'studio') setFocusMode(false);
         return;
       }
       if (rawHash.startsWith('#layout=')) {
@@ -632,6 +687,73 @@ export function App() {
       setToast((prev) => (prev === msg ? null : prev));
     }, 3200);
   }, []);
+
+  // Capture browser native PWA install prompt (Android Chrome/Edge/Samsung + Desktop Chrome/Edge)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setInstalledJustNow(true);
+      setInstallPlatformInfo((prev) => ({ ...prev, isStandalone: true }));
+      triggerToast(
+        langRef.current === 'tr'
+          ? 'MINE ana ekranına kuruldu! Tam ekran açabilirsin. ✨'
+          : 'MINE is installed on your Home Screen! ✨'
+      );
+    };
+
+    const mq = window.matchMedia?.('(display-mode: standalone)');
+    const onDisplayModeChange = () => {
+      const standalone = isRunningStandalone();
+      setInstallPlatformInfo((prev) => ({ ...prev, isStandalone: standalone }));
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    mq?.addEventListener?.('change', onDisplayModeChange);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+      mq?.removeEventListener?.('change', onDisplayModeChange);
+    };
+  }, [triggerToast]);
+
+  const handleTriggerNativeInstall = useCallback(async (): Promise<'accepted' | 'dismissed' | 'unavailable'> => {
+    if (!deferredInstallPrompt) return 'unavailable';
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      setDeferredInstallPrompt(null);
+      if (choice.outcome === 'accepted') {
+        setInstalledJustNow(true);
+        return 'accepted';
+      }
+      return 'dismissed';
+    } catch {
+      setDeferredInstallPrompt(null);
+      return 'unavailable';
+    }
+  }, [deferredInstallPrompt]);
+
+  const handleDirectInstallAction = useCallback(async () => {
+    if (deferredInstallPrompt) {
+      const res = await handleTriggerNativeInstall();
+      if (res === 'unavailable') {
+        setShowInstallModal(true);
+      }
+      return;
+    }
+    setShowInstallModal(true);
+  }, [deferredInstallPrompt, handleTriggerNativeInstall]);
+
+  const isAppInstalled = installPlatformInfo.isStandalone || installedJustNow;
 
   // Sync HTML lang attribute & persist user choice
   useEffect(() => {
@@ -1196,6 +1318,7 @@ export function App() {
     showGuide ||
     showRitual ||
     showFeedback ||
+    showInstallModal ||
     Boolean(legalTab) ||
     Boolean(pendingSharedLayout) ||
     showCutout ||
@@ -1220,6 +1343,7 @@ export function App() {
     triggerToast,
     closeLegal,
     closeFeedback,
+    closeInstallModal,
     closeSharedLayout,
   });
   useEffect(() => {
@@ -1238,6 +1362,7 @@ export function App() {
       triggerToast,
       closeLegal,
       closeFeedback,
+      closeInstallModal,
       closeSharedLayout,
     };
   }, [
@@ -1255,6 +1380,7 @@ export function App() {
     triggerToast,
     closeLegal,
     closeFeedback,
+    closeInstallModal,
     closeSharedLayout,
   ]);
 
@@ -1272,6 +1398,7 @@ export function App() {
         setShowGuide(false);
         setShowRitual(false);
         h.closeFeedback();
+        h.closeInstallModal();
         h.closeLegal();
         h.closeSharedLayout();
         setShowCutout(false);
@@ -2015,6 +2142,48 @@ export function App() {
 
   return (
     <div className={`app-shell ${focusMode && activeTab === 'studio' ? 'studio-focus-mode' : ''}`}>
+      {!isAppInstalled && !installBannerDismissed && !focusMode && (
+        <div
+          id="mobile-install-banner"
+          className="mobile-install-banner"
+          role="region"
+          aria-label={lang === 'tr' ? 'Uygulamayı telefonuna kur' : 'Install MINE app'}
+        >
+          <div className="mobile-install-banner-left">
+            <img
+              src="./icon-maskable-192.png"
+              alt=""
+              width={22}
+              height={22}
+              className="mobile-install-banner-icon"
+              aria-hidden="true"
+            />
+            <span className="mobile-install-banner-text">
+              {lang === 'tr' ? 'MINE’ı telefonuna kur' : 'Install MINE on your phone'}
+            </span>
+          </div>
+          <div className="mobile-install-banner-actions">
+            <button
+              id="btn-mobile-install-banner"
+              type="button"
+              className="mobile-install-banner-cta"
+              onClick={() => void handleDirectInstallAction()}
+            >
+              {lang === 'tr' ? 'Kur' : 'Install'}
+            </button>
+            <button
+              id="btn-dismiss-install-banner"
+              type="button"
+              className="mobile-install-banner-close"
+              onClick={handleDismissInstallBanner}
+              aria-label={lang === 'tr' ? 'Kapat' : 'Dismiss'}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <TopBar
         lang={lang}
         onLangChange={(nextLang) => {
@@ -2046,6 +2215,7 @@ export function App() {
         onOpenBoards={() => setShowBoardsModal(true)}
         onOpenGuide={() => setShowGuide(true)}
         onOpenFeedback={openFeedback}
+        onOpenInstallApp={!isAppInstalled ? openInstallModal : undefined}
         onOpenMindMovie={() => setShowMindMovie(true)}
         onOpenRitual={() => setShowRitual(true)}
         themeId={state.themeId}
@@ -2449,6 +2619,7 @@ export function App() {
             onShareApp={handleShareApp}
             onOpenLegal={openLegal}
             onOpenFeedback={openFeedback}
+            onOpenInstallApp={!isAppInstalled ? openInstallModal : undefined}
           />
         </Suspense>
       )}
@@ -2458,6 +2629,20 @@ export function App() {
           <FeedbackModal
             lang={lang}
             onClose={closeFeedback}
+            onToast={triggerToast}
+          />
+        </Suspense>
+      )}
+
+      {showInstallModal && (
+        <Suspense fallback={null}>
+          <InstallAppModal
+            lang={lang}
+            platformInfo={installPlatformInfo}
+            canTriggerNativePrompt={Boolean(deferredInstallPrompt)}
+            installedJustNow={installedJustNow}
+            onTriggerNativeInstall={handleTriggerNativeInstall}
+            onClose={closeInstallModal}
             onToast={triggerToast}
           />
         </Suspense>
@@ -2486,16 +2671,34 @@ export function App() {
       )}
 
       {!focusMode && !anyModalOpen && (
-        <button
-          id="btn-studio-feedback"
-          type="button"
-          className="studio-feedback-pill"
-          onClick={openFeedback}
-          title={lang === 'tr' ? 'Öneri veya fikir bırak' : 'Share an idea or feedback'}
-        >
-          <MessageSquarePlus size={14} strokeWidth={1.9} />
-          <span>{lang === 'tr' ? 'Öneri Bırak' : 'Feedback'}</span>
-        </button>
+        <div className="studio-corner-pills">
+          <button
+            id="btn-studio-feedback"
+            type="button"
+            className="studio-feedback-pill"
+            onClick={openFeedback}
+            title={lang === 'tr' ? 'Öneri veya fikir bırak' : 'Share an idea or feedback'}
+          >
+            <MessageSquarePlus size={14} strokeWidth={1.9} />
+            <span>{lang === 'tr' ? 'Öneri Bırak' : 'Feedback'}</span>
+          </button>
+          {!isAppInstalled && (
+            <button
+              id="btn-studio-install"
+              type="button"
+              className="studio-feedback-pill studio-install-pill"
+              onClick={openInstallModal}
+              title={
+                lang === 'tr'
+                  ? 'MINE’ı telefonuna veya bilgisayarına uygulama olarak kur'
+                  : 'Install MINE as an app on your phone or desktop'
+              }
+            >
+              <Smartphone size={14} strokeWidth={1.9} />
+              <span>{lang === 'tr' ? 'Uygulamayı Kur' : 'Install App'}</span>
+            </button>
+          )}
+        </div>
       )}
 
       {toast && <div className="toast-pill">{toast}</div>}

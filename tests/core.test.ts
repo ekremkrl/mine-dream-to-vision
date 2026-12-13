@@ -1095,6 +1095,126 @@ test('v3.5.2 Suggestions & Feedback: validation, honeypot, clipboard format, CSP
   assert.match(exportSrc, /id="btn-export-open-feedback"/);
 });
 
+test('v3.6.0 PWA Direct Install: platform detection, Play-ready manifest icons/screenshots, and UI entry points', async () => {
+  const { detectInstallPlatform } = await import('../src/utils/pwaInstall.ts');
+
+  // 1. iPhone Safari
+  const iosSafari = detectInstallPlatform(
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    5,
+    false
+  );
+  assert.equal(iosSafari.platform, 'ios-safari');
+  assert.equal(iosSafari.isInAppBrowser, false);
+  assert.equal(iosSafari.isMobileDevice, true);
+
+  // 2. iPhone Instagram in-app browser
+  const iosIg = detectInstallPlatform(
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 350.0.0.0',
+    5,
+    false
+  );
+  assert.equal(iosIg.platform, 'ios-other');
+  assert.equal(iosIg.isInAppBrowser, true);
+  assert.equal(iosIg.isMobileDevice, true);
+
+  // 3. iPadOS desktop-class UA (Macintosh + touch points > 1)
+  const ipadSafari = detectInstallPlatform(
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    5,
+    false
+  );
+  assert.equal(ipadSafari.platform, 'ios-safari');
+  assert.equal(ipadSafari.isMobileDevice, true);
+
+  // 4. Android Chrome
+  const androidChrome = detectInstallPlatform(
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+    5,
+    false
+  );
+  assert.equal(androidChrome.platform, 'android');
+  assert.equal(androidChrome.isInAppBrowser, false);
+  assert.equal(androidChrome.isMobileDevice, true);
+
+  // 5. Android TikTok in-app browser
+  const androidTikTok = detectInstallPlatform(
+    'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36 BytedanceWebview/d8a21c6',
+    5,
+    false
+  );
+  assert.equal(androidTikTok.platform, 'android');
+  assert.equal(androidTikTok.isInAppBrowser, true);
+
+  // 6. Desktop Chrome & Desktop Safari
+  const desktopChrome = detectInstallPlatform(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    0,
+    false
+  );
+  assert.equal(desktopChrome.platform, 'desktop');
+  assert.equal(desktopChrome.isSafariDesktop, false);
+  assert.equal(desktopChrome.isMobileDevice, false);
+
+  const desktopSafari = detectInstallPlatform(
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    0,
+    true
+  );
+  assert.equal(desktopSafari.platform, 'desktop');
+  assert.equal(desktopSafari.isSafariDesktop, true);
+  assert.equal(desktopSafari.isStandalone, true);
+
+  // 7. Play-ready manifest.webmanifest structure & asset existence
+  const manifestRaw = fs.readFileSync(path.resolve('public/manifest.webmanifest'), 'utf8');
+  const manifest = JSON.parse(manifestRaw) as {
+    id: string;
+    start_url: string;
+    scope: string;
+    display: string;
+    icons: { src: string; sizes: string; purpose?: string }[];
+    screenshots: { src: string; form_factor: string }[];
+    shortcuts: { url: string }[];
+  };
+  assert.equal(manifest.id, '/');
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.display, 'standalone');
+
+  // Must NEVER combine "any maskable" in a single icon entry (Google Play / Lighthouse rule)
+  for (const icon of manifest.icons) {
+    assert.notEqual(icon.purpose, 'any maskable', 'Icons must separate any and maskable purposes');
+    const localPath = path.resolve('public', icon.src.replace(/^\//, ''));
+    assert.ok(fs.existsSync(localPath), `Missing manifest icon file: ${localPath}`);
+  }
+  assert.ok(
+    manifest.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512'),
+    'Manifest must include a dedicated 512x512 maskable icon'
+  );
+
+  // Rich Install screenshots (both narrow mobile & wide desktop) must exist on disk
+  assert.ok(manifest.screenshots.some((s) => s.form_factor === 'narrow'));
+  assert.ok(manifest.screenshots.some((s) => s.form_factor === 'wide'));
+  for (const shot of manifest.screenshots) {
+    const localPath = path.resolve('public', shot.src.replace(/^\//, ''));
+    assert.ok(fs.existsSync(localPath), `Missing manifest screenshot file: ${localPath}`);
+  }
+  assert.ok(manifest.shortcuts.length >= 3, 'Manifest should expose Studio/Plan/Capsule shortcuts');
+
+  // 8. Entry point guards
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /beforeinstallprompt/);
+  assert.match(appSrc, /id="mobile-install-banner"/);
+  assert.match(appSrc, /id="btn-studio-install"/);
+  assert.match(appSrc, /#install/);
+
+  const topSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  assert.match(topSrc, /id="mobile-btn-install-app"/);
+
+  const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
+  assert.match(guideSrc, /id="btn-guide-install-app"/);
+});
+
 
 
 

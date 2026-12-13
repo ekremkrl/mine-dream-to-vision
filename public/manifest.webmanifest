@@ -1,31 +1,104 @@
 {
+  "id": "/",
   "name": "MINE — Dream to Vision",
   "short_name": "MINE",
-  "description": "Minimalist tactile vision board studio with freehand cutting, 4-corner warping, live selfie finale, 100+ inspiration gallery, monthly action plans, and daily sky guidance.",
-  "start_url": "./",
-  "scope": "./",
+  "description": "Minimalist tactile vision board studio with hand-cut shapes, 4-corner warping, on-device AI portrait cutout, 180+ curated visuals, Pinterest import, 12-month action plans, live sky guidance, and wax-sealed time capsules.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#FAF9F6",
   "theme_color": "#FAF9F6",
   "orientation": "any",
+  "categories": ["lifestyle", "productivity", "personalization"],
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "./icon.svg",
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/pwa/screen-mobile-studio.jpg",
+      "sizes": "750x1334",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Design your phone lockscreen vision board with hand-cut photos & Polaroid captions"
+    },
+    {
+      "src": "/pwa/screen-desktop-studio.jpg",
+      "sizes": "1280x800",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Cut by hand, warp corners, map 12-month goals & export Reels time-lapses"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Vision Studio",
+      "short_name": "Studio",
+      "description": "Open your interactive vision board canvas",
+      "url": "/#studio",
+      "icons": [
+        {
+          "src": "/icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Monthly Plan",
+      "short_name": "Plan",
+      "description": "Track your 12-month concrete milestones",
+      "url": "/#plan",
+      "icons": [
+        {
+          "src": "/icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Time Capsule",
+      "short_name": "Letter",
+      "description": "Open or seal your future letter",
+      "url": "/#capsule",
+      "icons": [
+        {
+          "src": "/icon-maskable-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

@@ -40,6 +40,7 @@ interface GuideModalProps {
   onShareApp: () => void;
   onOpenLegal?: (tab: 'privacy' | 'terms') => void;
   onOpenFeedback?: () => void;
+  onOpenInstallApp?: () => void;
 }
 
 const SECTION_TABS: { id: GuideSectionId; tr: string; en: string }[] = [
@@ -60,6 +61,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   onShareApp,
   onOpenLegal,
   onOpenFeedback,
+  onOpenInstallApp,
 }) => {
   const [section, setSection] = useState<GuideSectionId>('overview');
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -658,8 +660,22 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 </details>
               </div>
 
-              {(onOpenLegal || onOpenFeedback) && (
+              {(onOpenLegal || onOpenFeedback || onOpenInstallApp) && (
                 <div className="guide-legal-strip" id="guide-legal-strip">
+                  {onOpenInstallApp && (
+                    <button
+                      id="btn-guide-install-app"
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        onClose();
+                        onOpenInstallApp();
+                      }}
+                    >
+                      <Smartphone size={14} />
+                      <span>{isTr ? 'Telefonuna Uygulama Olarak Kur' : 'Install as an App'}</span>
+                    </button>
+                  )}
                   {onOpenLegal && (
                     <>
                       <button
