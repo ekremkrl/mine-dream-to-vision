@@ -2079,7 +2079,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               <span className="board-signature-brand">MINE</span>
               <span className="board-signature-sep" aria-hidden="true">·</span>
               <span className="board-signature-sub">
-                {getBoardPeriodLabel(state)} · visionbymine.com
+                {getBoardPeriodLabel(state)}
               </span>
             </div>
           )}

@@ -900,7 +900,7 @@ export async function renderBoardToCanvas(
   // Top-layer Editorial Magazine Signature with real pixel-luminance auto-contrast
   if (options.includeSignature !== false && state.showSignature !== false) {
     ctx.save();
-    const subText = `·  ${getBoardPeriodLabel(state)} · visionbymine.com`;
+    const subText = `·  ${getBoardPeriodLabel(state)}`;
     const brandText = 'M I N E';
 
     ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';

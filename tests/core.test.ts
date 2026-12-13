@@ -1407,7 +1407,7 @@ test('v3.8.0 Pinterest Batch Collage, Goal Classifier, Living Astrology, Editori
 
   const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
   assert.match(canvasSrc, /board-signature-brand/);
-  assert.match(canvasSrc, /visionbymine\.com/);
+  assert.doesNotMatch(canvasSrc, /visionbymine\.com/, 'Board canvas signature stays clean editorial MINE · period without domain');
   assert.match(canvasSrc, /data-contrast-mode=/);
 
   const studioCss = fs.readFileSync(path.resolve('src/styles/studio.css'), 'utf8');

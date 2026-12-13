@@ -25,7 +25,7 @@ export interface AdaptiveSignatureStyle {
  * Returns the bottom-right editorial signature bounding box in logical board coordinates.
  */
 export function getSignatureBox(boardWidth: number, boardHeight: number): SignatureRect {
-  const width = Math.min(238, Math.max(150, boardWidth - 36));
+  const width = Math.min(136, Math.max(96, boardWidth - 36));
   const height = 30;
   return {
     x: Math.max(12, boardWidth - width - 16),
