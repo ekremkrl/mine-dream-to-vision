@@ -83,7 +83,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 {isTr
                   ? 'Son Güncelleme: Aralık 2026 · Veri Sorumlusu: MINE — Dream to Vision · İletişim: '
                   : 'Last Updated: December 2026 · Data Controller: MINE — Dream to Vision · Contact: '}
-                <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>
+                <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>
                 {' · '}
                 <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
                   {isTr ? 'Kalıcı Sayfa (/privacy.html)' : 'Static Page (/privacy.html)'}
@@ -168,8 +168,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               </p>
               <p>
                 {isTr
-                  ? 'Uygulama temel yerel huni sayaçlarını (mine_funnel_v1) cihazında saklar. KVKK ve GDPR kapsamında tüm verilerin doğrudan kendi kontrolündedir; Panolarım menüsünden veya tarayıcı site verilerini temizleyerek tüm içeriğini anında silebilir, gizlilik soruların için support@minedreamtovision.com adresine yazabilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
-                  : 'MINE stores lightweight local counters (mine_funnel_v1) on your device. Under GDPR and KVKK, your data stays directly in your control: delete all content anytime via My Boards or browser site settings, or contact support@minedreamtovision.com for privacy inquiries. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — keep a .mine.json backup for archival.'}
+                  ? 'Uygulama temel yerel huni sayaçlarını (mine_funnel_v1) cihazında saklar. KVKK ve GDPR kapsamında tüm verilerin doğrudan kendi kontrolündedir; Panolarım menüsünden veya tarayıcı site verilerini temizleyerek tüm içeriğini anında silebilir, gizlilik soruların için minedreamtovision@gmail.com adresine yazabilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
+                  : 'MINE stores lightweight local counters (mine_funnel_v1) on your device. Under GDPR and KVKK, your data stays directly in your control: delete all content anytime via My Boards or browser site settings, or contact minedreamtovision@gmail.com for privacy inquiries. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — keep a .mine.json backup for archival.'}
               </p>
             </article>
           ) : (
@@ -178,7 +178,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 {isTr
                   ? 'Son Güncelleme: Aralık 2026 · İletişim: '
                   : 'Last Updated: December 2026 · Contact: '}
-                <a href="mailto:support@minedreamtovision.com">support@minedreamtovision.com</a>
+                <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>
                 {' · '}
                 <a href="./terms.html" target="_blank" rel="noopener noreferrer">
                   {isTr ? 'Kalıcı Sayfa (/terms.html)' : 'Static Page (/terms.html)'}
@@ -195,8 +195,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <h3>{isTr ? '2. Görseller, Pinterest Linkleri ve Telif/DMCA' : '2. User Media, External Links & Copyright / DMCA'}</h3>
               <p>
                 {isTr
-                  ? 'Uygulamaya yüklediğin fotoğrafların ve dış bağlantılardan (ör. Pinterest veya harici URL) panona eklediğin görsellerin kullanım hakları ve sorumluluğu tamamen sana aittir. Üçüncü kişilere ait telifli görselleri yalnızca kişisel ilham panon için kullanmalı, ticari dağıtım yapmamalısın. MINE, Pinterest veya Pexels ile resmi olarak bağlantılı değildir. Telif veya DMCA bildirimleri için support@minedreamtovision.com adresine ulaşabilirsin.'
-                  : 'You retain full responsibility for any photos you upload or import via external URLs (including Pinterest). Third-party copyrighted imagery should only be used for personal inspiration boards and never redistributed commercially. MINE is an independent product not affiliated with Pinterest or Pexels. Copyright or DMCA notices may be sent to support@minedreamtovision.com.'}
+                  ? 'Uygulamaya yüklediğin fotoğrafların ve dış bağlantılardan (ör. Pinterest veya harici URL) panona eklediğin görsellerin kullanım hakları ve sorumluluğu tamamen sana aittir. Üçüncü kişilere ait telifli görselleri yalnızca kişisel ilham panon için kullanmalı, ticari dağıtım yapmamalısın. MINE, Pinterest veya Pexels ile resmi olarak bağlantılı değildir. Telif veya DMCA bildirimleri için minedreamtovision@gmail.com adresine ulaşabilirsin.'
+                  : 'You retain full responsibility for any photos you upload or import via external URLs (including Pinterest). Third-party copyrighted imagery should only be used for personal inspiration boards and never redistributed commercially. MINE is an independent product not affiliated with Pinterest or Pexels. Copyright or DMCA notices may be sent to minedreamtovision@gmail.com.'}
               </p>
 
               <h3>{isTr ? '3. Astroloji & Kişisel Yorumlar' : '3. Astrology & Personal Reflection Disclaimer'}</h3>

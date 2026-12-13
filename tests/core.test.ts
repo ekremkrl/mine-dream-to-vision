@@ -1726,16 +1726,18 @@ test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, 
 
   const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
   const termsHtml = fs.readFileSync(path.resolve('public/terms.html'), 'utf8');
-  assert.match(privacyHtml, /support@minedreamtovision\.com/);
+  assert.match(privacyHtml, /minedreamtovision@gmail\.com/);
+  assert.doesNotMatch(privacyHtml, /minedreamtovision\.com/, 'No dead minedreamtovision.com references in privacy.html');
   assert.match(privacyHtml, /Chrome/i);
   assert.match(privacyHtml, /\$ip:\s*null/);
   assert.doesNotMatch(privacyHtml, /<script/i, 'Static privacy.html must be zero-JS crawler readable');
-  assert.match(termsHtml, /support@minedreamtovision\.com/);
+  assert.match(termsHtml, /minedreamtovision@gmail\.com/);
+  assert.doesNotMatch(termsHtml, /minedreamtovision\.com/, 'No dead minedreamtovision.com references in terms.html');
   assert.match(termsHtml, /13/);
   assert.doesNotMatch(termsHtml, /<script/i, 'Static terms.html must be zero-JS crawler readable');
 
   const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
-  assert.match(legalSrc, /support@minedreamtovision\.com/);
+  assert.match(legalSrc, /minedreamtovision@gmail\.com/);
   assert.match(legalSrc, /privacy\.html/);
   assert.doesNotMatch(legalSrc, /Plausible/, 'Stale Plausible claim must be removed from LegalModal');
 
