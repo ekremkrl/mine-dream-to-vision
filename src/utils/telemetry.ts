@@ -27,7 +27,8 @@ export type FunnelEventName =
   | 'voice_mantra_recorded'
   | 'feedback_submitted'
   | 'pro_interest_clicked'
-  | 'pro_waitlist_submitted';
+  | 'pro_waitlist_submitted'
+  | 'push_enabled';
 
 export interface FunnelSnapshot {
   version: 1;
@@ -59,6 +60,7 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   feedback_submitted: 0,
   pro_interest_clicked: 0,
   pro_waitlist_submitted: 0,
+  push_enabled: 0,
 };
 
 let fallbackSessionId: string | null = null;

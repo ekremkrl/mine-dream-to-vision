@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -25,8 +25,10 @@ import {
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
 import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import { savePushAstroSigns, syncPushSubscriptionIfActive } from '../utils/pushNotifications';
 import { trackFunnelEvent } from '../utils/telemetry';
 import { CalendarAddMenu } from './CalendarAddMenu';
+import { PushNotificationsPanel } from './PushNotificationsPanel';
 
 interface AstrologyViewProps {
   lang: Language;
@@ -35,9 +37,12 @@ interface AstrologyViewProps {
   year: number;
   items: BoardItem[];
   monthlySteps: MonthlyActionStep[];
+  capsuleUnlockDate?: string;
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
   onTogglePlanStep: (stepId: string) => void;
   onOpenMonthlyPlan: () => void;
+  onOpenInstall?: () => void;
+  onOpenNotificationSettings?: () => void;
   onExportIcsToast: (customMessage?: string) => void;
 }
 
@@ -69,9 +74,12 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   year,
   items,
   monthlySteps,
+  capsuleUnlockDate,
   onChangeAstro,
   onTogglePlanStep,
   onOpenMonthlyPlan,
+  onOpenInstall,
+  onOpenNotificationSettings,
   onExportIcsToast,
 }) => {
   const [nowDate] = useState(() => new Date());
@@ -129,6 +137,21 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
       monthlySteps
     );
   }, [sky, natal, items, lang, monthlySteps]);
+
+  // Keep lightweight sign codes synced for automatic morning Web Push (zero birth date transmitted)
+  useEffect(() => {
+    const sunSign = natal?.sun.sign;
+    const risingSign = natal?.ascendant?.sign;
+    savePushAstroSigns(sunSign, risingSign);
+    if (sunSign) {
+      void syncPushSubscriptionIfActive({
+        lang,
+        sunSign,
+        risingSign,
+        capsuleUnlockDate,
+      });
+    }
+  }, [natal?.sun.sign, natal?.ascendant?.sign, lang, capsuleUnlockDate]);
 
   const openEditor = () => {
     const curCity = getCityById(astro.birthCityId || detectDefaultCityId(lang));
@@ -632,6 +655,21 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  <PushNotificationsPanel
+                    lang={lang}
+                    variant="inline-astro"
+                    hasAstroProfile
+                    profile={{
+                      lang,
+                      sunSign: natal.sun.sign,
+                      risingSign: natal.ascendant?.sign,
+                      capsuleUnlockDate,
+                    }}
+                    onOpenInstallApp={onOpenInstall}
+                    onOpenFullSettings={onOpenNotificationSettings}
+                    onNotify={(msg) => onExportIcsToast(msg)}
+                  />
                 </section>
 
                 <p className="control-hint" style={{ fontSize: 12 }}>

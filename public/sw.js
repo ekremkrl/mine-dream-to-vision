@@ -187,3 +187,75 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+// ---------------------------------------------------------------------------
+// Automatic Web Push Notifications (Daily Astrology, Lunar Cycles, Monthly Plan,
+// Vision Ritual, and Time Capsule Unlock Day)
+// ---------------------------------------------------------------------------
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'MINE — Dream to Vision',
+    body: 'Bugünkü vizyon adımın seni bekliyor.',
+    url: '/#studio',
+    tag: 'mine-push-default',
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        data = {
+          title: typeof parsed.title === 'string' && parsed.title ? parsed.title : data.title,
+          body: typeof parsed.body === 'string' && parsed.body ? parsed.body : data.body,
+          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/#studio',
+          tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : data.tag,
+        };
+      }
+    }
+  } catch {
+    try {
+      const txt = event.data ? event.data.text() : '';
+      if (txt) data.body = txt.slice(0, 220);
+    } catch {
+      // Keep safe defaults
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      tag: data.tag,
+      renotify: true,
+      data: { url: data.url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawPath =
+    event.notification && event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/#studio';
+  const safePath = rawPath.startsWith('/') ? rawPath : '/#studio';
+  const targetUrl = new URL(safePath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url && client.url.startsWith(self.location.origin) && 'focus' in client) {
+          return client
+            .navigate(targetUrl)
+            .catch(() => client)
+            .then(() => client.focus());
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});
+

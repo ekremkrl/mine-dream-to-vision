@@ -15,8 +15,25 @@
  *  - Zero cookies, zero user PII, zero database
  */
 
+import {
+  getSubscriberLocalClock,
+  isAllowedPushEndpoint,
+  isValidDateYmd,
+  isValidTimeZone,
+  isValidZodiacSign,
+  selectNotificationForSubscriber,
+  sendWebPushMessage,
+  sha256Hex,
+  type KVNamespaceLike,
+  type StoredPushSubscription,
+} from './push.ts';
+
 export interface Env {
   ALLOWED_ORIGINS?: string;
+  PUSH_KV?: KVNamespaceLike;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = new Set([
@@ -65,7 +82,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
   };
   if (origin) {
     headers['Access-Control-Allow-Origin'] = origin;
-    headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
     headers['Access-Control-Allow-Headers'] = 'Accept, Content-Type';
     headers['Access-Control-Max-Age'] = '86400';
   }
@@ -337,6 +354,218 @@ async function handleDrandMirror(roundParam: string, origin: string | null): Pro
   return jsonResponse({ ok: false, error: 'DRAND_UNREACHABLE' }, 502, origin);
 }
 
+const SUB_PREFIX = 'sub:';
+const SUB_TTL_SECONDS = 365 * 24 * 3600;
+const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+function isPushConfigured(env: Env): boolean {
+  return Boolean(
+    env.PUSH_KV &&
+      env.VAPID_PUBLIC_KEY &&
+      env.VAPID_PRIVATE_KEY &&
+      env.VAPID_PUBLIC_KEY.length >= 80 &&
+      env.VAPID_PRIVATE_KEY.length >= 40
+  );
+}
+
+async function readSafeJsonBody(request: Request, maxBytes = 8192): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = await request.text();
+    if (!raw || raw.length > maxBytes) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseValidatedPushKeys(body: Record<string, unknown>): {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+} | null {
+  const subRaw =
+    body.subscription && typeof body.subscription === 'object'
+      ? (body.subscription as Record<string, unknown>)
+      : body;
+  const endpoint = typeof subRaw.endpoint === 'string' ? subRaw.endpoint.trim() : '';
+  if (!endpoint || endpoint.length > 2048 || !isAllowedPushEndpoint(endpoint)) return null;
+
+  const keysRaw =
+    subRaw.keys && typeof subRaw.keys === 'object' ? (subRaw.keys as Record<string, unknown>) : null;
+  const p256dh = typeof keysRaw?.p256dh === 'string' ? keysRaw.p256dh.trim() : '';
+  const auth = typeof keysRaw?.auth === 'string' ? keysRaw.auth.trim() : '';
+  if (
+    p256dh.length < 80 ||
+    p256dh.length > 120 ||
+    !BASE64URL_RE.test(p256dh) ||
+    auth.length < 20 ||
+    auth.length > 40 ||
+    !BASE64URL_RE.test(auth)
+  ) {
+    return null;
+  }
+
+  return { endpoint, p256dh, auth };
+}
+
+async function handlePushSubscribe(request: Request, env: Env, origin: string | null): Promise<Response> {
+  if (!origin) return jsonResponse({ ok: false, error: 'FORBIDDEN_ORIGIN' }, 403, origin);
+  if (!isPushConfigured(env) || !env.PUSH_KV) {
+    return jsonResponse({ ok: false, error: 'PUSH_NOT_CONFIGURED' }, 503, origin);
+  }
+  const body = await readSafeJsonBody(request);
+  if (!body) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400, origin);
+
+  const subKeys = parseValidatedPushKeys(body);
+  if (!subKeys) return jsonResponse({ ok: false, error: 'INVALID_SUBSCRIPTION' }, 400, origin);
+
+  const lang: 'tr' | 'en' = body.lang === 'tr' ? 'tr' : 'en';
+  const tz = isValidTimeZone(body.tz) ? body.tz : 'UTC';
+  const rawHour = Number(body.preferredHour);
+  const preferredHour = Number.isFinite(rawHour) ? Math.max(7, Math.min(22, Math.round(rawHour))) : 9;
+
+  const rawPrefs =
+    body.prefs && typeof body.prefs === 'object' ? (body.prefs as Record<string, unknown>) : {};
+  const ritualVal = rawPrefs.visionRitual;
+  const visionRitual: 'off' | 'weekly' | 'daily' =
+    ritualVal === 'daily' || ritualVal === 'weekly' || ritualVal === 'off' ? ritualVal : 'weekly';
+
+  const keyHash = await sha256Hex(subKeys.endpoint);
+  const kvKey = `${SUB_PREFIX}${keyHash}`;
+  let existingLastSent: string | undefined;
+  try {
+    const prev = (await env.PUSH_KV.get(kvKey, 'json')) as Partial<StoredPushSubscription> | null;
+    if (prev && typeof prev.lastSentDate === 'string' && isValidDateYmd(prev.lastSentDate)) {
+      existingLastSent = prev.lastSentDate;
+    }
+  } catch {
+    // Ignore read error on first write
+  }
+
+  const record: StoredPushSubscription = {
+    endpoint: subKeys.endpoint,
+    keys: { p256dh: subKeys.p256dh, auth: subKeys.auth },
+    lang,
+    tz,
+    preferredHour,
+    prefs: {
+      dailyAstrology: Boolean(rawPrefs.dailyAstrology),
+      lunarCycles: rawPrefs.lunarCycles !== false,
+      monthlyStart: rawPrefs.monthlyStart !== false,
+      visionRitual,
+      capsuleUnlock: rawPrefs.capsuleUnlock !== false,
+    },
+    ...(isValidZodiacSign(body.sunSign) ? { sunSign: body.sunSign } : {}),
+    ...(isValidZodiacSign(body.risingSign) ? { risingSign: body.risingSign } : {}),
+    ...(isValidDateYmd(body.capsuleUnlockDate) ? { capsuleUnlockDate: body.capsuleUnlockDate } : {}),
+    ...(existingLastSent ? { lastSentDate: existingLastSent } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  await env.PUSH_KV.put(kvKey, JSON.stringify(record), { expirationTtl: SUB_TTL_SECONDS });
+  return jsonResponse({ ok: true, id: keyHash.slice(0, 12) }, 200, origin);
+}
+
+async function handlePushUnsubscribe(request: Request, env: Env, origin: string | null): Promise<Response> {
+  if (!origin) return jsonResponse({ ok: false, error: 'FORBIDDEN_ORIGIN' }, 403, origin);
+  if (!env.PUSH_KV) return jsonResponse({ ok: false, error: 'PUSH_NOT_CONFIGURED' }, 503, origin);
+
+  const body = await readSafeJsonBody(request);
+  const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
+  if (!endpoint || !isAllowedPushEndpoint(endpoint)) {
+    return jsonResponse({ ok: false, error: 'INVALID_ENDPOINT' }, 400, origin);
+  }
+  const kvKey = `${SUB_PREFIX}${await sha256Hex(endpoint)}`;
+  await env.PUSH_KV.delete(kvKey);
+  return jsonResponse({ ok: true }, 200, origin);
+}
+
+async function handlePushTest(request: Request, env: Env, origin: string | null): Promise<Response> {
+  if (!origin) return jsonResponse({ ok: false, error: 'FORBIDDEN_ORIGIN' }, 403, origin);
+  if (!isPushConfigured(env)) {
+    return jsonResponse({ ok: false, error: 'PUSH_NOT_CONFIGURED' }, 503, origin);
+  }
+  const body = await readSafeJsonBody(request);
+  if (!body) return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400, origin);
+  const subKeys = parseValidatedPushKeys(body);
+  if (!subKeys) return jsonResponse({ ok: false, error: 'INVALID_SUBSCRIPTION' }, 400, origin);
+
+  const isTr = body.lang === 'tr';
+  const result = await sendWebPushMessage(
+    { endpoint: subKeys.endpoint, keys: { p256dh: subKeys.p256dh, auth: subKeys.auth } },
+    {
+      type: 'vision_ritual',
+      title: isTr ? '✨ MINE Bildirimleri Aktif!' : '✨ MINE Notifications Are Live!',
+      body: isTr
+        ? 'Harika — seçtiğin gökyüzü, ay başı ve zaman kapsülü hatırlatıcıları artık zamanında buraya gelecek.'
+        : 'All set — your chosen cosmic steps, monthly roadmap, and capsule alerts will arrive right here.',
+      url: '/#astrology',
+      tag: 'mine-push-test',
+    },
+    env.VAPID_PUBLIC_KEY!,
+    env.VAPID_PRIVATE_KEY!,
+    env.VAPID_SUBJECT || 'mailto:minedreamtovision@gmail.com'
+  );
+
+  if (!result.ok) {
+    return jsonResponse(
+      { ok: false, error: `PUSH_PROVIDER_${result.status}`, expired: result.expired },
+      result.expired ? 410 : 502,
+      origin
+    );
+  }
+  return jsonResponse({ ok: true, status: result.status }, 200, origin);
+}
+
+async function runScheduledPushDispatch(env: Env, now = new Date()): Promise<{ checked: number; sent: number; pruned: number }> {
+  if (!isPushConfigured(env) || !env.PUSH_KV) {
+    return { checked: 0, sent: 0, pruned: 0 };
+  }
+  let checked = 0;
+  let sent = 0;
+  let pruned = 0;
+  let cursor: string | undefined;
+
+  for (let page = 0; page < 25; page++) {
+    const listed = await env.PUSH_KV.list({ prefix: SUB_PREFIX, cursor, limit: 100 });
+    for (const item of listed.keys) {
+      checked++;
+      try {
+        const sub = (await env.PUSH_KV.get(item.name, 'json')) as StoredPushSubscription | null;
+        if (!sub || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) continue;
+        const payload = selectNotificationForSubscriber(sub, now);
+        if (!payload) continue;
+
+        const res = await sendWebPushMessage(
+          sub,
+          payload,
+          env.VAPID_PUBLIC_KEY!,
+          env.VAPID_PRIVATE_KEY!,
+          env.VAPID_SUBJECT || 'mailto:minedreamtovision@gmail.com'
+        );
+        if (res.expired) {
+          await env.PUSH_KV.delete(item.name);
+          pruned++;
+        } else if (res.ok) {
+          const clock = getSubscriberLocalClock(now, sub.tz);
+          const updated: StoredPushSubscription = { ...sub, lastSentDate: clock.ymd };
+          await env.PUSH_KV.put(item.name, JSON.stringify(updated), { expirationTtl: SUB_TTL_SECONDS });
+          sent++;
+        }
+      } catch {
+        // Isolate per-subscriber failures so one bad record never blocks the cron batch
+      }
+    }
+    if (listed.list_complete || !listed.cursor) break;
+    cursor = listed.cursor;
+  }
+
+  return { checked, sent, pruned };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const reqUrl = new URL(request.url);
@@ -346,12 +575,41 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
+    // POST endpoints strictly scoped to Web Push management
+    if (request.method === 'POST') {
+      if (reqUrl.pathname === '/push/subscribe') {
+        return handlePushSubscribe(request, env, origin);
+      }
+      if (reqUrl.pathname === '/push/unsubscribe') {
+        return handlePushUnsubscribe(request, env, origin);
+      }
+      if (reqUrl.pathname === '/push/test') {
+        return handlePushTest(request, env, origin);
+      }
+      return jsonResponse({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, origin);
+    }
+
     if (request.method !== 'GET') {
       return jsonResponse({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, origin);
     }
 
     if (reqUrl.pathname === '/health' || reqUrl.pathname === '/') {
-      return jsonResponse({ ok: true, service: 'mine-edge', version: '1.0.0' }, 200, origin, 'public, max-age=60');
+      return jsonResponse(
+        { ok: true, service: 'mine-edge', version: '1.1.0', pushReady: isPushConfigured(env) },
+        200,
+        origin,
+        'public, max-age=60'
+      );
+    }
+
+    if (reqUrl.pathname === '/push/vapid-public-key') {
+      const ready = isPushConfigured(env);
+      return jsonResponse(
+        { ok: true, configured: ready, publicKey: ready ? env.VAPID_PUBLIC_KEY : '' },
+        200,
+        origin,
+        'public, max-age=300'
+      );
     }
 
     if (reqUrl.pathname === '/pin-resolve') {
@@ -375,4 +633,10 @@ export default {
 
     return jsonResponse({ ok: false, error: 'NOT_FOUND' }, 404, origin);
   },
+
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await runScheduledPushDispatch(env, new Date());
+  },
 };
+
+export { runScheduledPushDispatch };

@@ -183,8 +183,23 @@ export function clampItemResizeToBoard(
     }
   }
 
-  const anchoredX = anchorLeft ? item.x : item.x + (item.width - w);
-  const anchoredY = anchorTop ? item.y : item.y + (item.height - h);
+  // Pin opposite corner in exact world coordinates so both straight and tilted photos stay rock-solid
+  const origVH = item.height + polaroidExtra;
+  const newVH = h + polaroidExtra;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const signX = anchorLeft ? -1 : 1;
+  const signY = anchorTop ? -1 : 1;
+  const origCx = item.x + item.width / 2;
+  const origCy = item.y + origVH / 2;
+  const oldPinLx = signX * (item.width / 2);
+  const oldPinLy = signY * (origVH / 2);
+  const pinWorldX = origCx + oldPinLx * cos - oldPinLy * sin;
+  const pinWorldY = origCy + oldPinLx * sin + oldPinLy * cos;
+  const newPinLx = signX * (w / 2);
+  const newPinLy = signY * (newVH / 2);
+  const anchoredX = Math.round(pinWorldX - (newPinLx * cos - newPinLy * sin) - w / 2);
+  const anchoredY = Math.round(pinWorldY - (newPinLx * sin + newPinLy * cos) - newVH / 2);
 
   const clampedPos = clampItemToBoardBounds(
     { ...item, x: anchoredX, y: anchoredY, width: w, height: h },

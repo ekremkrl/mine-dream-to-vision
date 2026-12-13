@@ -23,3 +23,19 @@ Bu küçük Cloudflare Worker, yılbaşı trafiğinde MINE'ın 3 harici tekil k�
    - **Value:** `https://mine-edge.<kullanici>.workers.dev` (veya `https://api.visionbymine.com`)
 4. GitHub Actions → **Deploy MINE to GitHub Pages → Run workflow** butonuna tıkla.
    - Uygulama artık ilk önce kendi Cloudflare Edge Worker'ını kullanır; Worker'a ulaşılamazsa mevcut doğrudan uçlara otomatik yedek düşer!
+
+---
+
+## Otomatik Web Push Bildirimlerini Aktifleştirme ($0 — Cloudflare KV + VAPID)
+
+1. Cloudflare Dashboard → **Storage & Databases → KV → Create a namespace** → adına **`MINE_PUSH_KV`** de, çıkan 32 karakterlik **ID**'yi `worker/wrangler.toml` içine ekle:
+   ```toml
+   [[kv_namespaces]]
+   binding = "PUSH_KV"
+   id = "<32-karakter-kv-id>"
+   ```
+2. Cloudflare Dashboard → **Workers & Pages → `mine-edge` → Settings → Variables and Secrets** bölümüne 2 gizli değişken ekle:
+   - `VAPID_PUBLIC_KEY` (Type: Text veya Secret — 65 byte P-256 base64url)
+   - `VAPID_PRIVATE_KEY` (Type: Secret — 32 byte P-256 base64url)
+3. Deploy sonrası `https://mine-edge.<hesap>.workers.dev/health` yanıtında `"pushReady": true` görünür ve saatlik Cron (`0 * * * *`) 5 bildirim türünü (Günlük Astroloji, Yeni/Dolunay, Ay Başı, Vizyon Ritüeli, Zaman Kapsülü) otomatik göndermeye başlar!
+

@@ -1929,6 +1929,268 @@ test('v3.10.0 Edge Worker SPOF Removal, AI Cutout Web Worker, Reels Settled-Laye
   assert.ok(fs.existsSync(path.resolve('worker/README.md')));
 });
 
+test('v3.11.0 60fps Resize Handle Tracking, Rotated Anchor Pinning & Zero-Dependency RFC 8291/8292 Web Push Engine', async () => {
+  // 1. Rotated opposite-corner resize pinning (tilted photo stays rock-solid on opposite corner!)
+  const { clampItemResizeToBoard } = await import('../src/utils/boardBounds.ts');
+  const tiltedItem = {
+    x: 240,
+    y: 180,
+    width: 300,
+    height: 360,
+    rotation: -12,
+    type: 'image' as const,
+    borderStyle: 'polaroid' as const,
+    corners: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ] as [
+      { x: number; y: number },
+      { x: number; y: number },
+      { x: number; y: number },
+      { x: number; y: number },
+    ],
+    isSticker: false,
+  };
+  const rad = (tiltedItem.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const origVH = tiltedItem.height + 40;
+  const origCx = tiltedItem.x + tiltedItem.width / 2;
+  const origCy = tiltedItem.y + origVH / 2;
+  const origNwX = origCx + (-tiltedItem.width / 2) * cos - (-origVH / 2) * sin;
+  const origNwY = origCy + (-tiltedItem.width / 2) * sin + (-origVH / 2) * cos;
+
+  const shrunk = clampItemResizeToBoard(tiltedItem, 180, 216, 1200, 750, true, 8, 'se');
+  const newVH = shrunk.height + 40;
+  const newCx = shrunk.x + shrunk.width / 2;
+  const newCy = shrunk.y + newVH / 2;
+  const newNwX = newCx + (-shrunk.width / 2) * cos - (-newVH / 2) * sin;
+  const newNwY = newCy + (-shrunk.width / 2) * sin + (-newVH / 2) * cos;
+  assert.ok(
+    Math.hypot(newNwX - origNwX, newNwY - origNwY) < 1.8,
+    `Opposite NW corner must stay pinned during rotated SE resize (drift=${Math.hypot(newNwX - origNwX, newNwY - origNwY).toFixed(2)}px)`
+  );
+
+  // Verify BoardCanvas syncs corner handles imperatively inside all 60fps transform loops
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const syncCalls = (canvasSrc.match(/syncLiveTransformHandles\(/g) || []).length;
+  assert.ok(syncCalls >= 5, `Expected syncLiveTransformHandles across layout/drag/pinch/resize/rotate, got ${syncCalls}`);
+
+  // 2. RFC 8291 (aes128gcm) Web Push encryption + decryption roundtrip
+  const pushMod = await import('../worker/src/push.ts');
+  const uaKeys = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const uaPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', uaKeys.publicKey));
+  const authSecret = crypto.getRandomValues(new Uint8Array(16));
+  const samplePayload = JSON.stringify({
+    title: '🌙 Ay 10. Evinde · Kariyer',
+    body: 'Bugünkü 15 dakikalık adımın hazır →',
+    url: '/#astrology',
+  });
+  const encrypted = await pushMod.encryptWebPushPayload(
+    samplePayload,
+    pushMod.bytesToBase64Url(uaPubRaw),
+    pushMod.bytesToBase64Url(authSecret)
+  );
+  assert.ok(encrypted.byteLength > 86 + samplePayload.length);
+  const decrypted = await pushMod.decryptWebPushPayload(encrypted, uaKeys.privateKey, uaPubRaw, authSecret);
+  assert.equal(decrypted, samplePayload, 'RFC 8291 aes128gcm roundtrip must match exact UTF-8 JSON payload');
+
+  // 3. RFC 8292 VAPID ES256 JWT cryptographic signature verification
+  const vapidPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const vapidPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', vapidPair.publicKey));
+  const vapidJwk = await crypto.subtle.exportKey('jwk', vapidPair.privateKey);
+  const vapidPubB64 = pushMod.bytesToBase64Url(vapidPubRaw);
+  const vapidPrivB64 = vapidJwk.d!;
+  const authHeader = await pushMod.buildVapidAuthHeader(
+    'https://fcm.googleapis.com/fcm/send/example-token',
+    vapidPubB64,
+    vapidPrivB64
+  );
+  assert.ok(authHeader.startsWith('vapid t=') && authHeader.includes(`, k=${vapidPubB64}`));
+  const jwt = authHeader.slice('vapid t='.length, authHeader.indexOf(', k='));
+  const [hdrB64, payB64, sigB64] = jwt.split('.');
+  const jwtPayload = JSON.parse(new TextDecoder().decode(pushMod.base64UrlToBytes(payB64)));
+  assert.equal(jwtPayload.aud, 'https://fcm.googleapis.com');
+  assert.equal(jwtPayload.sub, 'mailto:minedreamtovision@gmail.com');
+  const sigBytes = pushMod.base64UrlToBytes(sigB64);
+  const verified = await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    vapidPair.publicKey,
+    sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) as ArrayBuffer,
+    new TextEncoder().encode(`${hdrB64}.${payB64}`)
+  );
+  assert.equal(verified, true, 'VAPID ES256 JWT signature must cryptographically verify');
+
+  // 4. Worker Meeus Ephemeris parity against main app's astronomy-engine
+  const { computeDailySky } = await import('../src/utils/astronomy.ts');
+  const checkDate = new Date('2026-12-13T12:00:00Z');
+  const fullSky = computeDailySky(checkDate);
+  const liteSky = pushMod.computeSkySnapshotLite(checkDate);
+  assert.equal(liteSky.sunSign, fullSky.sun.sign, 'Worker Sun sign must match astronomy-engine');
+  assert.equal(liteSky.moonSign, fullSky.moon.sign, 'Worker Moon sign must match astronomy-engine');
+  assert.ok(
+    Math.abs(liteSky.illuminationPct - fullSky.moonIlluminationPct) <= 4,
+    `Moon illumination parity (${liteSky.illuminationPct}% vs ${fullSky.moonIlluminationPct}%)`
+  );
+
+  // 5. 5-Type Notification Priority & Strictly Max-1-Per-Day Deduplication
+  const baseSub = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+    keys: { p256dh: pushMod.bytesToBase64Url(uaPubRaw), auth: pushMod.bytesToBase64Url(authSecret) },
+    lang: 'tr' as const,
+    tz: 'Europe/Istanbul',
+    preferredHour: 9,
+    prefs: {
+      dailyAstrology: true,
+      lunarCycles: true,
+      monthlyStart: true,
+      visionRitual: 'weekly' as const,
+      capsuleUnlock: true,
+    },
+    sunSign: 'aries' as const,
+    risingSign: 'cancer' as const,
+    capsuleUnlockDate: '2027-01-01',
+    updatedAt: '2026-12-13T12:00:00Z',
+  };
+
+  // Priority 1: Unlock Day beats Monthly Start & Daily Astrology (2027-01-01 09:00 TR = 06:00 UTC)
+  const unlockNotif = pushMod.selectNotificationForSubscriber(baseSub, new Date('2027-01-01T06:00:00Z'));
+  assert.equal(unlockNotif?.type, 'capsule_unlock');
+  assert.equal(unlockNotif?.url, '/#capsule');
+
+  // Strictly max 1 per local day: once lastSentDate matches today, returns null
+  const dedupNotif = pushMod.selectNotificationForSubscriber(
+    { ...baseSub, lastSentDate: '2027-01-01' },
+    new Date('2027-01-01T06:00:00Z')
+  );
+  assert.equal(dedupNotif, null);
+
+  // Priority 1b: 7-day countdown (2026-12-25 09:00 TR = 06:00 UTC)
+  const countdownNotif = pushMod.selectNotificationForSubscriber(baseSub, new Date('2026-12-25T06:00:00Z'));
+  assert.equal(countdownNotif?.type, 'capsule_countdown');
+
+  // Priority 2: 1st of month beats Daily Astrology (2027-02-01 09:00 TR = 06:00 UTC)
+  const monthNotif = pushMod.selectNotificationForSubscriber(baseSub, new Date('2027-02-01T06:00:00Z'));
+  assert.equal(monthNotif?.type, 'monthly_start');
+  assert.equal(monthNotif?.url, '/#plan');
+
+  // Priority 4: Normal day fires Daily Astrology with Whole-Sign House (2026-12-15 09:00 TR = 06:00 UTC)
+  const astroNotif = pushMod.selectNotificationForSubscriber(baseSub, new Date('2026-12-15T06:00:00Z'));
+  assert.equal(astroNotif?.type, 'daily_astrology');
+  assert.equal(astroNotif?.url, '/#astrology');
+  assert.match(astroNotif?.title || '', /Evinde/);
+
+  // Priority 5: Weekly Sunday 20:00 TR (= 17:00 UTC) Vision Ritual when dailyAstrology off
+  const ritualNotif = pushMod.selectNotificationForSubscriber(
+    {
+      ...baseSub,
+      prefs: { ...baseSub.prefs, dailyAstrology: false, lunarCycles: false, monthlyStart: false, capsuleUnlock: false },
+    },
+    new Date('2026-12-13T17:00:00Z')
+  );
+  assert.equal(ritualNotif?.type, 'vision_ritual');
+  assert.equal(ritualNotif?.url, '/#ritual');
+
+  // 6. Worker /push/* SSRF, CORS & KV Storage Security
+  const workerMod = await import('../worker/src/index.ts');
+  const worker = workerMod.default;
+  const memStore = new Map<string, string>();
+  const mockEnv = {
+    PUSH_KV: {
+      async get(k: string, type?: 'text' | 'json') {
+        const val = memStore.get(k);
+        if (val == null) return null;
+        return type === 'json' ? JSON.parse(val) : val;
+      },
+      async put(k: string, v: string) {
+        memStore.set(k, v);
+      },
+      async delete(k: string) {
+        memStore.delete(k);
+      },
+      async list() {
+        return { keys: Array.from(memStore.keys()).map((name) => ({ name })), list_complete: true };
+      },
+    },
+    VAPID_PUBLIC_KEY: vapidPubB64,
+    VAPID_PRIVATE_KEY: vapidPrivB64,
+  };
+
+  // Untrusted origin rejected
+  const badOriginRes = await worker.fetch(
+    new Request('https://mine-edge.ekremkorlu.workers.dev/push/subscribe', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    }),
+    mockEnv
+  );
+  assert.equal(badOriginRes.status, 403);
+
+  // SSRF endpoint rejected
+  const ssrfSubRes = await worker.fetch(
+    new Request('https://mine-edge.ekremkorlu.workers.dev/push/subscribe', {
+      method: 'POST',
+      headers: { Origin: 'https://visionbymine.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscription: {
+          endpoint: 'https://169.254.169.254/latest/meta-data/',
+          keys: { p256dh: pushMod.bytesToBase64Url(uaPubRaw), auth: pushMod.bytesToBase64Url(authSecret) },
+        },
+      }),
+    }),
+    mockEnv
+  );
+  assert.equal(ssrfSubRes.status, 400);
+
+  // Valid subscription stored cleanly with zero PII
+  const okSubRes = await worker.fetch(
+    new Request('https://mine-edge.ekremkorlu.workers.dev/push/subscribe', {
+      method: 'POST',
+      headers: { Origin: 'https://visionbymine.com', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscription: {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/valid-test-sub',
+          keys: { p256dh: pushMod.bytesToBase64Url(uaPubRaw), auth: pushMod.bytesToBase64Url(authSecret) },
+        },
+        lang: 'tr',
+        tz: 'Europe/Istanbul',
+        preferredHour: 9,
+        sunSign: 'aries',
+        risingSign: 'cancer',
+        capsuleUnlockDate: '2027-12-31',
+        prefs: { dailyAstrology: true, lunarCycles: true, monthlyStart: true, visionRitual: 'weekly', capsuleUnlock: true },
+      }),
+    }),
+    mockEnv
+  );
+  assert.equal(okSubRes.status, 200);
+  assert.equal(memStore.size, 1);
+
+  // Public key endpoint returns configured: true
+  const vapidKeyRes = await worker.fetch(
+    new Request('https://mine-edge.ekremkorlu.workers.dev/push/vapid-public-key', {
+      headers: { Origin: 'https://visionbymine.com' },
+    }),
+    mockEnv
+  );
+  assert.equal(vapidKeyRes.status, 200);
+  const vapidJson = (await vapidKeyRes.json()) as { configured: boolean; publicKey: string };
+  assert.equal(vapidJson.configured, true);
+  assert.equal(vapidJson.publicKey, vapidPubB64);
+
+  // SW push & notificationclick + App #ritual deep-link + privacy disclosure guards
+  const swSrc = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  assert.match(swSrc, /addEventListener\('push'/);
+  assert.match(swSrc, /addEventListener\('notificationclick'/);
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /h === '#ritual'/);
+  const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
+  assert.match(privacyHtml, /Web Push/i);
+});
+
 
 
 

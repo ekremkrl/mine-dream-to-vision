@@ -33,6 +33,8 @@ import {
 import { playWaxCrackSound } from '../utils/sound';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { CalendarAddMenu } from './CalendarAddMenu';
+import { PushNotificationsPanel } from './PushNotificationsPanel';
+import { loadPushAstroSigns } from '../utils/pushNotifications';
 
 interface TimeCapsuleViewProps {
   state: BoardState;
@@ -44,6 +46,7 @@ interface TimeCapsuleViewProps {
   onCalendarDownloaded: (customMessage?: string) => void;
   onExportBackup: () => void;
   onOpenInstall?: () => void;
+  onOpenNotificationSettings?: () => void;
   isIosSafariNonStandalone?: boolean;
 }
 
@@ -97,6 +100,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onCalendarDownloaded,
   onExportBackup,
   onOpenInstall,
+  onOpenNotificationSettings,
   isIosSafariNonStandalone,
 }) => {
   const isTr = lang === 'tr';
@@ -707,6 +711,27 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                           </button>
                         ))}
                     </div>
+
+                    {/* Automatic Unlock-Day & 7-Day Countdown Lock-Screen Alert */}
+                    {!countdown.ready && (() => {
+                      const cachedSigns = loadPushAstroSigns();
+                      return (
+                        <PushNotificationsPanel
+                          lang={lang}
+                          variant="inline-capsule"
+                          hasAstroProfile={Boolean(cachedSigns.sunSign || state.astro?.enabled)}
+                          profile={{
+                            lang,
+                            sunSign: cachedSigns.sunSign || (state.astro?.enabled ? state.astro.zodiacSign : undefined),
+                            risingSign: cachedSigns.risingSign,
+                            capsuleUnlockDate: capsule.unlockDate,
+                          }}
+                          onOpenInstallApp={onOpenInstall}
+                          onOpenFullSettings={onOpenNotificationSettings}
+                          onNotify={onCalendarDownloaded}
+                        />
+                      );
+                    })()}
 
                     {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click encrypted .mine.json backup */}
                     <div className="capsule-safeguard-box" id="capsule-safeguard-box">

@@ -151,6 +151,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     ? 'Yalnızca çerezsiz, oturum bazlı rastgele kimlikli ve IP adresi atılan ($ip: null) anonim özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) AB/Frankfurt sunucularında toplar. Fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
                     : 'Records strictly anonymous, cookieless, ephemeral-session feature usage counts with server-side IP stripping ($ip: null) hosted in EU/Frankfurt. Your photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
                 </li>
+                <li>
+                  <strong>{isTr ? 'Opsiyonel Otomatik Web Push (Cloudflare Workers)' : 'Optional Automatic Web Push (Cloudflare Workers)'}:</strong>{' '}
+                  {isTr
+                    ? 'Yalnızca kendi isteğinle kilit ekranı bildirimlerini açtığında çalışır. Yalnızca anonim tarayıcı push anahtarın, dilin, saat dilimin, seçtiğin bildirim türleri ve (açtıysan) Güneş/Yükselen burç kodun ile kapsül açılış tarihin tutulur; fotoğrafların, doğum tarihin veya mektubun asla gönderilmez ve bildirimleri kapattığın an silinir.'
+                    : 'Used strictly if you opt into automatic lock-screen reminders. Stores only your anonymous browser push key, language, time zone, notification toggles, and optional Sun/Rising sign codes or capsule unlock date — never photos, birth dates, or letters, and deleted immediately when turned off.'}
+                </li>
               </ul>
 
               <h3>{isTr ? '4. Chrome Eklentisi Gizliliği' : '4. Chrome Extension Privacy'}</h3>

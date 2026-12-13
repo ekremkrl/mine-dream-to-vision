@@ -360,6 +360,43 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
   }, []);
 
+  // Imperatively reposition the 4 corner resize handles & rotate knob at 60fps during
+  // zero-re-render drag/resize/rotate so grabbed corners never lag or freeze at stale pixel coords.
+  const syncLiveTransformHandles = (
+    node: HTMLElement | null,
+    baseItem: BoardItem,
+    live: { x: number; y: number; width: number; height: number; rotation: number }
+  ) => {
+    if (!node) return;
+    const { resizeHandles, rotateHandle } = computeVisibleTransformHandles(
+      {
+        ...baseItem,
+        x: live.x,
+        y: live.y,
+        width: live.width,
+        height: live.height,
+        rotation: live.rotation,
+      },
+      dims.width,
+      dims.height,
+      scaleRef.current * viewZoomRef.current
+    );
+    for (const rh of resizeHandles) {
+      const hEl = node.querySelector<HTMLElement>(`.handle-resize[data-corner="${rh.corner}"]`);
+      if (hEl) {
+        hEl.style.left = `${rh.lx}px`;
+        hEl.style.top = `${rh.ly}px`;
+      }
+    }
+    const rotEl = node.querySelector<HTMLElement>('.handle-rotate');
+    if (rotEl) {
+      rotEl.style.left = `${rotateHandle.lx}px`;
+      rotEl.style.top = `${rotateHandle.ly}px`;
+      rotEl.classList.remove('handle-rotate-top', 'handle-rotate-bottom', 'handle-rotate-floating');
+      rotEl.classList.add(`handle-rotate-${rotateHandle.placement}`);
+    }
+  };
+
   // Synchronously re-apply active drag/resize/rotate DOM coordinates before paint if any mid-drag
   // React re-render occurs (e.g. selection outline, snap guide lines, edge-contact glow, or viewport resize)
   useLayoutEffect(() => {
@@ -374,6 +411,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     node.style.width = `${live.width}px`;
     node.style.height = `${isPol ? live.height + 40 : live.height}px`;
     node.style.transform = `rotate(${live.rotation}deg)`;
+    if (targetItem) {
+      syncLiveTransformHandles(node, targetItem, live);
+    }
   });
 
   // Bulletproof iOS Safari & Android Chrome non-passive touchmove guard on the studio canvas viewport
@@ -828,6 +868,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               el.style.width = `${bounded.width}px`;
               el.style.height = `${isPolaroid ? bounded.height + 40 : bounded.height}px`;
               el.style.transform = `rotate(${nextRot}deg)`;
+              syncLiveTransformHandles(el, item, {
+                x: bounded.x,
+                y: bounded.y,
+                width: bounded.width,
+                height: bounded.height,
+                rotation: nextRot,
+              });
             });
           }
           return;
@@ -876,6 +923,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         rafId = requestAnimationFrame(() => {
           el.style.left = `${lastX}px`;
           el.style.top = `${lastY}px`;
+          syncLiveTransformHandles(el, item, {
+            x: lastX,
+            y: lastY,
+            width: item.width,
+            height: item.height,
+            rotation: item.rotation,
+          });
         });
       }
     };
@@ -1044,6 +1098,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           el.style.top = `${lastY}px`;
           el.style.width = `${lastW}px`;
           el.style.height = `${isPolaroid ? lastH + 40 : lastH}px`;
+          syncLiveTransformHandles(el, item, {
+            x: lastX,
+            y: lastY,
+            width: lastW,
+            height: lastH,
+            rotation: item.rotation,
+          });
         });
       }
     };
@@ -1150,6 +1211,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           el.style.left = `${lastX}px`;
           el.style.top = `${lastY}px`;
           el.style.transform = `rotate(${lastRot}deg)`;
+          syncLiveTransformHandles(el, item, {
+            x: lastX,
+            y: lastY,
+            width: item.width,
+            height: item.height,
+            rotation: lastRot,
+          });
         });
       }
     };

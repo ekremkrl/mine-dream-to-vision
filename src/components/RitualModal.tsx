@@ -39,7 +39,9 @@ import {
   recordRitualCheckIn,
 } from '../utils/ritual';
 import { playPasteSound } from '../utils/sound';
+import { loadPushAstroSigns } from '../utils/pushNotifications';
 import { VoiceMantraRecorder } from './VoiceMantraRecorder';
+import { PushNotificationsPanel } from './PushNotificationsPanel';
 
 interface RitualModalProps {
   state: BoardState;
@@ -48,6 +50,7 @@ interface RitualModalProps {
   onUpdateRitual: (ritual: VisionRitualState) => void;
   onOpenMindMovie: () => void;
   onToggleItemAchieved: (itemId: string) => void;
+  onOpenInstall?: () => void;
   onToast: (message: string) => void;
 }
 
@@ -88,6 +91,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
   onUpdateRitual,
   onOpenMindMovie,
   onToggleItemAchieved,
+  onOpenInstall,
   onToast,
 }) => {
   const isTr = lang === 'tr';
@@ -464,6 +468,33 @@ export const RitualModal: React.FC<RitualModalProps> = ({
             mantraText={state.personalMantra}
             onToast={onToast}
           />
+
+          {/* SECTION 1.75: Automatic Lock-Screen Web Push Notifications (5-Type Priority Engine) */}
+          {(() => {
+            const cachedSigns = loadPushAstroSigns();
+            const sunSign = cachedSigns.sunSign || (state.astro?.enabled ? state.astro.zodiacSign : undefined);
+            const risingSign = cachedSigns.risingSign;
+            const capsuleUnlockDate =
+              state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule.unlockDate : undefined;
+            return (
+              <PushNotificationsPanel
+                lang={lang}
+                variant="full"
+                hasAstroProfile={Boolean(sunSign)}
+                profile={{
+                  lang,
+                  sunSign,
+                  risingSign,
+                  capsuleUnlockDate,
+                }}
+                onOpenInstallApp={() => {
+                  onClose();
+                  onOpenInstall?.();
+                }}
+                onNotify={onToast}
+              />
+            );
+          })()}
 
           {/* SECTION 2: Personalized Reminder Schedule & Lock-Screen Setup */}
           <section className="ritual-schedule-card" id="ritual-schedule-section">

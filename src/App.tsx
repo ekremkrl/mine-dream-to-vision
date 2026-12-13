@@ -643,9 +643,19 @@ export function App() {
         setLegalTab(null);
         setShowFeedback(false);
         setShowInstallModal(false);
+        setShowRitual(false);
         const targetTab = h.slice(1) as ActiveTab;
         setActiveTab(targetTab);
         if (targetTab !== 'studio') setFocusMode(false);
+        return;
+      }
+      if (h === '#ritual') {
+        setLegalTab(null);
+        setShowFeedback(false);
+        setShowInstallModal(false);
+        setActiveTab('studio');
+        setFocusMode(false);
+        setShowRitual(true);
         return;
       }
       if (rawHash.startsWith('#layout=')) {
@@ -2741,9 +2751,14 @@ export function App() {
             year={state.year}
             items={state.items}
             monthlySteps={state.monthlySteps}
+            capsuleUnlockDate={
+              state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule.unlockDate : undefined
+            }
             onChangeAstro={handleChangeAstro}
             onTogglePlanStep={handleTogglePlanStep}
             onOpenMonthlyPlan={() => setActiveTab('plan')}
+            onOpenInstall={openInstallModal}
+            onOpenNotificationSettings={() => setShowRitual(true)}
             onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
         </Suspense>
@@ -2762,6 +2777,18 @@ export function App() {
               playSealChime(state.soundEnabled);
               trackFunnelEvent('capsule_sealed', { mode: capsule.lockMode || 'strict' });
               triggerToast(t(lang, 'capsuleSealedToast'));
+              // Silently sync unlock date if user already opted into Web Push
+              void import('./utils/pushNotifications')
+                .then(({ loadPushAstroSigns, syncPushSubscriptionIfActive }) => {
+                  const signs = loadPushAstroSigns();
+                  return syncPushSubscriptionIfActive({
+                    lang,
+                    sunSign: signs.sunSign || (state.astro?.enabled ? state.astro.zodiacSign : undefined),
+                    risingSign: signs.risingSign,
+                    capsuleUnlockDate: capsule.unlockDate,
+                  });
+                })
+                .catch(() => {});
             }}
             onOpenCapsule={(decrypted) => {
               updateActiveBoard((prev) =>
@@ -2792,6 +2819,7 @@ export function App() {
             onCalendarDownloaded={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
             onExportBackup={() => exportBoardToJsonFile(state)}
             onOpenInstall={openInstallModal}
+            onOpenNotificationSettings={() => setShowRitual(true)}
             isIosSafariNonStandalone={isIosSafariNonStandalone}
           />
         </Suspense>
@@ -2930,6 +2958,7 @@ export function App() {
             }
             onOpenMindMovie={() => setShowMindMovie(true)}
             onToggleItemAchieved={handleToggleBoardItemAchieved}
+            onOpenInstall={openInstallModal}
             onToast={triggerToast}
           />
         </Suspense>

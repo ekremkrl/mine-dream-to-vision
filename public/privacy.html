@@ -148,6 +148,7 @@
         <li><strong>Hugging Face (huggingface.co, *.hf.co):</strong> Contacted only if you explicitly invoke optional On-Device AI Portrait Cutout to download the open-source Apache-2.0 <code>Xenova/modnet</code> model into your browser cache. Your photos never leave your device.</li>
         <li><strong>Web3Forms (api.web3forms.com):</strong> Contacted only if you voluntarily submit the optional Feedback form. Only the message you type (and optional contact handle if you enter one) is transmitted; boards and photos are never attached.</li>
         <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Cookieless, anonymous aggregate product metrics hosted in Frankfurt, Germany (EU). Sent with <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code>, and <code>$ip: null</code> (no cookies, no IP storage, no cross-site tracking, and zero personal content such as photos, text notes, birth dates, or letters).</li>
+        <li><strong>Optional Automatic Web Push (mine-edge.ekremkorlu.workers.dev — Cloudflare Workers &amp; KV):</strong> Contacted only if you explicitly enable automatic lock-screen notifications. Stores strictly your browser’s anonymous Web Push endpoint/encryption key, language, time zone, chosen notification toggles, and optional zodiac sign codes (Sun/Rising) or Time Capsule unlock date — never your photos, notes, birth date, or letter text. Immediately deleted when you turn notifications off.</li>
       </ul>
 
       <h2>4. MINE Chrome Extension Privacy Disclosure</h2>
