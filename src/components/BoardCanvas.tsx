@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -48,6 +48,15 @@ import {
   type ResizeCorner,
 } from '../utils/boardBounds';
 import { resolveItemCssFilter } from '../utils/colorDna';
+import {
+  analyzeRgbaBuffer,
+  computeRelativeLuminance,
+  findTopOverlappingItem,
+  getSignatureBox,
+  parseHexRgb,
+  pickSignaturePalette,
+  type AdaptiveSignatureStyle,
+} from '../utils/signatureContrast';
 import { loadImage } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -1256,7 +1265,194 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     }
   };
 
-  const sortedItems = [...state.items].sort((a, b) => a.zIndex - b.zIndex);
+  const sortedItems = useMemo(
+    () => [...state.items].sort((a, b) => a.zIndex - b.zIndex),
+    [state.items]
+  );
+
+  // Sample exact pixels behind the bottom-right MINE signature so it stays crisp over dark, light, or busy photos
+  const sigBox = useMemo(() => getSignatureBox(dims.width, dims.height), [dims.width, dims.height]);
+  const topSigOverlap = useMemo(
+    () => findTopOverlappingItem(state.items, sigBox),
+    [state.items, sigBox]
+  );
+
+  const defaultSigStyle = useMemo<AdaptiveSignatureStyle>(() => {
+    const customRgb = state.customBgColor ? parseHexRgb(state.customBgColor) : null;
+    const baseLum = customRgb
+      ? computeRelativeLuminance(customRgb[0], customRgb[1], customRgb[2])
+      : theme.isDark
+      ? 0.14
+      : 0.92;
+    return pickSignaturePalette({
+      meanLuminance: baseLum,
+      contrastSpread: 0,
+      hasOverlap: Boolean(topSigOverlap),
+      hasCustomBg: Boolean(state.customBgColor || state.customBgImage),
+      fallbackInk: theme.inkColor,
+    });
+  }, [state.customBgColor, state.customBgImage, theme.isDark, theme.inkColor, topSigOverlap]);
+
+  const [sampledSigStyle, setSampledSigStyle] = useState<{
+    key: string;
+    style: AdaptiveSignatureStyle;
+  } | null>(null);
+
+  const sigSampleKey = topSigOverlap
+    ? `item:${topSigOverlap.id}:${Math.round(topSigOverlap.x)}:${Math.round(topSigOverlap.y)}:${Math.round(topSigOverlap.width)}:${Math.round(topSigOverlap.height)}:${Math.round(topSigOverlap.rotation)}:${topSigOverlap.borderStyle}:${topSigOverlap.flipX ? 1 : 0}:${topSigOverlap.textBg || ''}:${topSigOverlap.src?.slice(0, 64) || ''}:${dims.width}x${dims.height}`
+    : state.customBgImage
+    ? `bgimg:${state.customBgImage.slice(0, 64)}:${dims.width}x${dims.height}`
+    : '';
+
+  useEffect(() => {
+    if (state.showSignature === false || !sigSampleKey) return;
+    let cancelled = false;
+
+    const sampleSurface = async () => {
+      try {
+        if (topSigOverlap) {
+          if (topSigOverlap.type === 'text') {
+            const textLum =
+              topSigOverlap.textBg === 'dark'
+                ? 0.1
+                : topSigOverlap.textBg === 'paper'
+                ? 0.95
+                : theme.isDark
+                ? 0.16
+                : 0.9;
+            if (!cancelled) {
+              setSampledSigStyle({
+                key: sigSampleKey,
+                style: pickSignaturePalette({
+                  meanLuminance: textLum,
+                  contrastSpread: 0.05,
+                  hasOverlap: true,
+                  fallbackInk: theme.inkColor,
+                }),
+              });
+            }
+            return;
+          }
+
+          if (topSigOverlap.type === 'image' && topSigOverlap.src) {
+            const sigMidY = sigBox.y + sigBox.height / 2;
+            if (
+              topSigOverlap.borderStyle === 'polaroid' &&
+              sigMidY > topSigOverlap.y + topSigOverlap.height
+            ) {
+              if (!cancelled) {
+                setSampledSigStyle({
+                  key: sigSampleKey,
+                  style: pickSignaturePalette({
+                    meanLuminance: 0.95,
+                    contrastSpread: 0.02,
+                    hasOverlap: true,
+                    fallbackInk: theme.inkColor,
+                  }),
+                });
+              }
+              return;
+            }
+
+            const img = await loadImage(topSigOverlap.src);
+            if (cancelled) return;
+            const sampleW = 32;
+            const sampleH = 12;
+            const off = document.createElement('canvas');
+            off.width = sampleW;
+            off.height = sampleH;
+            const octx = off.getContext('2d', { willReadFrequently: true });
+            if (!octx) return;
+
+            const ix0 = Math.max(0, Math.min(1, (sigBox.x - topSigOverlap.x) / Math.max(1, topSigOverlap.width)));
+            const ix1 = Math.max(
+              ix0 + 0.04,
+              Math.min(1, (sigBox.x + sigBox.width - topSigOverlap.x) / Math.max(1, topSigOverlap.width))
+            );
+            const iy0 = Math.max(0, Math.min(1, (sigBox.y - topSigOverlap.y) / Math.max(1, topSigOverlap.height)));
+            const iy1 = Math.max(
+              iy0 + 0.04,
+              Math.min(1, (sigBox.y + sigBox.height - topSigOverlap.y) / Math.max(1, topSigOverlap.height))
+            );
+            const natW = img.naturalWidth || img.width || 1;
+            const natH = img.naturalHeight || img.height || 1;
+            const sx = (topSigOverlap.flipX ? 1 - ix1 : ix0) * natW;
+            const sy = iy0 * natH;
+            const sw = Math.max(1, (ix1 - ix0) * natW);
+            const sh = Math.max(1, (iy1 - iy0) * natH);
+
+            octx.drawImage(img, sx, sy, sw, sh, 0, 0, sampleW, sampleH);
+            const stats = analyzeRgbaBuffer(octx.getImageData(0, 0, sampleW, sampleH).data);
+            off.width = 0;
+            off.height = 0;
+
+            if (!cancelled && stats.opaqueRatio > 0.15) {
+              setSampledSigStyle({
+                key: sigSampleKey,
+                style: pickSignaturePalette({
+                  meanLuminance: stats.meanLuminance,
+                  contrastSpread: stats.contrastSpread,
+                  hasOverlap: true,
+                  fallbackInk: theme.inkColor,
+                }),
+              });
+            }
+            return;
+          }
+        }
+
+        if (state.customBgImage) {
+          const img = await loadImage(state.customBgImage);
+          if (cancelled) return;
+          const sampleW = 32;
+          const sampleH = 12;
+          const off = document.createElement('canvas');
+          off.width = sampleW;
+          off.height = sampleH;
+          const octx = off.getContext('2d', { willReadFrequently: true });
+          if (!octx) return;
+
+          const natW = img.naturalWidth || img.width || 1;
+          const natH = img.naturalHeight || img.height || 1;
+          const sx = (sigBox.x / Math.max(1, dims.width)) * natW;
+          const sy = (sigBox.y / Math.max(1, dims.height)) * natH;
+          const sw = Math.max(1, (sigBox.width / Math.max(1, dims.width)) * natW);
+          const sh = Math.max(1, (sigBox.height / Math.max(1, dims.height)) * natH);
+
+          octx.drawImage(img, sx, sy, sw, sh, 0, 0, sampleW, sampleH);
+          const stats = analyzeRgbaBuffer(octx.getImageData(0, 0, sampleW, sampleH).data);
+          off.width = 0;
+          off.height = 0;
+
+          if (!cancelled) {
+            setSampledSigStyle({
+              key: sigSampleKey,
+              style: pickSignaturePalette({
+                meanLuminance: stats.meanLuminance,
+                contrastSpread: Math.max(0.15, stats.contrastSpread),
+                hasOverlap: false,
+                hasCustomBg: true,
+                fallbackInk: theme.inkColor,
+              }),
+            });
+          }
+        }
+      } catch {
+        // Keep graceful default palette if an image fails to sample
+      }
+    };
+
+    void sampleSurface();
+    return () => {
+      cancelled = true;
+    };
+  }, [sigSampleKey, state.showSignature, state.customBgImage, topSigOverlap, sigBox, dims.width, dims.height, theme.isDark, theme.inkColor]);
+
+  const signatureStyle: AdaptiveSignatureStyle =
+    sigSampleKey && sampledSigStyle?.key === sigSampleKey
+      ? sampledSigStyle.style
+      : defaultSigStyle;
+
   const mobileFlippedItem =
     isCompactScale && flippedId
       ? state.items.find((i) => i.id === flippedId && i.type === 'image') || null
@@ -1331,19 +1527,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           )}
 
-          {/* Subtle Corner Watermark & Personal Mantra sit cleanly BEHIND board items */}
+          {/* Personal Mantra sits cleanly at bottom-left */}
           {state.personalMantra && (
             <div className="board-mantra-bar" style={{ color: theme.mutedInk }}>
               “{state.personalMantra}”
-            </div>
-          )}
-          {state.showSignature !== false && (
-            <div className="board-signature" style={{ color: theme.inkColor }}>
-              <span className="board-signature-brand">MINE</span>
-              <span className="board-signature-sep" aria-hidden="true">·</span>
-              <span className="board-signature-sub">
-                {getBoardPeriodLabel(state)} · visionbymine.com
-              </span>
             </div>
           )}
 
@@ -1845,6 +2032,30 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               </div>
             );
           })}
+
+          {/* Topmost-Layer Adaptive Editorial Signature (never buried behind photos, auto-contrasts!) */}
+          {state.showSignature !== false && (
+            <div
+              className={`board-signature ${
+                signatureStyle.mode !== 'clean' ? `is-${signatureStyle.mode}` : ''
+              }`}
+              data-contrast-mode={signatureStyle.mode}
+              style={{
+                color: signatureStyle.textColor,
+                backgroundColor: signatureStyle.pillBg || undefined,
+                borderColor: signatureStyle.pillBorder || undefined,
+                textShadow: signatureStyle.shadowColor
+                  ? `0 1px 2px ${signatureStyle.shadowColor}`
+                  : undefined,
+              }}
+            >
+              <span className="board-signature-brand">MINE</span>
+              <span className="board-signature-sep" aria-hidden="true">·</span>
+              <span className="board-signature-sub">
+                {getBoardPeriodLabel(state)} · visionbymine.com
+              </span>
+            </div>
+          )}
 
           {/* Drag-and-Drop Overlay */}
           {isDraggingFile && (

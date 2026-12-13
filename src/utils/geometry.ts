@@ -29,6 +29,12 @@ import {
   isEditorialBleedPhoto,
   isWarped,
 } from './boardBounds';
+import {
+  analyzeRgbaBuffer,
+  findTopOverlappingItem,
+  getSignatureBox,
+  pickSignaturePalette,
+} from './signatureContrast';
 
 export {
   BOARD_EDGE_PADDING,
@@ -706,28 +712,6 @@ export async function renderBoardToCanvas(
     }
   }
 
-  // Draw refined editorial magazine signature subtly behind items so it stays crisp without crowding photos
-  if (options.includeSignature !== false && state.showSignature !== false) {
-    ctx.save();
-    const rightX = dims.width - 24;
-    const baseY = dims.height - 19;
-    const subText = `·  ${getBoardPeriodLabel(state)} · visionbymine.com`;
-
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = theme.inkColor;
-
-    ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
-    ctx.globalAlpha = 0.68;
-    const subWidth = ctx.measureText(subText).width;
-    ctx.fillText(subText, rightX, baseY);
-
-    ctx.font = '600 17px "Instrument Serif", Georgia, serif';
-    ctx.globalAlpha = 0.84;
-    ctx.fillText('M I N E', rightX - subWidth - 8, baseY);
-    ctx.restore();
-  }
-
   const sorted = [...state.items].sort((a, b) => a.zIndex - b.zIndex);
 
   for (const item of sorted) {
@@ -910,6 +894,89 @@ export async function renderBoardToCanvas(
     ctx.fillStyle = theme.mutedInk;
     ctx.textAlign = 'left';
     ctx.fillText(`“${state.personalMantra}”`, 28, dims.height - 22);
+    ctx.restore();
+  }
+
+  // Top-layer Editorial Magazine Signature with real pixel-luminance auto-contrast
+  if (options.includeSignature !== false && state.showSignature !== false) {
+    ctx.save();
+    const subText = `·  ${getBoardPeriodLabel(state)} · visionbymine.com`;
+    const brandText = 'M I N E';
+
+    ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+    const subWidth = ctx.measureText(subText).width;
+    ctx.font = '600 17px "Instrument Serif", Georgia, serif';
+    const brandWidth = ctx.measureText(brandText).width;
+
+    const totalTextW = brandWidth + 8 + subWidth;
+    const padX = 11;
+    const pillH = 26;
+    const pillW = totalTextW + padX * 2;
+    const pillX = Math.max(12, dims.width - 18 - pillW);
+    const pillY = Math.max(12, dims.height - 12 - pillH);
+
+    const sigBox = getSignatureBox(dims.width, dims.height);
+    const hasOverlap = Boolean(findTopOverlappingItem(state.items, sigBox));
+    const hasCustomBg = Boolean(state.customBgColor || state.customBgImage);
+
+    let meanLuminance = theme.isDark ? 0.14 : 0.92;
+    let contrastSpread = 0;
+    try {
+      const px = Math.max(0, Math.floor(pillX * scale));
+      const py = Math.max(0, Math.floor(pillY * scale));
+      const pw = Math.max(1, Math.min(canvas.width - px, Math.ceil(pillW * scale)));
+      const ph = Math.max(1, Math.min(canvas.height - py, Math.ceil(pillH * scale)));
+      const imgData = ctx.getImageData(px, py, pw, ph);
+      const stats = analyzeRgbaBuffer(imgData.data);
+      meanLuminance = stats.meanLuminance;
+      contrastSpread = stats.contrastSpread;
+    } catch {
+      // Fallback to theme polarity if canvas is ever tainted
+    }
+
+    const palette = pickSignaturePalette({
+      meanLuminance,
+      contrastSpread,
+      hasOverlap,
+      hasCustomBg,
+      fallbackInk: theme.inkColor,
+    });
+
+    if (palette.pillBg) {
+      const r = pillH / 2;
+      ctx.beginPath();
+      ctx.moveTo(pillX + r, pillY);
+      ctx.lineTo(pillX + pillW - r, pillY);
+      ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + r);
+      ctx.lineTo(pillX + pillW, pillY + pillH - r);
+      ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - r, pillY + pillH);
+      ctx.lineTo(pillX + r, pillY + pillH);
+      ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillH - r);
+      ctx.lineTo(pillX, pillY + r);
+      ctx.quadraticCurveTo(pillX, pillY, pillX + r, pillY);
+      ctx.closePath();
+      ctx.fillStyle = palette.pillBg;
+      ctx.fill();
+      if (palette.pillBorder) {
+        ctx.strokeStyle = palette.pillBorder;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    const rightX = pillX + pillW - (palette.pillBg ? padX : 4);
+    const baseY = pillY + 18;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = palette.textColor;
+
+    ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+    ctx.globalAlpha = palette.pillBg ? 0.86 : 0.72;
+    ctx.fillText(subText, rightX, baseY);
+
+    ctx.font = '600 17px "Instrument Serif", Georgia, serif';
+    ctx.globalAlpha = palette.pillBg ? 0.98 : 0.88;
+    ctx.fillText(brandText, rightX - subWidth - 8, baseY);
     ctx.restore();
   }
 

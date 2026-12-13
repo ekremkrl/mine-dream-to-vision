@@ -1404,11 +1404,81 @@ test('v3.8.0 Pinterest Batch Collage, Goal Classifier, Living Astrology, Editori
   const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
   assert.match(canvasSrc, /board-signature-brand/);
   assert.match(canvasSrc, /visionbymine\.com/);
+  assert.match(canvasSrc, /data-contrast-mode=/);
 
-  // 4. PostHog Cloud EU Privacy, CSP & CI guards
+  const studioCss = fs.readFileSync(path.resolve('src/styles/studio.css'), 'utf8');
+  assert.match(studioCss, /\.board-signature\s*\{[\s\S]*?z-index:\s*9999;/, 'Signature must stay on topmost layer above all photos');
+
+  // 4. Adaptive MINE signature contrast math (clean surface vs dark photo vs light photo)
+  const {
+    analyzeRgbaBuffer,
+    findTopOverlappingItem,
+    getSignatureBox,
+    pickSignaturePalette,
+  } = await import('../src/utils/signatureContrast.ts');
+
+  const sigBox = getSignatureBox(1200, 750);
+  const darkPixels = new Uint8ClampedArray([15, 18, 22, 255, 25, 22, 28, 255]);
+  const darkStats = analyzeRgbaBuffer(darkPixels);
+  assert.ok(darkStats.meanLuminance < 0.2);
+
+  const overDark = pickSignaturePalette({
+    meanLuminance: darkStats.meanLuminance,
+    contrastSpread: darkStats.contrastSpread,
+    hasOverlap: true,
+    fallbackInk: '#1C1B18',
+  });
+  assert.equal(overDark.mode, 'over-dark');
+  assert.equal(overDark.textColor, '#FAF6EE', 'Signature must switch to warm ivory over dark photo');
+  assert.ok(overDark.pillBg, 'Overlapping dark photo should activate subtle frosted backing');
+
+  const lightPixels = new Uint8ClampedArray([245, 242, 236, 255, 250, 248, 244, 255]);
+  const lightStats = analyzeRgbaBuffer(lightPixels);
+  const overLight = pickSignaturePalette({
+    meanLuminance: lightStats.meanLuminance,
+    contrastSpread: lightStats.contrastSpread,
+    hasOverlap: true,
+    fallbackInk: '#FAF6EE',
+  });
+  assert.equal(overLight.mode, 'over-light');
+  assert.equal(overLight.textColor, '#18181B', 'Signature must switch to crisp obsidian over bright photo');
+  assert.ok(overLight.pillBg, 'Overlapping bright photo should activate subtle alabaster backing');
+
+  const cleanSurface = pickSignaturePalette({
+    meanLuminance: 0.94,
+    contrastSpread: 0,
+    hasOverlap: false,
+    fallbackInk: '#1C1B18',
+  });
+  assert.equal(cleanSurface.mode, 'clean');
+  assert.equal(cleanSurface.pillBg, null, 'Unobstructed canvas surface keeps borderless editorial typography');
+
+  const cornerPhoto = {
+    id: 'corner-1',
+    type: 'image' as const,
+    x: 960,
+    y: 520,
+    width: 240,
+    height: 240,
+    rotation: 0,
+    zIndex: 5,
+    corners: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ] as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }],
+    decoration: 'none' as const,
+    borderStyle: 'minimal' as const,
+    shadow: true,
+  };
+  assert.equal(findTopOverlappingItem([cornerPhoto], sigBox)?.id, 'corner-1');
+  assert.equal(findTopOverlappingItem([{ ...cornerPhoto, x: 40, y: 40 }], sigBox), null);
+
+  // 5. PostHog Cloud EU Privacy, CSP & CI guards
   const telemetrySrc = fs.readFileSync(path.resolve('src/utils/telemetry.ts'), 'utf8');
   assert.match(telemetrySrc, /\$process_person_profile:\s*false/, 'PostHog must enforce cookieless personless mode');
-  assert.match(telemetrySrc, /\/capture\//);
+  assert.match(telemetrySrc, /\/i\/v0\/e\//);
   assert.match(telemetrySrc, /pinterest_batch_added/);
 
   const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');

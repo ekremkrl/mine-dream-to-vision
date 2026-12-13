@@ -173,7 +173,7 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
   // 1. Optional PostHog Cloud EU (zero-cookie anonymous REST capture, 1M free events/mo)
   if (LAUNCH_CONFIG.posthogKey) {
     const baseHost = LAUNCH_CONFIG.posthogHost.replace(/\/+$/, '');
-    const captureUrl = `${baseHost}/capture/`;
+    const captureUrl = `${baseHost}/i/v0/e/`;
     const distinctId = getEphemeralSessionId();
     const enrichedProps: Record<string, string | number | boolean> = {
       viewport: isMobileViewport ? 'mobile' : 'desktop',
