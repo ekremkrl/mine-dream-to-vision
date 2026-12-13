@@ -64,13 +64,70 @@ function injectSwPrecacheManifest(): Plugin {
   };
 }
 
+/**
+ * Copies ONNX Runtime Web WASM + ESM glue files into dist/ort/ (outside dist/assets/
+ * so the PWA Service Worker never precaches them on initial load!). This keeps our
+ * Content-Security-Policy strictly `script-src 'self' 'wasm-unsafe-eval'` with zero
+ * third-party script CDNs when the user opts into on-device AI Portrait Cutout.
+ */
+function copyOnnxWasmAssets(): Plugin {
+  let outDir = 'dist';
+  const ortSrcDir = path.resolve(process.cwd(), 'node_modules/onnxruntime-web/dist');
+  const ortFiles = [
+    'ort-wasm-simd-threaded.mjs',
+    'ort-wasm-simd-threaded.wasm',
+    'ort-wasm-simd-threaded.asyncify.mjs',
+    'ort-wasm-simd-threaded.asyncify.wasm',
+  ];
+
+  return {
+    name: 'mine-copy-onnx-wasm',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const cleanUrl = (req.url || '').split('?')[0];
+        const match = cleanUrl.match(/\/ort\/(ort-wasm-simd-threaded(?:\.asyncify)?\.(?:mjs|wasm))$/);
+        if (!match) {
+          next();
+          return;
+        }
+        const filePath = path.join(ortSrcDir, match[1]);
+        if (!fs.existsSync(filePath)) {
+          next();
+          return;
+        }
+        res.setHeader(
+          'Content-Type',
+          match[1].endsWith('.wasm') ? 'application/wasm' : 'application/javascript; charset=utf-8'
+        );
+        fs.createReadStream(filePath).pipe(res);
+      });
+    },
+    closeBundle() {
+      const targetDir = path.resolve(process.cwd(), outDir, 'ort');
+      fs.mkdirSync(targetDir, { recursive: true });
+      for (const file of ortFiles) {
+        const src = path.join(ortSrcDir, file);
+        if (fs.existsSync(src)) {
+          fs.copyFileSync(src, path.join(targetDir, file));
+        }
+      }
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), injectSwPrecacheManifest()],
+  plugins: [react(), copyOnnxWasmAssets(), injectSwPrecacheManifest()],
   build: {
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('node_modules/@huggingface/transformers') || id.includes('node_modules/onnxruntime-web')) {
+            return 'vendor-ai-cutout';
+          }
           if (id.includes('node_modules/astronomy-engine')) return 'vendor-astronomy';
           if (id.includes('node_modules/mediabunny')) return 'vendor-mediabunny';
           if (id.includes('node_modules/@noble/')) return 'vendor-timelock';

@@ -2790,4 +2790,298 @@ body.studio-scroll-lock {
   }
 }
 
+/* ==========================================================================
+   V3.5.0 — On-Device AI Portrait Cutout, 30s Voice Affirmation & Layout Links
+   ========================================================================== */
+
+.ai-cutout-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-color: rgba(140, 109, 70, 0.42);
+  background: rgba(140, 109, 70, 0.08);
+  font-weight: 600;
+}
+
+.ai-cutout-chip.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--accent-ink);
+}
+
+.ai-cutout-panel,
+.ai-cutout-status-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(140, 109, 70, 0.06);
+  border: 1px solid rgba(140, 109, 70, 0.22);
+}
+
+.ai-cutout-status-head,
+.ai-cutout-privacy-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.ai-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(24, 24, 27, 0.1);
+  overflow: hidden;
+}
+
+.ai-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--ink-primary) 100%);
+  transition: width 180ms ease;
+}
+
+.ai-cutout-err {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--stamp-red);
+  line-height: 1.4;
+}
+
+/* 30-Second On-Device Personal Voice Affirmation Card */
+.voice-mantra-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-xs);
+}
+
+.voice-mantra-card.compact {
+  padding: 12px 14px;
+  background: rgba(24, 24, 27, 0.88);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #faf9f6;
+}
+
+.voice-mantra-card.compact .voice-mantra-title-row {
+  color: #faf9f6;
+}
+
+.voice-mantra-card.compact .voice-privacy-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: rgba(250, 249, 246, 0.82);
+}
+
+.voice-mantra-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-mantra-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.voice-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(68, 116, 78, 0.1);
+  border: 1px solid rgba(68, 116, 78, 0.25);
+  color: var(--success);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.voice-mantra-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.voice-mantra-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-rec-btn {
+  min-height: 36px;
+}
+
+.voice-level-meter {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(158, 56, 50, 0.14);
+  overflow: hidden;
+}
+
+.voice-level-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--stamp-red);
+  transition: width 70ms linear;
+}
+
+.voice-mantra-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--stamp-red);
+  line-height: 1.4;
+}
+
+.mind-movie-voice-drawer {
+  width: min(460px, calc(100vw - 28px));
+  margin: 0 auto 10px;
+  z-index: 6;
+}
+
+/* Zero-Server Share Board Layout Link Strip (ExportModal) & Invite Preview (SharedLayoutModal) */
+.share-layout-strip {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.share-layout-strip-copy {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.share-layout-strip-copy strong {
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.share-layout-strip-copy span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.share-layout-strip-btn {
+  flex-shrink: 0;
+  height: 36px;
+  font-size: 12.5px;
+}
+
+.shared-layout-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px solid var(--border-strong);
+}
+
+.shared-layout-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shared-layout-swatch {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  border: 1px solid rgba(24, 24, 27, 0.14);
+}
+
+.shared-layout-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shared-layout-meta strong {
+  font-size: 15px;
+  color: var(--ink-primary);
+}
+
+.shared-layout-meta span {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.shared-layout-mantra {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 17px;
+  color: var(--ink-primary);
+}
+
+.shared-layout-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shared-layout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.shared-layout-pill.soft {
+  background: rgba(68, 116, 78, 0.08);
+  border-color: rgba(68, 116, 78, 0.25);
+  color: var(--success);
+}
+
+@media (max-width: 640px) {
+  .share-layout-strip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .share-layout-strip-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+
 

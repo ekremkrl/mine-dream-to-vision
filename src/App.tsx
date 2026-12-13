@@ -28,7 +28,11 @@ import {
 } from './data/templates';
 import { resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
-import type { EditorialSticker } from './data/stickers';
+import {
+  EDITORIAL_STICKERS,
+  getStickerDataUrl,
+  type EditorialSticker,
+} from './data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   exportBoardToJsonFile,
@@ -48,6 +52,8 @@ import {
 import { generateMonthlyPlanFromBoard } from './utils/planner';
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
+import { trackFunnelEvent } from './utils/telemetry';
+import type { SharedLayoutPayload } from './utils/shareLayout';
 import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
 import { FloatingToolbar } from './components/FloatingToolbar';
@@ -88,6 +94,9 @@ const RitualModal = lazy(() =>
 );
 const LegalModal = lazy(() =>
   import('./components/LegalModal').then((m) => ({ default: m.LegalModal }))
+);
+const SharedLayoutModal = lazy(() =>
+  import('./components/SharedLayoutModal').then((m) => ({ default: m.SharedLayoutModal }))
 );
 
 const MAX_HISTORY_STEPS = 30;
@@ -469,6 +478,7 @@ export function App() {
   const [showExport, setShowExport] = useState(false);
   const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
   const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
+  const [pendingSharedLayout, setPendingSharedLayout] = useState<SharedLayoutPayload | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const openLegal = useCallback((tab: LegalTab) => {
@@ -496,14 +506,44 @@ export function App() {
     }
   }, []);
 
+  const closeSharedLayout = useCallback(() => {
+    setPendingSharedLayout(null);
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#layout=')) {
+      try {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
+
   useEffect(() => {
-    const onHashChange = () => {
-      const h = window.location.hash.toLowerCase();
-      if (h === '#privacy') setLegalTab('privacy');
-      else if (h === '#terms') setLegalTab('terms');
+    trackFunnelEvent('board_started');
+
+    const inspectHash = () => {
+      const rawHash = window.location.hash || '';
+      const h = rawHash.toLowerCase();
+      if (h === '#privacy') {
+        setLegalTab('privacy');
+        return;
+      }
+      if (h === '#terms') {
+        setLegalTab('terms');
+        return;
+      }
+      if (rawHash.startsWith('#layout=')) {
+        import('./utils/shareLayout')
+          .then(({ decodeSharedLayoutFromHash }) => decodeSharedLayoutFromHash(rawHash))
+          .then((decoded) => {
+            if (decoded) setPendingSharedLayout(decoded);
+          })
+          .catch(() => {});
+      }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+
+    inspectHash();
+    window.addEventListener('hashchange', inspectHash);
+    return () => window.removeEventListener('hashchange', inspectHash);
   }, []);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -511,6 +551,7 @@ export function App() {
   const hydratedRef = useRef<boolean>(false);
   const quotaWarnedRef = useRef<boolean>(false);
   const langRef = useRef<Language>(lang);
+  const prevBoardItemCountRef = useRef<number | null>(null);
 
   useEffect(() => {
     latestWorkspaceRef.current = workspace;
@@ -521,6 +562,15 @@ export function App() {
   const state: BoardState = getActiveBoard(workspace);
   const selectedItem = state.items.find((i) => i.id === selectedId) || null;
   const hasSelfPortrait = state.items.some((i) => i.isSelfPortrait);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const count = state.items.length;
+    if (prevBoardItemCountRef.current === 0 && count > 0) {
+      trackFunnelEvent('first_photo_added');
+    }
+    prevBoardItemCountRef.current = count;
+  }, [hydrated, state.items.length]);
 
   const updateActiveBoard = useCallback(
     (
@@ -1054,6 +1104,52 @@ export function App() {
     );
   }, [selectedItem, state.soundEnabled, updateActiveBoard, triggerToast, lang]);
 
+  const handleAcceptSharedLayout = useCallback(async () => {
+    if (!pendingSharedLayout) return;
+    const payload = pendingSharedLayout;
+    const { materializeSharedLayoutItems } = await import('./utils/shareLayout');
+
+    const stickerMap = new Map(EDITORIAL_STICKERS.map((s) => [s.id, s]));
+    const items = materializeSharedLayoutItems(
+      payload,
+      lang,
+      import.meta.env.BASE_URL,
+      (sid, currentLang) => {
+        const found = stickerMap.get(sid);
+        return found ? getStickerDataUrl(found, currentLang) : null;
+      }
+    );
+
+    const base = createBoard(lang, {
+      title: payload.t,
+      ratioId: payload.rt,
+      withSample: false,
+    });
+    const nextBoard: BoardState = {
+      ...base,
+      periodLabel: payload.pl,
+      themeId: payload.th,
+      boardFilter: payload.bf || 'none',
+      personalMantra: payload.mn,
+      items,
+      monthlySteps: generateMonthlyPlanFromBoard(items, lang),
+    };
+
+    dispatch({ type: 'CREATE_BOARD', board: nextBoard });
+    setActiveTab('studio');
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+    closeSharedLayout();
+    playPasteSound(state.soundEnabled);
+    trackFunnelEvent('layout_link_imported', { items: items.length });
+    triggerToast(
+      lang === 'tr'
+        ? `“${payload.t}” düzeni yeni panona eklendi! ✨`
+        : `“${payload.t}” layout loaded into your new board! ✨`
+    );
+  }, [pendingSharedLayout, lang, closeSharedLayout, state.soundEnabled, triggerToast]);
+
   const anyModalOpen =
     showGallery ||
     showBoardsModal ||
@@ -1061,6 +1157,7 @@ export function App() {
     showGuide ||
     showRitual ||
     Boolean(legalTab) ||
+    Boolean(pendingSharedLayout) ||
     showCutout ||
     showSelfFinale ||
     showGoalModal ||
@@ -1082,6 +1179,7 @@ export function App() {
     handleAddCustomUrlRef: handleAddCustomUrl,
     triggerToast,
     closeLegal,
+    closeSharedLayout,
   });
   useEffect(() => {
     shortcutHandlersRef.current = {
@@ -1098,6 +1196,7 @@ export function App() {
       handleAddCustomUrlRef: handleAddCustomUrl,
       triggerToast,
       closeLegal,
+      closeSharedLayout,
     };
   }, [
     activeTab,
@@ -1113,6 +1212,7 @@ export function App() {
     handleAddCustomUrl,
     triggerToast,
     closeLegal,
+    closeSharedLayout,
   ]);
 
   useEffect(() => {
@@ -1129,6 +1229,7 @@ export function App() {
         setShowGuide(false);
         setShowRitual(false);
         h.closeLegal();
+        h.closeSharedLayout();
         setShowCutout(false);
         setShowSelfFinale(false);
         setShowGoalModal(false);
@@ -1474,6 +1575,7 @@ export function App() {
     setSelectedId(selfItem.id);
     setShowSelfFinale(false);
     playSealChime(state.soundEnabled);
+    trackFunnelEvent('self_sealed');
     triggerToast(t(lang, 'sealedBadge'));
   };
 
@@ -2118,6 +2220,7 @@ export function App() {
             onSealCapsule={(capsule) => {
               updateActiveBoard((prev) => ({ ...prev, timeCapsule: capsule }));
               playSealChime(state.soundEnabled);
+              trackFunnelEvent('capsule_sealed', { mode: capsule.lockMode || 'strict' });
               triggerToast(t(lang, 'capsuleSealedToast'));
             }}
             onOpenCapsule={(decrypted) => {
@@ -2261,6 +2364,7 @@ export function App() {
             onOpenRitual={() => setShowRitual(true)}
             onClose={() => setShowExport(false)}
             onDownloaded={(customMsg) => {
+              trackFunnelEvent('exported_output');
               triggerToast(customMsg || t(lang, 'exportSuccessToast'));
             }}
           />
@@ -2309,6 +2413,17 @@ export function App() {
             lang={lang}
             initialTab={legalTab}
             onClose={closeLegal}
+          />
+        </Suspense>
+      )}
+
+      {pendingSharedLayout && (
+        <Suspense fallback={null}>
+          <SharedLayoutModal
+            payload={pendingSharedLayout}
+            lang={lang}
+            onAccept={() => void handleAcceptSharedLayout()}
+            onClose={closeSharedLayout}
           />
         </Suspense>
       )}

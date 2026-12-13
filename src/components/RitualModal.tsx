@@ -39,6 +39,7 @@ import {
   recordRitualCheckIn,
 } from '../utils/ritual';
 import { playPasteSound } from '../utils/sound';
+import { VoiceMantraRecorder } from './VoiceMantraRecorder';
 
 interface RitualModalProps {
   state: BoardState;
@@ -455,6 +456,14 @@ export const RitualModal: React.FC<RitualModalProps> = ({
               )}
             </div>
           </section>
+
+          {/* SECTION 1.5: 30-Second On-Device Personal Voice Affirmation */}
+          <VoiceMantraRecorder
+            boardId={state.id}
+            lang={lang}
+            mantraText={state.personalMantra}
+            onToast={onToast}
+          />
 
           {/* SECTION 2: Personalized Reminder Schedule & Lock-Screen Setup */}
           <section className="ritual-schedule-card" id="ritual-schedule-section">

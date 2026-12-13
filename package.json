@@ -1,7 +1,7 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "3.4.0",
+  "version": "3.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "pack:extension": "python3 -c \"import os, zipfile; os.makedirs('dist-extension', exist_ok=True); zf = zipfile.ZipFile('dist-extension/mine-pinterest-extension-v1.0.1.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print('Packed dist-extension/mine-pinterest-extension-v1.0.1.zip')\""
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@noble/curves": "^1.9.7",
     "@noble/hashes": "^1.8.2",
     "astronomy-engine": "^2.1.19",

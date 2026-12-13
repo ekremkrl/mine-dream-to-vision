@@ -24,6 +24,7 @@ import {
   type EditorialSticker,
 } from '../data/stickers';
 import { CATEGORY_LABELS, t } from '../i18n/translations';
+import { LAUNCH_CONFIG } from '../config/launch';
 import { imageElementToOptimizedDataUrl, loadImage } from '../utils/storage';
 import {
   PinterestError,
@@ -920,11 +921,23 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                           : 'Skip copy-pasting links: add a native “+ Add to MINE” button right onto every Pinterest image on desktop Chrome.'}
                       </p>
                     </div>
-                    {!extensionInstalled && (
-                      <span className="pinterest-ext-soon-pill" id="pinterest-ext-soon-pill">
-                        {isTr ? 'Chrome Web Store · Yakında' : 'Chrome Web Store · Coming Soon'}
-                      </span>
-                    )}
+                    {!extensionInstalled &&
+                      (LAUNCH_CONFIG.chromeWebStoreUrl ? (
+                        <a
+                          id="pinterest-ext-store-link"
+                          className="btn-primary pinterest-ext-cta"
+                          href={LAUNCH_CONFIG.chromeWebStoreUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <ExternalLink size={13} />
+                          <span>{isTr ? 'Chrome’a Ekle' : 'Add to Chrome'}</span>
+                        </a>
+                      ) : (
+                        <span className="pinterest-ext-soon-pill" id="pinterest-ext-soon-pill">
+                          {isTr ? 'Chrome Web Store · Yakında' : 'Chrome Web Store · Coming Soon'}
+                        </span>
+                      ))}
                   </div>
                 </>
               )}

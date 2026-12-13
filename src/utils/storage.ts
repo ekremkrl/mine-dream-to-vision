@@ -599,11 +599,12 @@ export async function saveWorkspaceToDB(
         }
       }
 
-      // Remove deleted board entries cleanly
+      // Remove deleted board entries (and their local voice affirmations) cleanly
       const activeSet = new Set(meta.boardIds);
       for (const cachedId of Array.from(lastSavedStampByBoard.keys())) {
         if (!activeSet.has(cachedId)) {
           store.delete(boardKey(cachedId));
+          store.delete(`voice_v1_${cachedId}`);
           lastSavedStampByBoard.delete(cachedId);
         }
       }
@@ -915,3 +916,67 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
     img.src = src;
   });
 }
+
+export interface StoredVoiceMantra {
+  blob: Blob;
+  mimeType: string;
+  durationSec: number;
+  updatedAt: string;
+}
+
+export async function saveVoiceMantraToDB(
+  boardId: string,
+  record: StoredVoiceMantra
+): Promise<boolean> {
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(record, `voice_v1_${boardId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadVoiceMantraFromDB(boardId: string): Promise<StoredVoiceMantra | null> {
+  try {
+    const db = await openDB();
+    const raw = await new Promise<unknown>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(`voice_v1_${boardId}`);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      'blob' in raw &&
+      (raw as StoredVoiceMantra).blob instanceof Blob
+    ) {
+      return raw as StoredVoiceMantra;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteVoiceMantraFromDB(boardId: string): Promise<void> {
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(`voice_v1_${boardId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage cleanup error
+  }
+}
+

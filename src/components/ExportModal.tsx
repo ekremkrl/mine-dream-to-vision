@@ -586,6 +586,73 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 />
                 <span>{t(lang, 'exportWatermarkToggle')}</span>
               </label>
+
+              {!isEmptyBoard && (
+                <div className="share-layout-strip" id="export-share-layout-card">
+                  <div className="share-layout-strip-copy">
+                    <strong>
+                      {lang === 'tr'
+                        ? 'Pano Düzenini Link Olarak Paylaş'
+                        : 'Share This Board Layout As A Link'}
+                    </strong>
+                    <span>
+                      {lang === 'tr'
+                        ? 'Özel fotoğrafların linke girmez — arkadaşın tek tıkla aynı tema ve düzende kendi panosunu başlatır.'
+                        : 'Private photos are never included — friends start their own board with your exact theme & layout in 1 click.'}
+                    </span>
+                  </div>
+                  <button
+                    id="btn-share-layout-link"
+                    type="button"
+                    className="btn-secondary share-layout-strip-btn"
+                    onClick={async () => {
+                      const [{ encodeBoardToShareUrl }, { getCanonicalShareBaseUrl }, { trackFunnelEvent }] =
+                        await Promise.all([
+                          import('../utils/shareLayout'),
+                          import('../config/launch'),
+                          import('../utils/telemetry'),
+                        ]);
+                      const { url } = await encodeBoardToShareUrl(state, getCanonicalShareBaseUrl());
+                      trackFunnelEvent('layout_link_shared', { items: state.items.length });
+
+                      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                        try {
+                          await navigator.share({
+                            title: `${state.title} · MINE`,
+                            text:
+                              lang === 'tr'
+                                ? 'MINE vizyon panomun düzenini seninle paylaştım — tek tıkla aynı estetikle kendi panonu yap:'
+                                : 'I shared my MINE vision board layout — build yours with the same aesthetic in 1 click:',
+                            url,
+                          });
+                          onDownloaded(
+                            lang === 'tr'
+                              ? 'Pano düzeni linki paylaşıldı! ✨'
+                              : 'Board layout link shared! ✨'
+                          );
+                          return;
+                        } catch (err) {
+                          if ((err as DOMException)?.name === 'AbortError') return;
+                        }
+                      }
+
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        onDownloaded(
+                          lang === 'tr'
+                            ? 'Düzen linki kopyalandı — arkadaşına gönder! ✨'
+                            : 'Layout link copied — send it to a friend! ✨'
+                        );
+                      } catch {
+                        onDownloaded(url);
+                      }
+                    }}
+                  >
+                    <Share2 size={14} />
+                    <span>{lang === 'tr' ? 'Düzen Linkini Paylaş' : 'Share Layout Link'}</span>
+                  </button>
+                </div>
+              )}
             </>
           )}
 

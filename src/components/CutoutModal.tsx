@@ -7,7 +7,9 @@ import {
   RotateCcw,
   Scissors,
   Shapes,
+  ShieldCheck,
   Sparkles,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { BoardItem, Language } from '../types/board';
@@ -663,6 +665,54 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (!silent) playSnipSound(soundEnabled);
   };
 
+  const [aiProgress, setAiProgress] = useState<{
+    stage: 'loading' | 'segmenting';
+    percent: number;
+  } | null>(null);
+  const [aiError, setAiError] = useState<string>('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const runAiBgRemoval = async () => {
+    if (!origImgRef.current || aiProgress) return;
+    setAiError('');
+    setAiProgress({ stage: 'loading', percent: 4 });
+    try {
+      const [{ applyAiPortraitBackgroundRemoval }, { trackFunnelEvent }] = await Promise.all([
+        import('../utils/aiCutout'),
+        import('../utils/telemetry'),
+      ]);
+      const res = await applyAiPortraitBackgroundRemoval(origImgRef.current, (p) => {
+        if (mountedRef.current) setAiProgress(p);
+      });
+      if (!mountedRef.current) return;
+      setPreviewUrl(res.dataUrl);
+      setResultAspect(res.width / Math.max(1, res.height));
+      if (refineWorkRef.current) {
+        refineWorkRef.current.width = 0;
+        refineWorkRef.current.height = 0;
+        refineWorkRef.current = null;
+      }
+      playSnipSound(soundEnabled);
+      trackFunnelEvent('ai_cutout_used', { surface: 'cutout_modal' });
+    } catch {
+      if (mountedRef.current) {
+        setAiError(
+          lang === 'tr'
+            ? 'AI modeli indirilemedi (çevrimdışı olabilirsin). Aşağıdaki Hızlı Arka Plan Silmeyi kullanabilirsin.'
+            : 'AI model could not load (you may be offline). Use Instant Color Remove below.'
+        );
+      }
+    } finally {
+      if (mountedRef.current) setAiProgress(null);
+    }
+  };
+
   const runSmartBg = (tol = tolerance, fth = feather, seeds = extraSeeds, silent = false) => {
     if (!origImgRef.current) return;
     try {
@@ -973,12 +1023,56 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
               {mode === 'smart-bg' && (
                 <>
+                  <div className="ai-cutout-panel">
+                    <button
+                      id="btn-ai-bg-remove"
+                      type="button"
+                      className="btn-accent"
+                      disabled={imgError || Boolean(aiProgress)}
+                      onClick={() => void runAiBgRemoval()}
+                      style={{ width: '100%', justifyContent: 'center' }}
+                    >
+                      <Wand2 size={14} />
+                      <span>
+                        {aiProgress
+                          ? aiProgress.stage === 'loading'
+                            ? lang === 'tr'
+                              ? `AI Yükleniyor… %${aiProgress.percent}`
+                              : `Loading AI… ${aiProgress.percent}%`
+                            : lang === 'tr'
+                            ? 'AI Ayrıştırıyor…'
+                            : 'AI Segmenting…'
+                          : lang === 'tr'
+                          ? 'AI Dekupe (Saç & Karmaşık Arka Plan)'
+                          : 'AI Cutout (Hair & Busy Backgrounds)'}
+                      </span>
+                    </button>
+                    {aiProgress ? (
+                      <div className="ai-progress-track" id="ai-bg-progress" aria-hidden="true">
+                        <div
+                          className="ai-progress-fill"
+                          style={{ width: `${Math.max(6, aiProgress.percent)}%` }}
+                        />
+                      </div>
+                    ) : (
+                      <span className="ai-cutout-privacy-note">
+                        <ShieldCheck size={11} />
+                        <span>
+                          {lang === 'tr'
+                            ? '%100 cihaz içi (ilk kullanımda 6.6 MB model indirilir)'
+                            : '100% on-device (6.6 MB model cached on first use)'}
+                        </span>
+                      </span>
+                    )}
+                    {aiError && <p className="ai-cutout-err">{aiError}</p>}
+                  </div>
+
                   <p className="control-hint">{t(lang, 'smartBgInstruction')}</p>
                   <button
                     id="btn-auto-bg-remove"
                     type="button"
-                    className="btn-primary"
-                    disabled={imgError}
+                    className="btn-secondary"
+                    disabled={imgError || Boolean(aiProgress)}
                     onClick={() => runSmartBg()}
                   >
                     <Eraser size={14} />

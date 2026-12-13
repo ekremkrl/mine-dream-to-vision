@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, RotateCcw, Sparkles, Upload, UserCheck, X } from 'lucide-react';
+import { Camera, RotateCcw, ShieldCheck, Sparkles, Upload, UserCheck, Wand2, X } from 'lucide-react';
 import type { Language } from '../types/board';
 import { t } from '../i18n/translations';
 import { applyShapeCutout, applySmartBackgroundRemoval } from '../utils/cutout';
 import { fileToOptimizedDataUrl, loadImage } from '../utils/storage';
+import { trackFunnelEvent } from '../utils/telemetry';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
-type SelfPortraitStyle = 'cutout' | 'arch' | 'polaroid' | 'full';
+type SelfPortraitStyle = 'ai-cutout' | 'cutout' | 'arch' | 'polaroid' | 'full';
 
 interface SelfFinaleModalProps {
   lang: Language;
@@ -32,6 +33,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef<boolean>(true);
+  const aiCacheRef = useRef<{ rawSrc: string; dataUrl: string; aspect: number } | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
@@ -43,6 +45,10 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const [warmHarmony, setWarmHarmony] = useState<boolean>(true);
   const [mantra, setMantra] = useState<string>(initialMantra);
   const [processing, setProcessing] = useState<boolean>(false);
+  const [aiProgress, setAiProgress] = useState<{ stage: 'loading' | 'segmenting'; percent: number } | null>(
+    null
+  );
+  const [aiError, setAiError] = useState<string>('');
 
   // Live Camera State
   const [cameraActive, setCameraActive] = useState<boolean>(false);
@@ -139,7 +145,53 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
 
     const timer = window.setTimeout(() => {
       if (cancelled) return;
+      setAiError('');
       setProcessing(true);
+
+      if (portraitStyle === 'ai-cutout') {
+        // Reuse cached AI matte immediately if user already ran AI on this photo
+        if (aiCacheRef.current && aiCacheRef.current.rawSrc === rawSrc) {
+          setProcessedSrc(aiCacheRef.current.dataUrl);
+          setAspect(aiCacheRef.current.aspect);
+          setAiProgress(null);
+          setProcessing(false);
+          return;
+        }
+
+        setAiProgress({ stage: 'loading', percent: 4 });
+        loadImage(rawSrc)
+          .then(async (img) => {
+            if (cancelled) return;
+            const { applyAiPortraitBackgroundRemoval } = await import('../utils/aiCutout');
+            const res = await applyAiPortraitBackgroundRemoval(img, (p) => {
+              if (!cancelled && mountedRef.current) setAiProgress(p);
+            });
+            if (cancelled || !mountedRef.current) return;
+            const nextAspect = res.width / Math.max(1, res.height);
+            aiCacheRef.current = { rawSrc, dataUrl: res.dataUrl, aspect: nextAspect };
+            setProcessedSrc(res.dataUrl);
+            setAspect(nextAspect);
+            trackFunnelEvent('ai_cutout_used', { surface: 'self_finale' });
+          })
+          .catch(() => {
+            if (cancelled || !mountedRef.current) return;
+            setAiError(
+              lang === 'tr'
+                ? 'AI modeli yüklenemedi (çevrimdışı olabilirsin). Hızlı Kesim moduna geçildi.'
+                : 'AI model could not load (you may be offline). Switched to Fast Cutout.'
+            );
+            setPortraitStyle('cutout');
+          })
+          .finally(() => {
+            if (!cancelled && mountedRef.current) {
+              setAiProgress(null);
+              setProcessing(false);
+            }
+          });
+        return;
+      }
+
+      setAiProgress(null);
       loadImage(rawSrc)
         .then((img) => {
           if (cancelled) return;
@@ -206,7 +258,12 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
     onClose();
   };
 
-  const styles: { id: SelfPortraitStyle; label: string }[] = [
+  const styles: { id: SelfPortraitStyle; label: string; isAi?: boolean }[] = [
+    {
+      id: 'ai-cutout',
+      label: lang === 'tr' ? 'AI Portre (Saç)' : 'AI Portrait',
+      isAi: true,
+    },
     { id: 'cutout', label: t(lang, 'selfStyleCutout') },
     { id: 'arch', label: t(lang, 'selfStyleArch') },
     { id: 'polaroid', label: t(lang, 'selfStylePolaroid') },
@@ -380,14 +437,50 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
                       key={s.id}
                       id={`self-style-${s.id}`}
                       type="button"
-                      className={`shape-btn ${portraitStyle === s.id ? 'active' : ''}`}
+                      className={`shape-btn ${s.isAi ? 'ai-cutout-chip' : ''} ${portraitStyle === s.id ? 'active' : ''}`}
                       onClick={() => setPortraitStyle(s.id)}
                     >
-                      {s.label}
+                      {s.isAi && <Wand2 size={12} />}
+                      <span>{s.label}</span>
                     </button>
                   ))}
                 </div>
               </div>
+
+              {portraitStyle === 'ai-cutout' && (
+                <div className="ai-cutout-status-box" id="self-ai-status">
+                  <div className="ai-cutout-status-head">
+                    <ShieldCheck size={13} />
+                    <span>
+                      {aiProgress
+                        ? aiProgress.stage === 'loading'
+                          ? lang === 'tr'
+                            ? `Cihaz-içi AI modeli hazırlanıyor… %${aiProgress.percent}`
+                            : `Preparing on-device AI model… ${aiProgress.percent}%`
+                          : lang === 'tr'
+                          ? 'Saç ve omuz konturları ayrıştırılıyor…'
+                          : 'Refining hair & shoulder contours…'
+                        : lang === 'tr'
+                        ? 'AI Portre Dekupe · %100 cihaz içi (sunucuya gitmez)'
+                        : 'AI Portrait Cutout · 100% on-device (never uploaded)'}
+                    </span>
+                  </div>
+                  {aiProgress && (
+                    <div className="ai-progress-track" aria-hidden="true">
+                      <div
+                        className="ai-progress-fill"
+                        style={{ width: `${Math.max(6, aiProgress.percent)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {aiError && (
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--stamp-red)', lineHeight: 1.45 }}>
+                  {aiError}
+                </p>
+              )}
 
               {portraitStyle === 'cutout' && rawSrc && (
                 <div className="field-group">

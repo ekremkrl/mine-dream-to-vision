@@ -675,6 +675,169 @@ test('v3.4.0 editorial bleed & Canva mobile studio: photos bleed halfway off edg
   assert.doesNotMatch(toolbarSrc, /dock-pinterest-btn hide-mobile/, 'Pinterest button must stay visible on mobile dock');
 });
 
+test('v3.5.0 Viral & Launch Edition: shareLayout privacy/roundtrip, Voice Mantra, on-device AI Cutout CSP & Launch Kit', async () => {
+  const {
+    decodeSharedLayoutFromHash,
+    encodeBoardToShareUrl,
+    materializeSharedLayoutItems,
+  } = await import('../src/utils/shareLayout.ts');
+  const { formatVoiceClock, MAX_VOICE_MANTRA_SECONDS } = await import('../src/utils/voiceMantra.ts');
+
+  const unitCorners: [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number }
+  ] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+
+  const board: BoardState = {
+    id: 'board-share-test',
+    title: 'Summer Reset',
+    periodLabel: 'Q3 2027',
+    year: 2027,
+    updatedAt: '2026-12-12T00:00:00Z',
+    themeId: 'warm-paper',
+    boardFilter: 'portra',
+    ratioId: 'phone',
+    showClockSafeZone: true,
+    soundEnabled: true,
+    personalMantra: 'Sakin üret, özgür yaşa.',
+    monthlySteps: [],
+    astro: { enabled: false, birthDate: '', zodiacSign: 'sagittarius' },
+    items: [
+      {
+        id: 'px-1',
+        type: 'image',
+        src: 'https://images.pexels.com/photos/1285625/pexels-photo-1285625.jpeg?auto=compress&cs=tinysrgb&w=900',
+        x: 40,
+        y: 260,
+        width: 240,
+        height: 300,
+        rotation: -2.5,
+        zIndex: 1,
+        opacity: 0.85,
+        corners: unitCorners,
+        decoration: 'tape-top',
+        tapeColor: 'gold',
+        borderStyle: 'polaroid',
+        shadow: true,
+        goalTitle: 'Mediterranean Summer',
+        goalCategory: 'travel',
+        targetMonth: 7,
+      },
+      {
+        id: 'priv-1',
+        type: 'image',
+        src: 'data:image/jpeg;base64,SECRET_USER_SELFIE_SHOULD_NEVER_LEAK',
+        x: 310,
+        y: 300,
+        width: 220,
+        height: 280,
+        rotation: 1.5,
+        zIndex: 2,
+        corners: unitCorners,
+        decoration: 'pin',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: 'My Studio Self',
+        goalCategory: 'career',
+        targetMonth: 4,
+      },
+      {
+        id: 'txt-1',
+        type: 'text',
+        text: 'Calm & Bold',
+        fontFamily: 'serif',
+        textBg: 'paper',
+        fontSize: 30,
+        x: 120,
+        y: 660,
+        width: 340,
+        height: 84,
+        rotation: 0,
+        zIndex: 3,
+        corners: unitCorners,
+        decoration: 'none',
+        borderStyle: 'none',
+        shadow: false,
+      },
+    ],
+  };
+
+  const { url, privateSlotCount, itemCount } = await encodeBoardToShareUrl(
+    board,
+    'https://ekremkrl.github.io/mine-dream-to-vision/'
+  );
+  assert.equal(itemCount, 3);
+  assert.equal(privateSlotCount, 1);
+  assert.ok(!url.includes('SECRET_USER_SELFIE_SHOULD_NEVER_LEAK'), 'Private user base64 photo MUST NEVER leak into share URL');
+  assert.ok(url.includes('#layout='), 'Share URL must encode #layout= hash');
+
+  const hashPart = url.slice(url.indexOf('#'));
+  const decoded = await decodeSharedLayoutFromHash(hashPart);
+  assert.ok(decoded, 'Encoded #layout hash must decode cleanly');
+  assert.equal(decoded.t, 'Summer Reset');
+  assert.equal(decoded.pl, 'Q3 2027');
+  assert.equal(decoded.th, 'warm-paper');
+  assert.equal(decoded.bf, 'portra');
+  assert.equal(decoded.rt, 'phone');
+  assert.equal(decoded.pc, 1);
+  assert.equal(decoded.it.length, 3);
+
+  // Reject malformed or corrupted hashes cleanly
+  assert.equal(await decodeSharedLayoutFromHash('#layout=z.!!!invalid!!!'), null);
+  assert.equal(await decodeSharedLayoutFromHash('#privacy'), null);
+
+  // Materialize items back onto a new board cleanly
+  const materialized = materializeSharedLayoutItems(decoded, 'tr', '/mine-dream-to-vision/');
+  assert.equal(materialized.length, 3);
+  assert.match(materialized[0].src || '', /pexels-photo-1285625\.jpeg/);
+  assert.equal(materialized[0].opacity, 0.85);
+  assert.match(materialized[1].src || '', /\/samples\/creative-studio\.jpg$/);
+  assert.equal(materialized[2].type, 'text');
+  assert.equal(materialized[2].text, 'Calm & Bold');
+
+  // Voice mantra helpers
+  assert.equal(MAX_VOICE_MANTRA_SECONDS, 30);
+  assert.equal(formatVoiceClock(0), '0:00');
+  assert.equal(formatVoiceClock(9), '0:09');
+  assert.equal(formatVoiceClock(30), '0:30');
+  assert.equal(formatVoiceClock(99), '0:30');
+
+  // On-device AI Cutout CSP, self-hosted ORT WASM, Voice & Launch Kit structural guards
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(html, /script-src\s+'self'\s+'wasm-unsafe-eval'/);
+  assert.match(html, /https:\/\/huggingface\.co\s+https:\/\/\*\.hf\.co/);
+
+  const viteCfg = fs.readFileSync(path.resolve('vite.config.ts'), 'utf8');
+  assert.match(viteCfg, /copyOnnxWasmAssets/);
+  assert.match(viteCfg, /vendor-ai-cutout/);
+
+  const selfSrc = fs.readFileSync(path.resolve('src/components/SelfFinaleModal.tsx'), 'utf8');
+  assert.match(selfSrc, /id:\s*'ai-cutout'/);
+  assert.match(selfSrc, /import\('\.\.\/utils\/aiCutout'\)/);
+
+  const cutSrc = fs.readFileSync(path.resolve('src/components/CutoutModal.tsx'), 'utf8');
+  assert.match(cutSrc, /id="btn-ai-bg-remove"/);
+
+  const movieSrc = fs.readFileSync(path.resolve('src/components/MindMovieModal.tsx'), 'utf8');
+  assert.match(movieSrc, /id="btn-movie-voice"/);
+
+  const ritualSrc = fs.readFileSync(path.resolve('src/components/RitualModal.tsx'), 'utf8');
+  assert.match(ritualSrc, /<VoiceMantraRecorder/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="btn-share-layout-link"/);
+
+  assert.ok(fs.existsSync(path.resolve('LAUNCH_KIT.md')), 'LAUNCH_KIT.md must exist');
+});
+
+
 
 
 

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Mic,
   Pause,
   Play,
   Sparkles,
@@ -13,7 +14,9 @@ import { getBoardPeriodLabel, type BoardState, type Language } from '../types/bo
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { renderBoardToBlob } from '../utils/geometry';
+import { loadVoiceMantraFromDB, type StoredVoiceMantra } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { VoiceMantraRecorder } from './VoiceMantraRecorder';
 
 interface MindMovieModalProps {
   state: BoardState;
@@ -33,8 +36,8 @@ interface CinemaSlide {
 
 /**
  * 60-Second "Watch Your Vision" Mind Movie Mode:
- * Cinematic Ken Burns slideshow of the user's 2027 goals + personal mantra +
- * 100% Web Audio zero-cost ambient meditation pad synth.
+ * Cinematic Ken Burns slideshow of the user's goals + personal mantra +
+ * 100% Web Audio zero-cost ambient meditation pad synth + optional 30s personal Voice Affirmation.
  */
 export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onClose }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -46,8 +49,43 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   const [playing, setPlaying] = useState(true);
   const [ambientOn, setAmbientOn] = useState(false);
 
+  // Personal 30s Voice Affirmation state (100% on-device IndexedDB)
+  const [voiceRecord, setVoiceRecord] = useState<StoredVoiceMantra | null>(null);
+  const [voiceUrl, setVoiceUrl] = useState<string>('');
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [showVoiceDrawer, setShowVoiceDrawer] = useState(false);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objUrl = '';
+    loadVoiceMantraFromDB(state.id).then((saved) => {
+      if (cancelled) return;
+      setVoiceRecord(saved);
+      if (saved) {
+        objUrl = URL.createObjectURL(saved.blob);
+        setVoiceUrl(objUrl);
+      } else {
+        setVoiceUrl('');
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [state.id]);
+
+  const prevVoiceUrlRef = useRef('');
+  useEffect(() => {
+    const prev = prevVoiceUrlRef.current;
+    prevVoiceUrlRef.current = voiceUrl;
+    if (prev && prev !== voiceUrl) {
+      URL.revokeObjectURL(prev);
+    }
+  }, [voiceUrl]);
 
   // Render full board snapshot for the grand finale slide (skip when board is empty!)
   useEffect(() => {
@@ -130,6 +168,10 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
 
   // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!) with click-free ramp-down
   const stopAudio = () => {
+    if (voiceAudioRef.current) {
+      voiceAudioRef.current.pause();
+      setVoiceOn(false);
+    }
     const ctx = audioCtxRef.current;
     const gain = masterGainRef.current;
     audioCtxRef.current = null;
@@ -176,6 +218,25 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
   useEffect(() => {
     return () => stopAudio();
   }, []);
+
+  const toggleVoice = () => {
+    if (!voiceRecord || !voiceUrl) {
+      setShowVoiceDrawer((v) => !v);
+      return;
+    }
+    const el = voiceAudioRef.current;
+    if (!el) return;
+    if (voiceOn) {
+      el.pause();
+      setVoiceOn(false);
+    } else {
+      el.loop = true;
+      el.currentTime = 0;
+      el.play()
+        .then(() => setVoiceOn(true))
+        .catch(() => {});
+    }
+  };
 
   const toggleAmbient = () => {
     if (ambientOn) {
@@ -230,6 +291,14 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       aria-modal="true"
       aria-label={t(lang, 'mindMovieTitle')}
     >
+      {voiceUrl && (
+        <audio
+          ref={voiceAudioRef}
+          src={voiceUrl}
+          onEnded={() => setVoiceOn(false)}
+        />
+      )}
+
       <div className="mind-movie-topbar">
         <div className="mind-movie-brand">
           <Sparkles size={15} />
@@ -237,6 +306,28 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
         </div>
 
         <div className="mind-movie-top-actions">
+          <button
+            id="btn-movie-voice"
+            type="button"
+            className={`movie-glass-btn ${voiceOn || showVoiceDrawer ? 'active' : ''}`}
+            onClick={toggleVoice}
+          >
+            <Mic size={15} />
+            <span>
+              {voiceRecord
+                ? voiceOn
+                  ? lang === 'tr'
+                    ? 'Sesim Açık'
+                    : 'My Voice On'
+                  : lang === 'tr'
+                  ? `Sesimi Çal (${voiceRecord.durationSec}s)`
+                  : `Play My Voice (${voiceRecord.durationSec}s)`
+                : lang === 'tr'
+                ? 'Sesini Kaydet'
+                : 'Record Voice'}
+            </span>
+          </button>
+
           <button
             id="btn-movie-audio"
             type="button"
@@ -261,6 +352,27 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
           </button>
         </div>
       </div>
+
+      {showVoiceDrawer && (
+        <div className="mind-movie-voice-drawer" id="mind-movie-voice-drawer">
+          <VoiceMantraRecorder
+            boardId={state.id}
+            lang={lang}
+            mantraText={state.personalMantra}
+            compact
+            onChanged={(nextRec) => {
+              setVoiceRecord(nextRec);
+              if (nextRec) {
+                setVoiceUrl(URL.createObjectURL(nextRec.blob));
+                setShowVoiceDrawer(false);
+              } else {
+                setVoiceUrl('');
+                setVoiceOn(false);
+              }
+            }}
+          />
+        </div>
+      )}
 
       {/* Progress Dots Bar */}
       <div className="mind-movie-progress">
