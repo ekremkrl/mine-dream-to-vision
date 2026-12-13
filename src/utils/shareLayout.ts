@@ -144,11 +144,10 @@ function base64UrlToBytes(input: string): Uint8Array | null {
 async function deflateBytes(raw: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === 'undefined') return null;
   try {
-    const cs = new CompressionStream('deflate-raw');
-    const writer = cs.writable.getWriter();
-    await writer.write(new Uint8Array(raw));
-    await writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
+    const stream = new Blob([new Uint8Array(raw)])
+      .stream()
+      .pipeThrough(new CompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
     return new Uint8Array(buf);
   } catch {
     return null;
@@ -158,11 +157,10 @@ async function deflateBytes(raw: Uint8Array): Promise<Uint8Array | null> {
 async function inflateBytes(compressed: Uint8Array): Promise<Uint8Array | null> {
   if (typeof DecompressionStream === 'undefined') return null;
   try {
-    const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(compressed));
-    await writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
+    const stream = new Blob([new Uint8Array(compressed)])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
     if (buf.byteLength > 64_000) return null;
     return new Uint8Array(buf);
   } catch {

@@ -615,7 +615,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       const { url } = await encodeBoardToShareUrl(state, getCanonicalShareBaseUrl());
                       trackFunnelEvent('layout_link_shared', { items: state.items.length });
 
-                      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                      // Use native share sheet on mobile touch devices; direct clipboard copy on desktop
+                      const isCoarsePointer =
+                        typeof window !== 'undefined' &&
+                        window.matchMedia?.('(pointer: coarse)').matches;
+                      if (
+                        isCoarsePointer &&
+                        typeof navigator !== 'undefined' &&
+                        typeof navigator.share === 'function'
+                      ) {
                         try {
                           await navigator.share({
                             title: `${state.title} · MINE`,
@@ -636,16 +644,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         }
                       }
 
+                      let copied = false;
                       try {
                         await navigator.clipboard.writeText(url);
-                        onDownloaded(
-                          lang === 'tr'
+                        copied = true;
+                      } catch {
+                        try {
+                          const ta = document.createElement('textarea');
+                          ta.value = url;
+                          ta.style.position = 'fixed';
+                          ta.style.opacity = '0';
+                          document.body.appendChild(ta);
+                          ta.select();
+                          copied = document.execCommand('copy');
+                          document.body.removeChild(ta);
+                        } catch {
+                          copied = false;
+                        }
+                      }
+                      onDownloaded(
+                        copied
+                          ? lang === 'tr'
                             ? 'Düzen linki kopyalandı — arkadaşına gönder! ✨'
                             : 'Layout link copied — send it to a friend! ✨'
-                        );
-                      } catch {
-                        onDownloaded(url);
-                      }
+                          : url
+                      );
                     }}
                   >
                     <Share2 size={14} />
