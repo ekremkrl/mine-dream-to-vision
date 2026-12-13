@@ -2239,7 +2239,7 @@ body.studio-scroll-lock {
   }
 
   .export-modal .cutout-tab {
-    padding: 0 11px;
+    padding: 8px 12px;
     font-size: 12px;
     white-space: nowrap;
   }

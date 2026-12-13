@@ -538,11 +538,6 @@
     text-overflow: ellipsis;
   }
 
-  .movie-close-btn {
-    width: 40px;
-    height: 40px;
-  }
-
   .mind-movie-top-actions {
     margin-left: 0;
     justify-content: center;
@@ -557,7 +552,13 @@
     font-size: 12px;
   }
 
-  .movie-icon-only-btn {
+  .movie-glass-btn.movie-close-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .movie-glass-btn.movie-icon-only-btn {
     width: 38px;
     padding: 0;
   }
