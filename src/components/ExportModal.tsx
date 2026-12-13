@@ -337,6 +337,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setVideoResult(null);
 
     try {
+      // Reclaim any cached ONNX Runtime WASM memory before heavy H.264 video encoding (prevents mobile Safari OOM)
+      await import('../utils/aiCutout')
+        .then((m) => m.releaseAiCutoutMemory())
+        .catch(() => {});
       const res = await renderBoardToReelsVideo(
         latestStateRef.current,
         lang,
@@ -371,11 +375,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const periodLabel = getBoardPeriodLabel(state);
   const periodSlug = toFilenamePeriodSlug(periodLabel);
+  const pngSavedToast =
+    lang === 'tr'
+      ? `${periodLabel} Vision Board’un indirildi!`
+      : `Your ${periodLabel} Vision Board has been saved!`;
+  const wrappedSavedToast =
+    lang === 'tr'
+      ? `${periodLabel} Özet Story kartın indirildi!`
+      : `Your ${periodLabel} Story Card is saved!`;
 
   const handleDownloadPng = () => {
     if (!previewResult) return;
     triggerBlobDownload(previewResult.blob, `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`);
-    onDownloaded();
+    onDownloaded(pngSavedToast);
   };
 
   const handleSharePng = async () => {
@@ -386,7 +398,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
-      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : undefined);
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : pngSavedToast);
     }
   };
 
@@ -411,7 +423,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleDownloadWrapped = () => {
     if (!wrappedResult) return;
     triggerBlobDownload(wrappedResult.blob, `MINE-${periodSlug}-Wrapped-Story.png`);
-    onDownloaded(t(lang, 'exportWrappedDownloaded'));
+    onDownloaded(wrappedSavedToast);
   };
 
   const handleShareWrapped = async () => {
@@ -422,7 +434,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel} Wrapped`
     );
     if (outcome !== 'cancelled') {
-      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportWrappedDownloaded'));
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : wrappedSavedToast);
     }
   };
 
@@ -474,9 +486,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       aria-label={t(lang, 'exportTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && handleClose()}
     >
-      <div ref={dialogRef} className="modal-card" id="export-modal" style={{ maxWidth: 780 }}>
+      <div ref={dialogRef} className="modal-card export-modal" id="export-modal" style={{ maxWidth: 820 }}>
         <div className="modal-header">
-          <h2 className="modal-title">{t(lang, 'exportTitle')}</h2>
+          <h2 className="modal-title">
+            {lang === 'tr' ? `${periodLabel} Panonu Dışa Aktar` : `Export Your ${periodLabel} Vision Board`}
+          </h2>
           <button
             type="button"
             className="icon-btn"
@@ -535,7 +549,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               onClick={() => setTab('wrapped')}
             >
               <Sparkles size={14} />
-              <span>{t(lang, 'exportTabWrapped')}</span>
+              <span>{lang === 'tr' ? 'Özet Kartı' : 'Story Card'}</span>
             </button>
 
             <button
@@ -584,7 +598,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     setIncludeSignature(e.target.checked);
                   }}
                 />
-                <span>{t(lang, 'exportWatermarkToggle')}</span>
+                <span>
+                  {lang === 'tr'
+                    ? `Köşeye zarif "MINE · ${periodLabel}" imzası ekle`
+                    : `Add subtle "MINE · ${periodLabel}" signature`}
+                </span>
               </label>
 
               {!isEmptyBoard && (
@@ -753,7 +771,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     />
                     <div className="tablet-mockup-clock">
                       <div className="tablet-mockup-date">
-                        {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
+                        {lang === 'tr' ? `MINE · ${periodLabel}` : `MINE · ${periodLabel}`}
                       </div>
                       <div className="tablet-mockup-time">09:41</div>
                     </div>
@@ -935,11 +953,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {/* TAB 4: 2027 Wrapped Instagram Story Summary Card (with 2027 Color DNA) */}
+          {/* TAB 4: Wrapped Instagram Story Summary Card (with Color DNA) */}
           {tab === 'wrapped' && (
             <div className="wrapped-export-stage">
               <p className="control-hint" style={{ marginBottom: 14 }}>
-                {t(lang, 'exportWrappedDesc')}
+                {lang === 'tr'
+                  ? `Instagram Story paylaşımı için 1080×1920 dikey "${periodLabel} Vizyon Özetim" kartın hazır.`
+                  : `Your shareable 1080×1920 vertical Instagram Story summary card ("My ${periodLabel} Vision Story").`}
               </p>
               <div className="export-preview-stage">
                 {isEmptyBoard ? (
@@ -948,13 +968,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </span>
                 ) : !wrappedResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
-                    {lang === 'tr' ? '2027 Özet Kartı & Renk DNA’n hazırlanıyor...' : 'Crafting your 2027 Story Card & Color DNA...'}
+                    {lang === 'tr'
+                      ? `${periodLabel} Özet Kartı & Renk DNA’n hazırlanıyor...`
+                      : `Crafting your ${periodLabel} Story Card & Color DNA...`}
                   </span>
                 ) : (
                   <img
                     id="wrapped-story-preview"
                     src={wrappedResult.url}
-                    alt="2027 Vision Story Summary Card"
+                    alt={`${periodLabel} Vision Story Summary Card`}
                     className="export-preview-img"
                     style={{ maxHeight: 400 }}
                   />

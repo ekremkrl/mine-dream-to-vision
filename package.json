@@ -1,7 +1,7 @@
 {
   "name": "mine-dream-to-vision",
   "private": true,
-  "version": "3.5.0",
+  "version": "3.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "pack:extension": "python3 -c \"import os, zipfile; os.makedirs('dist-extension', exist_ok=True); zf = zipfile.ZipFile('dist-extension/mine-pinterest-extension-v1.0.1.zip', 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print('Packed dist-extension/mine-pinterest-extension-v1.0.1.zip')\""
+    "pack:extension": "python3 -c \"import json, os, zipfile; v = json.load(open('extension/manifest.json'))['version']; os.makedirs('dist-extension', exist_ok=True); out = f'dist-extension/mine-pinterest-extension-v{v}.zip'; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print(f'Packed {out}')\""
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

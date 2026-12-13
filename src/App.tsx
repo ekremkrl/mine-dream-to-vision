@@ -715,15 +715,16 @@ export function App() {
       if (!data || data.source !== 'mine-chrome-extension' || data.type !== 'ADD_PINS') return;
       if (!Array.isArray(data.pins) || data.pins.length === 0) return;
 
-      const freshPins = data.pins
-        .filter((p) => {
-          if (!p || typeof p.id !== 'string' || typeof p.dataUrl !== 'string') return false;
-          if (processedExtPinIdsRef.current.has(p.id)) return false;
-          processedExtPinIdsRef.current.add(p.id);
-          return true;
-        })
-        .slice(0, 10);
+      const eligiblePins = data.pins.filter((p) => {
+        if (!p || typeof p.id !== 'string' || typeof p.dataUrl !== 'string') return false;
+        return !processedExtPinIdsRef.current.has(p.id);
+      });
+      const hasMoreQueued = eligiblePins.length > 10;
+      const freshPins = eligiblePins.slice(0, 10);
       if (freshPins.length === 0) return;
+      for (const pin of freshPins) {
+        processedExtPinIdsRef.current.add(pin.id!);
+      }
 
       void (async () => {
         const prepared: Array<{ id: string; dataUrl: string; aspect: number; title?: string }> = [];
@@ -828,6 +829,17 @@ export function App() {
             },
             window.location.origin
           );
+          if (hasMoreQueued) {
+            window.setTimeout(() => {
+              window.postMessage(
+                {
+                  source: 'mine-web-app',
+                  type: 'REQUEST_PENDING_PINS',
+                },
+                window.location.origin
+              );
+            }, 160);
+          }
         }
       })();
     };

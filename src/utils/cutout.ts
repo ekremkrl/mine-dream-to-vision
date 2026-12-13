@@ -364,6 +364,29 @@ export function computeShapeImageRect(
 /**
  * Traces any editorial cutout shape path inside the given rectangle (x, y, w, h).
  */
+/**
+ * Canonical normalized [0..1] 6-segment cubic Bezier editorial heart contour:
+ * - 90% width × 83% height (1.084 classic plump aspect ratio), optically centered at (0.50, 0.495)
+ * - G1-smooth quarter-ellipse circular upper lobes, classic 23% top cleft, and clean 93° bottom tip.
+ */
+export const EDITORIAL_HEART_CONTOUR = {
+  start: { x: 0.5, y: 0.27 },
+  segments: [
+    // Top cleft -> left upper lobe apex (horizontal tangent at apex)
+    { cp1x: 0.445, cp1y: 0.14, cp2x: 0.37, cp2y: 0.08, x: 0.27, y: 0.08 },
+    // Left upper lobe apex -> left widest cheek (smooth circular arc, vertical tangent at cheek)
+    { cp1x: 0.145, cp1y: 0.08, cp2x: 0.05, cp2y: 0.2, x: 0.05, y: 0.35 },
+    // Left widest cheek -> bottom tip (plump lower curve tapering cleanly to a crisp point)
+    { cp1x: 0.05, cp1y: 0.56, cp2x: 0.31, cp2y: 0.73, x: 0.5, y: 0.91 },
+    // Bottom tip -> right widest cheek (exact horizontal mirror)
+    { cp1x: 0.69, cp1y: 0.73, cp2x: 0.95, cp2y: 0.56, x: 0.95, y: 0.35 },
+    // Right widest cheek -> right upper lobe apex
+    { cp1x: 0.95, cp1y: 0.2, cp2x: 0.855, cp2y: 0.08, x: 0.73, y: 0.08 },
+    // Right upper lobe apex -> top cleft
+    { cp1x: 0.63, cp1y: 0.08, cp2x: 0.555, cp2y: 0.14, x: 0.5, y: 0.27 },
+  ],
+} as const;
+
 export function buildShapeMaskPath(
   ctx: CanvasRenderingContext2D,
   shape: CutoutShapeId,
@@ -405,12 +428,20 @@ export function buildShapeMaskPath(
     }
     ctx.closePath();
   } else if (shape === 'heart') {
-    const s = Math.min(w, h) * 0.94;
-    const ox = x + w / 2;
-    const oy = y + h / 2 - s * 0.04;
-    ctx.moveTo(ox, oy + s * 0.44);
-    ctx.bezierCurveTo(ox - s * 0.56, oy + s * 0.06, ox - s * 0.56, oy - s * 0.48, ox, oy - s * 0.18);
-    ctx.bezierCurveTo(ox + s * 0.56, oy - s * 0.48, ox + s * 0.56, oy + s * 0.06, ox, oy + s * 0.44);
+    const s = Math.min(w, h);
+    const ox = x + (w - s) / 2;
+    const oy = y + (h - s) / 2;
+    ctx.moveTo(ox + EDITORIAL_HEART_CONTOUR.start.x * s, oy + EDITORIAL_HEART_CONTOUR.start.y * s);
+    for (const seg of EDITORIAL_HEART_CONTOUR.segments) {
+      ctx.bezierCurveTo(
+        ox + seg.cp1x * s,
+        oy + seg.cp1y * s,
+        ox + seg.cp2x * s,
+        oy + seg.cp2y * s,
+        ox + seg.x * s,
+        oy + seg.y * s
+      );
+    }
     ctx.closePath();
   }
 }

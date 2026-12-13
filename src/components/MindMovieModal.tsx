@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Mic,
   Pause,
   Play,
+  SlidersHorizontal,
   Sparkles,
   Volume2,
   VolumeX,
@@ -42,6 +43,10 @@ interface CinemaSlide {
 export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onClose }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
+  const periodLabel = getBoardPeriodLabel(state);
+  const modalTitle =
+    lang === 'tr' ? `MINE Sinema · ${periodLabel}` : `MINE Cinema · ${periodLabel}`;
+
   const [boardSnap, setBoardSnap] = useState<string>('');
   const [snapFailed, setSnapFailed] = useState<boolean>(false);
   const snapLoading = state.items.length > 0 && !boardSnap && !snapFailed;
@@ -61,20 +66,17 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
 
   useEffect(() => {
     let cancelled = false;
-    let objUrl = '';
     loadVoiceMantraFromDB(state.id).then((saved) => {
       if (cancelled) return;
       setVoiceRecord(saved);
       if (saved) {
-        objUrl = URL.createObjectURL(saved.blob);
-        setVoiceUrl(objUrl);
+        setVoiceUrl(URL.createObjectURL(saved.blob));
       } else {
         setVoiceUrl('');
       }
     });
     return () => {
       cancelled = true;
-      if (objUrl) URL.revokeObjectURL(objUrl);
     };
   }, [state.id]);
 
@@ -86,6 +88,29 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       URL.revokeObjectURL(prev);
     }
   }, [voiceUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (prevVoiceUrlRef.current) {
+        URL.revokeObjectURL(prevVoiceUrlRef.current);
+        prevVoiceUrlRef.current = '';
+      }
+    };
+  }, []);
+
+  const handleVoiceChanged = useCallback((nextRec: StoredVoiceMantra | null) => {
+    setVoiceRecord(nextRec);
+    if (nextRec) {
+      setVoiceUrl(URL.createObjectURL(nextRec.blob));
+      setShowVoiceDrawer(false);
+    } else {
+      if (voiceAudioRef.current) {
+        voiceAudioRef.current.pause();
+      }
+      setVoiceUrl('');
+      setVoiceOn(false);
+    }
+  }, []);
 
   // Render full board snapshot for the grand finale slide (skip when board is empty!)
   useEffect(() => {
@@ -115,7 +140,6 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       .filter((i) => i.type === 'image' && i.src && !i.isSticker)
       .sort((a, b) => (a.isSelfPortrait ? 1 : b.isSelfPortrait ? -1 : a.zIndex - b.zIndex));
 
-    const periodLabel = getBoardPeriodLabel(state);
     const list: CinemaSlide[] = imgItems.map((item) => {
       const catInfo = item.goalCategory ? CATEGORY_LABELS[item.goalCategory] : null;
       const cat = catInfo ? catInfo[lang] : periodLabel;
@@ -155,16 +179,16 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
     }
 
     return list;
-  }, [state, lang, months, boardSnap]);
+  }, [state, lang, months, boardSnap, periodLabel]);
 
-  // Auto-advance every 5.2 seconds while playing
+  // Auto-advance every 5.2 seconds while playing (paused automatically while voice drawer is open)
   useEffect(() => {
-    if (!playing || slides.length <= 1) return;
+    if (!playing || showVoiceDrawer || slides.length <= 1) return;
     const timer = window.setInterval(() => {
       setIndex((i) => (i + 1) % slides.length);
     }, 5200);
     return () => window.clearInterval(timer);
-  }, [playing, slides.length]);
+  }, [playing, showVoiceDrawer, slides.length]);
 
   // Gentle Web Audio Dmaj9 Ambient Pad Synth (zero external MP3 files!) with click-free ramp-down
   const stopAudio = () => {
@@ -289,7 +313,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       id="mind-movie-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={t(lang, 'mindMovieTitle')}
+      aria-label={modalTitle}
     >
       {voiceUrl && (
         <audio
@@ -300,16 +324,31 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
       )}
 
       <div className="mind-movie-topbar">
-        <div className="mind-movie-brand">
-          <Sparkles size={15} />
-          <span>{t(lang, 'mindMovieTitle')}</span>
+        <div className="mind-movie-brand-row">
+          <div className="mind-movie-brand">
+            <Sparkles size={15} />
+            <span>{modalTitle}</span>
+          </div>
+
+          <button
+            id="btn-movie-close"
+            type="button"
+            className="movie-glass-btn movie-close-btn"
+            onClick={() => {
+              stopAudio();
+              onClose();
+            }}
+            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+          >
+            <X size={16} />
+          </button>
         </div>
 
         <div className="mind-movie-top-actions">
           <button
             id="btn-movie-voice"
             type="button"
-            className={`movie-glass-btn ${voiceOn || showVoiceDrawer ? 'active' : ''}`}
+            className={`movie-glass-btn ${voiceOn || (!voiceRecord && showVoiceDrawer) ? 'active' : ''}`}
             onClick={toggleVoice}
           >
             <Mic size={15} />
@@ -321,12 +360,31 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
                     : 'My Voice On'
                   : lang === 'tr'
                   ? `Sesimi Çal (${voiceRecord.durationSec}s)`
-                  : `Play My Voice (${voiceRecord.durationSec}s)`
+                  : `Play Voice (${voiceRecord.durationSec}s)`
                 : lang === 'tr'
                 ? 'Sesini Kaydet'
                 : 'Record Voice'}
             </span>
           </button>
+
+          {voiceRecord && (
+            <button
+              id="btn-movie-voice-manage"
+              type="button"
+              className={`movie-glass-btn movie-icon-only-btn ${showVoiceDrawer ? 'active' : ''}`}
+              onClick={() => {
+                if (voiceAudioRef.current && voiceOn) {
+                  voiceAudioRef.current.pause();
+                  setVoiceOn(false);
+                }
+                setShowVoiceDrawer((v) => !v);
+              }}
+              title={lang === 'tr' ? 'Ses kaydını düzenle veya sil' : 'Re-record or delete voice'}
+              aria-label={lang === 'tr' ? 'Ses kaydını düzenle veya sil' : 'Re-record or delete voice'}
+            >
+              <SlidersHorizontal size={14} />
+            </button>
+          )}
 
           <button
             id="btn-movie-audio"
@@ -336,19 +394,6 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
           >
             {ambientOn ? <Volume2 size={15} /> : <VolumeX size={15} />}
             <span>{ambientOn ? t(lang, 'mindMovieSoundOn') : t(lang, 'mindMovieSoundOff')}</span>
-          </button>
-
-          <button
-            id="btn-movie-close"
-            type="button"
-            className="movie-glass-btn"
-            onClick={() => {
-              stopAudio();
-              onClose();
-            }}
-            aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
-          >
-            <X size={16} />
           </button>
         </div>
       </div>
@@ -360,16 +405,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
             lang={lang}
             mantraText={state.personalMantra}
             compact
-            onChanged={(nextRec) => {
-              setVoiceRecord(nextRec);
-              if (nextRec) {
-                setVoiceUrl(URL.createObjectURL(nextRec.blob));
-                setShowVoiceDrawer(false);
-              } else {
-                setVoiceUrl('');
-                setVoiceOn(false);
-              }
-            }}
+            onChanged={handleVoiceChanged}
           />
         </div>
       )}

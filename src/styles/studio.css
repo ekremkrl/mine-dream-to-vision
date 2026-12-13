@@ -470,14 +470,14 @@
   opacity: 1;
 }
 
-/* Transform Handles (Resize, Rotate, 4-Corner Warp) — counter-scaled for 44px mobile touch ergonomics */
+/* Transform Handles (4-Corner Resize, Smart-Flip Rotate, 4-Corner Warp) — counter-scaled for 44px mobile touch ergonomics */
 .handle-resize {
   --inv-scale: clamp(1, calc(1 / var(--board-scale, 1)), 5);
   position: absolute;
-  right: -8px;
-  bottom: -8px;
   width: 16px;
   height: 16px;
+  margin-left: -8px;
+  margin-top: -8px;
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid var(--ink-primary);
@@ -487,6 +487,11 @@
   transform: scale(var(--inv-scale));
   transform-origin: center;
   touch-action: none;
+}
+
+.handle-resize-ne,
+.handle-resize-sw {
+  cursor: nesw-resize;
 }
 
 .handle-resize::before,
@@ -501,12 +506,12 @@
 .handle-rotate {
   --inv-scale: clamp(1, calc(1 / var(--board-scale, 1)), 5);
   position: absolute;
-  top: calc(-30px * var(--inv-scale));
-  left: 50%;
-  transform: translateX(-50%) scale(var(--inv-scale));
-  transform-origin: center;
   width: 24px;
   height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  transform: scale(var(--inv-scale));
+  transform-origin: center;
   border-radius: 50%;
   background: #ffffff;
   border: 1.5px solid var(--ink-primary);
@@ -516,11 +521,11 @@
   color: var(--ink-primary);
   box-shadow: var(--shadow-xs);
   cursor: grab;
-  z-index: 20;
+  z-index: 22;
   touch-action: none;
 }
 
-.handle-rotate::after {
+.handle-rotate-top::after {
   content: '';
   position: absolute;
   top: 22px;
@@ -530,6 +535,22 @@
   background: rgba(24, 24, 27, 0.45);
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+.handle-rotate-bottom::after {
+  content: '';
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  width: 1px;
+  height: 11px;
+  background: rgba(24, 24, 27, 0.45);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.handle-rotate-floating::after {
+  display: none;
 }
 
 .warp-corner-handle {

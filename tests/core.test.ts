@@ -837,6 +837,185 @@ test('v3.5.0 Viral & Launch Edition: shareLayout privacy/roundtrip, Voice Mantra
   assert.ok(fs.existsSync(path.resolve('LAUNCH_KIT.md')), 'LAUNCH_KIT.md must exist');
 });
 
+test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 64KB bomb abort, voice stability & privacy/CWS guards', async () => {
+  // 1. Classic editorial 6-segment heart contour: exact mirror symmetry, closed loop, plump proportions & optical centering
+  const { EDITORIAL_HEART_CONTOUR } = await import('../src/utils/cutout.ts');
+  const { start, segments } = EDITORIAL_HEART_CONTOUR;
+  assert.equal(segments.length, 6, 'Heart should use 6 G1-smooth cubic Bezier segments');
+  assert.equal(start.x, 0.5);
+  assert.deepEqual(
+    { x: segments[5].x, y: segments[5].y },
+    { x: start.x, y: start.y },
+    'Heart path must close cleanly at top cleft'
+  );
+  // Mirror symmetry across x = 0.5 (left segments 0..2 mirror right segments 5..3)
+  assert.ok(Math.abs(segments[0].x + segments[4].x - 1) < 1e-6 && segments[0].y === segments[4].y);
+  assert.ok(Math.abs(segments[1].x + segments[3].x - 1) < 1e-6 && segments[1].y === segments[3].y);
+  assert.equal(segments[2].x, 0.5, 'Bottom tip must be centered horizontally');
+  const minY = Math.min(...segments.map((s) => s.y));
+  const maxY = Math.max(...segments.map((s) => s.y));
+  const cleftDepthRatio = (start.y - minY) / (maxY - minY);
+  assert.ok(cleftDepthRatio >= 0.19 && cleftDepthRatio <= 0.27, `Expected classic 19-27% cleft depth, got ${(cleftDepthRatio * 100).toFixed(1)}%`);
+  const verticalCenter = (minY + maxY) / 2;
+  assert.ok(Math.abs(verticalCenter - 0.5) <= 0.02, `Heart should be optically centered vertically, got ${verticalCenter}`);
+
+  // 2. Editorial bleed visible handles (resize + rotate + warp stay inside board even when bleeding 55% off any edge!)
+  const {
+    BOARD_EDGE_PADDING,
+    clampItemResizeToBoard,
+    computeVisibleTransformHandles,
+    computeVisibleWarpHandlePos,
+  } = await import('../src/utils/boardBounds.ts');
+
+  const unitCorners: [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+
+  // Photo bleeding off RIGHT + BOTTOM edges on desktop (1200x750)
+  const bleedRB = {
+    type: 'image' as const,
+    isSticker: false,
+    x: 1060,
+    y: 610,
+    width: 260,
+    height: 260,
+    rotation: 0,
+    borderStyle: 'minimal' as const,
+    corners: unitCorners,
+  };
+  const handlesRB = computeVisibleTransformHandles(bleedRB, 1200, 750, 0.9);
+  assert.ok(handlesRB.resizeHandles.length >= 1, 'Right-bottom bleeding photo must expose at least 1 visible resize handle');
+  assert.ok(handlesRB.resizeHandles.some((h) => h.corner === 'nw'), 'NW corner should remain exposed on RB bleed');
+  for (const h of handlesRB.resizeHandles) {
+    assert.ok(h.worldX > 0 && h.worldX < 1200 && h.worldY > 0 && h.worldY < 750, 'Resize handle must stay strictly inside board');
+  }
+  assert.ok(
+    handlesRB.rotateHandle.worldX > 0 &&
+      handlesRB.rotateHandle.worldX < 1200 &&
+      handlesRB.rotateHandle.worldY > 0 &&
+      handlesRB.rotateHandle.worldY < 750,
+    'Rotate handle must stay strictly inside board on RB bleed'
+  );
+
+  // Photo bleeding off TOP + LEFT edges on mobile 9:16 (540x960)
+  const bleedTL = {
+    ...bleedRB,
+    x: -110,
+    y: -110,
+  };
+  const handlesTL = computeVisibleTransformHandles(bleedTL, 540, 960, 0.68);
+  assert.ok(handlesTL.resizeHandles.some((h) => h.corner === 'se'), 'SE corner should remain exposed on TL bleed');
+  assert.notEqual(handlesTL.rotateHandle.placement, 'top', 'Top rotate handle must flip when photo bleeds off top edge');
+  assert.ok(
+    handlesTL.rotateHandle.worldX > 0 &&
+      handlesTL.rotateHandle.worldX < 540 &&
+      handlesTL.rotateHandle.worldY > 0 &&
+      handlesTL.rotateHandle.worldY < 960,
+    'Flipped rotate handle must stay strictly inside mobile board'
+  );
+
+  // Giant full-bleed photo where ALL 4 corners sit outside the board
+  const giantFullBleed = {
+    ...bleedRB,
+    x: -120,
+    y: -100,
+    width: 1460,
+    height: 980,
+  };
+  const handlesGiant = computeVisibleTransformHandles(giantFullBleed, 1200, 750, 0.9);
+  assert.equal(handlesGiant.resizeHandles.length, 1, 'Full-bleed oversized photo should provide fallback inner resize handle');
+  assert.ok(
+    handlesGiant.resizeHandles[0].worldX > 0 &&
+      handlesGiant.resizeHandles[0].worldX < 1200 &&
+      handlesGiant.resizeHandles[0].worldY > 0 &&
+      handlesGiant.resizeHandles[0].worldY < 750
+  );
+
+  // NW resize anchors opposite SE edge cleanly
+  const nwResized = clampItemResizeToBoard(
+    { ...bleedRB, x: 400, y: 300, width: 200, height: 200 },
+    260,
+    260,
+    1200,
+    750,
+    true,
+    BOARD_EDGE_PADDING,
+    'nw'
+  );
+  assert.equal(nwResized.x + nwResized.width, 600, 'NW resize must keep right edge anchored at 600');
+  assert.equal(nwResized.y + nwResized.height, 500, 'NW resize must keep bottom edge anchored at 500');
+
+  // Warp handle knob clamps cleanly inside board when corner bleeds off-edge
+  const clampedWarpKnob = computeVisibleWarpHandlePos(bleedRB, 1.35, 1.35, 1200, 750, 0.9);
+  assert.equal(clampedWarpKnob.clampedToEdge, true);
+  assert.ok(bleedRB.x + clampedWarpKnob.lx < 1200 && bleedRB.y + clampedWarpKnob.ly < 750);
+
+  // 3. Decompression bomb test (> 64 KB inflated from tiny compressed payload MUST abort & return null)
+  if (typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined') {
+    const { decodeSharedLayoutFromHash } = await import('../src/utils/shareLayout.ts');
+    const bombJson = JSON.stringify({ v: 1, t: 'A'.repeat(120_000), th: 'minimalist', rt: 'desktop', it: [] });
+    const compressedStream = new Blob([new TextEncoder().encode(bombJson)])
+      .stream()
+      .pipeThrough(new CompressionStream('deflate-raw'));
+    const compressedBytes = new Uint8Array(await new Response(compressedStream).arrayBuffer());
+    assert.ok(compressedBytes.byteLength < 2000, 'Bomb payload should compress tiny');
+    const b64url = Buffer.from(compressedBytes)
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+    const decodedBomb = await decodeSharedLayoutFromHash(`#layout=z.${b64url}`);
+    assert.equal(decodedBomb, null, 'Decompression bomb exceeding 64 KB MUST abort early and return null');
+  }
+
+  // 4. VoiceMantraRecorder + MindMovieModal lifecycle stability guards
+  const voiceSrc = fs.readFileSync(path.resolve('src/components/VoiceMantraRecorder.tsx'), 'utf8');
+  assert.match(voiceSrc, /onChangedRef/);
+  assert.match(voiceSrc, /\},\s*\[boardId,\s*stopHardware\]\);/, 'Main voice lifecycle effect must NOT depend on onChanged');
+
+  const movieSrc = fs.readFileSync(path.resolve('src/components/MindMovieModal.tsx'), 'utf8');
+  assert.match(movieSrc, /if\s*\(!playing\s*\|\|\s*showVoiceDrawer\s*\|\|\s*slides\.length\s*<=\s*1\)/);
+  assert.match(movieSrc, /id="btn-movie-voice-manage"/);
+  assert.match(movieSrc, /onChanged=\{handleVoiceChanged\}/);
+
+  // 5. LegalModal #privacy disclosure guards (Hugging Face, microphone, local funnel counters)
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalSrc, /huggingface\.co/i);
+  assert.match(legalSrc, /Xenova\/modnet/);
+  assert.match(legalSrc, /mine_funnel_v1/);
+  assert.match(legalSrc, /mikrofon/i);
+  assert.match(legalSrc, /microphone/i);
+
+  // 6. Chrome Extension v1.0.2 + App.tsx 10+ pin queue drain guards
+  const manifest = JSON.parse(fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.version, '1.0.2');
+  assert.ok(
+    manifest.content_scripts[0].matches.includes('https://*.pinterest.com.br/*'),
+    'Manifest must cover Brazil regional Pinterest domain'
+  );
+  const pinCsSrc = fs.readFileSync(path.resolve('extension/content-pinterest.js'), 'utf8');
+  assert.match(pinCsSrc, /btn\.dataset\.state === 'full'/);
+  assert.match(pinCsSrc, /MINE_OPEN_STUDIO/);
+  assert.doesNotMatch(pinCsSrc, /btn\.innerHTML\s*=/, 'Extension button should use safe createElement instead of innerHTML');
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /hasMoreQueued/);
+
+  // 7. ExportModal 5-tab class & aiCutout memory release guards
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /className="modal-card export-modal"/);
+  assert.match(exportSrc, /releaseAiCutoutMemory/);
+
+  const aiSrc = fs.readFileSync(path.resolve('src/utils/aiCutout.ts'), 'utf8');
+  assert.match(aiSrc, /export async function releaseAiCutoutMemory/);
+  assert.match(aiSrc, /matteCanvas\.width = 0;/);
+  assert.match(aiSrc, /progressSubscribers/);
+});
+
+
 
 
 

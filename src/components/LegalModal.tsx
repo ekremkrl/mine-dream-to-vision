@@ -126,13 +126,24 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     ? 'Yalnızca açılış günü geldiğinde zaman kilitli mektubunu şifresiz açmak için herkese açık zaman turu imzasını okur (mektubun hiçbir zaman gönderilmez).'
                     : 'Queried only on unlock day to fetch the public round signature that decrypts your timelocked letter locally (your letter never leaves your device).'}
                 </li>
+                <li>
+                  <strong>Hugging Face (huggingface.co, *.hf.co):</strong>{' '}
+                  {isTr
+                    ? 'Yalnızca kendi isteğinle “AI Dekupe” özelliğini çalıştırdığında açık kaynaklı (Apache-2.0) Xenova/modnet yapay zekâ modelini bir kez tarayıcı önbelleğine indirmek için bağlanır. Fotoğrafların hiçbir sunucuya yüklenmez, ayrıştırma tamamen cihazında yapılır.'
+                    : 'Contacted only if you explicitly trigger “AI Cutout” to download the open-source (Apache-2.0) Xenova/modnet segmentation weights once into your browser cache. Your photos are never uploaded; all inference runs strictly on-device.'}
+                </li>
               </ul>
 
-              <h3>{isTr ? '4. Kamera ve Veri Silme Kontrolü' : '4. Camera & Data Deletion Control'}</h3>
+              <h3>{isTr ? '4. Kamera, Mikrofon, Yerel Sayaçlar ve Veri Silme' : '4. Camera, Microphone, Local Counters & Data Deletion'}</h3>
               <p>
                 {isTr
-                  ? 'Kamera erişimi yalnızca “Kendini Ekle” adımında fotoğraf çekmek istediğinde istenir, çekim veya kapatma anında donanım akışı derhal sonlandırılır. Tüm verilerini istediğin an Panolarım menüsünden veya tarayıcı site verilerini temizleyerek kalıcı olarak silebilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
-                  : 'Camera permission is requested solely when capturing a portrait in “Add Yourself” and is released immediately upon capture or modal close. You may delete all data permanently at any time via My Boards or your browser site settings. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — save a .mine.json backup for long-term archival.'}
+                  ? 'Kamera erişimi yalnızca “Kendini Ekle” adımında fotoğraf çekmek istediğinde, mikrofon erişimi ise yalnızca Günlük Ritüel veya Mind Movie içinde 30 saniyelik kişisel sesli olumlama kaydetmek istediğinde istenir. Donanım akışları çekim/kayıt bittiğinde veya pencere kapandığında derhal sonlandırılır; ses kayıtların yalnızca cihazındaki IndexedDB’de saklanır, hiçbir sunucuya gönderilmez ve tek tıkla silinebilir.'
+                  : 'Camera permission is requested solely when capturing a portrait in “Add Yourself”, and microphone permission is requested solely when you record an optional 30-second personal voice affirmation in Daily Ritual or Mind Movie. Hardware tracks stop immediately upon completion or modal close; voice recordings stay strictly inside local IndexedDB, are never uploaded, and can be deleted in one click.'}
+              </p>
+              <p>
+                {isTr
+                  ? 'Uygulama çerezsiz ve kişisel verisiz (PII içermeyen) temel kullanım sayaçlarını (mine_funnel_v1) yalnızca yerel depolamada tutar; isteğe bağlı çerezsiz toplu ölçüm (Plausible) etkinleştirildiğinde bile hiçbir fotoğraf, hedef metni, konum veya kişisel kimlik bilgisi aktarılmaz. Tüm verilerini istediğin an Panolarım menüsünden veya tarayıcı site verilerini temizleyerek kalıcı olarak silebilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden .mine.json yedeği almanı öneririz.'
+                  : 'MINE stores lightweight, cookie-free, zero-PII local usage counters (mine_funnel_v1) in your browser; even when optional cookie-free aggregate telemetry (Plausible) is enabled, zero photos, goal text, birth details, or personal identifiers are ever transmitted. You may delete all data permanently at any time via My Boards or browser site settings. On iOS Safari, sites not added to the Home Screen may clear local storage after 7 inactive days — save a .mine.json backup for long-term archival.'}
               </p>
             </article>
           ) : (

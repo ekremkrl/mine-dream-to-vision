@@ -1059,8 +1059,8 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                         <ShieldCheck size={11} />
                         <span>
                           {lang === 'tr'
-                            ? '%100 cihaz içi (ilk kullanımda 6.6 MB model indirilir)'
-                            : '100% on-device (6.6 MB model cached on first use)'}
+                            ? '%100 cihaz içi (ilk seferde ~20 MB AI motoru önbelleğe alınır)'
+                            : '100% on-device (~20 MB AI engine cached on first use)'}
                         </span>
                       </span>
                     )}

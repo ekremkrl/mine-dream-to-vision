@@ -119,6 +119,8 @@ export function clampItemToBoardBounds(
  * - Photos may grow freely past board edges (up to 1.35× board size) for editorial bleed collages.
  * - Text notes & stickers stop strictly against the physical board wall.
  */
+export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
 export function clampItemResizeToBoard(
   item: Pick<
     BoardItem,
@@ -129,7 +131,8 @@ export function clampItemResizeToBoard(
   boardW: number,
   boardH: number,
   preserveAspect: boolean,
-  pad = BOARD_EDGE_PADDING
+  pad = BOARD_EDGE_PADDING,
+  corner: ResizeCorner = 'se'
 ): { width: number; height: number; x: number; y: number } {
   const polaroidExtra = item.type === 'image' && item.borderStyle === 'polaroid' ? 40 : 0;
   const rad = (item.rotation * Math.PI) / 180;
@@ -140,6 +143,8 @@ export function clampItemResizeToBoard(
   const maxAvailW = allowBleed ? Math.round(boardW * 1.35) : Math.max(80, boardW - pad * 2);
   const maxAvailH = allowBleed ? Math.round(boardH * 1.35) : Math.max(80, boardH - pad * 2);
   const aspect = Math.max(0.2, item.width / Math.max(1, item.height));
+  const anchorLeft = corner === 'ne' || corner === 'se';
+  const anchorTop = corner === 'sw' || corner === 'se';
 
   let w = Math.max(68, rawW);
   let h = preserveAspect ? Math.max(48, Math.round(w / aspect)) : Math.max(48, rawH);
@@ -160,8 +165,12 @@ export function clampItemResizeToBoard(
 
   // Strictly bound anchored growth for text notes & stickers; photos may grow off-edge cleanly
   if (!allowBleed) {
-    const availFromAnchorW = Math.max(68, boardW - pad - item.x);
-    const availFromAnchorH = Math.max(48, boardH - pad - item.y - polaroidExtra);
+    const availFromAnchorW = anchorLeft
+      ? Math.max(68, boardW - pad - item.x)
+      : Math.max(68, item.x + item.width - pad);
+    const availFromAnchorH = anchorTop
+      ? Math.max(48, boardH - pad - item.y - polaroidExtra)
+      : Math.max(48, item.y + item.height - pad);
     if (Math.abs(item.rotation) < 0.5 && !isWarped(item.corners)) {
       if (preserveAspect) {
         const cappedW = Math.min(w, availFromAnchorW, Math.floor(availFromAnchorH * aspect));
@@ -174,8 +183,11 @@ export function clampItemResizeToBoard(
     }
   }
 
+  const anchoredX = anchorLeft ? item.x : item.x + (item.width - w);
+  const anchoredY = anchorTop ? item.y : item.y + (item.height - h);
+
   const clampedPos = clampItemToBoardBounds(
-    { ...item, width: w, height: h },
+    { ...item, x: anchoredX, y: anchoredY, width: w, height: h },
     boardW,
     boardH,
     pad
@@ -237,4 +249,211 @@ export function clampWarpCornerToBoard(
  */
 export function getWarpPad(width: number, height: number): number {
   return Math.ceil(Math.max(120, Math.max(width, height) * 0.52));
+}
+
+export interface VisibleResizeHandle {
+  corner: ResizeCorner;
+  lx: number;
+  ly: number;
+  worldX: number;
+  worldY: number;
+  clampedToEdge: boolean;
+}
+
+export interface VisibleRotateHandle {
+  placement: 'top' | 'bottom' | 'floating';
+  lx: number;
+  ly: number;
+  worldX: number;
+  worldY: number;
+}
+
+/**
+ * Computes Canva-grade visible transform handles inside the board frame so editorial-bleed
+ * photos extending past any board edge NEVER lose their resize or rotate handles to overflow:hidden.
+ */
+export function computeVisibleTransformHandles(
+  item: Pick<BoardItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'type' | 'borderStyle'>,
+  boardW: number,
+  boardH: number,
+  scale = 1
+): {
+  resizeHandles: VisibleResizeHandle[];
+  rotateHandle: VisibleRotateHandle;
+} {
+  const visualH = getItemVisualHeight(item);
+  const cx = item.x + item.width / 2;
+  const cy = item.y + visualH / 2;
+  const rad = (item.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const localToWorld = (lx: number, ly: number) => {
+    const dx = lx - item.width / 2;
+    const dy = ly - visualH / 2;
+    return {
+      wx: cx + dx * cos - dy * sin,
+      wy: cy + dx * sin + dy * cos,
+    };
+  };
+
+  const worldToLocal = (wx: number, wy: number) => {
+    const dx = wx - cx;
+    const dy = wy - cy;
+    return {
+      lx: dx * cos + dy * sin + item.width / 2,
+      ly: -dx * sin + dy * cos + visualH / 2,
+    };
+  };
+
+  const invScale = Math.max(1, Math.min(5, 1 / Math.max(0.15, scale)));
+  const edgeSafe = Math.min(Math.round(12 * invScale), Math.floor(Math.min(boardW, boardH) * 0.12));
+  const rotSafe = Math.min(Math.round(16 * invScale), Math.floor(Math.min(boardW, boardH) * 0.14));
+  const rotOffset = Math.round(30 * invScale);
+
+  const cornerDefs: Array<{ corner: ResizeCorner; lx: number; ly: number }> = [
+    { corner: 'nw', lx: 0, ly: 0 },
+    { corner: 'ne', lx: item.width, ly: 0 },
+    { corner: 'sw', lx: 0, ly: visualH },
+    { corner: 'se', lx: item.width, ly: visualH },
+  ];
+
+  const resizeHandles: VisibleResizeHandle[] = [];
+  for (const def of cornerDefs) {
+    const { wx, wy } = localToWorld(def.lx, def.ly);
+    // Keep any corner whose world anchor sits on or within 6px of the visible board
+    if (wx >= -6 && wx <= boardW + 6 && wy >= -6 && wy <= boardH + 6) {
+      const safeWx = Math.max(edgeSafe, Math.min(boardW - edgeSafe, wx));
+      const safeWy = Math.max(edgeSafe, Math.min(boardH - edgeSafe, wy));
+      const clampedToEdge = Math.abs(safeWx - wx) > 0.5 || Math.abs(safeWy - wy) > 0.5;
+      const local = clampedToEdge ? worldToLocal(safeWx, safeWy) : { lx: def.lx, ly: def.ly };
+      resizeHandles.push({
+        corner: def.corner,
+        lx: local.lx,
+        ly: local.ly,
+        worldX: safeWx,
+        worldY: safeWy,
+        clampedToEdge,
+      });
+    }
+  }
+
+  // Fallback for full-bleed photos larger than the entire board where all 4 corners lie off-canvas
+  if (resizeHandles.length === 0) {
+    const fallbackWx = Math.max(edgeSafe, Math.min(boardW - edgeSafe, item.x + item.width - edgeSafe));
+    const fallbackWy = Math.max(edgeSafe, Math.min(boardH - edgeSafe, item.y + visualH - edgeSafe));
+    const local = worldToLocal(fallbackWx, fallbackWy);
+    resizeHandles.push({
+      corner: 'se',
+      lx: local.lx,
+      ly: local.ly,
+      worldX: fallbackWx,
+      worldY: fallbackWy,
+      clampedToEdge: true,
+    });
+  }
+
+  const isRotInside = (wx: number, wy: number) =>
+    wx >= rotSafe && wx <= boardW - rotSafe && wy >= rotSafe && wy <= boardH - rotSafe;
+
+  // 1) Preferred: above top-center
+  const topLocal = { lx: item.width / 2, ly: -rotOffset };
+  const topWorld = localToWorld(topLocal.lx, topLocal.ly);
+  let rotateHandle: VisibleRotateHandle;
+
+  if (isRotInside(topWorld.wx, topWorld.wy)) {
+    rotateHandle = {
+      placement: 'top',
+      lx: topLocal.lx,
+      ly: topLocal.ly,
+      worldX: topWorld.wx,
+      worldY: topWorld.wy,
+    };
+  } else {
+    // 2) Flip cleanly below bottom-center when photo bleeds off the top edge
+    const bottomLocal = { lx: item.width / 2, ly: visualH + rotOffset };
+    const bottomWorld = localToWorld(bottomLocal.lx, bottomLocal.ly);
+    if (isRotInside(bottomWorld.wx, bottomWorld.wy)) {
+      rotateHandle = {
+        placement: 'bottom',
+        lx: bottomLocal.lx,
+        ly: bottomLocal.ly,
+        worldX: bottomWorld.wx,
+        worldY: bottomWorld.wy,
+      };
+    } else {
+      // 3) Clamp into the visible slice of the bleeding item so rotate is ALWAYS reachable
+      const { minRx, maxRx, minRy, maxRy } = getRotatedCornerExtents(item.width, visualH, item.rotation);
+      const visLeft = Math.max(rotSafe, cx + minRx);
+      const visRight = Math.min(boardW - rotSafe, cx + maxRx);
+      const visTop = Math.max(rotSafe, cy + minRy);
+      const visBottom = Math.min(boardH - rotSafe, cy + maxRy);
+      const targetWx = visLeft <= visRight ? (visLeft + visRight) / 2 : boardW / 2;
+      const aboveVis = cy + minRy - rotOffset;
+      const belowVis = cy + maxRy + rotOffset;
+      let targetWy: number;
+      if (aboveVis >= rotSafe && aboveVis <= boardH - rotSafe) {
+        targetWy = aboveVis;
+      } else if (belowVis >= rotSafe && belowVis <= boardH - rotSafe) {
+        targetWy = belowVis;
+      } else {
+        targetWy = Math.max(rotSafe, Math.min(boardH - rotSafe, visTop + Math.min(26 * invScale, Math.max(0, (visBottom - visTop) * 0.25))));
+      }
+      const local = worldToLocal(targetWx, targetWy);
+      rotateHandle = {
+        placement: 'floating',
+        lx: local.lx,
+        ly: local.ly,
+        worldX: targetWx,
+        worldY: targetWy,
+      };
+    }
+  }
+
+  return { resizeHandles, rotateHandle };
+}
+
+/**
+ * Clamps a 4-corner warp handle knob visually inside the board frame when a warped corner
+ * extends past the board border, so users can always grab and pull it back onto the canvas.
+ */
+export function computeVisibleWarpHandlePos(
+  item: Pick<BoardItem, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'type' | 'borderStyle'>,
+  nx: number,
+  ny: number,
+  boardW: number,
+  boardH: number,
+  scale = 1
+): { lx: number; ly: number; clampedToEdge: boolean } {
+  const visualH = getItemVisualHeight(item);
+  const cx = item.x + item.width / 2;
+  const cy = item.y + visualH / 2;
+  const rad = (item.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const rawLx = nx * item.width;
+  const rawLy = ny * visualH;
+  const dx = rawLx - item.width / 2;
+  const dy = rawLy - visualH / 2;
+  const wx = cx + dx * cos - dy * sin;
+  const wy = cy + dx * sin + dy * cos;
+
+  const invScale = Math.max(1, Math.min(5, 1 / Math.max(0.15, scale)));
+  const edgeSafe = Math.min(Math.round(14 * invScale), Math.floor(Math.min(boardW, boardH) * 0.12));
+  const safeWx = Math.max(edgeSafe, Math.min(boardW - edgeSafe, wx));
+  const safeWy = Math.max(edgeSafe, Math.min(boardH - edgeSafe, wy));
+  const clampedToEdge = Math.abs(safeWx - wx) > 0.5 || Math.abs(safeWy - wy) > 0.5;
+
+  if (!clampedToEdge) {
+    return { lx: rawLx, ly: rawLy, clampedToEdge: false };
+  }
+
+  const sdx = safeWx - cx;
+  const sdy = safeWy - cy;
+  return {
+    lx: sdx * cos + sdy * sin + item.width / 2,
+    ly: -sdx * sin + sdy * cos + visualH / 2,
+    clampedToEdge: true,
+  };
 }

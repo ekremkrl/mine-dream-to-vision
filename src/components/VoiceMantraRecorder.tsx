@@ -45,6 +45,8 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
   const [level, setLevel] = useState<number>(0);
 
   const mountedRef = useRef(true);
+  const onChangedRef = useRef(onChanged);
+  const onToastRef = useRef(onToast);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -53,6 +55,11 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const meterCtxRef = useRef<AudioContext | null>(null);
   const meterRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    onChangedRef.current = onChanged;
+    onToastRef.current = onToast;
+  }, [onChanged, onToast]);
 
   const stopMeter = useCallback(() => {
     if (meterRafRef.current !== null) {
@@ -72,6 +79,9 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
       timerRef.current = null;
     }
     stopMeter();
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+    }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -81,19 +91,16 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
-    let createdUrl = '';
-    const audioEl = audioElRef.current;
 
     loadVoiceMantraFromDB(boardId).then((saved) => {
       if (cancelled || !mountedRef.current) return;
       setRecord(saved);
       if (saved) {
-        createdUrl = URL.createObjectURL(saved.blob);
+        const createdUrl = URL.createObjectURL(saved.blob);
         setAudioUrl(createdUrl);
       } else {
         setAudioUrl('');
       }
-      onChanged?.(saved);
     });
 
     return () => {
@@ -107,14 +114,10 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
         }
       }
       stopHardware();
-      if (audioEl) {
-        audioEl.pause();
-      }
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-  }, [boardId, stopHardware, onChanged]);
+  }, [boardId, stopHardware]);
 
-  // Revoke previous object URL whenever audioUrl updates
+  // Revoke previous object URL on update and active URL on unmount
   const prevUrlRef = useRef<string>('');
   useEffect(() => {
     const prev = prevUrlRef.current;
@@ -123,6 +126,15 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
       URL.revokeObjectURL(prev);
     }
   }, [audioUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (prevUrlRef.current) {
+        URL.revokeObjectURL(prevUrlRef.current);
+        prevUrlRef.current = '';
+      }
+    };
+  }, []);
 
   const stopRecording = useCallback(() => {
     const rec = recorderRef.current;
@@ -255,9 +267,9 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
         const nextUrl = URL.createObjectURL(blob);
         setRecord(nextRecord);
         setAudioUrl(nextUrl);
-        onChanged?.(nextRecord);
+        onChangedRef.current?.(nextRecord);
         trackFunnelEvent('voice_mantra_recorded', { durationSec: finalDuration });
-        onToast?.(
+        onToastRef.current?.(
           isTr
             ? `Sesli olumlaman kaydedildi (${finalDuration}sn) — Mind Movie’de senin sesinle çalacak!`
             : `Voice affirmation saved (${finalDuration}s) — it will play inside Mind Movie!`
@@ -310,8 +322,8 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
     if (!mountedRef.current) return;
     setRecord(null);
     setAudioUrl('');
-    onChanged?.(null);
-    onToast?.(isTr ? 'Sesli olumlama silindi.' : 'Voice affirmation deleted.');
+    onChangedRef.current?.(null);
+    onToastRef.current?.(isTr ? 'Sesli olumlama silindi.' : 'Voice affirmation deleted.');
   };
 
   return (

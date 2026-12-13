@@ -107,19 +107,30 @@
     btn.type = 'button';
     btn.className = BUTTON_CLASS;
     btn.title = LABEL_ADD;
-    btn.innerHTML = `<span class="mine-ext-btn-mark" aria-hidden="true">+</span><span class="mine-ext-btn-label">${LABEL_ADD}</span>`;
+    const markEl = document.createElement('span');
+    markEl.className = 'mine-ext-btn-mark';
+    markEl.setAttribute('aria-hidden', 'true');
+    markEl.textContent = '+';
+    const labelEl = document.createElement('span');
+    labelEl.className = 'mine-ext-btn-label';
+    labelEl.textContent = LABEL_ADD;
+    btn.append(markEl, labelEl);
 
     const handleSave = (e) => {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
 
+      if (btn.dataset.state === 'full') {
+        sendMessageSafe({ type: 'MINE_OPEN_STUDIO' });
+        return;
+      }
+
       if (btn.dataset.state === 'saving') return;
       btn.dataset.state = 'saving';
       btn.classList.add('is-saving');
       btn.classList.remove('is-added', 'is-error');
-      const labelEl = btn.querySelector('.mine-ext-btn-label');
-      if (labelEl) labelEl.textContent = LABEL_SAVING;
+      labelEl.textContent = LABEL_SAVING;
 
       const rawSrc = img.currentSrc || img.src;
       const imageUrl = upgradePinImageUrl(rawSrc);
@@ -140,17 +151,16 @@
         (res, err) => {
           btn.classList.remove('is-saving');
           if (err || !res || !res.ok) {
-            btn.dataset.state = 'error';
+            const isQuotaFull = Boolean(res && res.error === 'QUOTA_EXCEEDED');
+            btn.dataset.state = isQuotaFull ? 'full' : 'error';
             btn.classList.add('is-error');
-            if (labelEl) {
-              labelEl.textContent = res && res.error === 'QUOTA_EXCEEDED' ? LABEL_FULL : LABEL_RETRY;
-            }
+            labelEl.textContent = isQuotaFull ? LABEL_FULL : LABEL_RETRY;
             return;
           }
 
           btn.dataset.state = 'added';
           btn.classList.add('is-added');
-          if (labelEl) labelEl.textContent = LABEL_ADDED;
+          labelEl.textContent = LABEL_ADDED;
           showToast(Boolean(res.deliveredNow));
         }
       );

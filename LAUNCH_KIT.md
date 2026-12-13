@@ -1,36 +1,12 @@
-# MINE — Dream to Vision · Launch Kit (`v3.5.0`)
+# MINE — Dream to Vision · Launch Kit (`v3.5.1`)
 
-This turnkey checklist covers **Chrome Web Store publication**, **Custom Domain setup**, **Cookie-Free Funnel Analytics activation**, and **Ready-to-Post Viral Launch Copy**.
+This turnkey checklist covers **Custom Domain setup**, **Chrome Web Store publication**, **Cookie-Free Funnel Analytics activation**, and **Ready-to-Post Viral Launch Copy**.
 
----
-
-## 1. Chrome Web Store Publication (10 Minutes · \$5 One-Time Dev Fee)
-
-1. Build a fresh production extension ZIP (already verified clean: zero `localhost`, 23 regional Pinterest domains, EN + TR `_locales`, `OffscreenCanvas` compression, strict MIME/URL/sender security):
-   ```bash
-   npm run pack:extension
-   ```
-   Output file: `dist-extension/mine-pinterest-extension-v1.0.1.zip`.
-
-2. Go to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole), pay the one-time \$5 registration fee, and click **New Item** → upload `dist-extension/mine-pinterest-extension-v1.0.1.zip`.
-
-3. Copy-paste store listing fields:
-   - **Category:** Productivity (or Lifestyle)
-   - **Homepage / Support URL:** `https://ekremkrl.github.io/mine-dream-to-vision/` (update after custom domain!)
-   - **Privacy Policy URL:** `https://ekremkrl.github.io/mine-dream-to-vision/#privacy`
-   - **Single Purpose Description:**
-     > Adds a one-click "+ Add to MINE" button on Pinterest images so users can save visual inspiration directly into their local MINE — Dream to Vision board without copying URLs.
-   - **Permission Justifications:**
-     - `storage`: Temporarily buffers queued Pinterest pin thumbnails and titles locally in `chrome.storage.local` until the MINE web tab acknowledges receipt and clears them.
-     - `https://*.pinimg.com/*`: Fetches the selected pin image bytes inside the service worker and compresses them locally via `OffscreenCanvas` so pins stay permanently available offline inside the user's MINE board.
-     - Content scripts on `pinterest.*` & MINE origin: Renders the "+ Add to MINE" hover button on Pinterest pins and transfers queued pins cleanly to the open MINE tab via same-origin `postMessage`.
-   - **Data Usage Disclosure:** Select **Does not collect or transmit any personal user data** (everything stays 100% on-device).
-
-4. **Flip the Live Button in 1 Line:** Once Google approves the listing, paste the Chrome Web Store URL into `VITE_CHROME_WEB_STORE_URL` (GitHub Actions secret/var) or `src/config/launch.ts` (`chromeWebStoreUrl`). The `"Chrome Web Store · Yakında"` pill inside Pinterest Studio automatically turns into a live **`Chrome'a Ekle`** install button!
+> **CRITICAL LAUNCH ORDER:** Always buy and connect your **Custom Domain FIRST** (Step 1), add your custom domain alongside `ekremkrl.github.io` in `extension/manifest.json` & `extension/background.js`, rebuild `npm run pack:extension`, and **ONLY THEN** submit the ZIP to Chrome Web Store (Step 2). Publishing to CWS before adding your custom domain breaks the live bridge until a second CWS review clears!
 
 ---
 
-## 2. Custom Domain Setup (5 Minutes · ~\$10–15/yr)
+## 1. Custom Domain Setup FIRST (5 Minutes · ~\$10–15/yr)
 
 Recommended short domains: `minevision.app`, `usemine.app`, `mineboard.app`, `dreamtovision.app`.
 
@@ -42,6 +18,33 @@ Recommended short domains: `minevision.app`, `usemine.app`, `mineboard.app`, `dr
    And one **CNAME** for `www` → `ekremkrl.github.io`.
 2. In GitHub repo **Settings → Pages → Custom domain**, enter your domain (e.g. `minevision.app`) and enable **Enforce HTTPS**.
 3. Add `public/CNAME` containing your domain (`minevision.app`), set `VITE_PUBLIC_APP_URL=https://minevision.app/`, and switch the build `--base=/` in `.github/workflows/deploy.yml`.
+4. Add `"https://minevision.app/*"` to `extension/manifest.json` (`host_permissions` & `content_scripts[1].matches`) and `extension/background.js` (`MINE_TAB_PATTERNS`, `MINE_STUDIO_URL`, `isAllowedMineStudioUrl`) before packing the CWS ZIP.
+
+---
+
+## 2. Chrome Web Store Publication (10 Minutes · \$5 One-Time Dev Fee)
+
+1. Build a fresh production extension ZIP (already verified clean: zero `localhost`, 24 regional Pinterest domains including `.com.br`, EN + TR `_locales`, `OffscreenCanvas` compression, strict MIME/URL/sender security, working `QUOTA_EXCEEDED` → Open MINE):
+   ```bash
+   npm run pack:extension
+   ```
+   Output file: `dist-extension/mine-pinterest-extension-v1.0.2.zip`.
+
+2. Go to [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole), pay the one-time \$5 registration fee, and click **New Item** → upload `dist-extension/mine-pinterest-extension-v1.0.2.zip`.
+
+3. Copy-paste store listing fields:
+   - **Category:** Productivity (or Lifestyle)
+   - **Homepage / Support URL:** Your custom domain (or `https://ekremkrl.github.io/mine-dream-to-vision/`)
+   - **Privacy Policy URL:** `https://<your-domain>/#privacy`
+   - **Single Purpose Description:**
+     > Adds a one-click "+ Add to MINE" button on Pinterest images so users can save visual inspiration directly into their local MINE — Dream to Vision board without copying URLs.
+   - **Permission Justifications:**
+     - `storage`: Temporarily buffers queued Pinterest pin thumbnails and titles locally in `chrome.storage.local` until the MINE web tab acknowledges receipt and clears them.
+     - `https://*.pinimg.com/*`: Fetches the selected pin image bytes inside the service worker and compresses them locally via `OffscreenCanvas` so pins stay permanently available offline inside the user's MINE board.
+     - Content scripts on `pinterest.*` & MINE origin: Renders the "+ Add to MINE" hover button on Pinterest pins and transfers queued pins cleanly to the open MINE tab via same-origin `postMessage`.
+   - **Data Usage Disclosure:** Select **Does not collect or transmit any personal user data** (everything stays 100% on-device).
+
+4. **Flip the Live Button in 1 Line:** Once Google approves the listing, paste the Chrome Web Store URL into `VITE_CHROME_WEB_STORE_URL` (GitHub Actions secret/var) or `src/config/launch.ts` (`chromeWebStoreUrl`). The `"Chrome Web Store · Yakında"` pill inside Pinterest Studio automatically turns into a live **`Chrome'a Ekle`** install button!
 
 ---
 

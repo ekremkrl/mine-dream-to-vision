@@ -154,16 +154,42 @@ async function deflateBytes(raw: Uint8Array): Promise<Uint8Array | null> {
   }
 }
 
+const MAX_INFLATED_BYTES = 64_000;
+
 async function inflateBytes(compressed: Uint8Array): Promise<Uint8Array | null> {
   if (typeof DecompressionStream === 'undefined') return null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   try {
     const stream = new Blob([new Uint8Array(compressed)])
       .stream()
       .pipeThrough(new DecompressionStream('deflate-raw'));
-    const buf = await new Response(stream).arrayBuffer();
-    if (buf.byteLength > 64_000) return null;
-    return new Uint8Array(buf);
+    reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_INFLATED_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+
+    const out = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
   } catch {
+    if (reader) {
+      await reader.cancel().catch(() => {});
+    }
     return null;
   }
 }

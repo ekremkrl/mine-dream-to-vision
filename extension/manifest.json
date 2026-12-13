@@ -3,7 +3,7 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "__MSG_extShortName__",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "__MSG_extDesc__",
   "permissions": ["storage"],
   "host_permissions": [
@@ -40,6 +40,7 @@
         "https://*.pinterest.jp/*",
         "https://*.pinterest.com.au/*",
         "https://*.pinterest.com.mx/*",
+        "https://*.pinterest.com.br/*",
         "https://*.pinterest.ch/*",
         "https://*.pinterest.at/*",
         "https://*.pinterest.nl/*",

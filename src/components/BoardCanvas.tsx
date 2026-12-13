@@ -42,6 +42,11 @@ import {
   getWarpPad,
   isWarped,
 } from '../utils/geometry';
+import {
+  computeVisibleTransformHandles,
+  computeVisibleWarpHandlePos,
+  type ResizeCorner,
+} from '../utils/boardBounds';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { loadImage } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -914,8 +919,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  // Zero-re-render 60fps Resize Item bounded strictly inside the physical board frame
-  const startResize = (e: React.PointerEvent, item: BoardItem) => {
+  // Zero-re-render 60fps 4-Corner Resize Item (works seamlessly even when photos bleed past board edges!)
+  const startResize = (e: React.PointerEvent, item: BoardItem, corner: ResizeCorner = 'se') => {
     if (item.locked) return;
     e.stopPropagation();
     if (e.pointerType === 'touch') e.preventDefault();
@@ -937,6 +942,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const origH = item.height;
     const aspect = origW / Math.max(1, origH);
     const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
+    const sx = corner === 'ne' || corner === 'se' ? 1 : -1;
+    const sy = corner === 'sw' || corner === 'se' ? 1 : -1;
+    const rad = (item.rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
     const el = itemElRefs.current.get(item.id);
     let lastX = origX;
     let lastY = origY;
@@ -956,9 +966,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== primaryPointerId) return;
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      const rawW = Math.max(68, Math.round(origW + dx));
+      // Project pointer delta onto item's local rotated axes so resizing tilted photos feels natural
+      const ldx = dx * cos + dy * sin;
+      const ldy = -dx * sin + dy * cos;
+      const deltaW = Math.abs(ldx) >= Math.abs(ldy * aspect) ? sx * ldx : sy * ldy * aspect;
+      const rawW = ev.shiftKey
+        ? Math.max(68, Math.round(origW + sx * ldx))
+        : Math.max(68, Math.round(origW + deltaW));
       const rawH = ev.shiftKey
-        ? Math.max(48, Math.round(origH + dy))
+        ? Math.max(48, Math.round(origH + sy * ldy))
         : Math.max(48, Math.round(rawW / aspect));
 
       const bounded = clampItemResizeToBoard(
@@ -968,7 +984,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         dims.width,
         dims.height,
         !ev.shiftKey,
-        BOARD_EDGE_PADDING
+        BOARD_EDGE_PADDING,
+        corner
       );
       lastX = bounded.x;
       lastY = bounded.y;
@@ -1048,7 +1065,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const releaseTouchLock = e.pointerType === 'touch' ? acquireTouchScrollLock() : null;
 
     const visualH = item.type === 'image' && item.borderStyle === 'polaroid' ? item.height + 40 : item.height;
-    const activeScale = scaleRef.current;
+    const activeScale = scaleRef.current * viewZoomRef.current;
     const centerX = stageRect.left + (item.x + item.width / 2) * activeScale;
     const centerY = stageRect.top + (item.y + visualH / 2) * activeScale;
     const startAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
@@ -1304,7 +1321,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           {state.ratioId === 'phone' && state.showClockSafeZone && (
             <div className="clock-safe-guide" style={{ color: theme.inkColor }}>
               <div className="clock-safe-date">
-                {lang === 'tr' ? 'Cuma, 1 Ocak 2027' : 'Friday, January 1, 2027'}
+                {`MINE · ${getBoardPeriodLabel(state)}`}
               </div>
               <div className="clock-safe-time">09:41</div>
             </div>
@@ -1731,25 +1748,45 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   <div className="goal-dot-tag">{item.goalTitle}</div>
                 )}
 
-                {/* Standard Transform Handles (Counter-scaled with 44px touch hit-area!) */}
-                {isSelected && !showWarpHandles && !item.locked && !isFlipped && (
-                  <>
-                    <div
-                      className="handle-rotate"
-                      onPointerDown={(e) => startRotate(e, item)}
-                      title={t(lang, 'rotateHandleTitle')}
-                    >
-                      <RotateCw size={11} strokeWidth={2.2} />
-                    </div>
-                    <div
-                      className="handle-resize"
-                      onPointerDown={(e) => startResize(e, item)}
-                      title={t(lang, 'resizeHandleTitle')}
-                    />
-                  </>
-                )}
+                {/* Canva-Grade Visible 4-Corner Transform Handles (never clipped by editorial photo bleed!) */}
+                {isSelected && !showWarpHandles && !item.locked && !isFlipped && (() => {
+                  const { resizeHandles, rotateHandle } = computeVisibleTransformHandles(
+                    item,
+                    dims.width,
+                    dims.height,
+                    scale * viewZoom
+                  );
+                  return (
+                    <>
+                      <div
+                        className={`handle-rotate handle-rotate-${rotateHandle.placement}`}
+                        style={{
+                          left: `${rotateHandle.lx}px`,
+                          top: `${rotateHandle.ly}px`,
+                        }}
+                        onPointerDown={(e) => startRotate(e, item)}
+                        title={t(lang, 'rotateHandleTitle')}
+                      >
+                        <RotateCw size={11} strokeWidth={2.2} />
+                      </div>
+                      {resizeHandles.map((rh) => (
+                        <div
+                          key={rh.corner}
+                          className={`handle-resize handle-resize-${rh.corner}`}
+                          data-corner={rh.corner}
+                          style={{
+                            left: `${rh.lx}px`,
+                            top: `${rh.ly}px`,
+                          }}
+                          onPointerDown={(e) => startResize(e, item, rh.corner)}
+                          title={t(lang, 'resizeHandleTitle')}
+                        />
+                      ))}
+                    </>
+                  );
+                })()}
 
-                {/* Interactive 4-Corner Free Warp Handles (Counter-scaled with 44px touch hit-area!) */}
+                {/* Interactive 4-Corner Free Warp Handles (edge-visible even on editorial-bleed photos!) */}
                 {showWarpHandles && (
                   <>
                     <svg
@@ -1773,18 +1810,28 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         strokeDasharray="5 4"
                       />
                     </svg>
-                    {([0, 1, 2, 3] as const).map((idx) => (
-                      <div
-                        key={idx}
-                        id={`warp-handle-${idx}`}
-                        className="warp-corner-handle"
-                        style={{
-                          left: `${activeCorners[idx].x * 100}%`,
-                          top: `${activeCorners[idx].y * 100}%`,
-                        }}
-                        onPointerDown={(e) => startCornerWarp(e, item, idx)}
-                      />
-                    ))}
+                    {([0, 1, 2, 3] as const).map((idx) => {
+                      const pos = computeVisibleWarpHandlePos(
+                        item,
+                        activeCorners[idx].x,
+                        activeCorners[idx].y,
+                        dims.width,
+                        dims.height,
+                        scale * viewZoom
+                      );
+                      return (
+                        <div
+                          key={idx}
+                          id={`warp-handle-${idx}`}
+                          className="warp-corner-handle"
+                          style={{
+                            left: `${pos.lx}px`,
+                            top: `${pos.ly}px`,
+                          }}
+                          onPointerDown={(e) => startCornerWarp(e, item, idx)}
+                        />
+                      );
+                    })}
                   </>
                 )}
               </div>
