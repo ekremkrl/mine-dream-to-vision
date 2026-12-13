@@ -111,8 +111,8 @@ const HOUSE_PUSH_COPY: Record<
   1: {
     themeTr: 'Benlik & Yeni Başlangıç',
     themeEn: 'Identity & Fresh Momentum',
-    tipTr: 'Bugün kendinle ilgili cesur bir karar veya ilk adım atmak için gökyüzü arkanda.',
-    tipEn: 'The sky backs bold personal action — take one clear first step for yourself today.',
+    tipTr: 'Bugün kendinle ilgili net bir karar vermek veya ilk adımı atmak için iyi bir gün.',
+    tipEn: 'A strong day for a clear personal decision — take one concrete first step today.',
   },
   2: {
     themeTr: 'Para & Değerler',
@@ -696,16 +696,16 @@ export function selectNotificationForSubscriber(
       };
     }
 
-    // 3. New Moon & Full Moon Rituals (twice a month)
+    // 3. New Moon & Full Moon Reminders (twice a month)
     const sky = computeSkySnapshotLite(now);
     if (sub.prefs.lunarCycles) {
       if (sky.isNewMoonDay) {
         return {
           type: 'lunar_new',
-          title: isTr ? '🌑 Bugün Yeni Ay — Yeni Niyet Günü' : '🌑 New Moon Today — Set Fresh Intentions',
+          title: isTr ? '🌑 Bugün Yeni Ay — Yeni Başlangıçlar' : '🌑 New Moon Today — Fresh Start',
           body: isTr
-            ? 'Panona bir göz at, tazelemek istediğin bir hayalini ekle ve önümüzdeki 2 haftanın odağını seç.'
-            : 'Revisit your board, add a fresh dream, and choose your focus for the next two weeks.',
+            ? 'Panona göz at, eklemek istediğin yeni bir hedefin varsa yerleştir ve önümüzdeki 2 haftanın odağını seç.'
+            : 'Revisit your board, add a fresh goal if anything new surfaced, and choose your focus for the next two weeks.',
           url: '/#studio',
           tag: `mine-lunar-new-${clock.ymd}`,
         };
@@ -713,17 +713,17 @@ export function selectNotificationForSubscriber(
       if (sky.isFullMoonDay) {
         return {
           type: 'lunar_full',
-          title: isTr ? '🌕 Bugün Dolunay — Hasat & Mühürleme Vakti' : '🌕 Full Moon Today — Celebrate & Seal',
+          title: isTr ? '🌕 Bugün Dolunay — İlerlemeni Gözden Geçir' : '🌕 Full Moon Today — Review Your Progress',
           body: isTr
-            ? 'Bu ay gerçekleştirdiğin adımları Aylık Planında işaretle, panonda mühür basılacak bir hedefin var mı bak.'
-            : 'Check off what came alive in your Monthly Plan and stamp your achieved goals on your board.',
+            ? 'Bu ay tamamladığın adımları Aylık Planında işaretle, panonda gerçekleşen hedefin varsa güncelle.'
+            : 'Check off completed steps in your Monthly Plan and update any goals that came true on your board.',
           url: '/#plan',
           tag: `mine-lunar-full-${clock.ymd}`,
         };
       }
     }
 
-    // 4. Daily Astrology Cosmic Step (Moon Whole-Sign House from Rising or Sun sign)
+    // 4. Daily Astrology Step (Moon Whole-Sign House from Rising or Sun sign)
     if (sub.prefs.dailyAstrology) {
       const anchor = sub.risingSign || sub.sunSign;
       if (anchor && isValidZodiacSign(anchor)) {
@@ -746,28 +746,28 @@ export function selectNotificationForSubscriber(
       }
     }
 
-    // 5a. Daily Vision Ritual (only if dailyAstrology didn't already fire)
+    // 5a. Daily Board Check-in (only if dailyAstrology didn't already fire)
     if (sub.prefs.visionRitual === 'daily') {
       return {
         type: 'vision_ritual',
-        title: isTr ? '✨ 15 Saniyelik Vizyon Ritüelin Hazır' : '✨ Your 15-Second Vision Ritual',
+        title: isTr ? '✨ 15 Saniyelik Pano Hatırlatman' : '✨ Your 15-Second Board Check-in',
         body: isTr
-          ? 'Panona 15 saniye odaklan, bugünkü hedefini hatırla ve serini canlı tut.'
-          : 'Spend 15 calm seconds with your vision board and keep your streak alive.',
+          ? 'Panona 15 saniye göz at, bugünkü önceliğini hatırla ve serini koru.'
+          : 'Take 15 seconds with your vision board, revisit today’s priority, and keep your streak alive.',
         url: '/#ritual',
         tag: `mine-ritual-${clock.ymd}`,
       };
     }
   }
 
-  // 5b. Weekly Vision Ritual (Sunday evening 20:00 local time — zero weekday fatigue!)
+  // 5b. Weekly Board Check-in (Sunday evening 20:00 local time — zero weekday fatigue!)
   if (sub.prefs.visionRitual === 'weekly' && clock.weekday === 0 && clock.hour === 20) {
     return {
       type: 'vision_ritual',
-      title: isTr ? '✨ Yeni Haftaya Panonla Başla (15 sn)' : '✨ Start the New Week with Your Vision (15s)',
+      title: isTr ? '✨ Yeni Haftaya Panonla Başla (15 sn)' : '✨ Start the New Week with Your Board (15s)',
       body: isTr
-        ? 'Pazartesi başlamadan önce panona 15 saniye bak, sesli olumlamanı dinle ve haftanın niyetini seç.'
-        : 'Before Monday begins, take 15 quiet seconds with your vision board and pick this week’s intention.',
+        ? 'Yeni hafta başlamadan önce panona 15 saniye bak, sesli notunu dinle ve bu haftanın önceliğini belirle.'
+        : 'Before Monday begins, take 15 seconds with your vision board and pick this week’s top priority.',
       url: '/#ritual',
       tag: `mine-ritual-wk-${clock.ymd}`,
     };

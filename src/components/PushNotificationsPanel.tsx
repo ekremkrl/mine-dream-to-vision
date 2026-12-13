@@ -168,17 +168,17 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
               {astroActive
                 ? isTr
                   ? `Günlük Astroloji Bildirimi Açık (${String(prefs.preferredHour).padStart(2, '0')}:00)`
-                  : `Daily Cosmic Push Active (${String(prefs.preferredHour).padStart(2, '0')}:00)`
+                  : `Daily Astrology Alerts Active (${String(prefs.preferredHour).padStart(2, '0')}:00)`
                 : isTr
-                ? 'Her sabah bugünkü kozmik adımın kilit ekranına gelsin mi?'
-                : 'Get today’s cosmic step on your lock screen each morning?'}
+                ? 'Her sabah günlük astroloji notun ve adımın kilit ekranına gelsin mi?'
+                : 'Get your daily astrology note & suggested step each morning?'}
             </strong>
           </div>
           <p className="push-inline-desc">
             {astroActive
               ? isTr
                 ? 'Her sabah Ay Evine göre kişisel adımın gelir; dokununca direkt buraya açılır ve Aylık Planını tek tıkla güncellersin.'
-                : 'Your daily Moon-house prompt arrives each morning; tap it to jump straight here and check off your Monthly Plan.'
+                : 'Your daily Moon-house note arrives each morning; tap it to jump straight here and check off your Monthly Plan.'
               : support === 'ios-needs-pwa'
               ? isTr
                 ? 'iPhone’da otomatik bildirim almak için önce MINE’ı Ana Ekrana ekle (2 dokunuş, App Store gerekmez).'
@@ -383,7 +383,7 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
         <label className="push-toggle-row">
           <div className="push-toggle-info">
             <span className="push-toggle-name">
-              🌙 {isTr ? 'Günlük Astroloji & Kozmik Adım' : 'Daily Astrology & Cosmic Step'}
+              🌙 {isTr ? 'Günlük Astroloji & Bugünün Adımı' : 'Daily Astrology & Today’s Step'}
             </span>
             <span className="push-toggle-hint">
               {hasAstroProfile
@@ -406,12 +406,12 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
         <label className="push-toggle-row">
           <div className="push-toggle-info">
             <span className="push-toggle-name">
-              🌑 {isTr ? 'Yeni Ay & Dolunay Ritüeli' : 'New Moon & Full Moon Ritual'}
+              🌑 {isTr ? 'Yeni Ay & Dolunay Hatırlatıcısı' : 'New Moon & Full Moon Reminders'}
             </span>
             <span className="push-toggle-hint">
               {isTr
-                ? 'Ayda 2 kez — Yeni Ay’da niyet tazeleme, Dolunay’da gerçekleşenleri mühürleme.'
-                : 'Twice a month — refresh intentions on New Moon, celebrate wins on Full Moon.'}
+                ? 'Ayda 2 kez — Yeni Ay’da yeni hedef ekleme, Dolunay’da ay içi ilerlemeni gözden geçirme.'
+                : 'Twice a month — add fresh goals on New Moon, review your progress on Full Moon.'}
             </span>
           </div>
           <input
@@ -444,15 +444,15 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
         <div className="push-toggle-row push-toggle-row-segmented">
           <div className="push-toggle-info">
             <span className="push-toggle-name">
-              ✨ {isTr ? '15sn Vizyon Ritüeli' : '15s Vision Ritual'}
+              ✨ {isTr ? '15sn Pano Kontrolü' : '15s Board Check-in'}
             </span>
             <span className="push-toggle-hint">
               {isTr
-                ? 'Haftalık (Pazar 20:00) veya günlük sakin odak çağrısı.'
-                : 'Weekly (Sunday 20:00) or daily calm 15-second board focus.'}
+                ? 'Haftalık (Pazar 20:00) veya günlük kısa pano hatırlatması.'
+                : 'Weekly (Sunday 20:00) or daily quick board check-in.'}
             </span>
           </div>
-          <div className="push-ritual-seg" role="group" aria-label={isTr ? 'Ritüel sıklığı' : 'Ritual cadence'}>
+          <div className="push-ritual-seg" role="group" aria-label={isTr ? 'Hatırlatma sıklığı' : 'Reminder cadence'}>
             {(['off', 'weekly', 'daily'] as PushRitualMode[]).map((mode) => (
               <button
                 key={mode}

@@ -286,10 +286,10 @@ export const RitualModal: React.FC<RitualModalProps> = ({
           <div>
             <span className="guide-head-eyebrow">
               <Bell size={12} />
-              <span>{isTr ? 'YAŞAYAN VİZYON RİTÜELİ' : 'LIVING VISION RITUAL'}</span>
+              <span>{isTr ? 'GÜNLÜK ODAK & HATIRLATICILAR' : 'DAILY FOCUS & REMINDERS'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'Bugünün 15sn Odağı & Hatırlatıcı' : 'Today’s 15s Focus & Reminders'}
+              {isTr ? 'Günün 15sn Odağı & Bildirimler' : 'Today’s 15s Focus & Alerts'}
             </h2>
           </div>
           <button

@@ -500,8 +500,8 @@ async function handlePushTest(request: Request, env: Env, origin: string | null)
       type: 'vision_ritual',
       title: isTr ? '✨ MINE Bildirimleri Aktif!' : '✨ MINE Notifications Are Live!',
       body: isTr
-        ? 'Harika — seçtiğin gökyüzü, ay başı ve zaman kapsülü hatırlatıcıları artık zamanında buraya gelecek.'
-        : 'All set — your chosen cosmic steps, monthly roadmap, and capsule alerts will arrive right here.',
+        ? 'Hazır — seçtiğin astroloji, ay başı ve zaman kapsülü bildirimleri artık zamanında buraya gelecek.'
+        : 'All set — your chosen astrology, monthly plan, and time capsule alerts will arrive right here.',
       url: '/#astrology',
       tag: 'mine-push-test',
     },

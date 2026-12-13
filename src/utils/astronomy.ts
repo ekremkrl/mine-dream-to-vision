@@ -308,16 +308,16 @@ function getMoonPhaseInfo(deg: number): {
     return {
       nameTr: 'Yeni Ay',
       nameEn: 'New Moon',
-      energyTr: 'Yeni niyet tohumları ekme ve temiz başlangıç yapma zamanı.',
-      energyEn: 'Ideal window for setting fresh intentions and initiating clean starts.',
+      energyTr: 'Yeni kararlar alma ve temiz bir başlangıç yapma dönemi.',
+      energyEn: 'A clean slate for fresh goals and new beginnings.',
     };
   }
   if (deg < 67.5) {
     return {
       nameTr: 'Büyüyen Hilal',
       nameEn: 'Waxing Crescent',
-      energyTr: 'İlk küçük somut adımı atmak ve merakla araştırmak için destekleyici enerji.',
-      energyEn: 'Supportive momentum for taking your first small concrete step.',
+      energyTr: 'İlk somut adımı atmak ve planı araştırmaya başlamak için uygun dönem.',
+      energyEn: 'Good momentum for taking your first concrete step.',
     };
   }
   if (deg < 112.5) {
@@ -340,8 +340,8 @@ function getMoonPhaseInfo(deg: number): {
     return {
       nameTr: 'Dolunay',
       nameEn: 'Full Moon',
-      energyTr: 'Farkındalık, hasat, kutlama ve artık işe yaramayanı bırakma zirvesi.',
-      energyEn: 'Peak clarity for celebrating progress and releasing what no longer fits.',
+      energyTr: 'Netleşme, sonuçları görme ve artık işine yaramayanı eleme dönemi.',
+      energyEn: 'Peak clarity for reviewing progress and dropping what no longer fits.',
     };
   }
   if (deg < 247.5) {
@@ -714,18 +714,18 @@ export function generatePersonalizedGuidance(
     };
     retroNote =
       lang === 'tr'
-        ? `✦ Gökyüzünde içsel revizyon enerjisi aktif (${sky.retrogradePlanets.map((p) => trPlanetNames[p] || p.toUpperCase()).join(', ')} Rx) — panondaki öncelikleri sakinlikle gözden geçir.`
-        : `✦ Reflective retrograde energy active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — great time to refine board priorities.`;
+        ? `✦ Retro dönemi aktif (${sky.retrogradePlanets.map((p) => trPlanetNames[p] || p.toUpperCase()).join(', ')} Rx) — yeni kararlar öncesi panondaki öncelikleri sakinlikle gözden geçir.`
+        : `✦ Retrograde active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — a good moment to review existing board priorities before rushing ahead.`;
   }
 
   // Dynamic lunar + retrograde timing cue that genuinely changes with sky transits
   const timingCueTr = sky.mercury.isRetrograde
-    ? 'Merkür Retrosu aktifken yeni sözleşme yerine mevcut taslağı iyileştirmek ve eksikleri kapatmak en yüksek verimi verir'
+    ? 'Merkür Retrosu aktifken yeni sözleşme yerine mevcut taslağı iyileştirmek ve eksikleri kapatmak daha verimli olur'
     : sky.venus.isRetrograde
     ? 'Venüs Retrosu aktifken harcama ve ilişkilerde acele etmeden net değerlerine göre küçük bir düzenleme yap'
     : isWaxing
-    ? `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) büyütme enerjisindeyken bugün 15 dakikalık somut bir başlangıç hamlesi ivme kazandırır`
-    : `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) toparlama enerjisindeyken yarım kalan pürüzleri temizleyip sadeleşmek önünü açar`;
+    ? `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) dönemindeyken bugün 15 dakikalık somut bir başlangıç hamlesi ivme kazandırır`
+    : `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) dönemindeyken yarım kalan pürüzleri temizleyip sadeleşmek önünü açar`;
 
   const timingCueEn = sky.mercury.isRetrograde
     ? 'while Mercury is retrograde, refining an existing draft and double-checking details beats rushing into brand-new commitments'
@@ -743,10 +743,10 @@ export function generatePersonalizedGuidance(
     const headline = isWaxing ? houseProfile.headlineWaxingTr : houseProfile.headlineWaningTr;
 
     const goalSentence = matchedGoal
-      ? ` Panondaki “${matchedGoal.goalTitle}” (${catLabel}) hedefin bu transit tarafından doğrudan destekleniyor.`
-      : ` Panonda ${catLabel} alanına yeni bir niyet görseli veya küçük bir adım eklemek için verimli bir gün.`;
+      ? ` Panondaki “${matchedGoal.goalTitle}” (${catLabel}) hedefin bu dönem öne çıkıyor.`
+      : ` Panonda ${catLabel} alanına yeni bir hedef fotoğrafı veya küçük bir adım eklemek için verimli bir gün.`;
 
-    const jupSentence = ` Jüpiter ise ${jupiterSignLabel} burcunda ${jupiterHouse}. Evinden uzun vadeli büyüme rüzgarı estiriyor.`;
+    const jupSentence = ` Jüpiter ${jupiterSignLabel} burcunda ${jupiterHouse}. Evinde uzun vadeli gelişim alanını öne çıkarıyor.`;
 
     const body = `${houseProfile.insightTr}${goalSentence}${jupSentence} (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct} — ${sky.moonEnergyTr})`;
 
