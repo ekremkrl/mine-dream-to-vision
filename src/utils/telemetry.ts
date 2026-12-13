@@ -123,15 +123,17 @@ function writeSnapshot(snap: FunnelSnapshot): void {
 
 function sendJsonBeacon(endpoint: string, payload: string, contentType: string): void {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      navigator.sendBeacon(endpoint, new Blob([payload], { type: contentType }));
-    } else {
+    if (typeof fetch === 'function') {
       void fetch(endpoint, {
         method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
         headers: { 'Content-Type': contentType },
         body: payload,
         keepalive: true,
       }).catch(() => {});
+    } else if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      navigator.sendBeacon(endpoint, new Blob([payload], { type: contentType }));
     }
   } catch {
     // Never interrupt user UX for telemetry
