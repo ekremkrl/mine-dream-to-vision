@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
+  Check,
   Compass,
   Eye,
   EyeOff,
@@ -9,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import type { AstroProfile, BoardItem, Language } from '../types/board';
+import type { AstroProfile, BoardItem, Language, MonthlyActionStep } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
   ASTRO_COUNTRIES,
@@ -23,6 +25,7 @@ import {
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
 import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import { trackFunnelEvent } from '../utils/telemetry';
 import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface AstrologyViewProps {
@@ -31,7 +34,10 @@ interface AstrologyViewProps {
   boardTitle: string;
   year: number;
   items: BoardItem[];
+  monthlySteps: MonthlyActionStep[];
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
+  onTogglePlanStep: (stepId: string) => void;
+  onOpenMonthlyPlan: () => void;
   onExportIcsToast: (customMessage?: string) => void;
 }
 
@@ -62,7 +68,10 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   boardTitle,
   year,
   items,
+  monthlySteps,
   onChangeAstro,
+  onTogglePlanStep,
+  onOpenMonthlyPlan,
   onExportIcsToast,
 }) => {
   const [nowDate] = useState(() => new Date());
@@ -111,8 +120,15 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
 
   const guidance = useMemo(() => {
     if (!natal) return null;
-    return generatePersonalizedGuidance(sky, natal.sun.sign, items, lang, natal.ascendant?.sign);
-  }, [sky, natal, items, lang]);
+    return generatePersonalizedGuidance(
+      sky,
+      natal.sun.sign,
+      items,
+      lang,
+      natal.ascendant?.sign,
+      monthlySteps
+    );
+  }, [sky, natal, items, lang, monthlySteps]);
 
   const openEditor = () => {
     const curCity = getCityById(astro.birthCityId || detectDefaultCityId(lang));
@@ -155,6 +171,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
       birthCityId: draftCity,
       ...(detected ? { zodiacSign: detected } : {}),
     });
+    trackFunnelEvent('astrology_calculated', { hasTime: draftTime ? 'yes' : 'no' });
     setIsEditingProfile(false);
   };
 
@@ -588,6 +605,32 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
                       {guidance.actionTip}
                     </p>
+
+                    <div className="astro-action-footer">
+                      {guidance.actionPlanStepId && (
+                        <button
+                          id="btn-astro-complete-step"
+                          type="button"
+                          className="astro-complete-step-btn"
+                          onClick={() => onTogglePlanStep(guidance.actionPlanStepId!)}
+                        >
+                          <Check size={14} strokeWidth={2.4} />
+                          <span>
+                            {lang === 'tr' ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        id="btn-astro-goto-plan"
+                        type="button"
+                        className="astro-goto-plan-btn"
+                        onClick={onOpenMonthlyPlan}
+                      >
+                        <span>{lang === 'tr' ? 'Aylık Plan' : 'Monthly Plan'}</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
                   </div>
                 </section>
 

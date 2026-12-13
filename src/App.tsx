@@ -58,6 +58,7 @@ import {
   type AutoLayoutMode,
 } from './utils/autoLayout';
 import { generateMonthlyPlanFromBoard } from './utils/planner';
+import { inferGoalFromText } from './utils/goalClassifier';
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
 import { trackFunnelEvent } from './utils/telemetry';
@@ -563,6 +564,7 @@ export function App() {
   }, []);
 
   const openInstallModal = useCallback(() => {
+    trackFunnelEvent('install_app_opened');
     setShowInstallModal(true);
   }, []);
 
@@ -935,6 +937,7 @@ export function App() {
               maxZ += 1;
               const itemId = `pin-ext-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`;
               lastCreatedId = itemId;
+              const inferred = inferGoalFromText(entry.title || '', activeLang);
               const draft: BoardItem = {
                 id: itemId,
                 type: 'image',
@@ -951,9 +954,13 @@ export function App() {
                 tapeColor: 'cream',
                 borderStyle: 'minimal',
                 shadow: true,
-                goalTitle: entry.title,
-                goalCategory: 'growth',
-                targetMonth: Math.min(12, Math.max(1, (prev.items.length + idx) % 12 + 1)),
+                ...(inferred
+                  ? {
+                      goalTitle: inferred.goalTitle,
+                      goalCategory: inferred.goalCategory,
+                      targetMonth: inferred.targetMonth,
+                    }
+                  : {}),
               };
               const pos = clampItemToBoardBounds(draft, dims.width, dims.height, BOARD_EDGE_PADDING);
               return { ...draft, x: pos.x, y: pos.y };
@@ -1049,17 +1056,64 @@ export function App() {
       if (patch.achieved && curr && !curr.achieved) {
         playStampSound(state.soundEnabled);
       }
+
+      let effectivePatch: Partial<BoardItem> = patch;
+      if (commitHistory && curr && !curr.isSticker && !curr.isSelfPortrait) {
+        const textSource =
+          typeof patch.caption === 'string'
+            ? patch.caption
+            : typeof patch.text === 'string'
+            ? patch.text
+            : '';
+        if (textSource.trim() && !curr.goalCategory && !patch.goalCategory && !patch.goalTitle) {
+          const inferred = inferGoalFromText(textSource, lang);
+          if (inferred) {
+            effectivePatch = {
+              ...patch,
+              goalTitle: inferred.goalTitle,
+              goalCategory: inferred.goalCategory,
+              targetMonth: curr.targetMonth || inferred.targetMonth,
+            };
+          }
+        }
+      }
+
+      const goalSyncNeeded =
+        commitHistory &&
+        (effectivePatch.goalTitle !== undefined ||
+          effectivePatch.goalCategory !== undefined ||
+          effectivePatch.targetMonth !== undefined);
+
+      if (goalSyncNeeded) {
+        updateActiveBoard((prev) => {
+          const dims = BOARD_RATIOS[prev.ratioId];
+          const nextItems = prev.items.map((it) => {
+            if (it.id !== id) return it;
+            if (it.locked && effectivePatch.locked !== false) return it;
+            const merged = { ...it, ...effectivePatch };
+            const pos = clampItemToBoardBounds(merged, dims.width, dims.height, BOARD_EDGE_PADDING);
+            return pos.x === merged.x && pos.y === merged.y ? merged : { ...merged, x: pos.x, y: pos.y };
+          });
+          return {
+            ...prev,
+            items: nextItems,
+            monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+          };
+        }, true);
+        return;
+      }
+
       commitItems(
         (prev) =>
           prev.map((it) => {
             if (it.id !== id) return it;
-            if (it.locked && patch.locked !== false) return it;
-            return { ...it, ...patch };
+            if (it.locked && effectivePatch.locked !== false) return it;
+            return { ...it, ...effectivePatch };
           }),
         commitHistory
       );
     },
-    [commitItems, state.items, state.soundEnabled]
+    [commitItems, updateActiveBoard, state.items, state.soundEnabled, lang]
   );
 
   const handleDeleteSelected = useCallback(() => {
@@ -1199,6 +1253,7 @@ export function App() {
     setWarpMode(false);
     setFlippedId(null);
     playPasteSound(state.soundEnabled);
+    trackFunnelEvent('auto_arrange_used', { mode: nextMode });
     const label = getAutoLayoutLabel(nextMode, lang);
     triggerToast(
       lang === 'tr'
@@ -1225,7 +1280,7 @@ export function App() {
       const maxX = Math.max(24, dims.width - w - 32);
       const maxY = Math.max(topSafe, dims.height - h - 64);
 
-      const cleanTitle = (title || '').trim().slice(0, 72);
+      const inferred = inferGoalFromText(title || '', lang);
       const newItem: BoardItem = {
         id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: 'image',
@@ -1242,15 +1297,117 @@ export function App() {
         tapeColor: 'cream',
         borderStyle: 'minimal',
         shadow: true,
-        ...(cleanTitle ? { goalTitle: cleanTitle } : {}),
+        ...(inferred
+          ? {
+              goalTitle: inferred.goalTitle,
+              goalCategory: inferred.goalCategory,
+              targetMonth: inferred.targetMonth,
+            }
+          : {}),
       };
 
-      commitItems((prev) => [...prev, newItem], true);
+      updateActiveBoard((prev) => {
+        const clampedPos = clampItemToBoardBounds(newItem, dims.width, dims.height, BOARD_EDGE_PADDING);
+        const placed =
+          clampedPos.x === newItem.x && clampedPos.y === newItem.y
+            ? newItem
+            : { ...newItem, x: clampedPos.x, y: clampedPos.y };
+        const nextItems = [...prev.items, placed];
+        return {
+          ...prev,
+          items: nextItems,
+          monthlySteps: inferred
+            ? generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps)
+            : prev.monthlySteps,
+        };
+      }, true);
       setSelectedId(newItem.id);
       playPasteSound(state.soundEnabled);
       triggerToast(lang === 'tr' ? 'Görsel panona eklendi!' : 'Image added to your board!');
     },
-    [state.ratioId, state.items, state.soundEnabled, commitItems, triggerToast, lang]
+    [state.ratioId, state.items, state.soundEnabled, updateActiveBoard, triggerToast, lang]
+  );
+
+  const handleAddCustomUrlsBatch = useCallback(
+    (entries: { url: string; aspect: number; title?: string }[]) => {
+      if (entries.length === 0) return;
+      const dims = BOARD_RATIOS[state.ratioId];
+      let maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+      const topSafe = state.ratioId === 'phone' ? 226 : 52;
+      const hadNoPhotos = state.items.filter((i) => i.type === 'image' && !i.isSticker).length === 0;
+
+      const created: BoardItem[] = entries.map((entry, idx) => {
+        const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.25)));
+        const safeAspect = Math.max(0.3, Math.min(3.5, entry.aspect || 0.8));
+        const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
+        maxZ += 1;
+        const inferred = inferGoalFromText(entry.title || '', lang);
+        return {
+          id: `pin-batch-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+          type: 'image',
+          x: Math.max(20, Math.round(dims.width / 2 - w / 2 + idx * 18)),
+          y: Math.max(topSafe, Math.round(dims.height / 2 - h / 2 + idx * 18)),
+          width: w,
+          height: h,
+          rotation: +((Math.random() - 0.5) * 6).toFixed(1),
+          zIndex: maxZ,
+          originalSrc: entry.url,
+          src: entry.url,
+          corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+          decoration: 'tape-top',
+          tapeColor: 'cream',
+          borderStyle: 'minimal',
+          shadow: true,
+          ...(inferred
+            ? {
+                goalTitle: inferred.goalTitle,
+                goalCategory: inferred.goalCategory,
+                targetMonth: inferred.targetMonth,
+              }
+            : {}),
+        };
+      });
+
+      updateActiveBoard((prev) => {
+        const placedItems = placeUploadedBatch(
+          prev.items,
+          created,
+          dims.width,
+          dims.height,
+          prev.ratioId,
+          prev.showClockSafeZone
+        ).map((it) => {
+          const pos = clampItemToBoardBounds(it, dims.width, dims.height, BOARD_EDGE_PADDING);
+          return pos.x === it.x && pos.y === it.y ? it : { ...it, x: pos.x, y: pos.y };
+        });
+
+        const hasAnyInferred = created.some((c) => Boolean(c.goalTitle && c.goalCategory));
+        return {
+          ...prev,
+          items: placedItems,
+          monthlySteps: hasAnyInferred
+            ? generateMonthlyPlanFromBoard(placedItems, lang, prev.monthlySteps)
+            : prev.monthlySteps,
+        };
+      }, true);
+
+      setSelectedId(created.length === 1 ? created[0].id : null);
+      setWarpMode(false);
+      setFlippedId(null);
+      if (created.length >= 2 && hadNoPhotos) setAutoLayoutMode('grid');
+      playPasteSound(state.soundEnabled);
+      trackFunnelEvent('pinterest_batch_added', { count: created.length });
+      triggerToast(
+        created.length > 1
+          ? lang === 'tr'
+            ? `Pinterest’ten ${created.length} fotoğraf kolaj olarak eklendi ✨`
+            : `${created.length} Pinterest photos added as a collage ✨`
+          : lang === 'tr'
+          ? 'Pinterest fotoğrafı panona eklendi!'
+          : 'Pinterest photo added to your board!'
+      );
+    },
+    [state.ratioId, state.items, state.soundEnabled, updateActiveBoard, triggerToast, lang]
   );
 
   const handleNudgeSelected = useCallback(
@@ -1702,6 +1859,7 @@ export function App() {
     const explicitLines = payload.text.split(/\r?\n/).length;
     const estLines = Math.max(explicitLines, Math.ceil(payload.text.length / 22));
     const h = Math.max(76, Math.min(240, Math.round(estLines * fontSize * 1.32 + 34)));
+    const inferred = inferGoalFromText(payload.text, lang);
 
     const newItem: BoardItem = {
       id: `txt-${Date.now()}`,
@@ -1721,11 +1879,21 @@ export function App() {
       textBg: payload.textBg,
       textColor: payload.textColor,
       fontSize,
-      goalCategory: 'growth',
-      targetMonth: 1,
+      goalTitle: inferred?.goalTitle,
+      goalCategory: inferred?.goalCategory || 'growth',
+      targetMonth: inferred?.targetMonth || 1,
     };
 
-    commitItems((prev) => [...prev, newItem], true);
+    updateActiveBoard((prev) => {
+      const nextItems = [...prev.items, newItem];
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: inferred
+          ? generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps)
+          : prev.monthlySteps,
+      };
+    }, true);
     setSelectedId(newItem.id);
     setShowAddText(false);
     playPasteSound(state.soundEnabled);
@@ -1867,12 +2035,59 @@ export function App() {
   };
 
   const handleTogglePlanStep = (stepId: string) => {
+    const existing = state.monthlySteps.find((s) => s.id === stepId);
+    const becomingCompleted = Boolean(existing && !existing.completed);
     updateActiveBoard((prev) => ({
       ...prev,
       monthlySteps: prev.monthlySteps.map((s) =>
         s.id === stepId ? { ...s, completed: !s.completed } : s
       ),
     }));
+    if (becomingCompleted) {
+      playStampSound(state.soundEnabled);
+      trackFunnelEvent('plan_step_completed');
+      if (activeTab === 'astrology') {
+        triggerToast(
+          lang === 'tr'
+            ? 'Adım tamamlandı ✓ Aylık Planın güncellendi.'
+            : 'Step completed ✓ Monthly Plan updated.'
+        );
+      }
+    }
+  };
+
+  const handleQuickTagItem = (
+    itemId: string,
+    goalTitle: string,
+    goalCategory: GoalCategory,
+    targetMonth: number
+  ) => {
+    const cleanTitle = goalTitle.trim();
+    if (!cleanTitle) return;
+    const safeMonth = Math.max(1, Math.min(12, Math.round(targetMonth)));
+    updateActiveBoard((prev) => {
+      const nextItems = prev.items.map((it) =>
+        it.id === itemId && !it.locked
+          ? {
+              ...it,
+              goalTitle: cleanTitle,
+              goalCategory,
+              targetMonth: safeMonth,
+            }
+          : it
+      );
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+      };
+    }, true);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? `“${cleanTitle}” Aylık Planına bağlandı ✨`
+        : `“${cleanTitle}” linked to your Monthly Plan ✨`
+    );
   };
 
   const handleUpdatePlanStep = (
@@ -2070,6 +2285,7 @@ export function App() {
     setFlippedId(null);
     setWarpMode(false);
     playPasteSound(state.soundEnabled);
+    trackFunnelEvent('template_applied', { templateId });
     triggerToast(
       lang === 'tr'
         ? `“${tpl.nameTr}” konsepti panona yüklendi!`
@@ -2110,6 +2326,7 @@ export function App() {
     setFlippedId(null);
     setWarpMode(false);
     playPasteSound(state.soundEnabled);
+    trackFunnelEvent('template_applied', { templateId });
     triggerToast(
       lang === 'tr'
         ? `“${tpl.nameTr}” ile yeni pano oluşturuldu!`
@@ -2455,7 +2672,7 @@ export function App() {
         </main>
       )}
 
-      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + Inline Step Edit + Calendar Export */}
+      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + Quick-Tag + Inline Step Edit + Calendar Export */}
       {activeTab === 'plan' && (
         <Suspense fallback={lazyFallback}>
           <MonthlyPlanView
@@ -2472,13 +2689,14 @@ export function App() {
             onMoveStep={handleMovePlanStep}
             onMoveGoalItemMonth={handleMoveGoalItemMonth}
             onToggleBoardItemAchieved={handleToggleBoardItemAchieved}
+            onQuickTagItem={handleQuickTagItem}
             onRegeneratePlan={handleRegeneratePlan}
             onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
         </Suspense>
       )}
 
-      {/* TAB 3: Optional Daily Sky Guide, Retrogrades, Ascendant & Universal Calendar Export */}
+      {/* TAB 3: Optional Daily Astrology, Retrogrades, Ascendant & Living Plan Actions */}
       {activeTab === 'astrology' && (
         <Suspense fallback={lazyFallback}>
           <AstrologyView
@@ -2488,7 +2706,10 @@ export function App() {
             boardTitle={state.title}
             year={state.year}
             items={state.items}
+            monthlySteps={state.monthlySteps}
             onChangeAstro={handleChangeAstro}
+            onTogglePlanStep={handleTogglePlanStep}
+            onOpenMonthlyPlan={() => setActiveTab('plan')}
             onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
         </Suspense>
@@ -2556,6 +2777,7 @@ export function App() {
             onAddPhoto={handleAddInspirationPhoto}
             onAddSticker={handleAddSticker}
             onAddCustomUrl={handleAddCustomUrl}
+            onAddCustomUrlsBatch={handleAddCustomUrlsBatch}
             onAddFiles={(files) => {
               addUploadedFiles(files);
               triggerToast(t(lang, 'galleryPasteClipboardSuccess'));

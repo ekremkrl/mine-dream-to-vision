@@ -138,6 +138,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     ? 'Yalnızca kendi isteğinle “Öneri & Fikir Bırak” formunu doldurup gönderdiğinde yazdığın mesajı ürün geliştiricisine iletmek için kullanılır. Panon, hedeflerin veya fotoğrafların hiçbir zaman eklenmez.'
                     : 'Contacted only when you explicitly submit the optional “Share an Idea or Feedback” form to deliver your message to the product maker. Your boards, goals, and photos are never included.'}
                 </li>
+                <li>
+                  <strong>PostHog Cloud EU (eu.i.posthog.com — {isTr ? 'Opsiyonel Çerezsiz Analitik' : 'Optional Cookieless Analytics'}):</strong>{' '}
+                  {isTr
+                    ? 'Etkinleştirildiğinde yalnızca anonim, çerezsiz ve IP saklamayan buton/özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) AB/Frankfurt sunucularında toplar. Fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
+                    : 'When enabled, records strictly anonymous, cookieless, non-IP feature usage counts (e.g. board started, export count) hosted in EU/Frankfurt. Your photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
+                </li>
               </ul>
 
               <h3>{isTr ? '4. Kamera, Mikrofon, Yerel Sayaçlar ve Veri Silme' : '4. Camera, Microphone, Local Counters & Data Deletion'}</h3>

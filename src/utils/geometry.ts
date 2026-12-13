@@ -706,14 +706,25 @@ export async function renderBoardToCanvas(
     }
   }
 
-  // Draw signature subtly BEHIND items so it never obscures photos placed near the corner
+  // Draw refined editorial magazine signature subtly behind items so it stays crisp without crowding photos
   if (options.includeSignature !== false && state.showSignature !== false) {
     ctx.save();
-    ctx.font = '500 12px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = theme.mutedInk;
-    ctx.globalAlpha = 0.65;
+    const rightX = dims.width - 24;
+    const baseY = dims.height - 19;
+    const subText = `·  ${getBoardPeriodLabel(state)} · visionbymine.com`;
+
     ctx.textAlign = 'right';
-    ctx.fillText(`MINE · Dream to Vision ${getBoardPeriodLabel(state)}`, dims.width - 26, dims.height - 20);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = theme.inkColor;
+
+    ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+    ctx.globalAlpha = 0.68;
+    const subWidth = ctx.measureText(subText).width;
+    ctx.fillText(subText, rightX, baseY);
+
+    ctx.font = '600 17px "Instrument Serif", Georgia, serif';
+    ctx.globalAlpha = 0.84;
+    ctx.fillText('M I N E', rightX - subWidth - 8, baseY);
     ctx.restore();
   }
 

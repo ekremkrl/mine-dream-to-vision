@@ -21,9 +21,11 @@ export const LAUNCH_CONFIG = {
   chromeWebStoreUrl: (env.VITE_CHROME_WEB_STORE_URL || '').trim(),
 
   /**
-   * Optional cookie-free Plausible domain (e.g. 'visionbymine.com') or custom analytics endpoint.
-   * Left empty by default -> 100% on-device local funnel counter only (zero network telemetry).
+   * Optional cookie-free PostHog Cloud EU (1M events/mo free, Frankfurt EU hosting, no IP storage)
+   * or Plausible / custom analytics endpoint. Left empty by default -> local funnel counter only.
    */
+  posthogKey: (env.VITE_POSTHOG_KEY || '').trim(),
+  posthogHost: (env.VITE_POSTHOG_HOST || '').trim() || 'https://eu.i.posthog.com',
   plausibleDomain: (env.VITE_PLAUSIBLE_DOMAIN || '').trim(),
   analyticsEndpoint: (env.VITE_ANALYTICS_ENDPOINT || '').trim(),
 

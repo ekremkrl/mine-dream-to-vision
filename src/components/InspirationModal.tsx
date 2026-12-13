@@ -3,6 +3,7 @@ import {
   Check,
   ClipboardPaste,
   ExternalLink,
+  LayoutGrid,
   Link2,
   Loader2,
   Plus,
@@ -34,6 +35,7 @@ import {
   type PinterestFetchResult,
   type PinterestPinItem,
 } from '../utils/pinterest';
+import { trackFunnelEvent } from '../utils/telemetry';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type GalleryCollectionTab = InspirationCollectionId | 'pinterest' | 'stickers';
@@ -131,37 +133,28 @@ const PINTEREST_EXAMPLE_BOARDS = [
     id: 'home-decor',
     titleTr: 'Ev & Dekorasyon',
     titleEn: 'Home & Interiors',
-    subTr: '50 pin · Modern sıcak yaşam alanı',
-    subEn: '50 pins · Warm architectural interiors',
-    swatch: '#D8B899',
+    subTr: '50 pin',
+    subEn: '50 pins',
+    thumb: './samples/villa.jpg',
     url: 'https://www.pinterest.com/pinterest/home-decor/',
   },
   {
     id: 'travel',
     titleTr: 'Seyahat & Keşif',
-    titleEn: 'Travel & Wanderlust',
-    subTr: '50 pin · Dünya şehirleri & sahiller',
-    subEn: '50 pins · Destinations & sunlit escapes',
-    swatch: '#5C8EA8',
+    titleEn: 'Travel & Escapes',
+    subTr: '50 pin',
+    subEn: '50 pins',
+    thumb: './samples/travel.jpg',
     url: 'https://www.pinterest.com/ohjoy/travel/',
   },
   {
     id: 'fashion',
-    titleTr: 'Stil & Moda',
-    titleEn: 'Style & Fashion',
-    subTr: '50 pin · Zamansız kapsül gardırop',
-    subEn: '50 pins · Effortless timeless wardrobe',
-    swatch: '#9B7B6B',
+    titleTr: 'Stil & Estetik',
+    titleEn: 'Style & Aesthetic',
+    subTr: '50 pin',
+    subEn: '50 pins',
+    thumb: './samples/studio.jpg',
     url: 'https://www.pinterest.com/pinterest/fashion/',
-  },
-  {
-    id: 'street-style',
-    titleTr: 'Editoryal Sokak Stili',
-    titleEn: 'Editorial Street Style',
-    subTr: '50 pin · Vogue ilham kareleri',
-    subEn: '50 pins · Curated Vogue street lookbook',
-    swatch: '#2C2A29',
-    url: 'https://www.pinterest.com/voguemagazine/street-style/',
   },
 ] as const;
 
@@ -174,6 +167,7 @@ interface InspirationModalProps {
   onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
   onAddSticker: (sticker: EditorialSticker, dataUrl: string) => void;
   onAddCustomUrl: (url: string, aspect: number, title?: string) => void;
+  onAddCustomUrlsBatch?: (items: { url: string; aspect: number; title?: string }[]) => void;
   onAddFiles: (files: File[]) => void;
   onLoadFullPreset: () => void;
 }
@@ -187,6 +181,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   onAddPhoto,
   onAddSticker,
   onAddCustomUrl,
+  onAddCustomUrlsBatch,
   onAddFiles,
   onLoadFullPreset,
 }) => {
@@ -213,6 +208,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [pinError, setPinError] = useState('');
   const [pinResult, setPinResult] = useState<PinterestFetchResult | null>(null);
   const [addingPinId, setAddingPinId] = useState<string | null>(null);
+  const [selectedPinIds, setSelectedPinIds] = useState<string[]>([]);
+  const [batchAdding, setBatchAdding] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [returnedFromPinterest, setReturnedFromPinterest] = useState(false);
   const [extensionInstalled] = useState<boolean>(() =>
     typeof document !== 'undefined' && Boolean(document.documentElement.dataset.mineExtension)
@@ -295,11 +293,17 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     setAddedIds((prev) => ({ ...prev, [sticker.id]: (prev[sticker.id] || 0) + 1 }));
   };
 
-  /** Loads a Pinterest pin CORS-cleanly and encodes it as a permanent offline on-device DataURL */
-  const handlePickPinterestPin = async (pin: PinterestPinItem) => {
-    if (addingPinId === pin.id) return;
-    setAddingPinId(pin.id);
-    setPinError('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const loadPinToOfflineDataUrl = async (
+    pin: PinterestPinItem
+  ): Promise<{ url: string; aspect: number; title?: string } | null> => {
     try {
       let img: HTMLImageElement;
       try {
@@ -308,17 +312,127 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         img = await loadImage(pin.fallbackUrl);
       }
       const encoded = imageElementToOptimizedDataUrl(img, 1280, false);
-      onAddCustomUrl(encoded.dataUrl, encoded.aspect, pin.title || undefined);
-      setAddedIds((prev) => ({ ...prev, [`pin-${pin.id}`]: (prev[`pin-${pin.id}`] || 0) + 1 }));
+      return {
+        url: encoded.dataUrl,
+        aspect: encoded.aspect,
+        title: pin.title || undefined,
+      };
     } catch {
+      return null;
+    }
+  };
+
+  /** Loads a single Pinterest pin CORS-cleanly and encodes it as a permanent offline on-device DataURL */
+  const handlePickPinterestPin = async (pin: PinterestPinItem) => {
+    if (addingPinId === pin.id || batchAdding) return;
+    setAddingPinId(pin.id);
+    setPinError('');
+    try {
+      const encoded = await loadPinToOfflineDataUrl(pin);
+      if (!encoded) throw new Error('Image load failed');
+      onAddCustomUrl(encoded.url, encoded.aspect, encoded.title);
+      if (mountedRef.current) {
+        setAddedIds((prev) => ({ ...prev, [`pin-${pin.id}`]: (prev[`pin-${pin.id}`] || 0) + 1 }));
+      }
+    } catch {
+      if (mountedRef.current) {
+        setPinError(
+          isTr
+            ? 'Bu Pinterest görseli yüklenemedi — farklı bir pin deneyebilir veya görseli kopyalayıp yapıştırabilirsin.'
+            : 'Could not load this Pinterest image — try another pin or copy-paste the image directly.'
+        );
+      }
+    } finally {
+      if (mountedRef.current) setAddingPinId(null);
+    }
+  };
+
+  const toggleSelectPin = (pinId: string) => {
+    if (batchAdding) return;
+    setSelectedPinIds((prev) => {
+      if (prev.includes(pinId)) return prev.filter((id) => id !== pinId);
+      if (prev.length >= 16) return prev; // Keep collage crisp & fast on mobile
+      return [...prev, pinId];
+    });
+  };
+
+  const handleToggleSelectTop8 = () => {
+    if (batchAdding) return;
+    if (selectedPinIds.length > 0) {
+      setSelectedPinIds([]);
+      return;
+    }
+    setSelectedPinIds(filteredPinterestPins.slice(0, 8).map((p) => p.id));
+  };
+
+  const handleBatchAddSelectedPins = async () => {
+    if (batchAdding || selectedPinIds.length === 0 || !pinResult) return;
+    const pinMap = new Map(pinResult.pins.map((p) => [p.id, p]));
+    const chosenPins = selectedPinIds
+      .map((id) => pinMap.get(id))
+      .filter((p): p is PinterestPinItem => Boolean(p));
+    if (chosenPins.length === 0) return;
+
+    setBatchAdding(true);
+    setPinError('');
+    setBatchProgress({ done: 0, total: chosenPins.length });
+
+    const encodedItems: { url: string; aspect: number; title?: string }[] = [];
+    const succeededIds: string[] = [];
+    let completed = 0;
+
+    // Fetch in small parallel chunks (4 at a time) to stay snappy and mobile-safe
+    const CONCURRENCY = 4;
+    for (let i = 0; i < chosenPins.length; i += CONCURRENCY) {
+      const slice = chosenPins.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        slice.map(async (pin) => {
+          const item = await loadPinToOfflineDataUrl(pin);
+          completed += 1;
+          if (mountedRef.current) {
+            setBatchProgress({ done: completed, total: chosenPins.length });
+          }
+          return { pin, item };
+        })
+      );
+      for (const res of results) {
+        if (res.item) {
+          encodedItems.push(res.item);
+          succeededIds.push(res.pin.id);
+        }
+      }
+    }
+
+    if (!mountedRef.current) return;
+    setBatchAdding(false);
+    setBatchProgress(null);
+
+    if (encodedItems.length === 0) {
       setPinError(
         isTr
-          ? 'Bu Pinterest görseli yüklenemedi — farklı bir pin deneyebilir veya görseli kopyalayıp yapıştırabilirsin.'
-          : 'Could not load this Pinterest image — try another pin or copy-paste the image directly.'
+          ? 'Seçilen görseller indirilemedi — farklı pinler seçmeyi dene.'
+          : 'Could not download the selected pins — please try a different selection.'
       );
-    } finally {
-      setAddingPinId(null);
+      return;
     }
+
+    if (onAddCustomUrlsBatch) {
+      onAddCustomUrlsBatch(encodedItems);
+    } else {
+      for (const item of encodedItems) {
+        onAddCustomUrl(item.url, item.aspect, item.title);
+      }
+    }
+
+    setAddedIds((prev) => {
+      const next = { ...prev };
+      for (const id of succeededIds) {
+        next[`pin-${id}`] = (next[`pin-${id}`] || 0) + 1;
+      }
+      return next;
+    });
+    setSelectedPinIds([]);
+    onClose();
   };
 
   const runPinterestFetch = useCallback(
@@ -326,6 +440,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       const trimmed = rawInput.trim();
       if (!trimmed) return;
       setPinError('');
+      setSelectedPinIds([]);
       const target = parsePinterestUrl(trimmed);
       if (!target) {
         setPinError(formatPinterestError(new PinterestError('INVALID_URL', 'Invalid URL'), lang));
@@ -336,6 +451,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       try {
         const result = await fetchPinterestTarget(target);
         setPinResult(result);
+        trackFunnelEvent('pinterest_fetched', { count: result.pins.length });
       } catch (err) {
         setPinResult(null);
         setPinError(formatPinterestError(err, lang));
@@ -687,53 +803,29 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         <div className="modal-body inspiration-grid-scroll">
           {collection === 'pinterest' ? (
             <div className="pinterest-tab-stage" id="pinterest-importer-stage">
-              <div className="pinterest-import-panel">
-                <div className="pinterest-import-head">
+              <div className="pinterest-import-panel pinterest-import-panel--clean">
+                <div className="pinterest-import-head pinterest-import-head--compact">
                   <div className="pinterest-head-top">
                     <span className="pinterest-badge">
                       <span className="pinterest-dot" aria-hidden="true" />
                       <span>Pinterest</span>
                     </span>
+                    <h3>
+                      {isTr ? 'Pano veya Pin linki yapıştır' : 'Paste a Board or Pin link'}
+                    </h3>
                     {extensionInstalled && (
                       <span className="pinterest-ext-active-pill" id="pinterest-ext-active-pill">
                         <Check size={12} strokeWidth={2.5} />
-                        <span>{isTr ? 'Chrome Eklentisi Aktif' : 'Chrome Extension Active'}</span>
+                        <span>{isTr ? 'Eklenti Aktif' : 'Extension Active'}</span>
                       </span>
                     )}
-                  </div>
-                  <h3>
-                    {isTr
-                      ? 'Pinterest’ten Doğrudan Görsel Çek'
-                      : 'Import Directly from Pinterest'}
-                  </h3>
-                  <p>
-                    {isTr
-                      ? 'Tek bir Pin veya herkese açık bir Pinterest panosu linki yapıştır — görseller cihazına yüksek çözünürlükte, çevrimdışı kalıcı olarak indirilsin.'
-                      : 'Paste any public Pin or Pinterest Board URL — pull up to 50 high-resolution pins directly and permanently offline into your MINE studio.'}
-                  </p>
-                </div>
-
-                <div className="pinterest-steps-row" aria-label={isTr ? 'Nasıl çalışır' : 'How it works'}>
-                  <div className="pinterest-step-item">
-                    <span className="pinterest-step-num">1</span>
-                    <span>{isTr ? 'Pinterest’te Pin veya Pano aç' : 'Open a Pin or public Board'}</span>
-                  </div>
-                  <div className="pinterest-step-item">
-                    <span className="pinterest-step-num">2</span>
-                    <span>{isTr ? 'Bağlantıyı kopyala' : 'Copy its link'}</span>
-                  </div>
-                  <div className="pinterest-step-item">
-                    <span className="pinterest-step-num">3</span>
-                    <span>{isTr ? 'Yapıştır & tek tıkla panona ekle' : 'Paste & add in one click'}</span>
                   </div>
                 </div>
 
                 {returnedFromPinterest && !pinResult && (
                   <div className="pinterest-return-banner" id="pinterest-return-banner">
                     <span>
-                      {isTr
-                        ? 'Pinterest’ten döndün — kopyaladığın linki tek tıkla yapıştır:'
-                        : 'Welcome back from Pinterest — paste your copied link in one click:'}
+                      {isTr ? 'Kopyaladığın link hazır:' : 'Your copied link is ready:'}
                     </span>
                     <button
                       type="button"
@@ -744,7 +836,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       }}
                     >
                       <ClipboardPaste size={13} />
-                      <span>{isTr ? 'Panodan Yapıştır & Çek' : 'Paste & Fetch'}</span>
+                      <span>{isTr ? 'Yapıştır & Çek' : 'Paste & Fetch'}</span>
                     </button>
                   </div>
                 )}
@@ -756,8 +848,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     className="text-input"
                     placeholder={
                       isTr
-                        ? 'https://tr.pinterest.com/pin/... veya https://pinterest.com/kullanıcı/pano/'
-                        : 'https://www.pinterest.com/pin/... or https://www.pinterest.com/user/board/'
+                        ? 'pinterest.com/kullanıcı/pano/ veya pin linki...'
+                        : 'pinterest.com/user/board/ or pin link...'
                     }
                     value={pinInput}
                     onChange={(e) => {
@@ -797,8 +889,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                             ? 'Çekiliyor...'
                             : 'Fetching...'
                           : isTr
-                          ? 'Görselleri Çek'
-                          : 'Fetch Pins'}
+                          ? 'Çek'
+                          : 'Fetch'}
                       </span>
                     </button>
                   </div>
@@ -806,33 +898,28 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
                 <div className="pinterest-quick-launch" id="pinterest-quick-launch">
                   <span className="pinterest-quick-label">
-                    {isTr ? 'Pinterest’te Yeni Sekmede Ara:' : 'Search on Pinterest:'}
+                    {isTr ? 'Pinterest’te Ara:' : 'Search Pinterest:'}
                   </span>
                   <div className="pinterest-quick-chips">
                     {[
                       {
-                        labelTr: 'Pinterest Ana Sayfa',
-                        labelEn: 'Pinterest Home',
-                        href: 'https://www.pinterest.com/',
-                      },
-                      {
-                        labelTr: 'Vision Board Estetiği',
-                        labelEn: 'Vision Board Aesthetic',
+                        labelTr: 'Vision Board',
+                        labelEn: 'Vision Board',
                         href: 'https://www.pinterest.com/search/pins/?q=vision+board+aesthetic',
                       },
                       {
-                        labelTr: 'Minimalist Ev',
-                        labelEn: 'Minimalist Home',
+                        labelTr: 'Ev & Dekor',
+                        labelEn: 'Home Aesthetic',
                         href: 'https://www.pinterest.com/search/pins/?q=minimalist+sunlit+home+aesthetic',
                       },
                       {
-                        labelTr: 'Yaz & Seyahat',
-                        labelEn: 'Summer Travel',
+                        labelTr: 'Seyahat',
+                        labelEn: 'Travel',
                         href: 'https://www.pinterest.com/search/pins/?q=mediterranean+summer+travel+aesthetic',
                       },
                       {
-                        labelTr: 'Kariyer & Odak',
-                        labelEn: 'Career & Studio',
+                        labelTr: 'Kariyer',
+                        labelEn: 'Career',
                         href: 'https://www.pinterest.com/search/pins/?q=creative+workspace+founder+aesthetic',
                       },
                     ].map((link) => (
@@ -865,16 +952,16 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   <div className="pinterest-examples-section" id="pinterest-examples-section">
                     <div className="pinterest-examples-head">
                       <span className="pinterest-quick-label">
-                        {isTr ? 'Tek Tıkla Canlı Örnek Pano Dene' : 'Try a Live Public Board in 1 Click'}
+                        {isTr ? 'Canlı Örnek Pano Dene' : 'Try a Live Public Board'}
                       </span>
                     </div>
-                    <div className="pinterest-examples-grid">
+                    <div className="pinterest-examples-grid pinterest-examples-grid--visual">
                       {PINTEREST_EXAMPLE_BOARDS.map((ex) => (
                         <button
                           key={ex.id}
                           id={`pinterest-example-${ex.id}`}
                           type="button"
-                          className="pinterest-example-card"
+                          className="pinterest-example-card pinterest-example-card--visual"
                           disabled={pinLoading}
                           onClick={() => {
                             setPinInput(ex.url);
@@ -882,10 +969,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                             void runPinterestFetch(ex.url);
                           }}
                         >
-                          <span
-                            className="pinterest-example-swatch"
-                            style={{ backgroundColor: ex.swatch }}
-                            aria-hidden="true"
+                          <img
+                            src={ex.thumb}
+                            alt=""
+                            className="pinterest-example-thumb"
+                            loading="lazy"
                           />
                           <span className="pinterest-example-meta">
                             <strong>{isTr ? ex.titleTr : ex.titleEn}</strong>
@@ -897,45 +985,34 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="pinterest-ext-banner" id="pinterest-ext-banner">
-                    <div className="pinterest-ext-copy">
-                      <div className="pinterest-ext-title-row">
-                        <span className="pinterest-dot" aria-hidden="true" />
-                        <strong>
-                          {extensionInstalled
-                            ? isTr
-                              ? 'MINE Chrome Eklentisi Aktif ✓'
-                              : 'MINE Chrome Extension Active ✓'
-                            : isTr
-                            ? 'Chrome Eklentisi — Pinterest’te Tek Tık “+ MINE’a Ekle”'
-                            : 'Chrome Extension — One-Click “+ Add to MINE” on Pinterest'}
-                        </strong>
-                      </div>
-                      <p>
+                  <div className="pinterest-ext-strip" id="pinterest-ext-banner">
+                    <div className="pinterest-ext-strip-left">
+                      <span className="pinterest-dot" aria-hidden="true" />
+                      <span>
                         {extensionInstalled
                           ? isTr
-                            ? 'Pinterest’te beğendiğin herhangi bir fotoğrafın üzerine gelip “+ MINE’a Ekle”ye bas — görsel otomatik olarak bu panona düşer.'
-                            : 'Hover over any photo on Pinterest and click “+ Add to MINE” — it drops straight onto this board.'
+                            ? 'Chrome eklentisi aktif — Pinterest’te tek tıkla panona ekle.'
+                            : 'Chrome extension active — add straight from Pinterest in 1 click.'
                           : isTr
-                          ? 'Link kopyalamadan, Pinterest’te gezerken her fotoğrafın üzerinde çıkan “+ MINE’a Ekle” butonuyla anında panona aktar.'
-                          : 'Skip copy-pasting links: add a native “+ Add to MINE” button right onto every Pinterest image on desktop Chrome.'}
-                      </p>
+                          ? 'Chrome eklentisiyle Pinterest’te her fotoğrafa tek tıkla ekle'
+                          : '1-click “+ Add to MINE” directly on Pinterest via Chrome Extension'}
+                      </span>
                     </div>
                     {!extensionInstalled &&
                       (LAUNCH_CONFIG.chromeWebStoreUrl ? (
                         <a
                           id="pinterest-ext-store-link"
-                          className="btn-primary pinterest-ext-cta"
+                          className="pinterest-ext-link"
                           href={LAUNCH_CONFIG.chromeWebStoreUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          <ExternalLink size={13} />
                           <span>{isTr ? 'Chrome’a Ekle' : 'Add to Chrome'}</span>
+                          <ExternalLink size={12} />
                         </a>
                       ) : (
                         <span className="pinterest-ext-soon-pill" id="pinterest-ext-soon-pill">
-                          {isTr ? 'Chrome Web Store · Yakında' : 'Chrome Web Store · Coming Soon'}
+                          {isTr ? 'Yakında' : 'Coming Soon'}
                         </span>
                       ))}
                   </div>
@@ -945,43 +1022,77 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               {pinResult && (
                 <>
                   <div className="pinterest-result-bar" id="pinterest-result-bar">
-                    <div>
+                    <div className="pinterest-result-info">
                       <strong>{pinResult.sourceTitle}</strong>
                       <span>
-                        {isTr
-                          ? `${filteredPinterestPins.length} görsel hazır — eklemek istediklerine dokun`
-                          : `${filteredPinterestPins.length} ${
-                              filteredPinterestPins.length === 1 ? 'image' : 'images'
-                            } ready — tap any pin to add to your board`}
+                        {filteredPinterestPins.length > 1
+                          ? isTr
+                            ? `${filteredPinterestPins.length} pin · Çoklu seçip tek tıkla kolaj yap`
+                            : `${filteredPinterestPins.length} pins · Select multiple for an instant collage`
+                          : isTr
+                          ? '1 görsel hazır — dokunarak ekle'
+                          : '1 image ready — tap to add'}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ height: 30, fontSize: 12 }}
-                      onClick={() => {
-                        setPinResult(null);
-                        setPinInput('');
-                        setPinError('');
-                      }}
-                    >
-                      {isTr ? 'Temizle' : 'Clear'}
-                    </button>
+                    <div className="pinterest-result-actions">
+                      {filteredPinterestPins.length > 1 && (
+                        <button
+                          id="btn-pinterest-select-top8"
+                          type="button"
+                          className="btn-secondary pinterest-select-top-btn"
+                          disabled={batchAdding}
+                          onClick={handleToggleSelectTop8}
+                        >
+                          {selectedPinIds.length > 0
+                            ? isTr
+                              ? 'Seçimi Temizle'
+                              : 'Clear Selection'
+                            : isTr
+                            ? "İlk 8'i Seç"
+                            : 'Select Top 8'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ height: 32, fontSize: 12 }}
+                        disabled={batchAdding}
+                        onClick={() => {
+                          setPinResult(null);
+                          setSelectedPinIds([]);
+                          setPinInput('');
+                          setPinError('');
+                        }}
+                      >
+                        {isTr ? 'Temizle' : 'Clear'}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="inspiration-grid" id="pinterest-results-grid">
                     {filteredPinterestPins.map((pin) => {
                       const countAdded = addedIds[`pin-${pin.id}`] || 0;
                       const isAdding = addingPinId === pin.id;
+                      const selIndex = selectedPinIds.indexOf(pin.id);
+                      const isSelected = selIndex >= 0;
+                      const multiMode = filteredPinterestPins.length > 1;
+
                       return (
                         <button
                           key={pin.id}
                           id={`add-pin-${pin.id}`}
                           type="button"
-                          className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
+                          className={`inspiration-tile ${countAdded > 0 ? 'added' : ''} ${isSelected ? 'pin-selected' : ''}`}
                           style={pin.dominantColor ? { backgroundColor: pin.dominantColor } : undefined}
-                          disabled={isAdding}
-                          onClick={() => void handlePickPinterestPin(pin)}
+                          disabled={isAdding || batchAdding}
+                          aria-pressed={multiMode ? isSelected : undefined}
+                          onClick={() => {
+                            if (multiMode) {
+                              toggleSelectPin(pin.id);
+                            } else {
+                              void handlePickPinterestPin(pin);
+                            }
+                          }}
                         >
                           <img
                             src={pin.thumbUrl}
@@ -1011,9 +1122,14 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                             className="inspiration-tile-cat-dot"
                             style={{ backgroundColor: '#E60023' }}
                           />
-                          <span className="inspiration-tile-action">
+                          <span className={`inspiration-tile-action ${isSelected ? 'is-pin-selected' : ''}`}>
                             {isAdding ? (
                               <Loader2 size={13} className="pinterest-spin" />
+                            ) : isSelected ? (
+                              <>
+                                <Check size={12} strokeWidth={2.8} />
+                                <span>{selIndex + 1}</span>
+                              </>
                             ) : countAdded > 0 ? (
                               <>
                                 <Check size={12} strokeWidth={2.5} />
@@ -1131,6 +1247,52 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Sticky Multi-Select Pinterest Auto-Collage Action Bar */}
+        {collection === 'pinterest' && selectedPinIds.length > 0 && (
+          <div className="pinterest-batch-bar" id="pinterest-batch-bar">
+            <span className="pinterest-batch-count">
+              {isTr
+                ? `${selectedPinIds.length} fotoğraf seçildi`
+                : `${selectedPinIds.length} ${selectedPinIds.length === 1 ? 'photo' : 'photos'} selected`}
+            </span>
+            <button
+              id="btn-pinterest-batch-add"
+              type="button"
+              className="btn-primary pinterest-batch-cta"
+              disabled={batchAdding}
+              onClick={() => void handleBatchAddSelectedPins()}
+            >
+              {batchAdding ? (
+                <>
+                  <Loader2 size={14} className="pinterest-spin" />
+                  <span>
+                    {batchProgress
+                      ? isTr
+                        ? `İndiriliyor (${batchProgress.done}/${batchProgress.total})...`
+                        : `Importing (${batchProgress.done}/${batchProgress.total})...`
+                      : isTr
+                      ? 'Ekleniyor...'
+                      : 'Adding...'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LayoutGrid size={14} />
+                  <span>
+                    {selectedPinIds.length > 1
+                      ? isTr
+                        ? `Seçilen ${selectedPinIds.length} Fotoğrafı Kolaj Olarak Ekle`
+                        : `Add ${selectedPinIds.length} Photos as Collage`
+                      : isTr
+                      ? '1 Fotoğrafı Panoya Ekle'
+                      : 'Add 1 Photo to Board'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         <div className="modal-footer inspiration-footer">
           <button

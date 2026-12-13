@@ -1301,6 +1301,128 @@ test('v3.7.0 Calm Minimal Studio: Auto-Collage engine, Option B minimal TopBar, 
   assert.match(toolbarSrc, /!isBoardEmpty/);
 });
 
+test('v3.8.0 Pinterest Batch Collage, Goal Classifier, Living Astrology, Editorial MINE Signature & PostHog EU Telemetry', async () => {
+  const { cleanGoalLabel, classifyGoalCategory, inferGoalFromText, inferTargetMonth } = await import(
+    '../src/utils/goalClassifier.ts'
+  );
+  const { computeDailySky, generatePersonalizedGuidance } = await import('../src/utils/astronomy.ts');
+
+  // 1. Goal Classifier: TR & EN keywords + month extraction + noise rejection
+  assert.equal(cleanGoalLabel('Pin by Alice: Amalfi Coast Summer Trip #travel #2027 https://x.com'), 'Amalfi Coast Summer Trip');
+  assert.equal(classifyGoalCategory('Amalfi Coast Summer Trip'), 'travel');
+  assert.equal(classifyGoalCategory('Sabah pilates ve sağlıklı beslenme rutini'), 'wellness');
+  assert.equal(classifyGoalCategory('Kendi tasarım stüdyom ve marka lansmanı'), 'career');
+  assert.equal(classifyGoalCategory('Finansal özgürlük ve düzenli yatırım birikimi'), 'finance');
+  assert.equal(classifyGoalCategory('Minimalist salon dekorasyonu ve huzurlu evim'), 'love');
+  assert.equal(classifyGoalCategory('İspanyolca öğrenmek ve her ay 2 kitap'), 'growth');
+
+  assert.equal(inferTargetMonth('Temmuz Amalfi tatili', 'travel'), 7);
+  assert.equal(inferTargetMonth('October marathon finish', 'wellness'), 10);
+  assert.equal(inferTargetMonth('Kendi işimi kurmak', 'career'), 3);
+
+  assert.equal(inferGoalFromText('IMG_4821', 'tr'), null, 'Camera filenames must not become fake goals');
+  assert.equal(inferGoalFromText('Pinterest', 'en'), null, 'Generic noise must return null');
+  const pinGoal = inferGoalFromText('Pin by Sofia - Tokyo Autumn Trip in October #japan', 'en');
+  assert.ok(pinGoal, 'Meaningful Pinterest title must infer a real goal');
+  assert.equal(pinGoal.goalCategory, 'travel');
+  assert.equal(pinGoal.targetMonth, 10);
+  assert.equal(pinGoal.goalTitle, 'Tokyo Autumn Trip in October');
+
+  // 2. Living Personalized Astrology: connects real sky + matched board goal + nearest open Monthly Plan step
+  const sky = computeDailySky(new Date('2026-12-13T12:00:00Z'));
+  const baseGuidance = generatePersonalizedGuidance(sky, 'aries', [], 'tr', 'cancer', []);
+  const luckyCat = baseGuidance.luckyCategory;
+
+  const sampleStep = {
+    id: 'step-live-1',
+    month: 12,
+    category: luckyCat,
+    title: 'Portföy sunumunu güncelle ve ilk 3 müşteriye gönder',
+    completed: false,
+    source: 'board-target' as const,
+    linkedItemId: 'item-1',
+  };
+  const liveGuidance = generatePersonalizedGuidance(
+    sky,
+    'aries',
+    [
+      {
+        id: 'item-1',
+        type: 'image',
+        x: 40,
+        y: 40,
+        width: 200,
+        height: 200,
+        rotation: 0,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: 'Kendi Stüdyom',
+        goalCategory: luckyCat,
+        targetMonth: 12,
+      },
+    ],
+    'tr',
+    'cancer',
+    [sampleStep]
+  );
+  assert.equal(liveGuidance.actionPlanStepId, 'step-live-1');
+  assert.ok(
+    liveGuidance.actionTip.includes('Portföy sunumunu güncelle'),
+    'Astrology actionTip must weave the user’s real active Monthly Plan step'
+  );
+  assert.ok(
+    liveGuidance.actionTip.includes(`${liveGuidance.moonHouse}. Evinde`),
+    'Astrology actionTip must reference today’s live transit house'
+  );
+
+  // 3. Structural guards: Decluttered Pinterest batch collage, Quick-Tag, Astrology complete button, Editorial MINE signature
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.doesNotMatch(inspSrc, /pinterest-steps-row/, 'Text-heavy 1-2-3 tutorial box should stay removed');
+  assert.match(inspSrc, /id="pinterest-batch-bar"/);
+  assert.match(inspSrc, /id="btn-pinterest-batch-add"/);
+  assert.match(inspSrc, /id="btn-pinterest-select-top8"/);
+  assert.match(inspSrc, /\.\/samples\/villa\.jpg/, 'Pinterest example boards should use crisp visual thumbnails');
+
+  const planSrc = fs.readFileSync(path.resolve('src/components/MonthlyPlanView.tsx'), 'utf8');
+  assert.match(planSrc, /id="plan-quick-tag-card"/);
+  assert.match(planSrc, /id="btn-quick-tag-save"/);
+  assert.match(planSrc, /classifyGoalCategory/);
+
+  const astroSrc = fs.readFileSync(path.resolve('src/components/AstrologyView.tsx'), 'utf8');
+  assert.match(astroSrc, /id="btn-astro-complete-step"/);
+  assert.match(astroSrc, /id="btn-astro-goto-plan"/);
+  assert.match(astroSrc, /trackFunnelEvent\('astrology_calculated'/);
+
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /board-signature-brand/);
+  assert.match(canvasSrc, /visionbymine\.com/);
+
+  // 4. PostHog Cloud EU Privacy, CSP & CI guards
+  const telemetrySrc = fs.readFileSync(path.resolve('src/utils/telemetry.ts'), 'utf8');
+  assert.match(telemetrySrc, /\$process_person_profile:\s*false/, 'PostHog must enforce cookieless personless mode');
+  assert.match(telemetrySrc, /\/capture\//);
+  assert.match(telemetrySrc, /pinterest_batch_added/);
+
+  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(htmlSrc, /https:\/\/eu\.i\.posthog\.com/, 'CSP connect-src must permit PostHog Cloud EU');
+
+  const deploySrc = fs.readFileSync(path.resolve('.github/workflows/deploy.yml'), 'utf8');
+  assert.match(deploySrc, /VITE_POSTHOG_KEY/);
+  assert.match(deploySrc, /VITE_POSTHOG_HOST/);
+
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalSrc, /PostHog Cloud EU/);
+});
+
+
 
 
 

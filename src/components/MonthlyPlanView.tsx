@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Award, Check, GripVertical, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { Award, Check, GripVertical, Pencil, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import type {
   BoardItem,
   GoalCategory,
@@ -8,6 +8,7 @@ import type {
 } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { computeDailySky } from '../utils/astronomy';
+import { classifyGoalCategory, inferTargetMonth } from '../utils/goalClassifier';
 import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
 import { CalendarAddMenu } from './CalendarAddMenu';
 
@@ -27,6 +28,12 @@ interface MonthlyPlanViewProps {
   onMoveStep: (stepId: string, targetMonth: number, beforeStepId?: string) => void;
   onMoveGoalItemMonth: (itemId: string, targetMonth: number) => void;
   onToggleBoardItemAchieved: (itemId: string) => void;
+  onQuickTagItem?: (
+    itemId: string,
+    goalTitle: string,
+    goalCategory: GoalCategory,
+    targetMonth: number
+  ) => void;
   onRegeneratePlan: () => void;
   onExportIcsToast: (customMessage?: string) => void;
 }
@@ -48,6 +55,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onMoveStep,
   onMoveGoalItemMonth,
   onToggleBoardItemAchieved,
+  onQuickTagItem,
   onRegeneratePlan,
   onExportIcsToast,
 }) => {
@@ -75,6 +83,43 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   const [dropMonth, setDropMonth] = useState<number | null>(null);
   const [dropBeforeStepId, setDropBeforeStepId] = useState<string | null>(null);
   const dragPayloadRef = useRef<DragPayload | null>(null);
+
+  // 10-second Quick-Tag state for user-uploaded photos not yet linked to Monthly Plan
+  const [quickTagDismissed, setQuickTagDismissed] = useState(false);
+  const [quickTagSkippedIds, setQuickTagSkippedIds] = useState<Record<string, boolean>>({});
+  const [quickTagDrafts, setQuickTagDrafts] = useState<
+    Record<string, { title: string; category: GoalCategory; month: number; manualCat?: boolean }>
+  >({});
+
+  const untaggedPhotos = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          i.type === 'image' &&
+          !i.isSticker &&
+          !i.isSelfPortrait &&
+          !i.locked &&
+          (!i.goalTitle?.trim() || !i.goalCategory) &&
+          !quickTagSkippedIds[i.id]
+      ),
+    [items, quickTagSkippedIds]
+  );
+
+  const activeUntagged = untaggedPhotos[0] || null;
+  const activeQuickDraft = useMemo(() => {
+    if (!activeUntagged) return null;
+    const saved = quickTagDrafts[activeUntagged.id];
+    if (saved) return saved;
+    const seedText = (activeUntagged.goalTitle || activeUntagged.caption || '').trim();
+    const guessedCat = activeUntagged.goalCategory || classifyGoalCategory(seedText) || 'growth';
+    const guessedMonth = activeUntagged.targetMonth || inferTargetMonth(seedText, guessedCat);
+    return {
+      title: seedText,
+      category: guessedCat,
+      month: guessedMonth,
+      manualCat: false,
+    };
+  }, [activeUntagged, quickTagDrafts]);
 
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
   const shortMonths = months.map((m) => m.slice(0, 3));
@@ -247,6 +292,165 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </span>
         </div>
 
+        {!quickTagDismissed && activeUntagged && activeQuickDraft && onQuickTagItem && (
+          <form
+            id="plan-quick-tag-card"
+            className="plan-quick-tag-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const title = activeQuickDraft.title.trim();
+              if (!title) return;
+              onQuickTagItem(
+                activeUntagged.id,
+                title,
+                activeQuickDraft.category,
+                activeQuickDraft.month
+              );
+              setQuickTagDrafts((prev) => {
+                const next = { ...prev };
+                delete next[activeUntagged.id];
+                return next;
+              });
+            }}
+          >
+            <div className="plan-quick-tag-thumb">
+              {activeUntagged.src && (
+                <img src={activeUntagged.src} alt="" />
+              )}
+            </div>
+
+            <div className="plan-quick-tag-body">
+              <div className="plan-quick-tag-head">
+                <div className="plan-quick-tag-eyebrow">
+                  <Sparkles size={13} />
+                  <span>
+                    {lang === 'tr'
+                      ? `Panondaki ${untaggedPhotos.length} fotoğraf henüz plana bağlı değil`
+                      : `${untaggedPhotos.length} board ${untaggedPhotos.length === 1 ? 'photo' : 'photos'} not linked to plan yet`}
+                  </span>
+                </div>
+                <button
+                  id="btn-quick-tag-dismiss"
+                  type="button"
+                  className="plan-quick-tag-close"
+                  onClick={() => setQuickTagDismissed(true)}
+                  aria-label={lang === 'tr' ? 'Gizle' : 'Dismiss'}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              <div className="plan-quick-tag-row">
+                <input
+                  id="quick-tag-title-input"
+                  type="text"
+                  className="text-input plan-quick-tag-input"
+                  value={activeQuickDraft.title}
+                  placeholder={
+                    lang === 'tr'
+                      ? 'Bu fotoğraf hangi hayalini temsil ediyor? (ör. Amalfi tatili, kendi stüdyom...)'
+                      : 'What goal does this photo represent? (e.g. Amalfi trip, own studio...)'
+                  }
+                  onChange={(e) => {
+                    const nextText = e.target.value;
+                    const detectedCat = classifyGoalCategory(nextText);
+                    setQuickTagDrafts((prev) => {
+                      const cur = prev[activeUntagged.id] || activeQuickDraft;
+                      const nextCat = !cur.manualCat && detectedCat ? detectedCat : cur.category;
+                      const nextMonth = inferTargetMonth(nextText, nextCat);
+                      return {
+                        ...prev,
+                        [activeUntagged.id]: {
+                          ...cur,
+                          title: nextText,
+                          category: nextCat,
+                          month: nextMonth,
+                        },
+                      };
+                    });
+                  }}
+                />
+
+                <select
+                  id="quick-tag-month-select"
+                  className="step-edit-month-select plan-quick-tag-month"
+                  value={activeQuickDraft.month}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setQuickTagDrafts((prev) => ({
+                      ...prev,
+                      [activeUntagged.id]: {
+                        ...(prev[activeUntagged.id] || activeQuickDraft),
+                        month: m,
+                      },
+                    }));
+                  }}
+                  aria-label={t(lang, 'planMoveToMonthAria')}
+                >
+                  {months.map((mName, mIdx) => (
+                    <option key={mName} value={mIdx + 1}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="plan-quick-tag-footer">
+                <div className="plan-quick-tag-cats" role="group" aria-label={t(lang, 'planCustomCategoryLabel')}>
+                  {allCategories.map((catId) => {
+                    const active = activeQuickDraft.category === catId;
+                    const info = CATEGORY_LABELS[catId];
+                    return (
+                      <button
+                        key={catId}
+                        type="button"
+                        className={`plan-quick-cat-pill ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          setQuickTagDrafts((prev) => ({
+                            ...prev,
+                            [activeUntagged.id]: {
+                              ...(prev[activeUntagged.id] || activeQuickDraft),
+                              category: catId,
+                              manualCat: true,
+                            },
+                          }));
+                        }}
+                      >
+                        <span className="plan-quick-cat-dot" style={{ backgroundColor: info.color }} />
+                        <span>{info[lang]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="plan-quick-tag-actions">
+                  {untaggedPhotos.length > 1 && (
+                    <button
+                      id="btn-quick-tag-skip"
+                      type="button"
+                      className="btn-secondary plan-quick-skip-btn"
+                      onClick={() =>
+                        setQuickTagSkippedIds((prev) => ({ ...prev, [activeUntagged.id]: true }))
+                      }
+                    >
+                      {lang === 'tr' ? 'Atla' : 'Skip'}
+                    </button>
+                  )}
+                  <button
+                    id="btn-quick-tag-save"
+                    type="submit"
+                    className="btn-primary plan-quick-save-btn"
+                    disabled={!activeQuickDraft.title.trim()}
+                  >
+                    <Plus size={13} />
+                    <span>{lang === 'tr' ? 'Planıma Ekle' : 'Add to Plan'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+        )}
+
         <p className="plan-drag-tip">
           <span className="plan-tip-desktop">{t(lang, 'planDragHint')}</span>
           <span className="plan-tip-mobile">
@@ -256,7 +460,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </span>
         </p>
 
-        {items.filter((i) => i.goalTitle).length === 0 && (
+        {items.filter((i) => i.goalTitle).length === 0 && !activeUntagged && (
           <p className="control-hint" style={{ marginBottom: 16 }}>
             {t(lang, 'planEmptyBoardTip')}
           </p>

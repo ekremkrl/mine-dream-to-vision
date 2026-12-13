@@ -1338,8 +1338,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           )}
           {state.showSignature !== false && (
-            <div className="board-signature" style={{ color: theme.mutedInk }}>
-              MINE · Dream to Vision {getBoardPeriodLabel(state)}
+            <div className="board-signature" style={{ color: theme.inkColor }}>
+              <span className="board-signature-brand">MINE</span>
+              <span className="board-signature-sep" aria-hidden="true">·</span>
+              <span className="board-signature-sub">
+                {getBoardPeriodLabel(state)} · visionbymine.com
+              </span>
             </div>
           )}
 

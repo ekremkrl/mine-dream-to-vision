@@ -593,12 +593,33 @@
   position: absolute;
   right: 22px;
   bottom: 16px;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  opacity: 0.48;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  opacity: 0.8;
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
+}
+
+.board-signature-brand {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  line-height: 1;
+}
+
+.board-signature-sep {
+  font-size: 12px;
+  opacity: 0.55;
+}
+
+.board-signature-sub {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  opacity: 0.78;
 }
 
 /* ==========================================================================

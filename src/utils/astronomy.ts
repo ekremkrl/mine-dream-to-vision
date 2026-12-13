@@ -1,7 +1,7 @@
 import * as Astronomy from 'astronomy-engine';
-import type { BoardItem, GoalCategory, Language, ZodiacSignId } from '../types/board';
-import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations';
-import { isRealIsoCalendarDate } from './storage';
+import type { BoardItem, GoalCategory, Language, MonthlyActionStep, ZodiacSignId } from '../types/board';
+import { CATEGORY_LABELS, ZODIAC_META } from '../i18n/translations.ts';
+import { isRealIsoCalendarDate } from './storage.ts';
 import {
   ASTRO_CITIES,
   ASTRO_COUNTRIES,
@@ -11,7 +11,7 @@ import {
   getCountryByCode,
   type AstroCity,
   type AstroCountry,
-} from '../data/astroCities';
+} from '../data/astroCities.ts';
 
 export {
   ASTRO_CITIES,
@@ -90,6 +90,10 @@ export interface PersonalizedBoardGuidance {
   actionTip: string;
   aspectBadge: string;
   retroNote?: string;
+  actionPlanStepId?: string;
+  actionPlanStepTitle?: string;
+  actionPlanStepCompleted?: boolean;
+  matchedGoalTitle?: string;
 }
 
 function lonToPlanetPosition(lon: number, isRetrograde?: boolean): PlanetPosition {
@@ -619,7 +623,8 @@ export function generatePersonalizedGuidance(
   userSign: ZodiacSignId,
   items: BoardItem[],
   lang: Language,
-  ascendantSign?: ZodiacSignId | null
+  ascendantSign?: ZodiacSignId | null,
+  monthlySteps: MonthlyActionStep[] = []
 ): PersonalizedBoardGuidance {
   const anchorSign = ascendantSign || userSign;
   const usedRisingAnchor = Boolean(ascendantSign);
@@ -636,13 +641,42 @@ export function generatePersonalizedGuidance(
   const jupHarmonic = jupiterElement === userElement;
   const isWaxing = sky.moonPhaseDeg < 180;
 
-  // Match a board goal strictly from the SAME luckyCategory (never contradict the headline!)
-  const matchedGoal = items.find(
-    (it) => it.goalTitle && it.goalCategory === luckyCategory && !it.isSelfPortrait
-  );
+  // Match an unachieved board goal strictly from the SAME luckyCategory (prefer unachieved!)
+  const matchedGoal =
+    items.find(
+      (it) => it.goalTitle && it.goalCategory === luckyCategory && !it.isSelfPortrait && !it.achieved
+    ) ||
+    items.find(
+      (it) => it.goalTitle && it.goalCategory === luckyCategory && !it.isSelfPortrait
+    );
   const hasMatchedCategory = Boolean(matchedGoal);
 
-  // Deterministic Cosmic Alignment Score varying realistically by sign, house, & transits (74..97)
+  // Pick the most relevant open Monthly Action Plan step for today:
+  // 1) Board-linked open step in today's luckyCategory, closest to current month
+  // 2) Any open step in today's luckyCategory, closest to current month
+  // 3) Any open step in the current month
+  const currentMonth = (() => {
+    const parts = sky.dateIso.split('-');
+    const m = Number(parts[1]);
+    return Number.isFinite(m) && m >= 1 && m <= 12 ? m : new Date().getMonth() + 1;
+  })();
+
+  const sortByMonthProximity = (list: MonthlyActionStep[]) =>
+    [...list].sort((a, b) => {
+      const distA = (a.month - currentMonth + 12) % 12;
+      const distB = (b.month - currentMonth + 12) % 12;
+      if (distA !== distB) return distA - distB;
+      const rank = (s: MonthlyActionStep) => (s.linkedItemId ? 0 : s.source === 'custom' ? 1 : 2);
+      return rank(a) - rank(b);
+    });
+
+  const openSteps = monthlySteps.filter((s) => !s.completed);
+  const catOpenSteps = sortByMonthProximity(openSteps.filter((s) => s.category === luckyCategory));
+  const currentMonthOpenSteps = sortByMonthProximity(openSteps.filter((s) => s.month === currentMonth));
+  const activeStep: MonthlyActionStep | undefined =
+    catOpenSteps[0] || currentMonthOpenSteps[0] || sortByMonthProximity(openSteps)[0];
+
+  // Deterministic Cosmic Alignment Score varying realistically by sign, house, & transits (72..98)
   let score = 77;
   if (sameElement) score += 8;
   if (jupHarmonic) score += 6;
@@ -684,6 +718,23 @@ export function generatePersonalizedGuidance(
         : `✦ Reflective retrograde energy active (${sky.retrogradePlanets.map((p) => p.toUpperCase()).join(', ')} Rx) — great time to refine board priorities.`;
   }
 
+  // Dynamic lunar + retrograde timing cue that genuinely changes with sky transits
+  const timingCueTr = sky.mercury.isRetrograde
+    ? 'Merkür Retrosu aktifken yeni sözleşme yerine mevcut taslağı iyileştirmek ve eksikleri kapatmak en yüksek verimi verir'
+    : sky.venus.isRetrograde
+    ? 'Venüs Retrosu aktifken harcama ve ilişkilerde acele etmeden net değerlerine göre küçük bir düzenleme yap'
+    : isWaxing
+    ? `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) büyütme enerjisindeyken bugün 15 dakikalık somut bir başlangıç hamlesi ivme kazandırır`
+    : `${sky.moonPhaseNameTr} (%${sky.moonIlluminationPct}) toparlama enerjisindeyken yarım kalan pürüzleri temizleyip sadeleşmek önünü açar`;
+
+  const timingCueEn = sky.mercury.isRetrograde
+    ? 'while Mercury is retrograde, refining an existing draft and double-checking details beats rushing into brand-new commitments'
+    : sky.venus.isRetrograde
+    ? 'while Venus is retrograde, a calm alignment check on priorities and spending pays off more than impulsive leaps'
+    : isWaxing
+    ? `during the ${sky.moonPhaseNameEn} (${sky.moonIlluminationPct}% lit), a focused 15-minute starting move builds strong momentum`
+    : `during the ${sky.moonPhaseNameEn} (${sky.moonIlluminationPct}% lit), clearing half-finished loose ends frees up real clarity`;
+
   if (lang === 'tr') {
     const aspectBadge = usedRisingAnchor
       ? `Yükselen ${anchorSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`
@@ -699,6 +750,17 @@ export function generatePersonalizedGuidance(
 
     const body = `${houseProfile.insightTr}${goalSentence}${jupSentence} (${sky.moonPhaseNameTr}, %${sky.moonIlluminationPct} — ${sky.moonEnergyTr})`;
 
+    let actionTip: string;
+    if (activeStep && activeStep.category === luckyCategory) {
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Aylık Planındaki “${activeStep.title}” adımına bugün 15 dk ayır — ${timingCueTr}.`;
+    } else if (matchedGoal?.goalTitle) {
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Panondaki “${matchedGoal.goalTitle}” hedefin için bugün tek bir somut adım at — ${timingCueTr}.`;
+    } else if (activeStep) {
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionTr} Ayrıca Aylık Planındaki “${activeStep.title}” adımını ilerletebilirsin.`;
+    } else {
+      actionTip = `${houseProfile.actionTr} (${timingCueTr}.)`;
+    }
+
     return {
       luckyCategory,
       alignmentScore,
@@ -708,9 +770,13 @@ export function generatePersonalizedGuidance(
       usedRisingAnchor,
       headline,
       body,
-      actionTip: houseProfile.actionTr,
+      actionTip,
       aspectBadge,
       retroNote,
+      actionPlanStepId: activeStep?.id,
+      actionPlanStepTitle: activeStep?.title,
+      actionPlanStepCompleted: activeStep?.completed,
+      matchedGoalTitle: matchedGoal?.goalTitle,
     };
   }
 
@@ -728,6 +794,17 @@ export function generatePersonalizedGuidance(
 
   const body = `${houseProfile.insightEn}${goalSentence}${jupSentence} (${sky.moonPhaseNameEn}, ${sky.moonIlluminationPct}% lit — ${sky.moonEnergyEn})`;
 
+  let actionTip: string;
+  if (activeStep && activeStep.category === luckyCategory) {
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Spend 15 minutes on your Monthly Plan step “${activeStep.title}” — ${timingCueEn}.`;
+  } else if (matchedGoal?.goalTitle) {
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Take one tangible step toward your board goal “${matchedGoal.goalTitle}” — ${timingCueEn}.`;
+  } else if (activeStep) {
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionEn} You can also advance “${activeStep.title}” in your Monthly Plan.`;
+  } else {
+    actionTip = `${houseProfile.actionEn} (${timingCueEn}.)`;
+  }
+
   return {
     luckyCategory,
     alignmentScore,
@@ -737,8 +814,12 @@ export function generatePersonalizedGuidance(
     usedRisingAnchor,
     headline,
     body,
-    actionTip: houseProfile.actionEn,
+    actionTip,
     aspectBadge,
     retroNote,
+    actionPlanStepId: activeStep?.id,
+    actionPlanStepTitle: activeStep?.title,
+    actionPlanStepCompleted: activeStep?.completed,
+    matchedGoalTitle: matchedGoal?.goalTitle,
   };
 }

@@ -18,7 +18,7 @@ import {
   type VisionRitualState,
   type WorkspaceState,
   type ZodiacSignId,
-} from '../types/board';
+} from '../types/board.ts';
 
 // Keep DB_NAME unchanged so all existing user boards migrate seamlessly with zero data loss
 const DB_NAME = 'myvision_studio_db';
