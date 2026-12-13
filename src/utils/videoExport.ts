@@ -695,7 +695,7 @@ export async function renderBoardToReelsVideo(
       ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
       ctx.fillStyle = theme.mutedInk;
       ctx.textAlign = 'center';
-      ctx.fillText(`MINE · Dream to Vision ${periodLabel}`, outW / 2, outH - 34);
+      ctx.fillText(`MINE · ${periodLabel} · visionbymine.com`, outW / 2, outH - 34);
       ctx.restore();
     }
 
@@ -1062,7 +1062,7 @@ export async function renderWrappedStoryCard(
 
     ctx.fillStyle = theme.mutedInk;
     ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('ekremkrl.github.io/mine-dream-to-vision', W / 2, 1834);
+    ctx.fillText('visionbymine.com', W / 2, 1834);
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Wrapped encode failed'))), 'image/png');
@@ -1310,7 +1310,7 @@ export async function renderBeforeAfterStoryCard(options: {
     ctx.fillStyle = theme.mutedInk;
     ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('MINE · Dream to Vision · ekremkrl.github.io/mine-dream-to-vision', W / 2, 1836);
+    ctx.fillText('MINE · Dream to Vision · visionbymine.com', W / 2, 1836);
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Before/After encode failed'))), 'image/png');

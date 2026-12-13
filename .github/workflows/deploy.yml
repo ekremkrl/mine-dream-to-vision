@@ -30,7 +30,7 @@ jobs:
       - name: Typecheck, Lint & Unit Tests
         run: npx tsc -b && npm run lint && npm test
       - name: Build for GitHub Pages
-        run: npx vite build --base=/mine-dream-to-vision/
+        run: npx vite build --base=/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

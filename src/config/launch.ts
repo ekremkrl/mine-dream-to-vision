@@ -10,8 +10,8 @@ const env =
     : {};
 
 export const LAUNCH_CONFIG = {
-  /** Flip to your custom domain once DNS CNAME is pointed (e.g. 'https://minevision.app/') */
-  publicAppUrl: (env.VITE_PUBLIC_APP_URL || '').trim() || 'https://ekremkrl.github.io/mine-dream-to-vision/',
+  /** Canonical production domain */
+  publicAppUrl: (env.VITE_PUBLIC_APP_URL || '').trim() || 'https://visionbymine.com/',
 
   /**
    * Paste your approved Chrome Web Store listing URL here (or set VITE_CHROME_WEB_STORE_URL).

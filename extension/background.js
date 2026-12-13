@@ -1,6 +1,10 @@
 /* global chrome, OffscreenCanvas, createImageBitmap */
-const MINE_STUDIO_URL = 'https://ekremkrl.github.io/mine-dream-to-vision/';
-const MINE_TAB_PATTERNS = ['https://ekremkrl.github.io/mine-dream-to-vision/*'];
+const MINE_STUDIO_URL = 'https://visionbymine.com/';
+const MINE_TAB_PATTERNS = [
+  'https://visionbymine.com/*',
+  'https://www.visionbymine.com/*',
+  'https://ekremkrl.github.io/mine-dream-to-vision/*',
+];
 const STORAGE_PENDING_KEY = 'minePendingPins';
 const STORAGE_RECENT_KEY = 'mineRecentPins';
 const MAX_PENDING = 30;
@@ -44,7 +48,7 @@ function isAllowedPinterestPageUrl(raw) {
     const u = new URL(raw);
     if (u.protocol !== 'https:') return false;
     const h = u.hostname.toLowerCase();
-    return /(?:^|\.)pinterest\.(?:com|co\.uk|de|fr|ca|es|it|jp|com\.au|com\.mx|ch|at|nl|pt|se|dk|ie|nz|cl|co\.kr|ph|ru|tw)$/.test(
+    return /(?:^|\.)pinterest\.(?:com|co\.uk|de|fr|ca|es|it|jp|com\.au|com\.mx|com\.br|ch|at|nl|pt|se|dk|ie|nz|cl|co\.kr|ph|ru|tw)$/.test(
       h
     );
   } catch {
@@ -56,11 +60,10 @@ function isAllowedMineStudioUrl(raw) {
   if (typeof raw !== 'string') return false;
   try {
     const u = new URL(raw);
-    return (
-      u.protocol === 'https:' &&
-      u.hostname.toLowerCase() === 'ekremkrl.github.io' &&
-      u.pathname.startsWith('/mine-dream-to-vision/')
-    );
+    if (u.protocol !== 'https:') return false;
+    const h = u.hostname.toLowerCase();
+    if (h === 'visionbymine.com' || h === 'www.visionbymine.com') return true;
+    return h === 'ekremkrl.github.io' && u.pathname.startsWith('/mine-dream-to-vision/');
   } catch {
     return false;
   }

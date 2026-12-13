@@ -144,7 +144,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
   const appUrl =
     typeof window !== 'undefined' && /^https:\/\//i.test(window.location.href)
       ? `${window.location.origin}${window.location.pathname}`
-      : 'https://ekremkrl.github.io/mine-dream-to-vision/';
+      : 'https://visionbymine.com/';
 
   const calOptions = useMemo<RitualCalendarOptions>(
     () => ({

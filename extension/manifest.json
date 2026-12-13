@@ -3,11 +3,13 @@
   "default_locale": "en",
   "name": "__MSG_extName__",
   "short_name": "__MSG_extShortName__",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "__MSG_extDesc__",
   "permissions": ["storage"],
   "host_permissions": [
     "https://*.pinimg.com/*",
+    "https://visionbymine.com/*",
+    "https://www.visionbymine.com/*",
     "https://ekremkrl.github.io/mine-dream-to-vision/*"
   ],
   "background": {
@@ -60,7 +62,11 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://ekremkrl.github.io/mine-dream-to-vision/*"],
+      "matches": [
+        "https://visionbymine.com/*",
+        "https://www.visionbymine.com/*",
+        "https://ekremkrl.github.io/mine-dream-to-vision/*"
+      ],
       "js": ["content-mine-bridge.js"],
       "run_at": "document_idle"
     }

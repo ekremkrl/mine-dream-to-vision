@@ -989,13 +989,27 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   assert.match(legalSrc, /mikrofon/i);
   assert.match(legalSrc, /microphone/i);
 
-  // 6. Chrome Extension v1.0.2 + App.tsx 10+ pin queue drain guards
+  // 6. Chrome Extension v1.0.3 + visionbymine.com custom domain + App.tsx 10+ pin queue drain guards
   const manifest = JSON.parse(fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '1.0.2');
+  assert.equal(manifest.version, '1.0.3');
   assert.ok(
     manifest.content_scripts[0].matches.includes('https://*.pinterest.com.br/*'),
     'Manifest must cover Brazil regional Pinterest domain'
   );
+  assert.ok(
+    manifest.host_permissions.includes('https://visionbymine.com/*') &&
+      manifest.content_scripts[1].matches.includes('https://visionbymine.com/*'),
+    'Manifest must authorize visionbymine.com custom domain'
+  );
+  const bgSrc = fs.readFileSync(path.resolve('extension/background.js'), 'utf8');
+  assert.match(bgSrc, /https:\/\/visionbymine\.com\//);
+  assert.match(bgSrc, /com\\\.br/);
+
+  const cname = fs.readFileSync(path.resolve('public/CNAME'), 'utf8').trim();
+  assert.equal(cname, 'visionbymine.com');
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(html, /https:\/\/visionbymine\.com\/og-cover\.jpg/);
+
   const pinCsSrc = fs.readFileSync(path.resolve('extension/content-pinterest.js'), 'utf8');
   assert.match(pinCsSrc, /btn\.dataset\.state === 'full'/);
   assert.match(pinCsSrc, /MINE_OPEN_STUDIO/);
