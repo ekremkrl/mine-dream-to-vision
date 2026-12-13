@@ -23,8 +23,8 @@ Pinterest'te beğendiğin herhangi bir fotoğrafın üzerine geldiğinde **sol �
    ```bash
    npm run pack:extension
    ```
-   Bu komut `dist-extension/mine-pinterest-extension-v1.0.3.zip` dosyasını üretir.
-2. [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) → **New Item** → `mine-pinterest-extension-v1.0.3.zip` dosyasını yükle.
+   Bu komut `dist-extension/mine-pinterest-extension-v1.0.4.zip` dosyasını üretir.
+2. [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) → **New Item** → `mine-pinterest-extension-v1.0.4.zip` dosyasını yükle.
 3. **Store Listing & Privacy Formu (Kopyala-Yapıştır Hazır):**
    - **Kategori:** Productivity / Lifestyle
    - **Gizlilik Politikası URL:** `https://visionbymine.com/privacy.html`

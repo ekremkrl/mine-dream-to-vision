@@ -45,26 +45,11 @@ body {
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: var(--ink);
-  color: #faf8f4;
+  border-radius: 9px;
   display: grid;
   place-items: center;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 19px;
-  letter-spacing: 0.04em;
-  position: relative;
-}
-
-.brand-mark::after {
-  content: '';
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
+  flex-shrink: 0;
+  overflow: hidden;
 }
 
 .brand-title {

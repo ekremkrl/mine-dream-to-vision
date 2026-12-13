@@ -992,9 +992,9 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   assert.match(legalSrc, /mikrofon/i);
   assert.match(legalSrc, /microphone/i);
 
-  // 6. Chrome Extension v1.0.3 + visionbymine.com custom domain + App.tsx 10+ pin queue drain guards
+  // 6. Chrome Extension v1.0.4 + visionbymine.com custom domain + App.tsx 10+ pin queue drain guards
   const manifest = JSON.parse(fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '1.0.3');
+  assert.equal(manifest.version, '1.0.4');
   assert.ok(
     manifest.content_scripts[0].matches.includes('https://*.pinterest.com.br/*'),
     'Manifest must cover Brazil regional Pinterest domain'
@@ -1765,11 +1765,11 @@ test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, 
   assert.match(extBg, /MAX_QUEUE_BYTES/);
 
   const extPopup = fs.readFileSync(path.resolve('extension/popup.html'), 'utf8');
-  assert.match(extPopup, /v1\.0\.3/);
+  assert.match(extPopup, /v1\.0\.4/);
   assert.match(extPopup, /https:\/\/visionbymine\.com\/privacy\.html/);
 
   const extBridge = fs.readFileSync(path.resolve('extension/content-mine-bridge.js'), 'utf8');
-  assert.match(extBridge, /1\.0\.3/);
+  assert.match(extBridge, /1\.0\.4/);
 });
 
 test('v3.10.0 Edge Worker SPOF Removal, AI Cutout Web Worker, Reels Settled-Layer Streaming, iOS 7-Day ITP & Pro Waitlist', async () => {
