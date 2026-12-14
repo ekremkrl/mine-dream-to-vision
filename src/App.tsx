@@ -800,9 +800,13 @@ export function App() {
 
   const isAppInstalled = installPlatformInfo.isStandalone || installedJustNow;
 
-  // Sync HTML lang attribute & persist user choice
+  // Sync HTML lang attribute, document title & persist user choice
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title =
+      lang === 'tr'
+        ? 'MINE — Hayalden Vizyona · Vizyon Panosu Stüdyosu'
+        : 'MINE — Dream to Vision · Vision Board Studio';
     try {
       localStorage.setItem('mine_lang', lang);
     } catch {
@@ -1993,7 +1997,7 @@ export function App() {
       shadow: true,
       isSelfPortrait: true,
       warmHarmony: payload.warmHarmony,
-      goalTitle: lang === 'tr' ? '2027’nin En İyi Versiyonu' : 'My Best 2027 Self',
+      goalTitle: lang === 'tr' ? 'Benim Portrem' : 'My Portrait',
       goalCategory: 'growth',
       targetMonth: 12,
     };
@@ -2439,8 +2443,8 @@ export function App() {
     const shareTitle = 'MINE — Dream to Vision';
     const shareText =
       lang === 'tr'
-        ? '2027 vizyon panomu MINE ile hazırladım — %100 ücretsiz ve cihaz içi Vision Board stüdyosu:'
-        : 'Build your 2027 vision board with MINE — 100% free & private Vision Board Studio:';
+        ? 'Vizyon panomu MINE ile hazırladım — ücretsiz, cihaz içi vizyon panosu stüdyosu:'
+        : 'Build your vision board with MINE — free, on-device Vision Board Studio:';
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -3042,7 +3046,7 @@ export function App() {
         </Suspense>
       )}
 
-      {!focusMode && !anyModalOpen && !isCalmEmptyStudio && (
+      {activeTab === 'studio' && !focusMode && !anyModalOpen && !isCalmEmptyStudio && (
         <div className="studio-corner-pills">
           <button
             id="btn-studio-feedback"

@@ -269,12 +269,12 @@ export function pickDailyFocus(
     title:
       chosen.goalTitle ||
       chosen.caption ||
-      (lang === 'tr' ? `${state.title} · Günün Vizyon Karesi` : `${state.title} · Today’s Vision Frame`),
+      (lang === 'tr' ? `${state.title} · Günün Hedef Karesi` : `${state.title} · Today’s Focus Frame`),
     why:
       chosen.goalWhy ||
       (lang === 'tr'
-        ? '15 saniye dur, bu karenin hayatında gerçekleşmiş halini hisset ve bugün tek bir küçük adım at.'
-        : 'Pause for 15 seconds, picture this frame already real in your life, and take one tiny move today.'),
+        ? '15 sn göz at, bu hedefi neden seçtiğini hatırla ve bugün tek bir küçük adım at.'
+        : 'Take 15 seconds to remember why this goal matters, then make one small move today.'),
     category: chosen.goalCategory,
     targetMonth: chosen.targetMonth,
     imageSrc: chosen.src,
@@ -297,19 +297,19 @@ export function buildRitualNotificationCopy(
   if (lang === 'tr') {
     const title = focus.item
       ? `☀️ Bugünün Odağı: ${focus.title}`
-      : `✦ MINE · ${state.title} Sabah Niyeti`;
+      : `✦ MINE · ${state.title} Günlük 15 sn Odak`;
     const body = focus.item
-      ? `${focus.why || '15 sn gözünde canlandır ve bugün tek küçük adım at.'}${mantraPart}`.slice(0, 170)
-      : `Panona 15 saniye göz at ve ${state.year} ritmini tazele.${mantraPart}`.slice(0, 170);
+      ? `${focus.why || '15 sn göz at ve bugün tek küçük adım at.'}${mantraPart}`.slice(0, 170)
+      : `Panona 15 sn göz at ve hedeflerini tazele.${mantraPart}`.slice(0, 170);
     return { title, body, tag: `mine-ritual-${state.id}` };
   }
 
   const title = focus.item
     ? `☀️ Today’s Focus: ${focus.title}`
-    : `✦ MINE · ${state.title} Morning Focus`;
+    : `✦ MINE · ${state.title} Daily 15s Focus`;
   const body = focus.item
-    ? `${focus.why || 'Take 15 seconds to visualize this and make one small move today.'}${mantraPart}`.slice(0, 170)
-    : `Spend 15 calm seconds with your ${state.year} board.${mantraPart}`.slice(0, 170);
+    ? `${focus.why || 'Take 15 seconds to review this goal and make one small move today.'}${mantraPart}`.slice(0, 170)
+    : `Spend 15 calm seconds with your board.${mantraPart}`.slice(0, 170);
   return { title, body, tag: `mine-ritual-${state.id}` };
 }
 

@@ -261,7 +261,7 @@ export const SelfFinaleModal: React.FC<SelfFinaleModalProps> = ({
   const styles: { id: SelfPortraitStyle; label: string; isAi?: boolean }[] = [
     {
       id: 'ai-cutout',
-      label: lang === 'tr' ? 'AI Portre (Saç)' : 'AI Portrait',
+      label: lang === 'tr' ? 'Akıllı Portre Kesimi' : 'AI Portrait Cutout',
       isAi: true,
     },
     { id: 'cutout', label: t(lang, 'selfStyleCutout') },

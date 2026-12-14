@@ -20,12 +20,12 @@ interface AddTextModalProps {
 }
 
 const TEXT_COLORS = [
-  { id: 'auto', value: '', swatch: 'linear-gradient(135deg, #1C1B18 50%, #FAF9F6 50%)' },
-  { id: 'ink', value: '#1C1B18', swatch: '#1C1B18' },
-  { id: 'cream', value: '#FAF9F6', swatch: '#FAF9F6' },
-  { id: 'bronze', value: '#7D6344', swatch: '#7D6344' },
-  { id: 'crimson', value: '#9E3832', swatch: '#9E3832' },
-  { id: 'forest', value: '#3E5B45', swatch: '#3E5B45' },
+  { id: 'auto', labelTr: 'Otomatik', labelEn: 'Auto', value: '', swatch: 'linear-gradient(135deg, #1C1B18 50%, #FAF9F6 50%)' },
+  { id: 'ink', labelTr: 'Koyu Mürekkep', labelEn: 'Dark Ink', value: '#1C1B18', swatch: '#1C1B18' },
+  { id: 'cream', labelTr: 'Krem', labelEn: 'Cream', value: '#FAF9F6', swatch: '#FAF9F6' },
+  { id: 'bronze', labelTr: 'Bronz', labelEn: 'Bronze', value: '#7D6344', swatch: '#7D6344' },
+  { id: 'crimson', labelTr: 'Bordo', labelEn: 'Crimson', value: '#9E3832', swatch: '#9E3832' },
+  { id: 'forest', labelTr: 'Orman Yeşili', labelEn: 'Forest Green', value: '#3E5B45', swatch: '#3E5B45' },
 ];
 
 const FONT_OPTIONS: readonly [TextFontFamily, 'fontSerif' | 'fontSans' | 'fontHand' | 'fontMono' | 'fontDisplay'][] = [
@@ -60,7 +60,7 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
 
   const previewText =
     text.trim() ||
-    (lang === 'tr' ? '2027 benim sakin büyüme yılım.' : '2027 is my year of calm momentum.');
+    (lang === 'tr' ? 'Daha sade bir yıl, daha net kararlar.' : 'Less noise, clearer priorities.');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,7 +140,7 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
           />
 
           <div className="field-group">
-            <span className="field-label">Font</span>
+            <span className="field-label">{lang === 'tr' ? 'Yazı Tipi' : 'Font'}</span>
             <div className="note-font-grid">
               {FONT_OPTIONS.map(([id, key]) => {
                 const spec = getTextFontSpec(id);
@@ -198,7 +198,8 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
                     className={`theme-dot ${textColor === c.value ? 'active' : ''}`}
                     style={{ background: c.swatch, width: 22, height: 22 }}
                     onClick={() => setTextColor(c.value)}
-                    aria-label={c.id}
+                    aria-label={lang === 'tr' ? c.labelTr : c.labelEn}
+                    title={lang === 'tr' ? c.labelTr : c.labelEn}
                   />
                 ))}
               </div>
@@ -212,10 +213,20 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
                     key={sz}
                     type="button"
                     className={`shape-btn ${sizePreset === sz ? 'active' : ''}`}
-                    style={{ padding: '7px 11px' }}
+                    style={{ padding: '7px 10px' }}
                     onClick={() => setSizePreset(sz)}
                   >
-                    {sz.toUpperCase()}
+                    {sz === 'sm'
+                      ? lang === 'tr'
+                        ? 'Küçük'
+                        : 'Small'
+                      : sz === 'md'
+                      ? lang === 'tr'
+                        ? 'Orta'
+                        : 'Medium'
+                      : lang === 'tr'
+                      ? 'Büyük'
+                      : 'Large'}
                   </button>
                 ))}
               </div>

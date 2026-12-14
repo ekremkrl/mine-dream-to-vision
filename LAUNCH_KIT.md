@@ -27,7 +27,7 @@ This turnkey checklist covers **Chrome Web Store publication**, **Cookie-Free Fu
 3. Copy-paste store listing fields:
    - **Category:** Productivity (or Lifestyle)
    - **Homepage / Support URL:** `https://visionbymine.com/`
-   - **Privacy Policy URL:** `https://visionbymine.com/#privacy`
+   - **Privacy Policy URL:** `https://visionbymine.com/privacy.html`
    - **Single Purpose Description:**
      > Adds a one-click "+ Add to MINE" button on Pinterest images so users can save visual inspiration directly into their local MINE — Dream to Vision board without copying URLs.
    - **Permission Justifications:**

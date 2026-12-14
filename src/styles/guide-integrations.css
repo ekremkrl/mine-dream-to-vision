@@ -3159,7 +3159,7 @@ body.studio-scroll-lock {
   color: #ffffff;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1380px) {
   .studio-corner-pills {
     display: none;
   }
@@ -5100,4 +5100,58 @@ body.studio-scroll-lock {
   .push-seg-btn {
     min-height: 38px;
   }
+}
+
+/* ==========================================================================
+   V3.12.0 — Legal & Privacy Inline Disclosures (Empty Card, Waitlist, Push)
+   ========================================================================== */
+
+.empty-legal-row {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.empty-legal-link {
+  font-size: 11px;
+  color: var(--ink-muted);
+  text-decoration: none;
+  opacity: 0.82;
+  transition: color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.empty-legal-link:hover {
+  color: var(--ink-primary);
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.pro-waitlist-note a {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.push-privacy-disclosure {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.push-privacy-disclosure a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+#astro-push-cta .push-privacy-disclosure {
+  color: rgba(244, 240, 232, 0.72);
+}
+
+.push-privacy-disclosure--panel {
+  margin-top: 8px;
 }

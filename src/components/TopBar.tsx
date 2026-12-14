@@ -572,8 +572,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 type="button"
                 className="icon-btn hide-mobile ritual-bell-btn"
                 onClick={onOpenRitual}
-                title={lang === 'tr' ? 'Günlük Vizyon Ritüeli & Hatırlatıcı' : 'Daily Vision Ritual & Reminders'}
-                aria-label={lang === 'tr' ? 'Günlük Vizyon Ritüeli & Hatırlatıcı' : 'Daily Vision Ritual & Reminders'}
+                title={lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
+                aria-label={lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
               >
                 <Bell size={15} strokeWidth={1.85} />
                 {ritualNeedsCheckIn && <span className="ritual-bell-dot" aria-hidden="true" />}
@@ -753,7 +753,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       }}
                     >
                       <Bell size={13} />
-                      <span>{lang === 'tr' ? 'Günlük Ritüel & Hatırlatıcı' : 'Daily Ritual & Reminders'}</span>
+                      <span>{lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}</span>
                     </button>
 
                     <button
@@ -796,7 +796,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         }}
                       >
                         <Smartphone size={13} />
-                        <span>{lang === 'tr' ? 'Telefonuna Uygulama Olarak Kur' : 'Install as App on Phone'}</span>
+                        <span>{lang === 'tr' ? 'Uygulamayı Kur' : 'Install App'}</span>
                       </button>
                     )}
 
@@ -811,7 +811,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       }}
                     >
                       <MessageSquarePlus size={13} />
-                      <span>{lang === 'tr' ? 'Öneri & Fikir Paylaş' : 'Share an Idea / Feedback'}</span>
+                      <span>{lang === 'tr' ? 'Öneri Bırak' : 'Feedback'}</span>
                     </button>
                   </div>
                 )}

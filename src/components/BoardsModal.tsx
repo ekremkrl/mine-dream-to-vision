@@ -331,8 +331,8 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                   </strong>
                   <span>
                     {isTr
-                      ? 'Otomatik yedekleme, sınırsız pano ve filigransız 4K için erken erişim listesine katıl.'
-                      : 'Join early access for live cloud sync, iPhone 7-day protection & watermark-free 4K.'}
+                      ? 'Otomatik bulut yedekleme ve cihazlar arası eşitleme için erken erişim listesine katıl.'
+                      : 'Join the early-access list for automatic cloud backup and multi-device sync.'}
                   </span>
                 </div>
               </div>

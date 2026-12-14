@@ -248,8 +248,8 @@ function classifyBoardAura(swatches: ColorSwatch[]): {
     return {
       auraTitleTr: 'Sakin Alabaster & Temiz Başlangıç',
       auraTitleEn: 'Calm Alabaster & Clean Canvas',
-      auraDescTr: 'Fotoğraflarını ekledikçe 2027 renk DNA’n burada otomatik oluşacak.',
-      auraDescEn: 'Add visuals to your board to reveal your 2027 Color DNA palette.',
+      auraDescTr: 'Fotoğraflarını ekledikçe panonun renk paleti burada otomatik oluşur.',
+      auraDescEn: 'Add photos to your board to reveal your dominant color palette.',
     };
   }
 
@@ -278,58 +278,58 @@ function classifyBoardAura(swatches: ColorSwatch[]): {
   if (avgSat < 0.14) {
     return avgLum < 0.42
       ? {
-          auraTitleTr: 'Gece Kadifesi & Editoryal Güç',
-          auraTitleEn: 'Midnight Velvet & Editorial Poise',
-          auraDescTr: 'Keskin odak, rafine kararlılık ve zamansız minimalist bir 2027 enerjisi.',
-          auraDescEn: 'Sharp focus, refined poise, and timeless monochrome clarity for 2027.',
+          auraTitleTr: 'Gece Kadifesi & Minimal Tonlar',
+          auraTitleEn: 'Midnight Velvet & Monochrome',
+          auraDescTr: 'Net kontrastlar, koyu tonlar ve zamansız minimalist bir palet.',
+          auraDescEn: 'Crisp contrast, deep tones, and a timeless monochrome palette.',
         }
       : {
-          auraTitleTr: 'Sıcak Keten & Sessiz Lüks',
-          auraTitleEn: 'Warm Linen & Quiet Luxury',
-          auraDescTr: 'Sade, dengeli ve zihni yormadan büyüyen huzurlu bir yıl frekansı.',
-          auraDescEn: 'Grounded, effortless, and calmly expanding — quiet luxury energy.',
+          auraTitleTr: 'Sıcak Keten & Doğal Tonlar',
+          auraTitleEn: 'Warm Linen & Soft Neutrals',
+          auraDescTr: 'Sade, dengeli ve gözü yormayan doğal bir renk paleti.',
+          auraDescEn: 'Balanced, understated, and calm natural tones.',
         };
   }
 
   if (coolWeight >= warmWeight && coolWeight >= greenWeight && coolWeight >= roseWeight) {
     return {
-      auraTitleTr: 'Akdeniz Mavisi & Özgür Ufuklar',
+      auraTitleTr: 'Akdeniz Mavisi & Ferah Tonlar',
       auraTitleEn: 'Mediterranean Blue & Open Horizons',
-      auraDescTr: 'Keşif, ferahlık ve sınırları aşan yaratıcı özgürlük tonları baskın.',
-      auraDescEn: 'Expansive horizons, coastal calm, and bold creative freedom.',
+      auraDescTr: 'Ferah maviler, deniz tonları ve aydınlık bir palet öne çıkıyor.',
+      auraDescEn: 'Breezy blues, coastal tones, and bright open hues lead your board.',
     };
   }
 
   if (greenWeight >= warmWeight && greenWeight >= roseWeight) {
     return {
-      auraTitleTr: 'Adaçayı & Doğal Yenilenme',
-      auraTitleEn: 'Sage Meadow & Grounded Renewal',
-      auraDescTr: 'Beden-zihin dengesi, sürdürülebilir büyüme ve taze yaşam enerjisi.',
-      auraDescEn: 'Mind-body harmony, natural vitality, and sustainable growth.',
+      auraTitleTr: 'Adaçayı & Doğal Yeşil',
+      auraTitleEn: 'Sage Meadow & Natural Greens',
+      auraDescTr: 'Doğal yeşiller, sakin denge ve ferah bir görsel uyum.',
+      auraDescEn: 'Grounded greens, calm balance, and fresh natural tones.',
     };
   }
 
   if (roseWeight > warmWeight) {
     return {
-      auraTitleTr: 'Pudra Işıltısı & Kalpten Zarafet',
-      auraTitleEn: 'Blush Glow & Heartfelt Warmth',
-      auraDescTr: 'Romantizm, estetik ilham ve sıcak bağlarla beslenen bir 2027 aurası.',
-      auraDescEn: 'Warm connections, romantic aesthetic grace, and joyful creativity.',
+      auraTitleTr: 'Pudra & Sıcak Gül Tonları',
+      auraTitleEn: 'Blush & Warm Rose Tones',
+      auraDescTr: 'Yumuşak pudra, sıcak pembe ve zarif pastel geçişler baskın.',
+      auraDescEn: 'Soft blush, warm rose, and gentle pastel tones lead your board.',
     };
   }
 
   return avgLum < 0.44
     ? {
-        auraTitleTr: 'Altın Kehribar & Cesur İvme',
-        auraTitleEn: 'Golden Amber & Bold Momentum',
-        auraDescTr: 'Zengin derinlik, özgüvenli üretim ve yüksek hedeflere odaklanan aura.',
-        auraDescEn: 'Rich depth, confident craft, and high-conviction ambition.',
+        auraTitleTr: 'Altın Kehribar & Derin Sıcaklık',
+        auraTitleEn: 'Golden Amber & Rich Warmth',
+        auraDescTr: 'Koyu kehribar, bronz ve güçlü kontrastlı sıcak bir palet.',
+        auraDescEn: 'Deep amber, bronze, and rich high-contrast warmth.',
       }
     : {
-        auraTitleTr: 'Sıcak Terracotta & Güneş Işığı',
-        auraTitleEn: 'Warm Terracotta & Golden Sunlight',
-        auraDescTr: 'Sıcaklık, neşe, bolluk ve yaşama sevinciyle parlayan bir yıl paleti.',
-        auraDescEn: 'Sunlit warmth, creative abundance, and vibrant optimism.',
+        auraTitleTr: 'Sıcak Terracotta & Gün Işığı',
+        auraTitleEn: 'Warm Terracotta & Sunlight',
+        auraDescTr: 'Toprak tonları, sıcak gün ışığı ve canlı bir renk paleti.',
+        auraDescEn: 'Sunlit earth tones, warm terracotta, and bright golden hues.',
       };
 }
 

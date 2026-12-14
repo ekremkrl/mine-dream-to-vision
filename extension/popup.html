@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MINE — Pinterest'ten Vision Board'a</title>
+    <title>MINE — Save for Pinterest Vision Boards</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -29,40 +29,40 @@
       <section class="status-card" id="status-card">
         <div class="status-row">
           <span class="status-dot" id="status-dot"></span>
-          <span class="status-text" id="status-text">Durum kontrol ediliyor…</span>
+          <span class="status-text" id="status-text">Checking status…</span>
         </div>
         <p class="status-hint" id="status-hint">
-          Pinterest’te herhangi bir görselin üzerine gel ve “+ MINE’a Ekle” butonuna tıkla.
+          Hover over any photo on Pinterest and click “+ Add to MINE” to send it straight to your board.
         </p>
       </section>
 
       <section class="queue-card hidden" id="queue-card">
         <div class="queue-info">
           <strong id="queue-count">0</strong>
-          <span id="queue-label">görsel panona aktarılmayı bekliyor</span>
+          <span id="queue-label">photos queued for your MINE board</span>
         </div>
-        <button type="button" class="btn-ghost-sm" id="btn-clear-queue">Temizle</button>
+        <button type="button" class="btn-ghost-sm" id="btn-clear-queue">Clear</button>
       </section>
 
       <section class="actions-stack">
         <button type="button" class="btn-primary" id="btn-open-studio">
-          <span id="lbl-open-studio">MINE Stüdyo’yu Aç ↗</span>
+          <span id="lbl-open-studio">Open MINE Studio ↗</span>
         </button>
         <button type="button" class="btn-secondary" id="btn-open-pinterest">
           <span class="pin-dot" aria-hidden="true"></span>
-          <span id="lbl-open-pinterest">Pinterest’te İlham Ara ↗</span>
+          <span id="lbl-open-pinterest">Browse Pinterest ↗</span>
         </button>
       </section>
 
       <section class="recent-section hidden" id="recent-section">
         <div class="section-head">
-          <span id="lbl-recent">Son Eklenenler</span>
+          <span id="lbl-recent">Recently Added</span>
         </div>
         <div class="recent-grid" id="recent-grid"></div>
       </section>
 
       <footer class="popup-foot">
-        <span id="lbl-privacy">Cihaz içi · Çerezsiz · Üyeliksiz</span>
+        <span id="lbl-privacy">On-device · Zero cookies · No login</span>
         <span> · </span>
         <a
           id="lbl-privacy-link"
@@ -70,7 +70,7 @@
           target="_blank"
           rel="noopener noreferrer"
           style="color: inherit; text-decoration: underline;"
-        >Gizlilik</a>
+        >Privacy</a>
       </footer>
     </main>
 

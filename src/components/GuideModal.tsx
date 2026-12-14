@@ -207,8 +207,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Dışa Aktar & Geleceğe Mühürle' : 'Export & Seal for the Future'}</strong>
                   <p>
                     {isTr
-                      ? 'Duvar kağıdı, 9:16 Wrapped Story veya MP4 Reels videosu oluştur. Yıl sonunda açmak üzere gelecekteki kendine balmumu mühürlü bir zaman kapsülü bırak.'
-                      : 'Render crisp 2× wallpapers, 9:16 Wrapped Stories, or H.264 MP4 Reels — then seal a wax-locked Time Capsule letter waiting for your future self.'}
+                      ? 'Duvar kağıdı, 9:16 Story Özet Kartı veya dikey MP4 yapım videosu oluştur. İleride açmak üzere kendine balmumu mühürlü bir zaman kapsülü bırak.'
+                      : 'Render crisp 2× wallpapers, 9:16 Summary Story Cards, or vertical H.264 MP4 videos — then seal a wax-locked Time Capsule letter for your future self.'}
                   </p>
                 </div>
               </div>
@@ -232,8 +232,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '1. Stüdyo' : '1. Studio'}</h3>
                   <p>
                     {isTr
-                      ? '12 editoryal tema, özel arka plan rengi ve fotoğrafı, 5 analog film tonu ve canlı 2027 Renk DNA’sı. Çoklu pano oluşturabilir, tüm ekran oranlarına (16:10, 9:16, 1:1, 4:5, 4:3) akıllı hizalamayla geçebilirsin.'
-                      : '12 editorial themes, custom backgrounds, 5 analog film tones, and live Color DNA analysis. Manage unlimited boards and switch seamlessly across 5 aspect ratios.'}
+                      ? '12 editoryal tema, özel arka plan rengi ve fotoğrafı, 5 analog film tonu ve canlı Renk Paleti. Çoklu pano oluşturabilir, tüm ekran oranlarına (16:10, 9:16, 1:1, 4:5, 4:3) akıllı hizalamayla geçebilirsin.'
+                      : '12 editorial themes, custom backgrounds, 5 analog film tones, and a live Color Palette. Manage multiple boards and switch seamlessly across 5 aspect ratios.'}
                   </p>
                   <button
                     id="guide-jump-studio"
@@ -415,7 +415,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
               <p className="guide-intro-note">
                 {isTr
                   ? 'Sağ üstteki “İndir / Kaydet” menüsünden tüm çıktı formatlarına, oynat ikonuyla tam ekran Sinema moduna ulaşabilirsin:'
-                  : 'Open “Export / Save” in the top bar for all render formats, or tap Play for fullscreen Mind Movie:'}
+                  : 'Open “Export” in the top bar for all render formats, or tap Play for fullscreen Slideshow mode:'}
               </p>
 
               <div className="guide-export-grid">
@@ -434,11 +434,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Smartphone size={16} />
                   <div>
-                    <strong>{isTr ? 'Çoklu Cihaz Mockup' : 'Multi-Device Mockup'}</strong>
+                    <strong>{isTr ? 'Çoklu Cihaz Önizleme' : 'Multi-Device Preview'}</strong>
                     <p>
                       {isTr
                         ? 'Panonun telefon, bilgisayar ve tablet ekranındaki duruşunu canlı önizle ve sunum görseli olarak kaydet.'
-                        : 'Preview your finished board inside crisp Phone, Laptop, and Tablet frames and save ready-to-share mockups.'}
+                        : 'Preview your finished board inside crisp Phone, Laptop, and Tablet frames and save ready-to-share previews.'}
                     </p>
                   </div>
                 </div>
@@ -446,11 +446,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Sparkles size={16} />
                   <div>
-                    <strong>{isTr ? '9:16 Wrapped Story Kartı' : '9:16 Wrapped Story Card'}</strong>
+                    <strong>{isTr ? '9:16 Story Özet Kartı' : '9:16 Summary Story Card'}</strong>
                     <p>
                       {isTr
-                        ? 'Odak kategorilerin, 2027 Renk DNA paletin ve kişisel mantranla paylaşmaya hazır dikey özet kartı.'
-                        : 'Editorial vertical summary featuring your core themes, Color DNA swatches, and personal mantra.'}
+                        ? 'Odak kategorilerin, Renk Paletin ve kişisel notunla paylaşmaya hazır dikey özet kartı.'
+                        : 'Editorial vertical summary featuring your core categories, Color Palette swatches, and personal focus line.'}
                     </p>
                   </div>
                 </div>
@@ -458,11 +458,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Award size={16} />
                   <div>
-                    <strong>{isTr ? 'Hayal → Gerçek (Before / After)' : 'Dream → Real (Before / After)'}</strong>
+                    <strong>{isTr ? 'Hayal → Gerçek (Önce / Sonra)' : 'Dream → Real (Before / After)'}</strong>
                     <p>
                       {isTr
-                        ? 'Panondaki hayal görselini gerçekleşen anı fotoğrafın, tarih ve kısa notunla tek Story kartında birleştir.'
-                        : 'Pair your original vision visual with your real-life moment, date, and reflection note in one Story card.'}
+                        ? 'Panondaki hedef görselini gerçekleşen anı fotoğrafın, tarih ve kısa notunla tek Story kartında birleştir.'
+                        : 'Pair your original goal visual with your real-life moment, date, and reflection note in one Story card.'}
                     </p>
                   </div>
                 </div>
@@ -470,11 +470,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Film size={16} />
                   <div>
-                    <strong>{isTr ? 'MP4 Reels Videosu (H.264)' : 'MP4 Reels Video (H.264)'}</strong>
+                    <strong>{isTr ? '9:16 Dikey MP4 Video (H.264)' : '9:16 Vertical MP4 Video (H.264)'}</strong>
                     <p>
                       {isTr
-                        ? 'Instagram Reels, TikTok ve iOS Fotoğraflar ile tam uyumlu, 3 tempo seçenekli (Hızlı / Dengeli / Sinematik) 9:16 MP4.'
-                        : 'Instagram Reels, TikTok, and iOS Photos compatible 9:16 H.264 MP4 video with 3 pacing styles.'}
+                        ? 'Dikey sosyal medya paylaşımları ve telefon galerisiyle uyumlu, 2 tempo seçenekli (Hızlı / Sinematik) 9:16 MP4.'
+                        : 'Vertical 9:16 H.264 MP4 video compatible with phone galleries and vertical feeds, with Fast & Cinematic pacing.'}
                     </p>
                   </div>
                 </div>
@@ -482,11 +482,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Play size={16} />
                   <div>
-                    <strong>{isTr ? 'Sinema Modu & Tüm Takvimler' : 'Mind Movie & Universal Calendars'}</strong>
+                    <strong>{isTr ? 'Sinema Modu & Tüm Takvimler' : 'Slideshow Mode & Universal Calendars'}</strong>
                     <p>
                       {isTr
                         ? 'Tam ekran görselleştirme slaytı başlat; Aylık Plan, Astroloji ve Mektup tarihlerini Google, Apple, Outlook ve Yahoo Takvim’e tek tıkla ekle.'
-                        : 'Launch a calm fullscreen slideshow; send Plan, Sky, and Time Capsule dates to Google, Apple, Outlook, or Yahoo Calendar.'}
+                        : 'Launch a calm fullscreen slideshow; send Plan, Astrology, and Time Capsule dates to Google, Apple, Outlook, or Yahoo Calendar.'}
                     </p>
                   </div>
                 </div>
@@ -627,8 +627,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Fotoğraflarım veya mektubum bir sunucuya gönderiliyor mu?' : 'Are my photos or letters uploaded anywhere?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi (AES-256-GCM + League of Entropy drand BLS12-381 zaman kilidi) tamamen kendi cihazında çalışır. Mühürlü mektubun ne tarayıcı hafızasında ne de .mine.json yedeğinde düz metin olarak tutulmaz.'
-                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule encryption (AES-256-GCM + League of Entropy drand BLS12-381 timelock) run 100% locally. Sealed letters are never stored as plaintext in IndexedDB or .mine.json backups.'}
+                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi (AES-256-GCM + League of Entropy drand BLS12-381 zaman kilidi) tamamen kendi cihazında çalışır. Mühürlü mektubun mühürlü kaldığı sürece ne tarayıcı hafızasında ne de .mine.json yedeğinde düz metin olarak tutulmaz.'
+                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule encryption (AES-256-GCM + League of Entropy drand BLS12-381 timelock) run 100% locally. Sealed letters are never stored as plaintext in IndexedDB or .mine.json backups while sealed.'}
                   </p>
                 </details>
 
@@ -636,8 +636,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'iPhone Safari’de 7 gün girmezsem verilerim silinir mi?' : 'Can iOS Safari clear site data after 7 days?'}</summary>
                   <p>
                     {isTr
-                      ? 'iOS Safari, Ana Ekrana eklenmemiş web sitelerinde 7 gün boyunca ziyaret edilmezse yerel depolamayı temizleyebilir. Verilerini ve Zaman Kapsülünü kalıcı güvenceye almak için MINE’ı Ana Ekrana eklemeni ve .mine.json yedeğini indirmeni öneririz.'
-                      : 'iOS Safari may clear browser storage for non-installed websites after 7 days of inactivity. Adding MINE to your Home Screen and saving a .mine.json backup keeps your boards and Time Capsule permanently safe.'}
+                      ? 'iOS Safari, Ana Ekrana eklenmemiş web sitelerinde 7 gün boyunca ziyaret edilmezse yerel depolamayı temizleyebilir. MINE’ı Ana Ekrana eklemek bu 7 gün kuralını aşmana yardımcı olur; yine de cihaz kaybı veya tarayıcı sıfırlamasına karşı düzenli .mine.json yedeği almanı öneririz.'
+                      : 'Adding MINE to your Home Screen avoids Safari’s 7-day automatic cleanup; still export periodic .mine.json backups in case of device loss or browser resets.'}
                   </p>
                 </details>
 
@@ -645,8 +645,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Tüm özellikler ücretsiz ve sınırsız mı?' : 'Are all features free and unlimited?'}</summary>
                   <p>
                     {isTr
-                      ? 'Evet. Tüm kesim araçları, 180 ilham görseli, Pinterest & Chrome eklentisi, MP4 Reels videosu, gerçek gökyüzü haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden “MINE 2027” köşe imzasını da kapatabilirsin.'
-                      : 'Yes — every studio tool, 180 curated visuals, Pinterest & Chrome extension, MP4 Reels export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
+                      ? 'Evet. Tüm kesim araçları, 180 ilham görseli, Pinterest & Chrome eklentisi, 9:16 dikey MP4 video, gerçek astroloji haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden sağ alt köşe imzasını da kapatabilirsin.'
+                      : 'Yes — every studio tool, 180 curated visuals, Pinterest & Chrome extension, 9:16 MP4 video export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
                   </p>
                 </details>
 
@@ -673,7 +673,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                       }}
                     >
                       <Smartphone size={14} />
-                      <span>{isTr ? 'Telefonuna Uygulama Olarak Kur' : 'Install as an App'}</span>
+                      <span>{isTr ? 'Uygulamayı Kur' : 'Install App'}</span>
                     </button>
                   )}
                   {onOpenLegal && (
@@ -715,7 +715,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                       }}
                     >
                       <MessageSquarePlus size={14} />
-                      <span>{isTr ? 'Öneri & Fikir Bırak' : 'Suggest a Feature'}</span>
+                      <span>{isTr ? 'Öneri Bırak' : 'Feedback'}</span>
                     </button>
                   )}
                 </div>

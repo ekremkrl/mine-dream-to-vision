@@ -456,7 +456,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     nameEn: '1st House · Identity & Initiative',
     headlineWaxingTr: 'Sahne senin: kişisel duruşun ve cesaretin zirvede',
     headlineWaningTr: 'Kendi ritmine dönme ve kişisel sınırlarını netleştirme günü',
-    headlineWaxingEn: 'Spotlight on you: personal magnetism and fresh initiative peak',
+    headlineWaxingEn: 'Spotlight on you: clear confidence and fresh initiative',
     headlineWaningEn: 'Recenter your personal rhythm and sharpen your boundaries',
     insightTr: 'Ay kendi burcundan (1. Ev) geçerken sezgilerin ve dış dünyadaki varlığın doğrudan güçleniyor; başkalarının onayını beklemeden kendi ilk hamleni başlatabilirsin.',
     insightEn: 'With the Moon moving directly through your 1st House, your intuition and presence sharpen — initiate what matters most without waiting for permission.',
@@ -474,7 +474,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     insightTr: 'Ay 2. Evinde ilerlerken odağın somut değer üretmeye, gelir kanallarına ve sahip olduğun kaynakları akıllıca büyütmeye çevriliyor.',
     insightEn: 'The Moon activating your 2nd House puts practical focus on earning power, pricing your worth clearly, and building steady financial security.',
     actionTr: 'Gelir-gider tablonu 10 dakikada gözden geçir, gereksiz bir harcamayı kes veya birikim/yatırım hedefin için otomatik bir aktarım tanımla.',
-    actionEn: 'Spend 10 focused minutes reviewing your monthly numbers and automate one concrete transfer toward your 2027 wealth target.',
+    actionEn: 'Spend 10 focused minutes reviewing your monthly numbers and automate one concrete transfer toward your savings target.',
   },
   3: {
     category: 'growth',
@@ -519,9 +519,9 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     category: 'wellness',
     nameTr: '6. Ev · Sağlık, Rutin & İş Disiplini',
     nameEn: '6th House · Health, Habits & Daily Craft',
-    headlineWaxingTr: 'Günlük rutinlerin ve beden enerjin için altın düzen penceresi',
+    headlineWaxingTr: 'Günlük rutinlerini ve uyku düzenini toparlamak için iyi bir gün',
     headlineWaningTr: 'Seni yoran alışkanlıkları eleyip günlük ritmini sadeleştirme günü',
-    headlineWaxingEn: 'Golden rhythm for upgrading daily habits, vitality, and workflow',
+    headlineWaxingEn: 'A great day to steady your daily habits, energy, and workflow',
     headlineWaningEn: 'Streamline draining routines and restore calm bodily balance',
     insightTr: 'Ay 6. Evinde ilerlerken büyük sıçramalardan çok küçük günlük disiplinler, uyku-hareket dengesi ve masandaki işleri pürüzsüzleştirmek sana en büyük kazancı getirir.',
     insightEn: 'The Moon in your 6th House rewards quiet precision — small upgrades in movement, nutrition, and daily systems compound rapidly now.',
@@ -584,9 +584,9 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     category: 'career',
     nameTr: '11. Ev · Hayaller, Topluluk & Gelecek Ağı',
     nameEn: '11th House · Dreams, Network & Future Alliances',
-    headlineWaxingTr: 'Gelecek hayallerin ve doğru insan ağı bugün birbirini çekiyor',
+    headlineWaxingTr: 'Gelecek planların ve çevrenle kuracağın iş birlikleri öne çıkıyor',
     headlineWaningTr: 'Vizyonuna hizmet etmeyen kalabalıklardan arınıp ekibini netleştirme günü',
-    headlineWaxingEn: 'Future aspirations and supportive community connections align',
+    headlineWaxingEn: 'Future plans and supportive community connections align',
     headlineWaningEn: 'Curate your circle and align your long-term wishes with real allies',
     insightTr: 'Ay 11. Evinde (umutlar ve topluluk evi) ilerlerken vizyonunu paylaşmak, ilham veren insanlarla bağ kurmak ve uzun vadeli planına destek bulmak kolaylaşıyor.',
     insightEn: 'Moving through your 11th House of aspirations and alliances, the Moon favors sharing your goals with inspiring peers and planting future collaborations.',
@@ -790,8 +790,8 @@ export function generatePersonalizedGuidance(
   const headline = isWaxing ? houseProfile.headlineWaxingEn : houseProfile.headlineWaningEn;
 
   const goalSentence = matchedGoal
-    ? ` Your vision board goal “${matchedGoal.goalTitle}” (${catLabel}) is directly illuminated by today’s transit.`
-    : ` It’s an auspicious day to nurture your ${catLabel} intentions or pin a fresh visual for this life area.`;
+    ? ` Your vision board goal “${matchedGoal.goalTitle}” (${catLabel}) lines up directly with today’s transit.`
+    : ` It’s a good day to check in on your ${catLabel} goals or pin a fresh photo for this life area.`;
 
   const jupSentence = ` Meanwhile, Jupiter in ${jupiterSignLabel} expands your ${jupiterHouse}H over the longer arc.`;
 

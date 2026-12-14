@@ -672,7 +672,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     placeholder={
                       collection === 'pinterest'
                         ? isTr
-                          ? 'Çekilen pinler içinde filtrele...'
+                          ? 'Getirilen pinler içinde filtrele...'
                           : 'Filter fetched pins...'
                         : t(lang, 'gallerySearchPlaceholder')
                     }
@@ -854,7 +854,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       }}
                     >
                       <ClipboardPaste size={13} />
-                      <span>{isTr ? 'Yapıştır & Çek' : 'Paste & Fetch'}</span>
+                      <span>{isTr ? 'Yapıştır & Getir' : 'Paste & Fetch'}</span>
                     </button>
                   </div>
                 )}
@@ -904,10 +904,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       <span>
                         {pinLoading
                           ? isTr
-                            ? 'Çekiliyor...'
-                            : 'Fetching...'
+                            ? 'Getiriliyor…'
+                            : 'Fetching…'
                           : isTr
-                          ? 'Çek'
+                          ? 'Getir'
                           : 'Fetch'}
                       </span>
                     </button>
@@ -921,8 +921,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   <div className="pinterest-quick-chips">
                     {[
                       {
-                        labelTr: 'Vision Board',
-                        labelEn: 'Vision Board',
+                        labelTr: 'Pano İlhamı',
+                        labelEn: 'Board Ideas',
                         href: 'https://www.pinterest.com/search/pins/?q=vision+board+aesthetic',
                       },
                       {
@@ -1009,10 +1009,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       <span>
                         {extensionInstalled
                           ? isTr
-                            ? 'Chrome eklentisi aktif — Pinterest’te tek tıkla panona ekle.'
+                            ? 'Chrome eklentisi aktif — Pinterest’ten tek tıkla panona ekle.'
                             : 'Chrome extension active — add straight from Pinterest in 1 click.'
                           : isTr
-                          ? 'Chrome eklentisiyle Pinterest’te her fotoğrafa tek tıkla ekle'
+                          ? 'Chrome eklentisiyle Pinterest’teki her görseli tek tıkla panona ekle'
                           : '1-click “+ Add to MINE” directly on Pinterest via Chrome Extension'}
                       </span>
                     </div>

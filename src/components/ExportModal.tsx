@@ -835,13 +835,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             );
           })()}
 
-          {/* TAB 3: Automatic 9:16 Reels / TikTok Creation Time-Lapse & Story Video (Mediabunny H.264 MP4) */}
+          {/* TAB 3: Automatic 9:16 Vertical Creation Time-Lapse & Story Video (Mediabunny H.264 MP4) */}
           {tab === 'video' && (
             <div className="video-export-stage">
               <p className="control-hint" style={{ marginBottom: 12 }}>
                 {lang === 'tr'
-                  ? 'Boş panodan başlayıp her fotoğrafın bantlanarak yerleştiği ve finalde kendini balmumu mühürle eklediğin 9:16 Reels / TikTok yapım videosu.'
-                  : 'Generate a 9:16 Reels / TikTok Creation Time-Lapse showing every photo landing, tape rolling on, and your portrait sealing the board with crimson wax.'}
+                  ? 'Boş panodan başlayıp her fotoğrafın bantlanarak yerleştiği ve finalde kendi portrenin eklendiği 9:16 dikey yapım videosu.'
+                  : 'Generate a 9:16 vertical Creation Time-Lapse showing every photo landing, tape rolling on, and your portrait finishing the board.'}
               </p>
 
               <div className="video-controls-stack">
@@ -913,9 +913,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="video-format-badge" id="reels-format-badge">
                     {videoResult.extension.toUpperCase()} ·{' '}
                     {videoResult.engine === 'webcodecs-mp4'
-                      ? 'H.264 Reels Ready'
+                      ? 'H.264 9:16 Ready'
                       : videoResult.extension === 'mp4'
-                      ? 'Reels Ready'
+                      ? '9:16 Ready'
                       : 'WebM'}
                   </span>
                   <video
@@ -1131,7 +1131,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <Bell size={15} />
                 <div>
                   <strong>
-                    {lang === 'tr' ? 'Her sabah 15 saniyelik vizyon ritüeli kur' : 'Set a 15-second daily vision ritual'}
+                    {lang === 'tr' ? 'Günlük 15 sn Odak hatırlatıcısı kur' : 'Set up Daily 15s Focus alerts'}
                   </strong>
                   <span>
                     {lang === 'tr'
@@ -1149,7 +1149,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onOpenRitual();
                 }}
               >
-                <span>{lang === 'tr' ? 'Ritüeli Kur' : 'Set Up Ritual'}</span>
+                <span>{lang === 'tr' ? 'Hatırlatıcı Kur' : 'Set Alerts'}</span>
               </button>
             </div>
           )}
@@ -1159,8 +1159,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <ShieldAlert size={15} />
                 <span>
                   {lang === 'tr'
-                    ? 'iPhone Safari 7 gün açılmayan site verilerini silebilir — panonu kalıcı korumak için Ana Ekrana ekle.'
-                    : 'iPhone Safari may clear site storage after 7 inactive days — add MINE to your Home Screen to protect your board.'}
+                    ? 'iPhone Safari 7 gün açılmayan site verilerini silebilir — panonu korumak için Ana Ekrana ekle ve düzenli .mine.json yedeği al.'
+                    : 'iPhone Safari may clear site storage after 7 inactive days — add MINE to your Home Screen and keep periodic .mine.json backups.'}
                 </span>
               </span>
               <button
@@ -1174,7 +1174,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 }}
               >
                 <Smartphone size={13} />
-                <span>{lang === 'tr' ? 'Ana Ekrana Ekle' : 'Add to Home'}</span>
+                <span>{lang === 'tr' ? 'Uygulamayı Kur' : 'Install App'}</span>
               </button>
             </div>
           )}
@@ -1183,7 +1183,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <div className="export-feedback-strip">
               <span>
                 {lang === 'tr'
-                  ? '“Şöyle olsa harika olurdu” dediğin bir fikrin mi var?'
+                  ? '“Şöyle olsa daha iyi olur” dediğin bir fikrin mi var?'
                   : 'Have an idea to make MINE even better?'}
               </span>
               <div className="export-feedback-links-row">
@@ -1197,7 +1197,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       onOpenProWaitlist('export_modal');
                     }}
                   >
-                    {lang === 'tr' ? 'Bulut Senkron (Pro) ↗' : 'Cloud Sync (Pro) ↗'}
+                    {lang === 'tr' ? 'Bulut Senkron (Yakında) ↗' : 'Cloud Sync (Soon) ↗'}
                   </button>
                 )}
                 {onOpenFeedback && (
@@ -1210,7 +1210,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       onOpenFeedback();
                     }}
                   >
-                    {lang === 'tr' ? 'Öneri Bırak →' : 'Share Feedback →'}
+                    {lang === 'tr' ? 'Öneri Bırak →' : 'Feedback →'}
                   </button>
                 )}
               </div>

@@ -155,8 +155,8 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
           item.caption ||
           (item.isSelfPortrait
             ? lang === 'tr'
-              ? `${periodLabel} Başrolü Sensin`
-              : `Main Character of ${periodLabel}`
+              ? `${periodLabel} · Benim Portrem`
+              : `${periodLabel} · My Portrait`
             : state.title),
         subtitle: item.goalWhy,
         cssFilter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
@@ -171,9 +171,9 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
         title:
           state.personalMantra ||
           (lang === 'tr'
-            ? 'Hayalin zihninde netleştiğinde yolun açılır.'
-            : 'When your vision is clear, the path opens.'),
-        subtitle: lang === 'tr' ? 'Derin bir nefes al ve bu vizyonu sahiplen.' : 'Take a calm breath and claim this vision.',
+            ? 'Hedeflerin netleştikçe adımlar kolaylaşır.'
+            : 'Clear goals make the next step obvious.'),
+        subtitle: lang === 'tr' ? 'Kısa bir mola ver, panona bak ve sıradaki adımını seç.' : 'Pause for a moment, review your board, and pick your next move.',
         isFinale: true,
       });
     }

@@ -187,6 +187,27 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
               ? 'Günde en fazla 1 bildirim · Üyeliksiz · İstediğin an tek tıkla kapatabilirsin.'
               : 'Max 1 alert/day · Zero login · Turn off anytime in one tap.'}
           </p>
+          {!astroActive && support !== 'ios-needs-pwa' && (
+            <p className="push-privacy-disclosure">
+              {isTr ? (
+                <>
+                  Açtığında tarayıcı bildirim anahtarın, saat dilimin, seçtiğin bildirim türleri ve burç kodun yalnızca bildirim göndermek amacıyla Cloudflare üzerinde saklanır (
+                  <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer">
+                    Gizlilik Politikası
+                  </a>
+                  ).
+                </>
+              ) : (
+                <>
+                  Enabling stores your browser push key, time zone, reminder choices, and optional sign codes on Cloudflare solely to deliver alerts (
+                  <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+                    Privacy Policy
+                  </a>
+                  ).
+                </>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="push-inline-actions">
@@ -275,6 +296,27 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
               ? 'Yalnızca açılışa 7 gün kala ve açılış sabahı haber verir — mektubun içeriği asla paylaşılmaz.'
               : 'Notifies only 7 days before and on unlock morning — your sealed text never leaves your device.'}
           </p>
+          {!capsuleActive && support !== 'ios-needs-pwa' && (
+            <p className="push-privacy-disclosure">
+              {isTr ? (
+                <>
+                  Açtığında tarayıcı bildirim anahtarın, saat dilimin ve kapsül açılış tarihin yalnızca bildirim göndermek amacıyla Cloudflare üzerinde saklanır (
+                  <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer">
+                    Gizlilik Politikası
+                  </a>
+                  ).
+                </>
+              ) : (
+                <>
+                  Enabling stores your browser push key, time zone, and unlock date on Cloudflare solely to deliver alerts (
+                  <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+                    Privacy Policy
+                  </a>
+                  ).
+                </>
+              )}
+            </p>
+          )}
         </div>
 
         <div className="push-inline-actions">
@@ -444,7 +486,7 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
         <div className="push-toggle-row push-toggle-row-segmented">
           <div className="push-toggle-info">
             <span className="push-toggle-name">
-              ✨ {isTr ? '15sn Pano Kontrolü' : '15s Board Check-in'}
+              ✨ {isTr ? 'Günlük 15 sn Odak Hatırlatıcısı' : 'Daily 15s Focus Check-in'}
             </span>
             <span className="push-toggle-hint">
               {isTr
@@ -570,6 +612,26 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
           </button>
         )}
       </div>
+
+      <p className="push-privacy-disclosure push-privacy-disclosure--panel">
+        {isTr ? (
+          <>
+            Açtığında tarayıcı bildirim anahtarın, saat dilimin, seçtiğin bildirim türleri ve (varsa) burç kodu/kapsül açılış tarihin yalnızca bildirim göndermek amacıyla Cloudflare üzerinde saklanır (
+            <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer">
+              Gizlilik Politikası
+            </a>
+            ).
+          </>
+        ) : (
+          <>
+            Enabling stores your browser push key, time zone, reminder choices, and optional sign codes or unlock date on Cloudflare solely to deliver alerts (
+            <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+              Privacy Policy
+            </a>
+            ).
+          </>
+        )}
+      </p>
 
       {feedback && (
         <p className={`push-inline-feedback is-${feedback.kind}`} role="status">

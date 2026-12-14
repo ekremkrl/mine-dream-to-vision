@@ -278,7 +278,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isTr ? 'Günlük Vizyon Ritüeli & Hatırlatıcı' : 'Daily Vision Ritual & Reminders'}
+      aria-label={isTr ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} className="modal-card ritual-modal" id="ritual-modal">
@@ -286,10 +286,10 @@ export const RitualModal: React.FC<RitualModalProps> = ({
           <div>
             <span className="guide-head-eyebrow">
               <Bell size={12} />
-              <span>{isTr ? 'GÜNLÜK ODAK & HATIRLATICILAR' : 'DAILY FOCUS & REMINDERS'}</span>
+              <span>{isTr ? 'GÜNLÜK 15 SN ODAK & BİLDİRİMLER' : 'DAILY 15S FOCUS & ALERTS'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'Günün 15sn Odağı & Bildirimler' : 'Today’s 15s Focus & Alerts'}
+              {isTr ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
             </h2>
           </div>
           <button
@@ -414,8 +414,8 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                       ? 'Bugünkü Odak Tamamlandı'
                       : 'Today’s Check-in Done'
                     : isTr
-                    ? 'Bugünkü 15sn Odağı Tamamla'
-                    : 'Complete Today’s 15s Check-in'}
+                    ? 'Bugünkü 15 sn Odağı Tamamla'
+                    : 'Complete Today’s 15s Focus'}
                 </span>
               </button>
 
@@ -595,8 +595,8 @@ export const RitualModal: React.FC<RitualModalProps> = ({
 
             <p className="ritual-privacy-footnote">
               {isTr
-                ? 'Tamamen sunucusuz ve ücretsiz: Takvim alarmı iPhone, Android ve bilgisayarda tarayıcı kapalıyken bile kilit ekranında çalışır; 3 gün üst üste kaçırırsan sistem seni yormamak için haftalığa geçmeni önerir.'
-                : '100% serverless & free: Recurring Calendar alarms fire reliably on iPhone, Android & desktop even when the browser is closed; our fatigue brake gently suggests weekly mode if you skip 3+ days.'}
+                ? 'Takvim (.ics) alarmı tamamen sunucusuz çalışır ve iPhone, Android ile bilgisayarda tarayıcı kapalıyken bile tetiklenir; üstteki otomatik Web Push ise yalnızca sen açtığında bildirim anahtarını ve seçtiğin tercihleri Cloudflare Workers üzerinde işler. 3 gün üst üste kaçırırsan sistem seni yormamak için haftalığa geçmeni önerir.'
+                : 'Recurring Calendar (.ics) alarms are 100% serverless and fire on iPhone, Android & desktop even when closed; optional Web Push above processes your push key and reminder toggles on Cloudflare Workers only if you enable it. Our fatigue brake gently suggests weekly mode if you skip 3+ days.'}
             </p>
           </section>
         </div>

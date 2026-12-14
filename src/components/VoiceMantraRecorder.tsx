@@ -274,8 +274,8 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
         trackFunnelEvent('voice_mantra_recorded', { durationSec: finalDuration });
         onToastRef.current?.(
           isTr
-            ? `Sesli olumlaman kaydedildi (${finalDuration}sn) — Mind Movie’de senin sesinle çalacak!`
-            : `Voice affirmation saved (${finalDuration}s) — it will play inside Mind Movie!`
+            ? `Ses kaydın cihazına kaydedildi (${finalDuration} sn) — Sinema modunda çalabilirsin.`
+            : `Voice note saved (${finalDuration}s) — ready to play in Slideshow mode.`
         );
       };
 
@@ -328,7 +328,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
     setRecord(null);
     setAudioUrl('');
     onChangedRef.current?.(null);
-    onToastRef.current?.(isTr ? 'Sesli olumlama silindi.' : 'Voice affirmation deleted.');
+    onToastRef.current?.(isTr ? 'Ses kaydı silindi.' : 'Voice note deleted.');
   };
 
   return (
@@ -340,7 +340,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
         <div className="voice-mantra-title-row">
           <Mic size={15} strokeWidth={2} />
           <strong>
-            {isTr ? 'Kendi Sesinle 30sn Olumlama' : '30s Voice Affirmation (Your Own Voice)'}
+            {isTr ? 'Kendi Sesinle 30 sn Sesli Not' : '30s Voice Note (Your Own Voice)'}
           </strong>
         </div>
         <span className="voice-privacy-pill">
@@ -353,11 +353,11 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
         <p className="voice-mantra-desc">
           {mantraText
             ? isTr
-              ? `İpucu: “${mantraText}” cümleni sakin bir sesle oku — Mind Movie izlerken kendi sesin çalsın.`
-              : `Prompt: Read “${mantraText}” in a calm voice — it plays gently during your Mind Movie.`
+              ? `İpucu: “${mantraText}” cümleni sakin bir sesle oku — Sinema modunda kendi sesinle dinle.`
+              : `Prompt: Read “${mantraText}” in a calm voice — play it back during Slideshow mode.`
             : isTr
-            ? '20–30 saniye boyunca bu yılki vizyonunu kendi sesinle kaydet. Mind Movie ve Günlük Ritüel’de dinle.'
-            : 'Record a 20–30s affirmation in your own voice. Listen during Mind Movie and your Daily Ritual.'}
+            ? '20–30 sn boyunca hedeflerini kendi sesinle kaydet. Sinema modunda ve Günlük 15 sn Odak içinde dinle.'
+            : 'Record a 20–30s note in your own voice. Listen back during Slideshow mode and Daily 15s Focus.'}
         </p>
       )}
 
@@ -386,7 +386,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
                   ? 'Yeniden Kaydet'
                   : 'Re-record'
                 : isTr
-                ? 'Sesimi Kaydet (Max 30sn)'
+                ? 'Sesimi Kaydet (En fazla 30 sn)'
                 : 'Record My Voice (Max 30s)'}
             </span>
           </button>

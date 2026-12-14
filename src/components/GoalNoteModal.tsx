@@ -307,7 +307,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
               {item.borderStyle === 'polaroid' && (
                 <div className="field-group">
                   <label className="field-label" htmlFor="polaroid-caption-edit">
-                    <span>{lang === 'tr' ? 'Polaroid Notu' : 'Polaroid Caption'}</span>
+                    <span>{lang === 'tr' ? 'Fotoğraf Notu' : 'Photo Note'}</span>
                   </label>
                   <input
                     id="polaroid-caption-edit"

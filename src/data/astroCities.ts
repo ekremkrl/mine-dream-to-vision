@@ -97,7 +97,7 @@ export const ASTRO_CITIES: AstroCity[] = [
   // Brazil
   { id: 'saopaulo', countryCode: 'BR', labelTr: 'São Paulo', labelEn: 'São Paulo', lat: -23.5505, lon: -46.6333, timeZone: 'America/Sao_Paulo', utcOffsetHours: -3 },
   { id: 'riodejaneiro', countryCode: 'BR', labelTr: 'Rio de Janeiro', labelEn: 'Rio de Janeiro', lat: -22.9068, lon: -43.1729, timeZone: 'America/Sao_Paulo', utcOffsetHours: -3 },
-  { id: 'brasilia', countryCode: 'BR', labelTr: 'Brezilya', labelEn: 'Brasília', lat: -15.7975, lon: -47.8919, timeZone: 'America/Sao_Paulo', utcOffsetHours: -3 },
+  { id: 'brasilia', countryCode: 'BR', labelTr: 'Brasília', labelEn: 'Brasília', lat: -15.7975, lon: -47.8919, timeZone: 'America/Sao_Paulo', utcOffsetHours: -3 },
 
   // Canada
   { id: 'toronto', countryCode: 'CA', labelTr: 'Toronto', labelEn: 'Toronto', lat: 43.6532, lon: -79.3832, timeZone: 'America/Toronto', utcOffsetHours: -5 },

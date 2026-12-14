@@ -928,8 +928,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
 
                 <p className="control-hint" style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
                   {isTr
-                    ? '✦ Mektubun cihazında AES-256-GCM + kriptografik zaman kilidiyle şifrelenir (düz metin saklanmaz). Açılış günü geldiğinde şifre hatırlamana gerek kalmadan tek tıkla açılır!'
-                    : '✦ Encrypted on-device with AES-256-GCM + cryptographic timelock (zero plaintext stored). On unlock day, it opens in 1 click with no passcode to remember!'}
+                    ? '✦ Mektubun mühürlü kaldığı sürece cihazında AES-256-GCM + kriptografik zaman kilidiyle şifreli tutulur (düz metin saklanmaz). Açılış gününde kilidi açtığında okunabilir metin yalnızca kendi cihazındaki yerel hafızada (ve sonraki .mine.json yedeklerinde) saklanır.'
+                    : '✦ Encrypted on-device with AES-256-GCM + cryptographic timelock while sealed (zero plaintext stored). Once unlocked on or after unlock day, the readable text is kept locally on your device (and in subsequent .mine.json backups).'}
                 </p>
 
                 {/* Early-Break Protection Mode Switcher */}

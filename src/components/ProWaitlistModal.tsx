@@ -42,19 +42,19 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
   const tiers: { id: ProWaitlistTier; title: string; price: string; badge?: string }[] = [
     {
       id: 'founder-lifetime',
-      title: isTr ? 'Kurucu Ömür Boyu' : 'Founder Lifetime',
-      price: isTr ? '$9.99 · Tek sefer' : '$9.99 · One-time',
-      badge: isTr ? 'Erken Erişim' : 'Early Bird',
+      title: isTr ? 'Ömür Boyu Plan (Tahmini)' : 'Planned Lifetime',
+      price: isTr ? '$9.99 (USD · vergiler hariç, tek seferlik)' : '$9.99 USD (excl. taxes, one-time est.)',
+      badge: isTr ? 'Planlanan' : 'Planned',
     },
     {
       id: 'annual',
-      title: isTr ? 'Yıllık Pro' : 'Annual Pro',
-      price: isTr ? '$19.99 / yıl' : '$19.99 / year',
+      title: isTr ? 'Yıllık Plan (Tahmini)' : 'Planned Annual',
+      price: isTr ? '$19.99 / yıl (USD · vergiler hariç)' : '$19.99 USD / yr (excl. taxes, est.)',
     },
     {
       id: 'notify-only',
       title: isTr ? 'Sadece Haber Ver' : 'Just Notify Me',
-      price: isTr ? 'Ücretsiz liste' : 'Free updates',
+      price: isTr ? 'Ücretsiz bilgilendirme' : 'Free launch notice',
     },
   ];
 
@@ -79,8 +79,8 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
       setJoined(true);
       onToast(
         isTr
-          ? 'MINE Pro erken erişim listesine alındın — hazır olunca ilk sana haber vereceğiz! ✨'
-          : 'You’re on the MINE Pro early-access list — we’ll notify you first! ✨'
+          ? 'Bulut Senkron erken erişim listesine eklendin — açıldığında tek seferlik haber vereceğiz.'
+          : 'You’re on the Cloud Sync early-access list — we’ll send a single notice when it launches.'
       );
     } finally {
       setBusy(false);
@@ -92,7 +92,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isTr ? 'MINE Pro · Bulut Senkron Erken Erişim' : 'MINE Pro · Cloud Sync Early Access'}
+      aria-label={isTr ? 'Bulut Senkron Erken Erişim' : 'Cloud Sync Early Access'}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} className="modal-card pro-waitlist-modal" id="pro-waitlist-modal">
@@ -103,7 +103,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
               <span>{isTr ? 'YAKINDA · ERKEN ERİŞİM' : 'COMING SOON · EARLY ACCESS'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'MINE Pro & Bulut Senkron' : 'MINE Pro & Cloud Sync'}
+              {isTr ? 'Bulut Senkron & Yedekleme' : 'Cloud Sync & Backup'}
             </h2>
           </div>
           <button
@@ -122,8 +122,8 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
             <ShieldCheck size={14} />
             <span>
               {isTr
-                ? 'Mevcut tüm Stüdyo, Pinterest, Aylık Plan, Astroloji ve Zaman Kapsülü özellikleri her zaman ücretsiz kalacak.'
-                : 'Every Studio, Pinterest, Monthly Plan, Astrology, and Time Capsule tool you use today stays free forever.'}
+                ? 'Stüdyo, çoklu pano, Pinterest, Aylık Plan, Astroloji, Zaman Kapsülü ve tüm yerel dışa aktarma özellikleri ücretsiz olarak kullanılmaya devam eder.'
+                : 'The core Studio, multi-board workspace, Pinterest import, Monthly Plan, Astrology, Time Capsule, and local exports remain free to use.'}
             </span>
           </p>
 
@@ -134,30 +134,30 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
                 <strong>{isTr ? 'PC ↔ Telefon Anlık Bulut Senkron' : 'Live Desktop ↔ Phone Cloud Sync'}</strong>
                 <span>
                   {isTr
-                    ? 'Bilgisayarda rahatça tasarla, telefonunda anında aç ve her gün yaşa.'
-                    : 'Compose on desktop, live with it daily on your phone seamlessly.'}
+                    ? 'Bilgisayarda tasarla, telefonunda anında aynı panodan devam et.'
+                    : 'Compose on desktop and pick up seamlessly from your phone.'}
                 </span>
               </div>
             </li>
             <li>
               <Smartphone size={15} />
               <div>
-                <strong>{isTr ? 'iPhone 7-Gün Silinme Koruması' : 'Permanent Encrypted Backup'}</strong>
+                <strong>{isTr ? 'Otomatik Şifreli Bulut Yedekleme' : 'Encrypted Cloud Sync & Multi-Device Backup'}</strong>
                 <span>
                   {isTr
-                    ? 'Tarayıcı önbelleği silinse bile panoların ve mühürlü kapsüllerin güvende kalır.'
-                    : 'Never lose boards or sealed time capsules to iOS Safari storage eviction.'}
+                    ? 'Tarayıcı önbelleği silinse veya cihaz değiştirsen bile panoların ve mühürlü kapsüllerin güvende kalsın.'
+                    : 'Keep your boards and sealed time capsules safely backed up across device changes or browser resets.'}
                 </span>
               </div>
             </li>
             <li>
               <Sparkles size={15} />
               <div>
-                <strong>{isTr ? 'Sınırsız Pano & Filigransız 4K / 60fps' : 'Unlimited Boards & Clean 4K / 60fps'}</strong>
+                <strong>{isTr ? 'Çoklu Cihaz Sürüm Geçmişi' : 'Cross-Device Version History'}</strong>
                 <span>
                   {isTr
-                    ? 'Sezonluk panolar, filigransız 4K PNG ve sinematik 60fps Reels dışa aktarımı.'
-                    : 'Seasonal boards, watermark-free 4K PNG posters, and 60fps Reels exports.'}
+                    ? 'Manuel .mine.json dosyası taşımadan önceki pano sürümlerine kolayca geri dön.'
+                    : 'Restore earlier board snapshots across devices without transferring .mine.json files manually.'}
                 </span>
               </div>
             </li>
@@ -170,8 +170,8 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
                 <strong>{isTr ? 'Erken erişim listesindesin!' : 'You’re on the early-access list!'}</strong>
                 <p>
                   {isTr
-                    ? 'Bulut Senkron açıldığında kurucu indirim davetinle birlikte yalnızca 1 kez haber vereceğiz. Spam yok.'
-                    : 'We’ll send a single founder invite email the day Cloud Sync launches. Zero spam.'}
+                    ? 'Bulut Senkron açıldığında yalnızca tek seferlik bilgilendirme e-postası göndereceğiz. Spam yok.'
+                    : 'We’ll send a single launch notice email the day Cloud Sync goes live. Zero spam.'}
                 </p>
               </div>
             </div>
@@ -219,7 +219,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
                     setEmail(e.target.value);
                     setError('');
                   }}
-                  placeholder={isTr ? 'E-posta adresin (yalnızca lansman bildirimi)' : 'Your email (launch invite only)'}
+                  placeholder={isTr ? 'E-posta adresin (yalnızca lansman bildirimi)' : 'Your email (launch notice only)'}
                   required
                 />
                 <button
@@ -235,9 +235,23 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
 
               {error && <p className="pro-waitlist-error">{error}</p>}
               <p className="pro-waitlist-note">
-                {isTr
-                  ? 'Şu an hiçbir ücret alınmaz · Kart bilgisi istenmez.'
-                  : 'No charge today · No card required.'}
+                {isTr ? (
+                  <>
+                    E-postanı paylaşarak yalnızca Bulut Senkron açıldığında tek seferlik bilgilendirme almak üzere{' '}
+                    <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer">
+                      Gizlilik Politikası
+                    </a>{' '}
+                    kapsamındaki işleme açık rıza vermiş olursun. Fiyatlar planlanan ön bilgilendirmedir; şu an satış veya ödeme alınmaz.
+                  </>
+                ) : (
+                  <>
+                    By submitting your email, you consent to receive a one-time launch notice under our{' '}
+                    <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
+                      Privacy Policy
+                    </a>
+                    . Listed prices are preliminary estimates only; no purchase or charge occurs today.
+                  </>
+                )}
               </p>
             </form>
           )}

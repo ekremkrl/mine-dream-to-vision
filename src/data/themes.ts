@@ -56,8 +56,8 @@ export const BOARD_THEMES: BoardTheme[] = [
   },
   {
     id: 'cream-grid',
-    nameTr: 'Planlayıcı Grid',
-    nameEn: 'Butter Grid',
+    nameTr: 'Noktalı Planlayıcı',
+    nameEn: 'Dot Grid',
     canvasBg: '#FBF7EA',
     canvasAccent: '#F3ECD8',
     texture: 'dotgrid',
@@ -90,7 +90,7 @@ export const BOARD_THEMES: BoardTheme[] = [
   {
     id: 'soft-linen',
     nameTr: 'Keten & Adaçayı',
-    nameEn: 'Soft Linen',
+    nameEn: 'Linen & Sage',
     canvasBg: '#E6EAE4',
     canvasAccent: '#D9DFD6',
     texture: 'linen',

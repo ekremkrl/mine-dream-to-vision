@@ -255,8 +255,8 @@ const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: str
     growth: { tr: 'Kasım: Yarım kalan 1 önemli hedefini sadeleştirip bitiş çizgisine taşı', en: 'November: Simplify and cross the finish line on 1 meaningful open goal' },
   },
   12: {
-    career: { tr: 'Aralık (Hasat): Yılın en gurur duyduğun üretimlerini kutla ve kapanışını yap', en: 'December (Harvest): Celebrate your proudest creative & career milestones' },
-    finance: { tr: 'Aralık (Hasat): Yıl sonu finans özetini çıkar, emeğinin karşılığını takdir et', en: 'December (Harvest): Close your annual financial review and appreciate your growth' },
+    career: { tr: 'Aralık (Yıl Sonu): Yılın en gurur duyduğun işlerini gözden geçir ve kapanışını yap', en: 'December (Year-End): Review your proudest work and close out the year cleanly' },
+    finance: { tr: 'Aralık (Yıl Sonu): Yıl sonu bütçe özetini çıkar, bir sonraki yılın planını netleştir', en: 'December (Year-End): Close your annual financial review and map next year’s budget' },
     wellness: { tr: 'Aralık: Yılı telaşsız, dinlenmiş ve şükran dolu bir zihinle kapat', en: 'December: Close the year unhurried, rested, and grounded in gratitude' },
     travel: { tr: 'Aralık: Yılbaşı dönemini kendine ve sevdiklerine özel bir atmosferle kutla', en: 'December: Celebrate the year-end season with a memorable atmosphere' },
     love: { tr: 'Aralık: Sevdiklerinle yılı kutla ve yeni yıl dileklerini paylaş', en: 'December: Gather with loved ones to toast the year and share hopes ahead' },

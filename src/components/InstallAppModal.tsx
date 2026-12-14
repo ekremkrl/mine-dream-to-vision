@@ -315,8 +315,8 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                       <strong>{isTr ? 'Sağ üstten “Ekle”ye dokun — bitti!' : 'Tap “Add” in the top-right corner — done!'}</strong>
                       <span>
                         {isTr
-                          ? 'MINE ana ekranına ikon olarak gelir ve iOS’un 7 gün veri temizleme kuralından etkilenmez.'
-                          : 'MINE appears on your Home Screen and stays protected from iOS Safari’s 7-day storage cleanup.'}
+                          ? 'Ana Ekrana eklenen uygulamalar Safari’nin 7 gün hareketsizlik silme kuralına takılmaz; yine de önemli panolar için düzenli .mine.json yedeği al.'
+                          : 'Home Screen web apps bypass Safari’s 7-day eviction rule; still keep periodic .mine.json backups.'}
                       </span>
                     </div>
                   </div>
@@ -350,7 +350,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                     <div className="install-step-icon"><Download size={15} /></div>
                     <div className="install-step-text">
                       <strong>{isTr ? '“Uygulamayı yükle” / “Ana ekrana ekle” seç' : 'Tap “Install app” or “Add to Home screen”'}</strong>
-                      <span>{isTr ? 'Play Store tarzı kurulum kartı açılır.' : 'A native install card with MINE previews opens.'}</span>
+                      <span>{isTr ? 'Yerel uygulama yükleme penceresi açılır.' : 'Opens your device’s native app-install prompt with MINE previews.'}</span>
                     </div>
                   </div>
                   <div className="install-step-row">
@@ -358,7 +358,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                     <div className="install-step-icon"><Check size={15} /></div>
                     <div className="install-step-text">
                       <strong>{isTr ? '“Yükle”ye dokun — uygulama menünde hazır!' : 'Tap “Install” — ready in your app drawer!'}</strong>
-                      <span>{isTr ? 'Tarayıcı çubuğu olmadan gerçek uygulama gibi açılır.' : 'Launches fullscreen just like a native Play Store app.'}</span>
+                      <span>{isTr ? 'Tarayıcı çubuğu olmadan tam ekran uygulama olarak açılır.' : 'Launches standalone and fullscreen without browser bars.'}</span>
                     </div>
                   </div>
                 </div>

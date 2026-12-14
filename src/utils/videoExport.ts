@@ -1217,8 +1217,8 @@ export async function renderWrappedStoryCard(
     const mantraText =
       state.personalMantra ||
       (lang === 'tr'
-        ? 'Hayallerimi kendi ellerimle gerçeğe dönüştürüyorum.'
-        : 'Shaping my 2027 vision with calm clarity.');
+        ? 'Hedeflerimi adım adım gerçeğe dönüştürüyorum.'
+        : 'Turning my board into steady real-world steps.');
     ctx.fillStyle = theme.inkColor;
     ctx.font = 'italic 42px "Instrument Serif", Georgia, serif';
     ctx.textAlign = 'center';
@@ -1425,7 +1425,7 @@ export async function renderBeforeAfterStoryCard(options: {
         angleDeg: -3.2,
         badgeText: lang === 'tr' ? 'PANOMA KOYDUĞUM' : 'ON MY BOARD',
         badgeDark: true,
-        caption: item.goalTitle || item.caption || (lang === 'tr' ? '2027 Hayalim' : 'My 2027 Dream'),
+        caption: item.goalTitle || item.caption || (lang === 'tr' ? 'Panodaki Hedefim' : 'My Vision Goal'),
         tapeColor: item.tapeColor || 'cream',
         cssFilter: boardFilterCss,
       });
@@ -1433,7 +1433,7 @@ export async function renderBeforeAfterStoryCard(options: {
 
     // Center editorial bridge badge between the two polaroids
     ctx.save();
-    const bridgeLabel = lang === 'tr' ? '✦  GERÇEK OLDU  ✦' : '✦  MANIFESTED  ✦';
+    const bridgeLabel = lang === 'tr' ? '✦  GERÇEK OLDU  ✦' : '✦  IT HAPPENED  ✦';
     ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
     const brW = ctx.measureText(bridgeLabel).width + 52;
     ctx.fillStyle = theme.isDark ? '#F3EEE3' : '#18181B';

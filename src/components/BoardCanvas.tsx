@@ -2233,6 +2233,26 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 <span>{t(lang, 'emptyGuideCta')}</span>
               </button>
             </div>
+
+            <div className="empty-legal-row" id="empty-legal-links">
+              <a
+                href={lang === 'tr' ? './privacy.html#tr' : './privacy.html'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="empty-legal-link"
+              >
+                {lang === 'tr' ? 'Gizlilik Politikası' : 'Privacy Policy'}
+              </a>
+              <span className="empty-quiet-dot" aria-hidden="true">·</span>
+              <a
+                href={lang === 'tr' ? './terms.html#tr' : './terms.html'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="empty-legal-link"
+              >
+                {lang === 'tr' ? 'Kullanım Koşulları' : 'Terms of Use'}
+              </a>
+            </div>
           </div>
         </div>
       )}

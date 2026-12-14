@@ -2191,6 +2191,70 @@ test('v3.11.0 60fps Resize Handle Tracking, Rotated Anchor Pinning & Zero-Depend
   assert.match(privacyHtml, /Web Push/i);
 });
 
+test('v3.12.0 Legal/KVKK Parity, Trademark Cleanup, Natural Copy & 1280px Layout Guards', () => {
+  const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
+  const termsHtml = fs.readFileSync(path.resolve('public/terms.html'), 'utf8');
+  const legalModal = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const proModal = fs.readFileSync(path.resolve('src/components/ProWaitlistModal.tsx'), 'utf8');
+  const pushPanel = fs.readFileSync(path.resolve('src/components/PushNotificationsPanel.tsx'), 'utf8');
+  const translationsSrc = fs.readFileSync(path.resolve('src/i18n/translations.ts'), 'utf8');
+  const videoSrc = fs.readFileSync(path.resolve('src/utils/videoExport.ts'), 'utf8');
+  const plannerSrc = fs.readFileSync(path.resolve('src/utils/planner.ts'), 'utf8');
+  const colorDnaSrc = fs.readFileSync(path.resolve('src/utils/colorDna.ts'), 'utf8');
+  const astronomySrc = fs.readFileSync(path.resolve('src/utils/astronomy.ts'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const cssSrc = fs.readFileSync(path.resolve('src/styles/guide-integrations.css'), 'utf8');
+  const boardCanvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+
+  // 1. Static legal pages have favicon, full Data Controller identity, and 1:1 EN/TR coverage
+  assert.match(privacyHtml, /rel="icon"/);
+  assert.match(termsHtml, /rel="icon"/);
+  assert.match(privacyHtml, /Ekrem Korlu — Individual Developer, Istanbul, Türkiye/);
+  assert.match(privacyHtml, /Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye/);
+  assert.match(privacyHtml, /up to 12 recent Pinterest thumbnail URLs/);
+  assert.match(privacyHtml, /son 12 pinin yalnızca küçük önizleme bağlantısı/);
+  assert.match(privacyHtml, /365/);
+  assert.match(privacyHtml, /404\/410/);
+
+  // 2. Terms cover all 7 third-party trademarks + psychological/investment disclaimer in both EN & TR
+  for (const brand of ['Pinterest', 'Pexels', 'Google', 'Apple', 'Meta', 'TikTok', 'Spotify']) {
+    assert.ok(termsHtml.includes(brand), `terms.html must disclaim ${brand}`);
+    assert.ok(legalModal.includes(brand), `LegalModal.tsx must disclaim ${brand}`);
+  }
+  assert.match(termsHtml, /psikolojik/i);
+  assert.match(termsHtml, /psychological/i);
+  assert.match(legalModal, /psikolojik/i);
+  assert.match(legalModal, /psychological/i);
+
+  // 3. Honest ProWaitlistModal & PushNotificationsPanel KVKK disclosures + links to privacy.html
+  assert.doesNotMatch(proModal, /Sınırsız Pano & Filigransız 4K/);
+  assert.doesNotMatch(proModal, /kurucu indirim davetinle/);
+  assert.match(proModal, /privacy\.html/);
+  assert.match(proModal, /vergiler hariç/);
+  assert.match(proModal, /excl\. taxes/);
+  assert.match(pushPanel, /privacy\.html/);
+  assert.match(boardCanvasSrc, /empty-legal-links/);
+
+  // 4. Third-party trademarks removed from UI labels + natural copy guards
+  assert.doesNotMatch(translationsSrc, /Reels \/ TikTok/);
+  assert.doesNotMatch(translationsSrc, /Wrapped Story Card/);
+  assert.doesNotMatch(videoSrc, /MANIFESTED/);
+  assert.doesNotMatch(plannerSrc, /Hasat|Harvest/);
+  assert.doesNotMatch(colorDnaSrc, /frekansı|yaşam enerjisi|Kalpten Zarafet|2027 aurası/);
+  assert.doesNotMatch(astronomySrc, /personal magnetism|altın düzen penceresi|birbirini çekiyor|auspicious day/);
+
+  // 5. Protected strong copy preserved intact
+  assert.match(translationsSrc, /Fotoğraflarını seç, gerisini bize bırak\./);
+  assert.match(translationsSrc, /Pick your photos, we’ll lay them out\./);
+  assert.match(translationsSrc, /Pano temizlendi\. Geri Al ile döndürebilirsin\./);
+  assert.match(boardCanvasSrc, /Birden fazla fotoğraf seç — otomatik kolaja dizelim/);
+
+  // 6. 1280x800 overlap & non-studio corner pill fixes + dynamic document.title
+  assert.match(appSrc, /activeTab === 'studio' && !focusMode && !anyModalOpen && !isCalmEmptyStudio/);
+  assert.match(appSrc, /document\.title =/);
+  assert.match(cssSrc, /@media \(max-width: 1380px\)\s*\{\s*\.studio-corner-pills/);
+});
+
 
 
 

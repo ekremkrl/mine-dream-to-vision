@@ -14,17 +14,23 @@
   const recentSection = document.getElementById('recent-section');
   const recentGrid = document.getElementById('recent-grid');
 
-  if (!IS_TR) {
-    document.getElementById('lbl-sub').textContent = 'Pinterest → Vision Board';
+  if (IS_TR) {
+    document.documentElement.lang = 'tr';
+    document.title = 'MINE — Pinterest’ten Vizyon Panosuna';
+    document.getElementById('lbl-sub').textContent = 'Pinterest → Vizyon Panosu';
+    statusText.textContent = 'Durum kontrol ediliyor…';
     statusHint.textContent =
-      'Hover over any photo on Pinterest and click “+ Add to MINE” to send it straight to your board.';
-    btnClearQueue.textContent = 'Clear';
-    document.getElementById('lbl-open-studio').textContent = 'Open MINE Studio ↗';
-    document.getElementById('lbl-open-pinterest').textContent = 'Browse Pinterest ↗';
-    document.getElementById('lbl-recent').textContent = 'Recently Added';
-    document.getElementById('lbl-privacy').textContent = 'On-device · Zero cookies · No login';
+      'Pinterest’te herhangi bir görselin üzerine gel ve “+ MINE’a Ekle” butonuna tıkla.';
+    btnClearQueue.textContent = 'Temizle';
+    document.getElementById('lbl-open-studio').textContent = 'MINE Stüdyo’yu Aç ↗';
+    document.getElementById('lbl-open-pinterest').textContent = 'Pinterest’te İlham Ara ↗';
+    document.getElementById('lbl-recent').textContent = 'Son Eklenenler';
+    document.getElementById('lbl-privacy').textContent = 'Cihaz içi · Çerezsiz · Üyeliksiz';
     const privLink = document.getElementById('lbl-privacy-link');
-    if (privLink) privLink.textContent = 'Privacy';
+    if (privLink) {
+      privLink.textContent = 'Gizlilik';
+      privLink.href = 'https://visionbymine.com/privacy.html#tr';
+    }
   }
 
   function renderStatus(res) {
