@@ -4,6 +4,7 @@ import type {
   Language,
   MonthlyActionStep,
 } from '../types/board';
+import { classifyGoalCategory, inferTargetMonth } from './goalClassifier.ts';
 
 interface CategoryStageCopy {
   prepTr: ((title: string) => string)[];
@@ -264,6 +265,71 @@ const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: str
   },
 };
 
+export interface ResolvedBoardItemGoal {
+  goalTitle: string;
+  goalCategory: GoalCategory;
+  targetMonth: number;
+}
+
+/**
+ * Single source of truth for turning any board item with a goalTitle into a complete
+ * (goalTitle, goalCategory, targetMonth) triple — guarantees double-clicked / card-back
+ * goals without manual category or month selection NEVER get dropped from Monthly Plan or Calendar.
+ */
+export function resolveBoardItemGoal(item: BoardItem): ResolvedBoardItemGoal | null {
+  const rawTitle = (item.goalTitle || '').trim();
+  if (!rawTitle) return null;
+  const goalCategory: GoalCategory =
+    item.goalCategory || classifyGoalCategory(rawTitle) || 'growth';
+  const targetMonth =
+    typeof item.targetMonth === 'number' && Number.isFinite(item.targetMonth)
+      ? Math.max(1, Math.min(12, Math.round(item.targetMonth)))
+      : inferTargetMonth(rawTitle, goalCategory);
+  return {
+    goalTitle: rawTitle,
+    goalCategory,
+    targetMonth,
+  };
+}
+
+/**
+ * Heals any board items that have a goalTitle but are missing goalCategory or targetMonth
+ * (e.g. goals written via card-back before v3.20.0) so Monthly Plan chips & .ics exports stay 100% synced.
+ */
+export function normalizeBoardGoalItems(items: BoardItem[]): {
+  items: BoardItem[];
+  healedCount: number;
+  goalCount: number;
+} {
+  let healedCount = 0;
+  let goalCount = 0;
+  const nextItems = items.map((item) => {
+    const resolved = resolveBoardItemGoal(item);
+    if (!resolved) {
+      if (typeof item.goalTitle === 'string' && !item.goalTitle.trim()) {
+        return { ...item, goalTitle: undefined };
+      }
+      return item;
+    }
+    goalCount += 1;
+    if (
+      item.goalTitle !== resolved.goalTitle ||
+      item.goalCategory !== resolved.goalCategory ||
+      item.targetMonth !== resolved.targetMonth
+    ) {
+      healedCount += 1;
+      return {
+        ...item,
+        goalTitle: resolved.goalTitle,
+        goalCategory: resolved.goalCategory,
+        targetMonth: resolved.targetMonth,
+      };
+    }
+    return item;
+  });
+  return { items: nextItems, healedCount, goalCount };
+}
+
 /**
  * Generates a genuinely logical, category-tailored 12-month Action Plan synced directly
  * to the user's Vision Board items — zero repetitive boilerplate and zero empty months.
@@ -280,24 +346,30 @@ export function generateMonthlyPlanFromBoard(
   const preservedCustomIds = new Set(customSteps.map((s) => s.id));
 
   const generated: MonthlyActionStep[] = [];
-  const taggedItems = items.filter((i) => i.goalTitle && i.goalCategory);
+  const taggedEntries: { item: BoardItem; resolved: ResolvedBoardItemGoal }[] = [];
+  for (const item of items) {
+    const resolved = resolveBoardItemGoal(item);
+    if (resolved) {
+      taggedEntries.push({ item, resolved });
+    }
+  }
 
   // Track count per category so multiple goals in the same category use varied phrasing
   const catCounters: Partial<Record<GoalCategory, number>> = {};
 
-  // 1. Direct, category-specific preparation & execution steps from every tagged Vision Board item
-  taggedItems.forEach((item) => {
-    const cat = item.goalCategory!;
+  // 1. Direct, category-specific preparation & execution steps from every goal-tagged Vision Board item
+  taggedEntries.forEach(({ item, resolved }) => {
+    const cat = resolved.goalCategory;
     const variantIdx = catCounters[cat] || 0;
     catCounters[cat] = variantIdx + 1;
 
-    const targetM = Math.max(1, Math.min(12, item.targetMonth || 3));
+    const targetM = resolved.targetMonth;
     const templates = CATEGORY_STAGE_COPY[cat];
     const prepList = lang === 'tr' ? templates.prepTr : templates.prepEn;
     const targetList = lang === 'tr' ? templates.targetTr : templates.targetEn;
     const reviewList = lang === 'tr' ? templates.reviewTr : templates.reviewEn;
 
-    const titleClean = (item.goalTitle || '').trim();
+    const titleClean = resolved.goalTitle;
 
     if (targetM > 1) {
       // Preparation step 1 month before target month
@@ -348,8 +420,8 @@ export function generateMonthlyPlanFromBoard(
 
   // 2. Ensure ALL 12 months have a meaningful, tailored seasonal rhythm step if empty
   const activeCategories: GoalCategory[] =
-    taggedItems.length > 0
-      ? Array.from(new Set(taggedItems.map((i) => i.goalCategory!)))
+    taggedEntries.length > 0
+      ? Array.from(new Set(taggedEntries.map((e) => e.resolved.goalCategory)))
       : ['career', 'wellness', 'travel', 'finance', 'love', 'growth'];
 
   for (let month = 1; month <= 12; month++) {

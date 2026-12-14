@@ -24,7 +24,11 @@ import {
   getCountryByCode,
   getZodiacFromBirthDate,
 } from '../utils/astronomy';
-import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import {
+  downloadMineCalendarIcs,
+  getCalendarExportSummary,
+  getUpcomingBoardCalendarEvent,
+} from '../utils/icsExport';
 import { savePushAstroSigns, syncPushSubscriptionIfActive } from '../utils/pushNotifications';
 import { trackFunnelEvent } from '../utils/telemetry';
 import { CalendarAddMenu } from './CalendarAddMenu';
@@ -98,10 +102,21 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
         boardTitle,
         year,
         items,
+        steps: monthlySteps,
         sky,
         preferSky: true,
       }),
-    [lang, boardTitle, year, items, sky]
+    [lang, boardTitle, year, items, monthlySteps, sky]
+  );
+  const skyCalendarSummary = useMemo(
+    () =>
+      getCalendarExportSummary({
+        lang,
+        items,
+        steps: monthlySteps,
+        sky,
+      }),
+    [lang, items, monthlySteps, sky]
   );
 
   const initialCityObj = getCityById(astro.birthCityId || detectDefaultCityId(lang));
@@ -246,7 +261,17 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 lang={lang}
                 mode="series"
                 singleEvent={upcomingSkyEvent}
-                onDownloadIcs={() => downloadMineCalendarIcs({ lang, boardTitle, year, items, sky })}
+                summary={skyCalendarSummary}
+                onDownloadIcs={() =>
+                  downloadMineCalendarIcs({
+                    lang,
+                    boardTitle,
+                    year,
+                    items,
+                    steps: monthlySteps,
+                    sky,
+                  })
+                }
                 onActionToast={onExportIcsToast}
               />
             )}

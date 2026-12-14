@@ -1,6 +1,9 @@
 import type { BoardItem, Language, MonthlyActionStep, TimeCapsuleLetter } from '../types/board';
+import { MONTHS_EN, MONTHS_TR } from '../i18n/translations.ts';
 import type { DailySkySnapshot } from './astronomy';
+import { resolveBoardItemGoal } from './planner.ts';
 
+const MINE_APP_URL = 'https://visionbymine.com/';
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function isRealIsoCalendarDate(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !ISO_DATE_RE.test(raw)) return false;
@@ -10,15 +13,29 @@ function isRealIsoCalendarDate(raw: unknown): raw is string {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === day;
 }
 
+function getSafeLocalTimeZone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(tz)) {
+      return tz;
+    }
+  } catch {
+    // Ignore restricted Intl environments
+  }
+  return '';
+}
+
 function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  // Keep Blob URL alive 30s so iOS Safari / Android native Calendar preview sheet never hits a revoked URL
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 // Account-neutral Google Calendar Import page (avoids forcing /u/0/ on multi-account users)
@@ -29,6 +46,15 @@ export interface CalendarEventPayload {
   title: string;
   dateIso: string; // YYYY-MM-DD
   description: string;
+}
+
+export interface CalendarExportSummary {
+  totalEvents: number;
+  goalCount: number;
+  stepCount: number;
+  moonCount: number;
+  hasCapsule: boolean;
+  breakdownLabel: string;
 }
 
 function toLocalIsoDate(d: Date): string {
@@ -105,6 +131,36 @@ function safeDateOrFallback(dateIso: string, fallback = '2027-01-01'): string {
   return isRealIsoCalendarDate(dateIso) ? dateIso : fallback;
 }
 
+/** Appends a standards-compliant all-day VEVENT with a morning 09:00 VALARM + MINE link */
+function appendAllDayVEvent(
+  lines: string[],
+  nowStamp: string,
+  uid: string,
+  dateIso: string,
+  summary: string,
+  description: string
+): boolean {
+  if (!isRealIsoCalendarDate(dateIso)) return false;
+  lines.push(
+    'BEGIN:VEVENT',
+    `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART;VALUE=DATE:${formatIcsDate(dateIso)}`,
+    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(dateIso))}`,
+    `SUMMARY:${escapeIcs(summary)}`,
+    `DESCRIPTION:${escapeIcs(description)}`,
+    `URL:${MINE_APP_URL}`,
+    'STATUS:CONFIRMED',
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${escapeIcs(summary)}`,
+    'TRIGGER:PT9H',
+    'END:VALARM',
+    'END:VEVENT'
+  );
+  return true;
+}
+
 /** Builds a direct 1-click Google Calendar all-day event link */
 export function buildGoogleCalendarUrl(event: CalendarEventPayload): string {
   const start = safeDateOrFallback(event.dateIso);
@@ -164,13 +220,13 @@ export function getTimeCapsuleCalendarEvent(
         : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
     description:
       lang === 'tr'
-        ? 'Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve şifresiz balmumu mührü kır.'
-        : 'Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal in one click.',
+        ? `Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve balmumu mührü kır.\n\n${MINE_APP_URL}`
+        : `Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal.\n\n${MINE_APP_URL}`,
   };
 }
 
 /**
- * Selects the nearest upcoming milestone (board goal checkpoint or New Moon ritual)
+ * Selects the nearest upcoming milestone (board goal checkpoint, open Monthly Plan step, or New Moon)
  * for direct 1-click Google / Outlook / Yahoo Calendar single-event links.
  */
 export function getUpcomingBoardCalendarEvent(options: {
@@ -178,10 +234,11 @@ export function getUpcomingBoardCalendarEvent(options: {
   boardTitle: string;
   year: number;
   items: BoardItem[];
+  steps?: MonthlyActionStep[];
   sky?: DailySkySnapshot;
   preferSky?: boolean;
 }): CalendarEventPayload {
-  const { lang, boardTitle, year, items, sky, preferSky } = options;
+  const { lang, boardTitle, year, items, steps = [], sky, preferSky } = options;
   const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
   const todayIso = toLocalIsoDate(new Date());
 
@@ -195,34 +252,58 @@ export function getUpcomingBoardCalendarEvent(options: {
               : `🌑 New Moon Intention Ritual — ${boardTitle}`,
           description:
             lang === 'tr'
-              ? 'MINE vizyon panona göz at, yeni ay niyetini belirle ve bu ayın ilk somut adımını netleştir.'
-              : 'Review your MINE vision board, set your New Moon intention, and pick this month’s first concrete move.',
+              ? `MINE vizyon panona göz at, yeni ay niyetini belirle ve bu ayın ilk somut adımını netleştir.\n\n${MINE_APP_URL}`
+              : `Review your MINE vision board, set your New Moon intention, and pick this month’s first concrete move.\n\n${MINE_APP_URL}`,
         }
       : null;
 
-  const goalEvents: CalendarEventPayload[] = items
-    .filter((i) => i.goalTitle && i.targetMonth)
-    .map((item) => {
-      const m = String(Math.max(1, Math.min(12, item.targetMonth || 1))).padStart(2, '0');
+  const goalEvents: CalendarEventPayload[] = [];
+  for (const item of items) {
+    const resolved = resolveBoardItemGoal(item);
+    if (!resolved) continue;
+    const m = String(resolved.targetMonth).padStart(2, '0');
+    goalEvents.push({
+      dateIso: `${safeYear}-${m}-01`,
+      title:
+        lang === 'tr'
+          ? `✦ MINE Hedef: ${resolved.goalTitle}`
+          : `✦ MINE Goal: ${resolved.goalTitle}`,
+      description:
+        (item.goalWhy?.trim()
+          ? `${item.goalWhy.trim()}\n\n`
+          : '') +
+        (lang === 'tr'
+          ? `${boardTitle} panondaki bu hedef için aylık adımlarını gözden geçir.\n\n${MINE_APP_URL}`
+          : `Review your monthly steps for this goal on your ${boardTitle} board.\n\n${MINE_APP_URL}`),
+    });
+  }
+  goalEvents.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+
+  const openSteps = steps.filter((s) => !s.completed && s.title.trim());
+  const prioritizedSteps = [
+    ...openSteps.filter((s) => s.source !== 'rhythm'),
+    ...openSteps.filter((s) => s.source === 'rhythm'),
+  ];
+  const stepEvents: CalendarEventPayload[] = prioritizedSteps
+    .map((step) => {
+      const m = String(Math.max(1, Math.min(12, Math.round(step.month || 1)))).padStart(2, '0');
       return {
-        dateIso: `${safeYear}-${m}-01`,
-        title:
-          lang === 'tr'
-            ? `✦ MINE Hedef Kontrolü: ${item.goalTitle}`
-            : `✦ MINE Goal Check-in: ${item.goalTitle}`,
+        dateIso: `${safeYear}-${m}-05`,
+        title: lang === 'tr' ? `✓ MINE Adım: ${step.title.trim()}` : `✓ MINE Step: ${step.title.trim()}`,
         description:
-          item.goalWhy ||
-          (lang === 'tr'
-            ? `${boardTitle} panondaki bu hedef için aylık adımlarını gözden geçir.`
-            : `Review your monthly steps for this goal on your ${boardTitle} board.`),
+          lang === 'tr'
+            ? `${boardTitle} · Aylık Eylem Planı adımı.\n\n${MINE_APP_URL}`
+            : `${boardTitle} · Monthly Action Plan step.\n\n${MINE_APP_URL}`,
       };
     })
     .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
 
   const nextGoal = goalEvents.find((ev) => ev.dateIso >= todayIso) || goalEvents[0] || null;
+  const nextStep = stepEvents.find((ev) => ev.dateIso >= todayIso) || stepEvents[0] || null;
 
   if (preferSky && skyEvent) return skyEvent;
   if (nextGoal) return nextGoal;
+  if (nextStep) return nextStep;
   if (skyEvent) return skyEvent;
 
   return {
@@ -230,16 +311,231 @@ export function getUpcomingBoardCalendarEvent(options: {
     title: lang === 'tr' ? `✦ ${boardTitle} Başlangıç Günü` : `✦ ${boardTitle} Kickoff Day`,
     description:
       lang === 'tr'
-        ? `${safeYear} vizyon panonu ve aylık adımlarını gözden geçir.`
-        : `Review your ${safeYear} vision board and monthly roadmap.`,
+        ? `${safeYear} vizyon panonu ve aylık adımlarını gözden geçir.\n\n${MINE_APP_URL}`
+        : `Review your ${safeYear} vision board and monthly roadmap.\n\n${MINE_APP_URL}`,
+  };
+}
+
+/**
+ * Builds a single-month 1-click Calendar event combining all linked goals and open steps for that month.
+ */
+export function buildMonthCalendarEvent(options: {
+  lang: Language;
+  boardTitle: string;
+  year: number;
+  month: number; // 1..12
+  items: BoardItem[];
+  steps: MonthlyActionStep[];
+}): CalendarEventPayload {
+  const { lang, boardTitle, year, month, items, steps } = options;
+  const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
+  const safeMonth = Math.max(1, Math.min(12, Math.round(month)));
+  const mm = String(safeMonth).padStart(2, '0');
+  const monthName = (lang === 'tr' ? MONTHS_TR : MONTHS_EN)[safeMonth - 1] || mm;
+
+  const monthGoals: { title: string; why?: string }[] = [];
+  for (const it of items) {
+    const res = resolveBoardItemGoal(it);
+    if (res && res.targetMonth === safeMonth) {
+      monthGoals.push({ title: res.goalTitle, why: it.goalWhy?.trim() });
+    }
+  }
+  const monthSteps = steps.filter((s) => s.month === safeMonth && !s.completed && s.title.trim());
+
+  const headline =
+    monthGoals.length === 1
+      ? `✦ MINE · ${monthName}: ${monthGoals[0].title}`
+      : monthGoals.length > 1
+      ? lang === 'tr'
+        ? `✦ MINE · ${monthName}: ${monthGoals[0].title} (+${monthGoals.length - 1} hedef)`
+        : `✦ MINE · ${monthName}: ${monthGoals[0].title} (+${monthGoals.length - 1} more)`
+      : lang === 'tr'
+      ? `✦ MINE · ${monthName} ${safeYear} Planı`
+      : `✦ MINE · ${monthName} ${safeYear} Plan`;
+
+  const descParts: string[] = [];
+  if (monthGoals.length > 0) {
+    descParts.push(lang === 'tr' ? 'Panodaki Hedeflerin:' : 'Board Goals:');
+    for (const g of monthGoals) {
+      descParts.push(g.why ? `• ${g.title} — ${g.why}` : `• ${g.title}`);
+    }
+  }
+  if (monthSteps.length > 0) {
+    if (descParts.length > 0) descParts.push('');
+    descParts.push(lang === 'tr' ? 'Aylık Eylem Adımları:' : 'Monthly Action Steps:');
+    for (const s of monthSteps) {
+      descParts.push(`☐ ${s.title.trim()}`);
+    }
+  }
+  if (descParts.length === 0) {
+    descParts.push(
+      lang === 'tr'
+        ? `${boardTitle} panona göz at ve ${monthName} ayının ana adımını seç.`
+        : `Review your ${boardTitle} board and choose your key move for ${monthName}.`
+    );
+  }
+  descParts.push('', MINE_APP_URL);
+
+  return {
+    dateIso: `${safeYear}-${mm}-01`,
+    title: headline,
+    description: descParts.join('\n'),
+  };
+}
+
+/** Builds an RFC 5545 .ics string for a single month's goals and open steps (with morning VALARM) */
+export function buildMonthCalendarIcsString(options: {
+  lang: Language;
+  boardTitle: string;
+  year: number;
+  month: number;
+  items: BoardItem[];
+  steps: MonthlyActionStep[];
+}): string {
+  const { lang, boardTitle, year, month, items, steps } = options;
+  const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
+  const safeMonth = Math.max(1, Math.min(12, Math.round(month)));
+  const mm = String(safeMonth).padStart(2, '0');
+  const monthName = (lang === 'tr' ? MONTHS_TR : MONTHS_EN)[safeMonth - 1] || mm;
+  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const tz = getSafeLocalTimeZone();
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MINE Dream to Vision//Monthly Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcs(`MINE · ${monthName} ${safeYear}`)}`,
+  ];
+  if (tz) lines.push(`X-WR-TIMEZONE:${escapeIcs(tz)}`);
+
+  let count = 0;
+  for (const item of items) {
+    const resolved = resolveBoardItemGoal(item);
+    if (!resolved || resolved.targetMonth !== safeMonth) continue;
+    if (
+      appendAllDayVEvent(
+        lines,
+        nowStamp,
+        `goal-${item.id}`,
+        `${safeYear}-${mm}-01`,
+        lang === 'tr' ? `✦ MINE Hedef: ${resolved.goalTitle}` : `✦ MINE Goal: ${resolved.goalTitle}`,
+        item.goalWhy?.trim()
+          ? `${item.goalWhy.trim()}\n\n${MINE_APP_URL}`
+          : lang === 'tr'
+          ? `${boardTitle} panondaki bu hedef için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
+          : `Review your monthly steps for this goal on your ${boardTitle} board.\n\n${MINE_APP_URL}`
+      )
+    ) {
+      count += 1;
+    }
+  }
+
+  for (const step of steps) {
+    if (step.month !== safeMonth || step.completed || !step.title.trim()) continue;
+    if (
+      appendAllDayVEvent(
+        lines,
+        nowStamp,
+        `step-${step.id}`,
+        `${safeYear}-${mm}-05`,
+        lang === 'tr' ? `✓ MINE Adım: ${step.title.trim()}` : `✓ MINE Step: ${step.title.trim()}`,
+        lang === 'tr'
+          ? `${boardTitle} · ${monthName} Eylem Planı adımı.\n\n${MINE_APP_URL}`
+          : `${boardTitle} · ${monthName} Action Plan step.\n\n${MINE_APP_URL}`
+      )
+    ) {
+      count += 1;
+    }
+  }
+
+  if (count === 0) {
+    const ev = buildMonthCalendarEvent(options);
+    appendAllDayVEvent(lines, nowStamp, `month-checkin-${safeYear}-${mm}`, ev.dateIso, ev.title, ev.description);
+  }
+
+  lines.push('END:VCALENDAR');
+  return serializeIcsLines(lines);
+}
+
+export function downloadMonthCalendarIcs(options: {
+  lang: Language;
+  boardTitle: string;
+  year: number;
+  month: number;
+  items: BoardItem[];
+  steps: MonthlyActionStep[];
+}): void {
+  const safeYear = Number.isFinite(options.year)
+    ? Math.max(2020, Math.min(2100, Math.round(options.year)))
+    : 2027;
+  const safeMonth = String(Math.max(1, Math.min(12, Math.round(options.month)))).padStart(2, '0');
+  const icsText = buildMonthCalendarIcsString(options);
+  const blob = new Blob([icsText], { type: 'text/calendar;charset=utf-8' });
+  triggerBlobDownload(blob, `MINE-${safeYear}-${safeMonth}-Plan.ics`);
+}
+
+/**
+ * Returns exact live counts matching buildMineCalendarIcsString so CalendarAddMenu shows
+ * the real number of synced goals, steps, and lunar events ready to export.
+ */
+export function getCalendarExportSummary(options: {
+  lang: Language;
+  items: BoardItem[];
+  steps?: MonthlyActionStep[];
+  sky?: DailySkySnapshot;
+  timeCapsule?: TimeCapsuleLetter;
+}): CalendarExportSummary {
+  const { lang, items, steps = [], sky, timeCapsule } = options;
+  const goalCount = items.reduce((acc, it) => acc + (resolveBoardItemGoal(it) ? 1 : 0), 0);
+  const stepCount = steps.filter((s) => !s.completed && s.title.trim()).length;
+  const moonCount =
+    (sky?.nextNewMoonDate && isRealIsoCalendarDate(sky.nextNewMoonDate) ? 1 : 0) +
+    (sky?.nextFullMoonDate && isRealIsoCalendarDate(sky.nextFullMoonDate) ? 1 : 0);
+  const hasCapsule = Boolean(
+    timeCapsule?.unlockDate && isRealIsoCalendarDate(timeCapsule.unlockDate)
+  );
+  const rawTotal = goalCount + stepCount + moonCount + (hasCapsule ? 1 : 0);
+  const totalEvents = rawTotal > 0 ? rawTotal : 1;
+
+  const parts: string[] = [];
+  if (goalCount > 0) {
+    parts.push(lang === 'tr' ? `${goalCount} hedef` : `${goalCount} ${goalCount === 1 ? 'goal' : 'goals'}`);
+  }
+  if (stepCount > 0) {
+    parts.push(lang === 'tr' ? `${stepCount} adım` : `${stepCount} ${stepCount === 1 ? 'step' : 'steps'}`);
+  }
+  if (moonCount > 0) {
+    parts.push(lang === 'tr' ? `${moonCount} ay döngüsü` : `${moonCount} lunar`);
+  }
+  if (hasCapsule) {
+    parts.push(lang === 'tr' ? '1 zaman kapsülü' : '1 capsule');
+  }
+
+  return {
+    totalEvents,
+    goalCount,
+    stepCount,
+    moonCount,
+    hasCapsule,
+    breakdownLabel:
+      parts.length > 0
+        ? parts.join(' · ')
+        : lang === 'tr'
+        ? '1 başlangıç etkinliği'
+        : '1 kickoff event',
   };
 }
 
 /**
  * Generates an RFC 5545 compliant (75-octet folded) .ics calendar file containing:
+ * - X-WR-CALNAME + X-WR-TIMEZONE headers
  * - Next New Moon (Intention Ritual) & Next Full Moon (Reflection Ritual)
- * - Monthly Vision Board Goal Checkpoints
+ * - Monthly Vision Board Goal Checkpoints (including double-clicked card-back goals!)
+ * - Open Monthly Action Plan Steps
  * - Optional Time Capsule Unlock Day
+ * - Morning 09:00 VALARM reminder on every VEVENT
  */
 export function buildMineCalendarIcsString(options: {
   lang: Language;
@@ -253,26 +549,22 @@ export function buildMineCalendarIcsString(options: {
   const { lang, boardTitle, year, items, steps = [], sky, timeCapsule } = options;
   const safeYear = Number.isFinite(year) ? Math.max(2020, Math.min(2100, Math.round(year))) : 2027;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const tz = getSafeLocalTimeZone();
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//MINE Dream to Vision//Vision Calendar//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcs(`MINE · ${boardTitle} (${safeYear})`)}`,
   ];
+  if (tz) lines.push(`X-WR-TIMEZONE:${escapeIcs(tz)}`);
 
+  let eventCount = 0;
   const pushAllDayEvent = (uid: string, dateIso: string, summary: string, description: string) => {
-    if (!isRealIsoCalendarDate(dateIso)) return;
-    lines.push(
-      'BEGIN:VEVENT',
-      `UID:${sanitizeUid(uid)}@mine-dream-to-vision`,
-      `DTSTAMP:${nowStamp}`,
-      `DTSTART;VALUE=DATE:${formatIcsDate(dateIso)}`,
-      `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(dateIso))}`,
-      `SUMMARY:${escapeIcs(summary)}`,
-      `DESCRIPTION:${escapeIcs(description)}`,
-      'END:VEVENT'
-    );
+    if (appendAllDayVEvent(lines, nowStamp, uid, dateIso, summary, description)) {
+      eventCount += 1;
+    }
   };
 
   if (sky?.nextNewMoonDate && isRealIsoCalendarDate(sky.nextNewMoonDate)) {
@@ -281,8 +573,8 @@ export function buildMineCalendarIcsString(options: {
       sky.nextNewMoonDate,
       lang === 'tr' ? `🌑 Yeni Ay Niyet Ritüeli — ${boardTitle}` : `🌑 New Moon Intention Ritual — ${boardTitle}`,
       lang === 'tr'
-        ? 'MINE panona göz at, yeni ay niyetini belirle ve bu ayın ilk küçük adımını seç.'
-        : 'Spend 3 calm minutes reviewing your MINE vision board and set your New Moon intention.'
+        ? `MINE panona göz at, yeni ay niyetini belirle ve bu ayın ilk küçük adımını seç.\n\n${MINE_APP_URL}`
+        : `Spend 3 calm minutes reviewing your MINE vision board and set your New Moon intention.\n\n${MINE_APP_URL}`
     );
   }
 
@@ -292,8 +584,8 @@ export function buildMineCalendarIcsString(options: {
       sky.nextFullMoonDate,
       lang === 'tr' ? `🌕 Dolunay Değerlendirme — ${boardTitle}` : `🌕 Full Moon Reflection — ${boardTitle}`,
       lang === 'tr'
-        ? 'Gerçekleşen hedeflerine MINE üzerinde GERÇEKLEŞTİ mührü bas ve ilerlemeni kutla.'
-        : 'Celebrate your progress and stamp ACHIEVED on completed goals inside MINE.'
+        ? `Gerçekleşen hedeflerine MINE üzerinde GERÇEKLEŞTİ mührü bas ve ilerlemeni kutla.\n\n${MINE_APP_URL}`
+        : `Celebrate your progress and stamp ACHIEVED on completed goals inside MINE.\n\n${MINE_APP_URL}`
     );
   }
 
@@ -302,45 +594,46 @@ export function buildMineCalendarIcsString(options: {
     pushAllDayEvent(`capsule-${ev.dateIso}`, ev.dateIso, ev.title, ev.description);
   }
 
-  const goalItems = items.filter((i) => i.goalTitle && i.targetMonth);
-  for (const item of goalItems) {
-    const m = String(Math.max(1, Math.min(12, item.targetMonth || 1))).padStart(2, '0');
+  for (const item of items) {
+    const resolved = resolveBoardItemGoal(item);
+    if (!resolved) continue;
+    const m = String(resolved.targetMonth).padStart(2, '0');
     const dateIso = `${safeYear}-${m}-01`;
     pushAllDayEvent(
       `goal-${item.id}`,
       dateIso,
-      lang === 'tr' ? `✦ MINE Hedef Kontrolü: ${item.goalTitle}` : `✦ MINE Goal Check-in: ${item.goalTitle}`,
-      item.goalWhy
-        ? item.goalWhy
+      lang === 'tr' ? `✦ MINE Hedef Kontrolü: ${resolved.goalTitle}` : `✦ MINE Goal Check-in: ${resolved.goalTitle}`,
+      item.goalWhy?.trim()
+        ? `${item.goalWhy.trim()}\n\n${MINE_APP_URL}`
         : lang === 'tr'
-        ? `${boardTitle} panondaki bu hedef için bu ayki adımlarını kontrol et.`
-        : `Review your monthly steps for this goal on your ${boardTitle} vision board.`
+        ? `${boardTitle} panondaki bu hedef için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
+        : `Review your monthly steps for this goal on your ${boardTitle} vision board.\n\n${MINE_APP_URL}`
     );
   }
 
   // Export open Monthly Action Plan steps grouped cleanly on the 5th of each month (never skipped!)
   const openSteps = steps.filter((s) => !s.completed && s.title.trim());
   for (const step of openSteps) {
-    const m = String(Math.max(1, Math.min(12, step.month || 1))).padStart(2, '0');
+    const m = String(Math.max(1, Math.min(12, Math.round(step.month || 1)))).padStart(2, '0');
     const dateIso = `${safeYear}-${m}-05`;
     pushAllDayEvent(
       `step-${step.id}`,
       dateIso,
-      lang === 'tr' ? `✓ MINE Adım: ${step.title}` : `✓ MINE Step: ${step.title}`,
+      lang === 'tr' ? `✓ MINE Adım: ${step.title.trim()}` : `✓ MINE Step: ${step.title.trim()}`,
       lang === 'tr'
-        ? `${boardTitle} · Aylık Eylem Planı adımı.`
-        : `${boardTitle} · Monthly Action Plan step.`
+        ? `${boardTitle} · Aylık Eylem Planı adımı.\n\n${MINE_APP_URL}`
+        : `${boardTitle} · Monthly Action Plan step.\n\n${MINE_APP_URL}`
     );
   }
 
-  if (lines.length <= 5) {
+  if (eventCount === 0) {
     pushAllDayEvent(
       `kickoff-${safeYear}`,
       `${safeYear}-01-01`,
       lang === 'tr' ? `✦ ${boardTitle} Başlangıç Günü` : `✦ ${boardTitle} Kickoff Day`,
       lang === 'tr'
-        ? `${safeYear} Vision Board hedeflerini gözden geçir.`
-        : `Review your ${safeYear} Vision Board goals.`
+        ? `${safeYear} Vision Board hedeflerini gözden geçir.\n\n${MINE_APP_URL}`
+        : `Review your ${safeYear} Vision Board goals.\n\n${MINE_APP_URL}`
     );
   }
 
@@ -366,7 +659,8 @@ export function downloadMineCalendarIcs(options: {
 }
 
 /**
- * Downloads a dedicated single-event .ics reminder for opening the user's sealed Time Capsule.
+ * Downloads a dedicated single-event .ics reminder for opening the user's sealed Time Capsule
+ * (with morning 09:00 VALARM + MINE link).
  */
 export function downloadTimeCapsuleIcs(
   capsule: TimeCapsuleLetter,
@@ -375,6 +669,7 @@ export function downloadTimeCapsuleIcs(
 ): void {
   const ev = getTimeCapsuleCalendarEvent(capsule, boardTitle, lang);
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const tz = getSafeLocalTimeZone();
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -382,16 +677,11 @@ export function downloadTimeCapsuleIcs(
     'PRODID:-//MINE Dream to Vision//Time Capsule//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:mine-capsule-${sanitizeUid(ev.dateIso)}@mine-dream-to-vision`,
-    `DTSTAMP:${nowStamp}`,
-    `DTSTART;VALUE=DATE:${formatIcsDate(ev.dateIso)}`,
-    `DTEND;VALUE=DATE:${formatIcsDate(nextDayIso(ev.dateIso))}`,
-    `SUMMARY:${escapeIcs(ev.title)}`,
-    `DESCRIPTION:${escapeIcs(ev.description)}`,
-    'END:VEVENT',
-    'END:VCALENDAR',
+    `X-WR-CALNAME:${escapeIcs(`MINE · ${boardTitle}`)}`,
   ];
+  if (tz) lines.push(`X-WR-TIMEZONE:${escapeIcs(tz)}`);
+  appendAllDayVEvent(lines, nowStamp, `mine-capsule-${ev.dateIso}`, ev.dateIso, ev.title, ev.description);
+  lines.push('END:VCALENDAR');
 
   const blob = new Blob([serializeIcsLines(lines)], { type: 'text/calendar;charset=utf-8' });
   triggerBlobDownload(blob, `MINE-TimeCapsule-${ev.dateIso}.ics`);
@@ -496,12 +786,17 @@ export function generateRitualRecurringIcs(options: RitualCalendarOptions): stri
     appUrl && /^https:\/\/[^\s]+$/i.test(appUrl.trim()) ? appUrl.trim().slice(0, 300) : '';
   const fullDesc = safeUrl ? `${description}\n\n${safeUrl}` : description;
 
+  const tz = getSafeLocalTimeZone();
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//MINE Dream to Vision//Vision Ritual Alarm//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcs(`MINE · ${boardTitle}`)}`,
+  ];
+  if (tz) lines.push(`X-WR-TIMEZONE:${escapeIcs(tz)}`);
+  lines.push(
     'BEGIN:VEVENT',
     `UID:mine-ritual-${frequency}-${sanitizeUid(boardTitle)}-${hhStr}${mmStr}@mine-dream-to-vision`,
     `DTSTAMP:${nowStamp}`,
@@ -510,7 +805,8 @@ export function generateRitualRecurringIcs(options: RitualCalendarOptions): stri
     `RRULE:${rrule}`,
     `SUMMARY:${escapeIcs(summary)}`,
     `DESCRIPTION:${escapeIcs(fullDesc)}`,
-  ];
+    'STATUS:CONFIRMED'
+  );
   if (safeUrl) {
     lines.push(`URL:${safeUrl}`);
   }
@@ -536,6 +832,7 @@ export function generateRitualRecurringIcs(options: RitualCalendarOptions): stri
         `DTEND:${formatIcsDate(lunarEndIso)}T${endT.hhStr}${endT.mmStr}00`,
         `SUMMARY:${escapeIcs(title)}`,
         `DESCRIPTION:${escapeIcs(desc)}`,
+        'STATUS:CONFIRMED',
         'BEGIN:VALARM',
         'ACTION:DISPLAY',
         `DESCRIPTION:${escapeIcs(title)}`,
@@ -570,7 +867,7 @@ export function downloadRitualRecurringIcs(options: RitualCalendarOptions): void
   triggerBlobDownload(blob, `MINE-Vision-Ritual-${options.frequency}.ics`);
 }
 
-/** Builds a 1-click Google Calendar recurring reminder template URL with aligned DTSTART & RRULE */
+/** Builds a 1-click Google Calendar recurring reminder template URL with aligned DTSTART, RRULE & local timezone */
 export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): string {
   const rawStartIso =
     options.startDateIso && isRealIsoCalendarDate(options.startDateIso)
@@ -584,6 +881,7 @@ export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): st
   const safeUrl =
     options.appUrl && /^https:\/\/[^\s]+$/i.test(options.appUrl.trim()) ? options.appUrl.trim() : '';
   const details = safeUrl ? `${options.description}\n\n${safeUrl}` : options.description;
+  const tz = getSafeLocalTimeZone();
 
   const params = new URLSearchParams({
     action: 'TEMPLATE',
@@ -591,6 +889,7 @@ export function buildGoogleCalendarRitualUrl(options: RitualCalendarOptions): st
     dates: `${formatIcsDate(startIso)}T${hhStr}${mmStr}00/${formatIcsDate(endIso)}T${endT.hhStr}${endT.mmStr}00`,
     recur: `RRULE:${rrule}`,
     details,
+    ...(tz ? { ctz: tz } : {}),
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }

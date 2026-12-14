@@ -5,11 +5,19 @@ import type {
   GoalCategory,
   Language,
   MonthlyActionStep,
+  TimeCapsuleLetter,
 } from '../types/board';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { computeDailySky } from '../utils/astronomy';
 import { classifyGoalCategory, inferTargetMonth } from '../utils/goalClassifier';
-import { downloadMineCalendarIcs, getUpcomingBoardCalendarEvent } from '../utils/icsExport';
+import {
+  buildMonthCalendarEvent,
+  downloadMineCalendarIcs,
+  downloadMonthCalendarIcs,
+  getCalendarExportSummary,
+  getUpcomingBoardCalendarEvent,
+} from '../utils/icsExport';
+import { resolveBoardItemGoal } from '../utils/planner';
 import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface MonthlyPlanViewProps {
@@ -18,6 +26,7 @@ interface MonthlyPlanViewProps {
   year: number;
   items: BoardItem[];
   steps: MonthlyActionStep[];
+  timeCapsule?: TimeCapsuleLetter;
   onToggleStep: (stepId: string) => void;
   onUpdateStep: (
     stepId: string,
@@ -48,6 +57,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   year,
   items,
   steps,
+  timeCapsule,
   onToggleStep,
   onUpdateStep,
   onDeleteStep,
@@ -68,9 +78,21 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
         boardTitle,
         year,
         items,
+        steps,
         sky,
       }),
-    [lang, boardTitle, year, items, sky]
+    [lang, boardTitle, year, items, steps, sky]
+  );
+  const calendarSummary = useMemo(
+    () =>
+      getCalendarExportSummary({
+        lang,
+        items,
+        steps,
+        sky,
+        timeCapsule,
+      }),
+    [lang, items, steps, sky, timeCapsule]
   );
 
   const [drafts, setDrafts] = useState<Record<number, string>>({});
@@ -108,7 +130,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           !i.isSticker &&
           !i.isSelfPortrait &&
           !i.locked &&
-          (!i.goalTitle?.trim() || !i.goalCategory) &&
+          !i.goalTitle?.trim() &&
           !quickTagSkippedIds[i.id]
       ),
     [items, quickTagSkippedIds]
@@ -266,6 +288,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
               lang={lang}
               mode="series"
               singleEvent={upcomingCalendarEvent}
+              summary={calendarSummary}
               onDownloadIcs={() =>
                 downloadMineCalendarIcs({
                   lang,
@@ -274,6 +297,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   items,
                   steps,
                   sky,
+                  timeCapsule,
                 })
               }
               onActionToast={onExportIcsToast}
@@ -474,7 +498,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </span>
         </p>
 
-        {items.filter((i) => i.goalTitle).length === 0 && !activeUntagged && (
+        {items.filter((i) => Boolean(resolveBoardItemGoal(i))).length === 0 && !activeUntagged && (
           <p className="control-hint" style={{ marginBottom: 16 }}>
             {t(lang, 'planEmptyBoardTip')}
           </p>
@@ -484,8 +508,19 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           {months.map((monthName, idx) => {
             const monthNum = idx + 1;
             const monthSteps = steps.filter((s) => s.month === monthNum);
-            const linkedItems = items.filter((i) => i.goalTitle && i.targetMonth === monthNum);
+            const linkedItems = items.filter((i) => {
+              const resolved = resolveBoardItemGoal(i);
+              return Boolean(resolved && resolved.targetMonth === monthNum);
+            });
             const isDropTarget = dropMonth === monthNum;
+            const monthCalEvent = buildMonthCalendarEvent({
+              lang,
+              boardTitle,
+              year,
+              month: monthNum,
+              items,
+              steps,
+            });
 
             return (
               <section
@@ -506,7 +541,33 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   {isDropTarget ? (
                     <span className="month-drop-pill">{t(lang, 'planDropHere')}</span>
                   ) : (
-                    <span className="month-year">{year}</span>
+                    <div className="month-card-head-right">
+                      <span className="month-year">{year}</span>
+                      <CalendarAddMenu
+                        id={`btn-month-cal-${monthNum}`}
+                        lang={lang}
+                        mode="single"
+                        triggerVariant="icon"
+                        align="right"
+                        triggerTitle={
+                          lang === 'tr'
+                            ? `${monthName} planını takvime ekle`
+                            : `Add ${monthName} plan to calendar`
+                        }
+                        singleEvent={monthCalEvent}
+                        onDownloadIcs={() =>
+                          downloadMonthCalendarIcs({
+                            lang,
+                            boardTitle,
+                            year,
+                            month: monthNum,
+                            items,
+                            steps,
+                          })
+                        }
+                        onActionToast={onExportIcsToast}
+                      />
+                    </div>
                   )}
                 </div>
 

@@ -4,6 +4,7 @@ import type { BoardItem, GoalCategory, Language, TextFontFamily } from '../types
 import type { BoardTheme } from '../data/themes';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
 import { getTextFontSpec } from '../utils/geometry';
+import { classifyGoalCategory, inferTargetMonth } from '../utils/goalClassifier';
 import { fileToOptimizedDataUrl } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -36,8 +37,19 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 }) => {
   const [goalTitle, setGoalTitle] = useState(item.goalTitle || '');
   const [goalWhy, setGoalWhy] = useState(item.goalWhy || '');
-  const [goalCategory, setGoalCategory] = useState<GoalCategory>(item.goalCategory || 'career');
-  const [targetMonth, setTargetMonth] = useState<number>(item.targetMonth || 3);
+  const [goalCategory, setGoalCategory] = useState<GoalCategory>(
+    () => item.goalCategory || classifyGoalCategory(item.goalTitle || '') || 'career'
+  );
+  const [targetMonth, setTargetMonth] = useState<number>(
+    () =>
+      item.targetMonth ||
+      inferTargetMonth(
+        item.goalTitle || '',
+        item.goalCategory || classifyGoalCategory(item.goalTitle || '') || 'career'
+      )
+  );
+  const [manualCategory, setManualCategory] = useState<boolean>(Boolean(item.goalCategory));
+  const [manualMonth, setManualMonth] = useState<boolean>(Boolean(item.targetMonth));
   const [achieved, setAchieved] = useState<boolean>(!!item.achieved);
   const [achievedPhotoSrc, setAchievedPhotoSrc] = useState<string>(item.achievedPhotoSrc || '');
   const [achievedDate, setAchievedDate] = useState<string>(
@@ -286,7 +298,18 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                   className="text-input"
                   placeholder={t(lang, 'goalTitlePlaceholder')}
                   value={goalTitle}
-                  onChange={(e) => setGoalTitle(e.target.value)}
+                  onChange={(e) => {
+                    const nextTitle = e.target.value;
+                    setGoalTitle(nextTitle);
+                    const detectedCat = classifyGoalCategory(nextTitle);
+                    const nextCat = !manualCategory && detectedCat ? detectedCat : goalCategory;
+                    if (!manualCategory && detectedCat) {
+                      setGoalCategory(detectedCat);
+                    }
+                    if (!manualMonth) {
+                      setTargetMonth(inferTargetMonth(nextTitle, nextCat));
+                    }
+                  }}
                 />
               </div>
 
@@ -331,7 +354,10 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                 id="goal-category-select"
                 className="text-input"
                 value={goalCategory}
-                onChange={(e) => setGoalCategory(e.target.value as GoalCategory)}
+                onChange={(e) => {
+                  setGoalCategory(e.target.value as GoalCategory);
+                  setManualCategory(true);
+                }}
               >
                 {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
                   <option key={cat} value={cat}>
@@ -349,7 +375,10 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                 id="goal-month-select"
                 className="text-input"
                 value={targetMonth}
-                onChange={(e) => setTargetMonth(parseInt(e.target.value, 10))}
+                onChange={(e) => {
+                  setTargetMonth(parseInt(e.target.value, 10));
+                  setManualMonth(true);
+                }}
               >
                 {months.map((m, idx) => (
                   <option key={m} value={idx + 1}>

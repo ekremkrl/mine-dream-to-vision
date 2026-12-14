@@ -25,12 +25,14 @@ import {
   getBoardPeriodLabel,
   type BoardItem,
   type BoardState,
+  type GoalCategory,
   type Language,
   type QuadCorners,
 } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
-import { MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { classifyGoalCategory, inferTargetMonth } from '../utils/goalClassifier';
 import {
   BOARD_EDGE_PADDING,
   buildStyledImageSurface,
@@ -319,7 +321,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   // Local draft states so warp dragging & text editing NEVER trigger App re-renders or corrupt Undo!
   const [warpDraft, setWarpDraft] = useState<{ id: string; corners: QuadCorners } | null>(null);
   const [captionDraft, setCaptionDraft] = useState<{ id: string; value: string } | null>(null);
-  const [backDraft, setBackDraft] = useState<{ id: string; title: string; why: string } | null>(null);
+  const [backDraft, setBackDraft] = useState<{
+    id: string;
+    title: string;
+    why: string;
+    month?: number;
+    category?: GoalCategory;
+    manualMonth?: boolean;
+    manualCategory?: boolean;
+  } | null>(null);
 
   // Magnetic Snap Alignment Guides & Physical Board Edge Contact Feedback
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
@@ -430,6 +440,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         target &&
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.tagName === 'OPTION' ||
           target.closest('.mobile-flip-sheet') ||
           target.closest('.flip-card-back') ||
           target.closest('.empty-board-card') ||
@@ -616,17 +628,148 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return release;
   };
 
+  const buildBackDraftPatch = (
+    draft: NonNullable<typeof backDraft>,
+    target: BoardItem
+  ): Partial<BoardItem> | null => {
+    const cleanTitle = draft.title.trim();
+    const cleanWhy = draft.why.trim();
+    const prevTitle = (target.goalTitle || '').trim();
+    const prevWhy = (target.goalWhy || '').trim();
+
+    if (cleanTitle) {
+      const nextCat: GoalCategory =
+        draft.category || target.goalCategory || classifyGoalCategory(cleanTitle) || 'growth';
+      const nextMonth =
+        draft.month || target.targetMonth || inferTargetMonth(cleanTitle, nextCat);
+      const changed =
+        cleanTitle !== prevTitle ||
+        cleanWhy !== prevWhy ||
+        nextCat !== target.goalCategory ||
+        nextMonth !== target.targetMonth;
+      if (!changed) return null;
+      return {
+        goalTitle: cleanTitle,
+        goalWhy: cleanWhy || undefined,
+        goalCategory: nextCat,
+        targetMonth: nextMonth,
+      };
+    }
+
+    const patch: Partial<BoardItem> = {};
+    let changed = false;
+    if (prevTitle) {
+      patch.goalTitle = undefined;
+      changed = true;
+    }
+    if (cleanWhy !== prevWhy) {
+      patch.goalWhy = cleanWhy || undefined;
+      changed = true;
+    }
+    if (draft.category && draft.category !== target.goalCategory) {
+      patch.goalCategory = draft.category;
+      changed = true;
+    }
+    if (draft.month && draft.month !== target.targetMonth) {
+      patch.targetMonth = draft.month;
+      changed = true;
+    }
+    return changed ? patch : null;
+  };
+
   const commitBackDraft = (item: BoardItem) => {
     if (!backDraft || backDraft.id !== item.id) return;
-    const titleChanged = backDraft.title !== (item.goalTitle || '');
-    const whyChanged = backDraft.why !== (item.goalWhy || '');
-    if (titleChanged || whyChanged) {
-      onUpdateItem(item.id, { goalTitle: backDraft.title, goalWhy: backDraft.why }, true);
+    const patch = buildBackDraftPatch(backDraft, item);
+    if (patch) {
+      onUpdateItem(item.id, patch, true);
     }
     setBackDraft(null);
   };
 
-  // Auto-flush unsaved backside draft if flipped card is closed externally (e.g. Escape key or canvas click)
+  const getActiveBackValues = (item: BoardItem) => {
+    const draft = backDraft?.id === item.id ? backDraft : null;
+    const title = draft ? draft.title : item.goalTitle || '';
+    const why = draft ? draft.why : item.goalWhy || '';
+    const category: GoalCategory =
+      draft?.category ||
+      item.goalCategory ||
+      (title.trim() ? classifyGoalCategory(title) || 'growth' : 'growth');
+    const month: number =
+      draft?.month ||
+      item.targetMonth ||
+      (title.trim() ? inferTargetMonth(title, category) : 3);
+    return { title, why, category, month, draft };
+  };
+
+  const handleBackTitleChange = (item: BoardItem, nextTitle: string) => {
+    const { why, category, month, draft } = getActiveBackValues(item);
+    const manualCat = draft?.manualCategory ?? Boolean(item.goalCategory);
+    const manualMonth = draft?.manualMonth ?? Boolean(item.targetMonth);
+    const detectedCat = classifyGoalCategory(nextTitle);
+    const nextCat: GoalCategory = !manualCat && detectedCat ? detectedCat : category;
+    const nextMonth = manualMonth ? month : inferTargetMonth(nextTitle, nextCat);
+    setBackDraft({
+      id: item.id,
+      title: nextTitle,
+      why,
+      category: nextCat,
+      month: nextMonth,
+      manualCategory: manualCat,
+      manualMonth,
+    });
+  };
+
+  const handleBackWhyChange = (item: BoardItem, nextWhy: string) => {
+    const { title, category, month, draft } = getActiveBackValues(item);
+    setBackDraft({
+      id: item.id,
+      title,
+      why: nextWhy,
+      category,
+      month,
+      manualCategory: draft?.manualCategory ?? Boolean(item.goalCategory),
+      manualMonth: draft?.manualMonth ?? Boolean(item.targetMonth),
+    });
+  };
+
+  const handleBackMonthChange = (item: BoardItem, nextMonth: number) => {
+    const { title, why, category, draft } = getActiveBackValues(item);
+    const safeMonth = Math.max(1, Math.min(12, Math.round(nextMonth)));
+    const nextDraft = {
+      id: item.id,
+      title,
+      why,
+      category,
+      month: safeMonth,
+      manualCategory: draft?.manualCategory ?? Boolean(item.goalCategory),
+      manualMonth: true,
+    };
+    setBackDraft(nextDraft);
+    const patch = buildBackDraftPatch(nextDraft, item);
+    if (patch) {
+      onUpdateItem(item.id, patch, true);
+    }
+  };
+
+  const handleBackCategoryChange = (item: BoardItem, nextCategory: GoalCategory) => {
+    const { title, why, month, draft } = getActiveBackValues(item);
+    const nextDraft = {
+      id: item.id,
+      title,
+      why,
+      category: nextCategory,
+      month,
+      manualCategory: true,
+      manualMonth: draft?.manualMonth ?? Boolean(item.targetMonth),
+    };
+    setBackDraft(nextDraft);
+    const patch = buildBackDraftPatch(nextDraft, item);
+    if (patch) {
+      onUpdateItem(item.id, patch, true);
+    }
+  };
+
+  // Auto-flush unsaved backside draft if flipped card is closed externally (Escape, canvas click, OR tab switch unmount!)
   const latestFlushCtxRef = useRef({ backDraft, items: state.items, onUpdateItem });
   useEffect(() => {
     latestFlushCtxRef.current = { backDraft, items: state.items, onUpdateItem };
@@ -637,18 +780,27 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     if (!draft || flippedId === draft.id) return;
     const target = latestFlushCtxRef.current.items.find((i) => i.id === draft.id);
     if (target && !target.locked) {
-      const titleChanged = draft.title !== (target.goalTitle || '');
-      const whyChanged = draft.why !== (target.goalWhy || '');
-      if (titleChanged || whyChanged) {
-        latestFlushCtxRef.current.onUpdateItem(
-          target.id,
-          { goalTitle: draft.title, goalWhy: draft.why },
-          true
-        );
+      const patch = buildBackDraftPatch(draft, target);
+      if (patch) {
+        latestFlushCtxRef.current.onUpdateItem(target.id, patch, true);
       }
     }
     setBackDraft(null);
   }, [flippedId]);
+
+  useEffect(() => {
+    return () => {
+      const draft = latestFlushCtxRef.current.backDraft;
+      if (!draft) return;
+      const target = latestFlushCtxRef.current.items.find((i) => i.id === draft.id);
+      if (target && !target.locked) {
+        const patch = buildBackDraftPatch(draft, target);
+        if (patch) {
+          latestFlushCtxRef.current.onUpdateItem(target.id, patch, true);
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!captionFocusId) return;
@@ -736,6 +888,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       target &&
       (target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.tagName === 'OPTION' ||
         target.tagName === 'BUTTON' ||
         target.closest('button'))
     ) {
@@ -1667,8 +1821,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 : null;
 
             // Smart edge-clamping synchronized 1:1 with rendered .flip-card-back dimensions (Desktop 3D flip)
-            const backW = Math.min(dims.width - 32, Math.max(item.width, 286));
-            const backH = Math.min(dims.height - 32, Math.max(visualHeight, 316));
+            const backW = Math.min(dims.width - 32, Math.max(item.width, 304));
+            const backH = Math.min(dims.height - 32, Math.max(visualHeight, 348));
             let renderLeft = item.x;
             let renderTop = item.y;
             if (isFlipped) {
@@ -1694,10 +1848,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               estCaptionNeedPx > availCaptionPx
                 ? Math.max(13, +(17.5 * (availCaptionPx / estCaptionNeedPx)).toFixed(1))
                 : 17.5;
-            const currentBackTitle =
-              backDraft?.id === item.id ? backDraft.title : item.goalTitle || '';
-            const currentBackWhy =
-              backDraft?.id === item.id ? backDraft.why : item.goalWhy || '';
+            const activeBack = getActiveBackValues(item);
             const isBrokenImg = Boolean(item.src && brokenImgSrcs[item.id] === item.src);
 
             return (
@@ -1720,7 +1871,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 onPointerDown={(e) => startMove(e, item)}
                 onContextMenu={(e) => {
                   const target = e.target as HTMLElement | null;
-                  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+                  if (
+                    target &&
+                    (target.tagName === 'INPUT' ||
+                      target.tagName === 'TEXTAREA' ||
+                      target.tagName === 'SELECT')
+                  ) {
+                    return;
+                  }
                   e.preventDefault();
                 }}
                 onDoubleClick={(e) => {
@@ -1874,9 +2032,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       >
                         <div className="flip-back-head">
                           <span>
-                            {item.targetMonth
-                              ? `${months[(item.targetMonth - 1) % 12]} ${getBoardPeriodLabel(state)}`
-                              : getBoardPeriodLabel(state)}
+                            {activeBack.title.trim()
+                              ? `${months[(activeBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
+                              : lang === 'tr'
+                              ? `HEDEF · ${getBoardPeriodLabel(state)}`
+                              : `GOAL · ${getBoardPeriodLabel(state)}`}
                           </span>
                           <button
                             type="button"
@@ -1891,23 +2051,60 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         </div>
 
                         <input
+                          id={`flip-back-title-${item.id}`}
                           type="text"
                           className="flip-back-title-input"
                           placeholder={t(lang, 'goalTitlePlaceholder')}
-                          value={currentBackTitle}
-                          onChange={(e) =>
-                            setBackDraft({ id: item.id, title: e.target.value, why: currentBackWhy })
-                          }
+                          value={activeBack.title}
+                          onChange={(e) => handleBackTitleChange(item, e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitBackDraft(item);
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
                           onBlur={() => commitBackDraft(item)}
                         />
 
+                        <div className="flip-back-meta-row">
+                          <select
+                            id={`flip-back-month-${item.id}`}
+                            className="flip-back-select"
+                            value={activeBack.month}
+                            onChange={(e) => handleBackMonthChange(item, Number(e.target.value))}
+                            aria-label={t(lang, 'goalMonthLabel')}
+                          >
+                            {months.map((mName, mIdx) => (
+                              <option key={mName} value={mIdx + 1}>
+                                {mName}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            id={`flip-back-cat-${item.id}`}
+                            className="flip-back-select"
+                            value={activeBack.category}
+                            onChange={(e) =>
+                              handleBackCategoryChange(item, e.target.value as GoalCategory)
+                            }
+                            aria-label={t(lang, 'goalCategoryLabel')}
+                          >
+                            {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((catKey) => (
+                              <option key={catKey} value={catKey}>
+                                {CATEGORY_LABELS[catKey][lang]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
                         <textarea
+                          id={`flip-back-why-${item.id}`}
                           className="flip-back-why-input"
                           placeholder={t(lang, 'flipWhyPlaceholder')}
-                          value={currentBackWhy}
-                          onChange={(e) =>
-                            setBackDraft({ id: item.id, title: currentBackTitle, why: e.target.value })
-                          }
+                          value={activeBack.why}
+                          onChange={(e) => handleBackWhyChange(item, e.target.value)}
                           onBlur={() => commitBackDraft(item)}
                         />
 
@@ -2261,7 +2458,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       )}
 
       {/* Mobile Native 1:1 Cream-Paper Backside Sheet (when canvas scale < 0.72) */}
-      {mobileFlippedItem && (
+      {mobileFlippedItem && (() => {
+        const activeMobileBack = getActiveBackValues(mobileFlippedItem);
+        return (
         <div
           className="mobile-flip-sheet-backdrop"
           role="dialog"
@@ -2283,9 +2482,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           >
             <div className="flip-back-head">
               <span>
-                {mobileFlippedItem.targetMonth
-                  ? `${months[(mobileFlippedItem.targetMonth - 1) % 12]} ${getBoardPeriodLabel(state)}`
-                  : getBoardPeriodLabel(state)}
+                {activeMobileBack.title.trim()
+                  ? `${months[(activeMobileBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
+                  : lang === 'tr'
+                  ? `HEDEF · ${getBoardPeriodLabel(state)}`
+                  : `GOAL · ${getBoardPeriodLabel(state)}`}
               </span>
               <button
                 type="button"
@@ -2300,31 +2501,60 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
 
             <input
+              id={`mobile-flip-title-${mobileFlippedItem.id}`}
               type="text"
               className="flip-back-title-input"
               placeholder={t(lang, 'goalTitlePlaceholder')}
-              value={backDraft?.id === mobileFlippedItem.id ? backDraft.title : mobileFlippedItem.goalTitle || ''}
-              onChange={(e) =>
-                setBackDraft({
-                  id: mobileFlippedItem.id,
-                  title: e.target.value,
-                  why: backDraft?.id === mobileFlippedItem.id ? backDraft.why : mobileFlippedItem.goalWhy || '',
-                })
-              }
+              value={activeMobileBack.title}
+              onChange={(e) => handleBackTitleChange(mobileFlippedItem, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitBackDraft(mobileFlippedItem);
+                  (e.currentTarget as HTMLInputElement).blur();
+                }
+              }}
               onBlur={() => commitBackDraft(mobileFlippedItem)}
             />
 
+            <div className="flip-back-meta-row">
+              <select
+                id={`mobile-flip-month-${mobileFlippedItem.id}`}
+                className="flip-back-select"
+                value={activeMobileBack.month}
+                onChange={(e) => handleBackMonthChange(mobileFlippedItem, Number(e.target.value))}
+                aria-label={t(lang, 'goalMonthLabel')}
+              >
+                {months.map((mName, mIdx) => (
+                  <option key={mName} value={mIdx + 1}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                id={`mobile-flip-cat-${mobileFlippedItem.id}`}
+                className="flip-back-select"
+                value={activeMobileBack.category}
+                onChange={(e) =>
+                  handleBackCategoryChange(mobileFlippedItem, e.target.value as GoalCategory)
+                }
+                aria-label={t(lang, 'goalCategoryLabel')}
+              >
+                {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((catKey) => (
+                  <option key={catKey} value={catKey}>
+                    {CATEGORY_LABELS[catKey][lang]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <textarea
+              id={`mobile-flip-why-${mobileFlippedItem.id}`}
               className="flip-back-why-input"
               placeholder={t(lang, 'flipWhyPlaceholder')}
-              value={backDraft?.id === mobileFlippedItem.id ? backDraft.why : mobileFlippedItem.goalWhy || ''}
-              onChange={(e) =>
-                setBackDraft({
-                  id: mobileFlippedItem.id,
-                  title: backDraft?.id === mobileFlippedItem.id ? backDraft.title : mobileFlippedItem.goalTitle || '',
-                  why: e.target.value,
-                })
-              }
+              value={activeMobileBack.why}
+              onChange={(e) => handleBackWhyChange(mobileFlippedItem, e.target.value)}
               onBlur={() => commitBackDraft(mobileFlippedItem)}
             />
 
@@ -2371,7 +2601,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Canva-style Floating Viewport Controls: Auto-Arrange, Layers, Zoom (- / 100% / +) & Focus Expand */}
       {state.items.length > 0 && (() => {

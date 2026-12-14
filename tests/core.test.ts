@@ -3030,3 +3030,223 @@ test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy
   assert.match(sitemapXml, /https:\/\/visionbymine\.com\/privacy\.html<\/loc>/);
 });
 
+test('v3.20.0 Goal-to-Monthly-Plan Sync & End-to-End Calendar Export Reliability', async () => {
+  const {
+    generateMonthlyPlanFromBoard,
+    normalizeBoardGoalItems,
+    resolveBoardItemGoal,
+  } = await import('../src/utils/planner.ts');
+  const {
+    buildGoogleCalendarRitualUrl,
+    buildGoogleCalendarUrl,
+    buildMineCalendarIcsString,
+    buildMonthCalendarEvent,
+    buildMonthCalendarIcsString,
+    getCalendarExportSummary,
+    getUpcomingBoardCalendarEvent,
+  } = await import('../src/utils/icsExport.ts');
+
+  const unitCorners: [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number }
+  ] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+
+  // 1. Simulate girlfriend's exact bug: uploaded photos double-clicked -> ONLY goalTitle typed (NO manual goalCategory / targetMonth!)
+  const doubleClickedOnlyItems = [
+    {
+      id: 'photo-paris',
+      type: 'image' as const,
+      src: 'data:image/jpeg;base64,/9j/',
+      x: 40,
+      y: 40,
+      width: 220,
+      height: 260,
+      rotation: 0,
+      zIndex: 1,
+      corners: unitCorners,
+      decoration: 'tape-top' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+      goalTitle: 'Temmuz Paris tatili',
+      goalWhy: 'Hayalimdeki sokaklarda kahve içmek',
+      // goalCategory & targetMonth intentionally OMITTED!
+    },
+    {
+      id: 'photo-custom-dream',
+      type: 'image' as const,
+      src: 'data:image/jpeg;base64,/9j/',
+      x: 300,
+      y: 60,
+      width: 220,
+      height: 260,
+      rotation: 0,
+      zIndex: 2,
+      corners: unitCorners,
+      decoration: 'none' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+      goalTitle: 'Sadece benim bildiğim özel hayal',
+      // No category keywords, no month keywords!
+    },
+  ];
+
+  const resolvedParis = resolveBoardItemGoal(doubleClickedOnlyItems[0]);
+  assert.deepEqual(resolvedParis, {
+    goalTitle: 'Temmuz Paris tatili',
+    goalCategory: 'travel',
+    targetMonth: 7,
+  });
+
+  const resolvedGeneric = resolveBoardItemGoal(doubleClickedOnlyItems[1]);
+  assert.ok(resolvedGeneric, 'Generic goalTitle without keywords must NEVER be dropped');
+  assert.equal(resolvedGeneric.goalCategory, 'growth');
+  assert.equal(resolvedGeneric.targetMonth, 4);
+
+  // generateMonthlyPlanFromBoard MUST generate real board-target & board-prep steps for BOTH photos!
+  const syncedSteps = generateMonthlyPlanFromBoard(doubleClickedOnlyItems, 'tr', []);
+  const parisTarget = syncedSteps.find((s) => s.id === 'board-target-photo-paris');
+  const parisPrep = syncedSteps.find((s) => s.id === 'board-prep-photo-paris');
+  const genericTarget = syncedSteps.find((s) => s.id === 'board-target-photo-custom-dream');
+  assert.ok(parisTarget && parisTarget.month === 7 && parisTarget.title.includes('Temmuz Paris tatili'));
+  assert.ok(parisPrep && parisPrep.month === 6 && parisPrep.title.includes('Temmuz Paris tatili'));
+  assert.ok(genericTarget && genericTarget.month === 4 && genericTarget.title.includes('Sadece benim bildiğim özel hayal'));
+
+  // normalizeBoardGoalItems heals missing category & targetMonth so month chips & calendar stay 100% consistent
+  const normalized = normalizeBoardGoalItems(doubleClickedOnlyItems);
+  assert.equal(normalized.healedCount, 2);
+  assert.equal(normalized.goalCount, 2);
+  assert.equal(normalized.items[0].goalCategory, 'travel');
+  assert.equal(normalized.items[0].targetMonth, 7);
+  assert.equal(normalized.items[1].goalCategory, 'growth');
+  assert.equal(normalized.items[1].targetMonth, 4);
+
+  // 2. Full-year ICS export includes double-clicked goals, open plan steps, Time Capsule, X-WR-CALNAME, URL & 09:00 VALARM
+  const fullIcs = buildMineCalendarIcsString({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    year: 2027,
+    items: doubleClickedOnlyItems,
+    steps: syncedSteps,
+    timeCapsule: {
+      message: '',
+      unlockDate: '2028-01-01',
+      sealedAt: '2026-12-14T12:00:00Z',
+    },
+  });
+  assert.ok(fullIcs.includes('X-WR-CALNAME:MINE · 2027 Panom (2027)'));
+  assert.ok(fullIcs.includes('Temmuz Paris tatili'), 'ICS must include double-clicked photo goal even without manual targetMonth');
+  assert.ok(fullIcs.includes('DTSTART;VALUE=DATE:20270701'));
+  assert.ok(fullIcs.includes('DTSTART;VALUE=DATE:20280101'), 'ICS must include Time Capsule unlock day');
+  assert.ok(fullIcs.includes('BEGIN:VALARM') && fullIcs.includes('TRIGGER:PT9H'), 'All-day events must carry 09:00 VALARM');
+  assert.ok(fullIcs.includes('URL:https://visionbymine.com/'));
+
+  // 3. Calendar summary counts match real events
+  const summary = getCalendarExportSummary({
+    lang: 'tr',
+    items: doubleClickedOnlyItems,
+    steps: syncedSteps,
+    timeCapsule: {
+      message: '',
+      unlockDate: '2028-01-01',
+      sealedAt: '2026-12-14T12:00:00Z',
+    },
+  });
+  assert.equal(summary.goalCount, 2);
+  assert.equal(summary.stepCount, syncedSteps.length);
+  assert.equal(summary.hasCapsule, true);
+  assert.equal(summary.totalEvents, 2 + syncedSteps.length + 1);
+  assert.match(summary.breakdownLabel, /2 hedef/);
+
+  // 4. getUpcomingBoardCalendarEvent prioritizes double-clicked board goals AND falls back to open plan steps (not empty kickoff!)
+  const upcomingWithGoals = getUpcomingBoardCalendarEvent({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    year: 2027,
+    items: doubleClickedOnlyItems,
+    steps: syncedSteps,
+  });
+  assert.ok(
+    upcomingWithGoals.title.includes('Sadece benim bildiğim özel hayal') ||
+      upcomingWithGoals.title.includes('Temmuz Paris tatili'),
+    `Expected board goal in upcoming event, got: ${upcomingWithGoals.title}`
+  );
+
+  const upcomingStepOnly = getUpcomingBoardCalendarEvent({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    year: 2027,
+    items: [],
+    steps: [{ id: 'custom-1', month: 8, category: 'wellness', title: 'Yüzme kursuna yazıl', completed: false, source: 'custom' }],
+  });
+  assert.match(upcomingStepOnly.title, /Yüzme kursuna yazıl/);
+  assert.equal(upcomingStepOnly.dateIso, '2027-08-05');
+
+  // 5. Per-month calendar event + ICS export
+  const julyEvent = buildMonthCalendarEvent({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    year: 2027,
+    month: 7,
+    items: doubleClickedOnlyItems,
+    steps: syncedSteps,
+  });
+  assert.equal(julyEvent.dateIso, '2027-07-01');
+  assert.match(julyEvent.title, /Temmuz Paris tatili/);
+  assert.match(julyEvent.description, /Hayalimdeki sokaklarda kahve içmek/);
+  const googleJulyUrl = buildGoogleCalendarUrl(julyEvent);
+  assert.match(googleJulyUrl, /^https:\/\/calendar\.google\.com\/calendar\/render\?/);
+  assert.match(googleJulyUrl, /dates=20270701%2F20270702/);
+
+  const julyIcs = buildMonthCalendarIcsString({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    year: 2027,
+    month: 7,
+    items: doubleClickedOnlyItems,
+    steps: syncedSteps,
+  });
+  assert.ok(julyIcs.includes('X-WR-CALNAME:MINE · Temmuz 2027'));
+  assert.ok(julyIcs.includes('Temmuz Paris tatili'));
+  assert.ok(julyIcs.includes('TRIGGER:PT9H'));
+
+  // 6. Recurring Google Calendar ritual URL preserves RRULE & aligned start date
+  const ritualGoogleUrl = buildGoogleCalendarRitualUrl({
+    lang: 'tr',
+    boardTitle: '2027 Panom',
+    frequency: 'daily',
+    time: '09:00',
+    summary: 'MINE Günlük Odak',
+    description: 'Panona 15 saniye bak',
+    startDateIso: '2027-01-10',
+  });
+  assert.match(ritualGoogleUrl, /recur=RRULE%3AFREQ%3DDAILY%3BCOUNT%3D365/);
+  assert.match(ritualGoogleUrl, /dates=20270110T090000%2F20270110T091500/);
+
+  // 7. Structural UI/Sync guards across BoardCanvas, CalendarAddMenu, MonthlyPlanView & App
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /flip-back-month-/);
+  assert.match(canvasSrc, /flip-back-cat-/);
+  assert.match(canvasSrc, /mobile-flip-month-/);
+  assert.match(canvasSrc, /buildBackDraftPatch/);
+
+  const calMenuSrc = fs.readFileSync(path.resolve('src/components/CalendarAddMenu.tsx'), 'utf8');
+  assert.match(calMenuSrc, /cal-google-guide/);
+  assert.match(calMenuSrc, /-google-import-link/);
+  assert.doesNotMatch(calMenuSrc, /window\.open\(GOOGLE_CALENDAR_IMPORT_URL/, 'Must use explicit <a> button instead of racing download + window.open');
+
+  const planSrc = fs.readFileSync(path.resolve('src/components/MonthlyPlanView.tsx'), 'utf8');
+  assert.match(planSrc, /btn-month-cal-/);
+  assert.match(planSrc, /resolveBoardItemGoal/);
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /normalizeBoardGoalItems/);
+  assert.match(appSrc, /refreshLinkedStepsForItem/);
+});
+

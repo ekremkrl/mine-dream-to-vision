@@ -373,8 +373,14 @@ body:has(.modal-backdrop) .toast-pill {
   padding: 8px 0;
 }
 
+.mobile-flip-sheet .flip-back-select {
+  height: 40px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
 .mobile-flip-sheet .flip-back-why-input {
-  min-height: 88px;
+  min-height: 82px;
   font-size: 14px;
 }
 
