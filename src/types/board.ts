@@ -200,6 +200,8 @@ export interface BoardState {
   showSignature?: boolean;
   ratioId: BoardRatioId;
   items: BoardItem[];
+  /** Per-aspect-ratio saved item geometry so Desktop <-> Phone <-> Poster switching never shrinks or loses custom placement */
+  ratioLayouts?: RatioLayoutsMap;
   showClockSafeZone: boolean;
   soundEnabled: boolean;
   sealedAt?: string;
@@ -211,6 +213,17 @@ export interface BoardState {
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
 }
+
+export interface RatioItemLayout {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  fontSize?: number;
+}
+
+export type RatioLayoutsMap = Partial<Record<BoardRatioId, Record<string, RatioItemLayout>>>;
 
 export interface WorkspaceState {
   activeBoardId: string;

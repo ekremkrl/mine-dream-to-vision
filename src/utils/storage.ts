@@ -11,6 +11,8 @@ import {
   type GoalCategory,
   type MonthlyActionStep,
   type QuadCorners,
+  type RatioItemLayout,
+  type RatioLayoutsMap,
   type RitualFrequency,
   type TapeColorId,
   type TextFontFamily,
@@ -441,12 +443,67 @@ function sanitizeRitual(raw: unknown): VisionRitualState | undefined {
   };
 }
 
+function sanitizeRatioLayouts(
+  raw: unknown,
+  validItemIds: Set<string>
+): RatioLayoutsMap | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const source = raw as Record<string, unknown>;
+  const clean: RatioLayoutsMap = {};
+  let hasAnyRatio = false;
+
+  for (const ratioKey of Object.keys(source)) {
+    if (!VALID_RATIOS.has(ratioKey as BoardRatioId)) continue;
+    const rawMap = source[ratioKey];
+    if (!rawMap || typeof rawMap !== 'object') continue;
+    const entries: Record<string, RatioItemLayout> = {};
+    let hasAnyEntry = false;
+
+    for (const [itemId, val] of Object.entries(rawMap as Record<string, unknown>)) {
+      if (!validItemIds.has(itemId) || !val || typeof val !== 'object') continue;
+      const g = val as Record<string, unknown>;
+      if (
+        typeof g.x !== 'number' ||
+        !Number.isFinite(g.x) ||
+        typeof g.y !== 'number' ||
+        !Number.isFinite(g.y) ||
+        typeof g.width !== 'number' ||
+        !Number.isFinite(g.width) ||
+        typeof g.height !== 'number' ||
+        !Number.isFinite(g.height)
+      ) {
+        continue;
+      }
+      const entry: RatioItemLayout = {
+        x: Math.round(finiteNum(g.x, 40, -2500, 5000)),
+        y: Math.round(finiteNum(g.y, 40, -2500, 5000)),
+        width: Math.round(finiteNum(g.width, 200, 40, 2400)),
+        height: Math.round(finiteNum(g.height, 200, 32, 2400)),
+        rotation: finiteNum(g.rotation, 0, -360, 360),
+      };
+      if (typeof g.fontSize === 'number' && Number.isFinite(g.fontSize)) {
+        entry.fontSize = Math.round(finiteNum(g.fontSize, 24, 12, 80));
+      }
+      entries[itemId] = entry;
+      hasAnyEntry = true;
+    }
+
+    if (hasAnyEntry) {
+      clean[ratioKey as BoardRatioId] = entries;
+      hasAnyRatio = true;
+    }
+  }
+
+  return hasAnyRatio ? clean : undefined;
+}
+
 function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallbackId: string): BoardState {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items = rawItems
     .slice(0, 200)
     .map((it, idx) => sanitizeBoardItem(it, idx))
     .filter((it): it is BoardItem => it !== null);
+  const validItemIds = new Set(items.map((it) => it.id));
 
   const rawSteps = Array.isArray(raw.monthlySteps) ? raw.monthlySteps : [];
   const monthlySteps = rawSteps
@@ -493,6 +550,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
       typeof raw.ratioId === 'string' && VALID_RATIOS.has(raw.ratioId as BoardRatioId)
         ? (raw.ratioId as BoardRatioId)
         : 'desktop',
+    ratioLayouts: sanitizeRatioLayouts(raw.ratioLayouts, validItemIds),
     items,
     showClockSafeZone: raw.showClockSafeZone ?? true,
     soundEnabled: raw.soundEnabled ?? true,

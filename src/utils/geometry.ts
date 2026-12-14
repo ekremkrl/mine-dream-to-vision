@@ -2,7 +2,6 @@ import {
   BOARD_RATIOS,
   getBoardPeriodLabel,
   type BoardItem,
-  type BoardRatioId,
   type BoardState,
   type BorderStyle,
   type Language,
@@ -23,11 +22,13 @@ import {
   clampItemResizeToBoard,
   clampItemToBoardBounds,
   clampWarpCornerToBoard,
-  getItemVisualHeight,
-  getRotatedCornerExtents,
   getWarpPad,
   isEditorialBleedPhoto,
   isWarped,
+  reflowItemsForRatio,
+  snapshotRatioLayout,
+  switchBoardRatio,
+  type ReflowRatioOptions,
 } from './boardBounds';
 import {
   analyzeRgbaBuffer,
@@ -44,6 +45,10 @@ export {
   getWarpPad,
   isEditorialBleedPhoto,
   isWarped,
+  reflowItemsForRatio,
+  snapshotRatioLayout,
+  switchBoardRatio,
+  type ReflowRatioOptions,
 };
 
 /**
@@ -167,81 +172,6 @@ export function computeDecorationTransforms(
       y: topMidY + topInward.y * 11,
     },
   };
-}
-
-
-/**
- * Smartly reflows all items when switching canvas aspect ratio (e.g., 16:10 Desktop -> 9:16 Phone)
- * accounting for rotation & 4-corner warp bounds, keeping Phone Lock Screen's 09:41 clock zone clear
- * while guaranteeing zero bottom-edge overflow.
- */
-export function reflowItemsForRatio(
-  items: BoardItem[],
-  fromRatio: BoardRatioId,
-  toRatio: BoardRatioId
-): BoardItem[] {
-  if (fromRatio === toRatio || items.length === 0) return items;
-
-  const toDims = BOARD_RATIOS[toRatio];
-
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-
-  for (const item of items) {
-    const visualH = getItemVisualHeight(item);
-    const cx = item.x + item.width / 2;
-    const cy = item.y + visualH / 2;
-    const ext = getRotatedCornerExtents(item.width, visualH, item.rotation, item.corners);
-    minX = Math.min(minX, cx + ext.minRx);
-    maxX = Math.max(maxX, cx + ext.maxRx);
-    minY = Math.min(minY, cy + ext.minRy);
-    maxY = Math.max(maxY, cy + ext.maxRy);
-  }
-
-  const bboxW = Math.max(120, maxX - minX);
-  const bboxH = Math.max(120, maxY - minY);
-
-  const marginX = toRatio === 'phone' ? 22 : 34;
-  const topSafe = toRatio === 'phone' ? 224 : 30;
-  const bottomSafe = 46;
-
-  const availW = Math.max(180, toDims.width - marginX * 2);
-  const availH = Math.max(220, toDims.height - topSafe - bottomSafe);
-
-  const scale = Math.max(0.32, Math.min(availW / bboxW, availH / bboxH, 1.15));
-
-  const scaledW = bboxW * scale;
-  const scaledH = bboxH * scale;
-  const offsetX = marginX + (availW - scaledW) / 2;
-  const offsetY = topSafe + (availH - scaledH) / 2;
-
-  return items.map((item) => {
-    const nextW = Math.max(68, Math.round(item.width * scale));
-    const nextH = Math.max(44, Math.round(item.height * scale));
-    const rawX = Math.round(offsetX + (item.x - minX) * scale);
-    const rawY = Math.max(topSafe, Math.round(offsetY + (item.y - minY) * scale));
-
-    const clamped = clampItemToBoardBounds(
-      { ...item, x: rawX, y: rawY, width: nextW, height: nextH },
-      toDims.width,
-      toDims.height,
-      BOARD_EDGE_PADDING
-    );
-
-    return {
-      ...item,
-      x: clamped.x,
-      y: clamped.y,
-      width: nextW,
-      height: nextH,
-      fontSize:
-        item.type === 'text' && item.fontSize
-          ? Math.max(14, Math.min(44, Math.round(item.fontSize * scale)))
-          : item.fontSize,
-    };
-  });
 }
 
 /**

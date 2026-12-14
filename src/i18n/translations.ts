@@ -205,7 +205,8 @@ export const translations = {
     selfShort: 'Kendini Ekle',
     selfDoneShort: 'Portrem',
     studioSettingsTitle: 'Pano Ayarları',
-    reflowToast: 'Görseller yeni boyuta göre otomatik yerleştirildi.',
+    reflowToast: 'Görseller yeni boyuta göre yeniden dizildi — önceki düzenin korundu.',
+    reflowRestoredToast: 'Bu boyuttaki kayıtlı düzenin geri yüklendi.',
 
     // 180-Photo Zero-Duplicate Inspiration Library Modal
     gallerySearchPlaceholder: 'Ara: paris, tenis, porsche, kedi, villa, gitar, kahve...',
@@ -613,7 +614,8 @@ export const translations = {
     selfShort: 'Add Self',
     selfDoneShort: 'Portrait',
     studioSettingsTitle: 'Board Settings',
-    reflowToast: 'Photos automatically reflowed to fit the new canvas size.',
+    reflowToast: 'Photos adapted to the new canvas size — your previous layout is saved.',
+    reflowRestoredToast: 'Restored your saved layout for this size.',
 
     // 180-Photo Zero-Duplicate Inspiration Library Modal
     gallerySearchPlaceholder: 'Search: paris, tennis, porsche, cat, villa, guitar, coffee...',

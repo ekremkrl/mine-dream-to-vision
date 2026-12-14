@@ -12,6 +12,7 @@ import {
   type BoardThemeId,
   type GoalCategory,
   type Language,
+  type RatioLayoutsMap,
   type VisionRitualState,
   type WorkspaceState,
 } from './types/board';
@@ -48,7 +49,7 @@ import {
 import {
   BOARD_EDGE_PADDING,
   clampItemToBoardBounds,
-  reflowItemsForRatio,
+  switchBoardRatio,
 } from './utils/geometry';
 import {
   arrangeBoardImages,
@@ -131,6 +132,7 @@ const TEMPLATE_BILINGUAL_PAIRS = getAllTemplateBilingualPairs();
 interface HistorySnapshot {
   items: BoardItem[];
   ratioId: BoardRatioId;
+  ratioLayouts?: RatioLayoutsMap;
   themeId?: BoardThemeId;
   customBgImage?: string;
   personalMantra?: string;
@@ -253,6 +255,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         const snap: HistorySnapshot = {
           items: action.historyBaselineItems ?? current.items,
           ratioId: current.ratioId,
+          ratioLayouts: current.ratioLayouts,
           themeId: current.themeId,
           customBgImage: current.customBgImage,
           personalMantra: current.personalMantra,
@@ -294,6 +297,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       const currentSnap: HistorySnapshot = {
         items: current.items,
         ratioId: current.ratioId,
+        ratioLayouts: current.ratioLayouts,
         themeId: current.themeId,
         customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
@@ -303,6 +307,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         ...current,
         items: previous.items,
         ratioId: previous.ratioId,
+        ratioLayouts: previous.ratioLayouts,
         themeId: previous.themeId ?? current.themeId,
         customBgImage: previous.customBgImage,
         personalMantra: previous.personalMantra,
@@ -326,6 +331,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
       const currentSnap: HistorySnapshot = {
         items: current.items,
         ratioId: current.ratioId,
+        ratioLayouts: current.ratioLayouts,
         themeId: current.themeId,
         customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
@@ -335,6 +341,7 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         ...current,
         items: nextSnap.items,
         ratioId: nextSnap.ratioId,
+        ratioLayouts: nextSnap.ratioLayouts,
         themeId: nextSnap.themeId ?? current.themeId,
         customBgImage: nextSnap.customBgImage,
         personalMantra: nextSnap.personalMantra,
@@ -1186,25 +1193,24 @@ export function App() {
     playPasteSound(state.soundEnabled);
   }, [selectedItem, state.items, state.soundEnabled, commitItems]);
 
-  // Ratio Change with Smart Auto-Reflow (recorded atomically with ratioId so Undo restores BOTH!)
+  // Ratio Change with Per-Ratio Layout Memory + Orientation-Aware Reflow (recorded atomically with ratioId so Undo restores BOTH!)
   const handleRatioChange = useCallback(
     (nextRatioId: BoardRatioId) => {
       if (nextRatioId === state.ratioId) return;
+      const savedTarget = state.ratioLayouts?.[nextRatioId];
+      const willRestore =
+        Boolean(savedTarget) && state.items.some((it) => Boolean(savedTarget?.[it.id]));
       updateActiveBoard(
-        (prev) => ({
-          ...prev,
-          ratioId: nextRatioId,
-          items: reflowItemsForRatio(prev.items, prev.ratioId, nextRatioId),
-        }),
+        (prev) => switchBoardRatio(prev, nextRatioId).board,
         state.items.length > 0
       );
       setWarpMode(false);
       setFlippedId(null);
       if (state.items.length > 0) {
-        triggerToast(t(lang, 'reflowToast'));
+        triggerToast(t(lang, willRestore ? 'reflowRestoredToast' : 'reflowToast'));
       }
     },
-    [state.ratioId, state.items.length, updateActiveBoard, triggerToast, lang]
+    [state.ratioId, state.ratioLayouts, state.items, updateActiveBoard, triggerToast, lang]
   );
 
   // Upload multiple photos via File Picker, Drag & Drop, or Clipboard Paste
@@ -1878,6 +1884,7 @@ export function App() {
       (prev) => ({
         ...prev,
         items: preset,
+        ratioLayouts: undefined,
         monthlySteps: generateMonthlyPlanFromBoard(preset, lang, prev.monthlySteps),
       }),
       true
@@ -2321,6 +2328,7 @@ export function App() {
         customBgImage: undefined,
         personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
         items,
+        ratioLayouts: undefined,
         monthlySteps: generateMonthlyPlanFromBoard(items, lang, prev.monthlySteps),
       }),
       true
@@ -2396,6 +2404,7 @@ export function App() {
       (prev) => ({
         ...prev,
         items: [],
+        ratioLayouts: undefined,
         personalMantra: undefined,
         sealedAt: undefined,
       }),

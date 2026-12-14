@@ -2257,6 +2257,316 @@ test('v3.12.0 Legal/KVKK Parity, Trademark Cleanup, Natural Copy & 1280px Layout
   assert.match(respCssSrc, /@media \(max-width: 1380px\) and \(min-width: 1121px\)/);
 });
 
+test('v3.13.0 Lossless Ratio Switching (Per-Ratio Memory + Orientation-Aware Smart Reflow + Storage Sanitization)', async () => {
+  const { reflowItemsForRatio, switchBoardRatio } = await import('../src/utils/boardBounds.ts');
+  const { parseImportedBoardJson } = await import('../src/utils/storage.ts');
+  const { DEFAULT_CORNERS } = await import('../src/types/board.ts');
+
+  const mkCorners = (dx = 0) => [
+    { x: dx, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ] as [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+  ];
+
+  const desktopItems = [
+    {
+      id: 't1',
+      type: 'text' as const,
+      x: 415,
+      y: 28,
+      width: 370,
+      height: 68,
+      rotation: 0,
+      zIndex: 6,
+      corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as typeof DEFAULT_CORNERS,
+      decoration: 'none' as const,
+      borderStyle: 'none' as const,
+      shadow: false,
+      text: '2027 — Sakin, cesur ve özgür.',
+      fontFamily: 'serif' as const,
+      textBg: 'paper' as const,
+      fontSize: 28,
+    },
+    {
+      id: 'p1',
+      type: 'image' as const,
+      x: 58,
+      y: 58,
+      width: 230,
+      height: 306,
+      rotation: -3.2,
+      zIndex: 1,
+      src: '/samples/villa.jpg',
+      corners: mkCorners(0.06),
+      decoration: 'tape-top' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+    },
+    {
+      id: 'p2',
+      type: 'image' as const,
+      x: 306,
+      y: 122,
+      width: 234,
+      height: 176,
+      rotation: -1.8,
+      zIndex: 2,
+      src: '/samples/studio.jpg',
+      corners: mkCorners(0),
+      decoration: 'pin' as const,
+      borderStyle: 'polaroid' as const,
+      shadow: true,
+    },
+    {
+      id: 'p3',
+      type: 'image' as const,
+      x: 904,
+      y: 62,
+      width: 232,
+      height: 310,
+      rotation: 2.8,
+      zIndex: 3,
+      src: '/samples/wellness.jpg',
+      corners: mkCorners(0),
+      decoration: 'tape-corners' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+    },
+    {
+      id: 'p4',
+      type: 'image' as const,
+      x: 108,
+      y: 418,
+      width: 236,
+      height: 236,
+      rotation: 3.4,
+      zIndex: 4,
+      src: '/samples/travel.jpg',
+      corners: mkCorners(0),
+      decoration: 'none' as const,
+      borderStyle: 'polaroid' as const,
+      shadow: true,
+    },
+    {
+      id: 'p5',
+      type: 'image' as const,
+      x: 816,
+      y: 458,
+      width: 296,
+      height: 222,
+      rotation: -2.2,
+      zIndex: 5,
+      src: '/samples/freedom.jpg',
+      corners: mkCorners(0),
+      decoration: 'tape-top' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+    },
+    {
+      id: 'stk1',
+      type: 'image' as const,
+      x: 560,
+      y: 340,
+      width: 110,
+      height: 110,
+      rotation: 4,
+      zIndex: 7,
+      src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      corners: mkCorners(0),
+      decoration: 'none' as const,
+      borderStyle: 'none' as const,
+      shadow: false,
+      isSticker: true,
+    },
+  ];
+
+  const initialBoard = {
+    id: 'board-ratio-test',
+    title: 'Ratio Memory Test',
+    year: 2027,
+    updatedAt: new Date().toISOString(),
+    themeId: 'minimalist' as const,
+    boardFilter: 'none' as const,
+    showSignature: true,
+    ratioId: 'desktop' as const,
+    items: desktopItems,
+    showClockSafeZone: true,
+    soundEnabled: false,
+    monthlySteps: [],
+    astro: {
+      enabled: true,
+      birthDate: '',
+      birthTime: '',
+      birthCityId: '',
+      zodiacSign: 'sagittarius' as const,
+    },
+  };
+
+  // 1. Desktop (16:10) -> Phone (9:16): photos stay large (2-col vertical layout), clear 09:41 clock, keep frames/warp/tilt
+  const toPhone = switchBoardRatio(initialBoard, 'phone');
+  assert.equal(toPhone.restoredFromMemory, false);
+  assert.equal(toPhone.board.ratioId, 'phone');
+
+  const phonePhotos = toPhone.board.items.filter((it) => it.type === 'image' && !it.isSticker);
+  assert.equal(phonePhotos.length, 5);
+  const avgPhonePhotoW = phonePhotos.reduce((acc, p) => acc + p.width, 0) / phonePhotos.length;
+  assert.ok(
+    avgPhonePhotoW >= 200,
+    `Phone photos must stay generous (avg width >= 200px, got ${avgPhonePhotoW.toFixed(1)}px)`
+  );
+  for (const p of phonePhotos) {
+    assert.ok(p.width >= 165, `Photo ${p.id} must not shrink tiny on phone (got ${p.width}px)`);
+    assert.ok(p.y >= 224, `Photo ${p.id} must clear 09:41 phone clock (y=${p.y})`);
+    assert.ok(p.x >= 0 && p.x + p.width <= 630, `Photo ${p.id} must stay inside 630px phone width`);
+  }
+  const phoneP1 = toPhone.board.items.find((it) => it.id === 'p1')!;
+  assert.equal(phoneP1.borderStyle, 'minimal');
+  assert.equal(phoneP1.decoration, 'tape-top');
+  assert.equal(phoneP1.rotation, -3.2);
+  assert.equal(phoneP1.corners[0].x, 0.06, 'Custom corner warp must be preserved across reflow');
+  const phoneP2 = toPhone.board.items.find((it) => it.id === 'p2')!;
+  assert.equal(phoneP2.borderStyle, 'polaroid');
+  assert.equal(phoneP2.decoration, 'pin');
+
+  // 2. Phone (9:16) -> Desktop (16:10): 100% pixel-for-pixel restoration (0px drift!)
+  const backDesktop = switchBoardRatio(toPhone.board, 'desktop');
+  assert.equal(backDesktop.restoredFromMemory, true);
+  for (const orig of desktopItems) {
+    const cur = backDesktop.board.items.find((it) => it.id === orig.id)!;
+    assert.equal(cur.x, orig.x, `${orig.id}.x must restore identically`);
+    assert.equal(cur.y, orig.y, `${orig.id}.y must restore identically`);
+    assert.equal(cur.width, orig.width, `${orig.id}.width must restore identically`);
+    assert.equal(cur.height, orig.height, `${orig.id}.height must restore identically`);
+    assert.equal(cur.rotation, orig.rotation, `${orig.id}.rotation must restore identically`);
+    if (orig.type === 'text') {
+      assert.equal(cur.fontSize, orig.fontSize, `${orig.id}.fontSize must restore identically`);
+    }
+  }
+
+  // 3. 10 consecutive round-trips across Desktop / Phone / Poster produce ZERO cumulative drift
+  let rolling = backDesktop.board;
+  const cycle: ('desktop' | 'phone' | 'poster')[] = [
+    'phone',
+    'poster',
+    'desktop',
+    'phone',
+    'desktop',
+    'poster',
+    'phone',
+    'desktop',
+    'phone',
+    'desktop',
+  ];
+  for (const target of cycle) {
+    rolling = switchBoardRatio(rolling, target).board;
+  }
+  for (const orig of desktopItems) {
+    const cur = rolling.items.find((it) => it.id === orig.id)!;
+    assert.deepEqual(
+      { x: cur.x, y: cur.y, width: cur.width, height: cur.height, rotation: cur.rotation },
+      { x: orig.x, y: orig.y, width: orig.width, height: orig.height, rotation: orig.rotation },
+      `Zero drift after 10 switches for ${orig.id}`
+    );
+  }
+
+  // 4. Adding a new photo AND cropping an existing photo on Phone, then returning to Desktop
+  const editedOnPhone = {
+    ...toPhone.board,
+    items: [
+      ...toPhone.board.items.map((it) =>
+        it.id === 'p5'
+          ? { ...it, width: 200, height: 200 } // User cropped 4:3 p5 into a 1:1 square on Phone
+          : it
+      ),
+      {
+        id: 'p6-new',
+        type: 'image' as const,
+        x: 200,
+        y: 620,
+        width: 220,
+        height: 165,
+        rotation: 1.5,
+        zIndex: 8,
+        src: '/samples/villa.jpg',
+        corners: mkCorners(0),
+        decoration: 'none' as const,
+        borderStyle: 'minimal' as const,
+        shadow: true,
+      },
+    ],
+  };
+  const backAfterEdits = switchBoardRatio(editedOnPhone, 'desktop');
+  assert.equal(backAfterEdits.restoredFromMemory, true);
+  // Existing untouched p1 restores pixel-identically
+  const p1Restored = backAfterEdits.board.items.find((it) => it.id === 'p1')!;
+  assert.equal(p1Restored.x, 58);
+  assert.equal(p1Restored.width, 230);
+  // Cropped p5 keeps ~1:1 square aspect ratio instead of stretching back to 296x222
+  const p5Cropped = backAfterEdits.board.items.find((it) => it.id === 'p5')!;
+  const p5Aspect = p5Cropped.width / p5Cropped.height;
+  assert.ok(
+    Math.abs(p5Aspect - 1) <= 0.05,
+    `Cropped square photo must retain 1:1 aspect on Desktop (got ${p5Cropped.width}x${p5Cropped.height})`
+  );
+  // Newly added p6-new lands cleanly inside 1200x750 Desktop canvas
+  const p6Placed = backAfterEdits.board.items.find((it) => it.id === 'p6-new')!;
+  assert.ok(p6Placed.width >= 76 && p6Placed.height >= 60);
+  assert.ok(p6Placed.x >= 0 && p6Placed.x + p6Placed.width <= 1200);
+  assert.ok(p6Placed.y >= 0 && p6Placed.y + p6Placed.height <= 750);
+
+  // 5. Video export helper (showClockSafeZone: false) fills top area cleanly without 224px clock gap
+  const videoPhoneItems = reflowItemsForRatio(desktopItems, 'desktop', 'phone', {
+    showClockSafeZone: false,
+  });
+  const videoTopY = Math.min(...videoPhoneItems.map((it) => it.y));
+  assert.ok(videoTopY < 100, `9:16 video reflow without clock should start near top (got y=${videoTopY})`);
+
+  // 6. Single-item board scales freely above the old 1.15x cap when moving Phone -> Desktop
+  const singleOnPhone = [{ ...desktopItems[1], x: 200, y: 400, width: 140, height: 186 }];
+  const singleOnDesktop = reflowItemsForRatio(singleOnPhone, 'phone', 'desktop');
+  assert.ok(
+    singleOnDesktop[0].width > Math.round(140 * 1.4),
+    `Single-item Phone->Desktop must scale freely above old 1.15x cap (got ${singleOnDesktop[0].width}px)`
+  );
+
+  // 7. Storage JSON import sanitizes ratioLayouts (preserves valid, drops stale IDs & invalid ratios/values)
+  const importedPayload = JSON.stringify({
+    ...toPhone.board,
+    ratioLayouts: {
+      ...toPhone.board.ratioLayouts,
+      desktop: {
+        ...(toPhone.board.ratioLayouts?.desktop || {}),
+        'stale-deleted-id': { x: 10, y: 10, width: 100, height: 100, rotation: 0 },
+        p2: { x: 'bad', y: 10, width: 100, height: 100, rotation: 0 },
+        p1: { x: 58, y: 58, width: 230, height: 306, rotation: -3.2 },
+      },
+      invalidRatio: { p1: { x: 0, y: 0, width: 100, height: 100, rotation: 0 } },
+    },
+  });
+  const parsed = parseImportedBoardJson(importedPayload);
+  assert.ok(parsed, 'Parsed board should not be null');
+  assert.ok(parsed.ratioLayouts?.desktop?.p1, 'Valid desktop ratioLayout entry must survive JSON import');
+  assert.equal(parsed.ratioLayouts?.desktop?.p1?.width, 230);
+  assert.equal(parsed.ratioLayouts?.desktop?.p2, undefined, 'Non-numeric ratioLayout entries must be dropped');
+  assert.equal(
+    parsed.ratioLayouts?.desktop?.['stale-deleted-id'],
+    undefined,
+    'Stale item IDs must be stripped from imported ratioLayouts'
+  );
+  assert.equal(
+    (parsed.ratioLayouts as Record<string, unknown>)?.invalidRatio,
+    undefined,
+    'Unknown ratio keys must be stripped from imported ratioLayouts'
+  );
+});
+
+
 
 
 

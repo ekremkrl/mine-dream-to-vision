@@ -1,4 +1,12 @@
-import type { BoardItem, QuadCorners } from '../types/board';
+import {
+  BOARD_RATIOS,
+  type BoardItem,
+  type BoardRatioId,
+  type BoardState,
+  type QuadCorners,
+  type RatioItemLayout,
+  type RatioLayoutsMap,
+} from '../types/board.ts';
 
 const UNIT_CORNERS: QuadCorners = [
   { x: 0, y: 0 },
@@ -472,3 +480,461 @@ export function computeVisibleWarpHandlePos(
     clampedToEdge: true,
   };
 }
+
+export interface ReflowRatioOptions {
+  /** Whether Phone 9:16 should reserve top 09:41 lock-screen clock clearance (default true) */
+  showClockSafeZone?: boolean;
+}
+
+/** Captures lightweight per-item geometry for lossless switching between Desktop / Phone / Poster */
+export function snapshotRatioLayout(items: BoardItem[]): Record<string, RatioItemLayout> {
+  const map: Record<string, RatioItemLayout> = {};
+  for (const item of items) {
+    map[item.id] = {
+      x: item.x,
+      y: item.y,
+      width: item.width,
+      height: item.height,
+      rotation: item.rotation,
+      ...(item.type === 'text' && typeof item.fontSize === 'number'
+        ? { fontSize: item.fontSize }
+        : {}),
+    };
+  }
+  return map;
+}
+
+function chooseReflowColumns(photoCount: number, toRatio: BoardRatioId): number {
+  if (photoCount <= 1) return 1;
+  if (toRatio === 'phone') {
+    if (photoCount <= 2) return 1;
+    if (photoCount <= 6) return 2;
+    if (photoCount <= 12) return 3;
+    return 4;
+  }
+  if (toRatio === 'poster') {
+    if (photoCount <= 4) return 2;
+    if (photoCount <= 9) return 3;
+    return 4;
+  }
+  // desktop (16:10)
+  if (photoCount === 2) return 2;
+  if (photoCount <= 6) return 3;
+  if (photoCount <= 12) return 4;
+  return 5;
+}
+
+/**
+ * Smartly reflows all items when switching canvas aspect ratio (e.g., 16:10 Desktop <-> 9:16 Phone).
+ * - On sharp orientation changes (landscape <-> portrait with 2+ photos), reorganizes photos into the
+ *   target canvas's natural column structure (e.g., 3x2 Desktop -> 2x3 Phone) so photos stay large and
+ *   vibrant instead of shrinking into a tiny horizontal strip, while 100% preserving each photo's custom
+ *   frame, tape, cutout, corner warp, aspect ratio, and tilt angle.
+ * - On same-orientation or small-board switches, scales proportionally to fill the target canvas cleanly
+ *   without the old destructive 1.15x upscale cap.
+ */
+export function reflowItemsForRatio(
+  items: BoardItem[],
+  fromRatio: BoardRatioId,
+  toRatio: BoardRatioId,
+  options: ReflowRatioOptions = {}
+): BoardItem[] {
+  if (fromRatio === toRatio || items.length === 0) return items;
+
+  const fromDims = BOARD_RATIOS[fromRatio];
+  const toDims = BOARD_RATIOS[toRatio];
+  const showClock = options.showClockSafeZone !== false;
+
+  const marginX = toRatio === 'phone' ? 22 : toRatio === 'poster' ? 30 : 38;
+  const topSafe = toRatio === 'phone' ? (showClock ? 224 : 44) : toRatio === 'poster' ? 36 : 32;
+  const bottomSafe = toRatio === 'phone' ? 54 : 50;
+
+  const fromAspect = fromDims.width / fromDims.height;
+  const toAspect = toDims.width / toDims.height;
+  const aspectDivergence = Math.max(fromAspect / toAspect, toAspect / fromAspect);
+
+  const primaryPhotos = items.filter((it) => it.type === 'image' && !it.isSticker);
+
+  // Branch A: Sharp orientation shift (Desktop 16:10 <-> Phone 9:16 or Desktop <-> Poster) with 2+ photos
+  if (aspectDivergence >= 1.55 && primaryPhotos.length >= 2) {
+    const patches = new Map<string, Partial<BoardItem>>();
+    const areaScaleSqrt = Math.sqrt(
+      (toDims.width * toDims.height) / Math.max(1, fromDims.width * fromDims.height)
+    );
+
+    const textItems = items.filter((it) => it.type === 'text');
+    const topTexts = textItems
+      .filter((it) => it.y + it.height / 2 < fromDims.height * 0.34)
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const bottomTexts = textItems
+      .filter((it) => it.y + it.height / 2 >= fromDims.height * 0.34)
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+
+    const fontScale = Math.max(
+      0.78,
+      Math.min(1.24, areaScaleSqrt * (toRatio === 'phone' ? 0.92 : 1.04))
+    );
+
+    // 1. Place top header/title notes cleanly starting at topSafe (below 09:41 clock on phone)
+    let photoTop = topSafe;
+    for (const txt of topTexts) {
+      const nextFont = txt.fontSize
+        ? Math.max(16, Math.min(44, Math.round(txt.fontSize * fontScale)))
+        : undefined;
+      const maxTextW = toDims.width - marginX * 2;
+      const nextW = Math.round(
+        Math.min(maxTextW, Math.max(200, txt.width * Math.min(1.2, toDims.width / fromDims.width + 0.16)))
+      );
+      const heightRatio = nextFont && txt.fontSize ? nextFont / Math.max(1, txt.fontSize) : 1;
+      const nextH = Math.max(44, Math.round(txt.height * Math.max(0.85, heightRatio)));
+      const rawX = Math.round((toDims.width - nextW) / 2);
+      const rawY = Math.round(photoTop);
+      const clamped = clampItemToBoardBounds(
+        { ...txt, x: rawX, y: rawY, width: nextW, height: nextH },
+        toDims.width,
+        toDims.height,
+        BOARD_EDGE_PADDING
+      );
+      patches.set(txt.id, {
+        x: clamped.x,
+        y: clamped.y,
+        width: nextW,
+        height: nextH,
+        ...(nextFont ? { fontSize: nextFont } : {}),
+      });
+      photoTop = clamped.y + nextH + 14;
+    }
+
+    // Reserve tidy space for bottom/lower notes if present
+    let bottomTextReserve = 0;
+    const bottomTextGeoms: { item: BoardItem; width: number; height: number; fontSize?: number }[] = [];
+    for (const txt of bottomTexts) {
+      const nextFont = txt.fontSize
+        ? Math.max(16, Math.min(44, Math.round(txt.fontSize * fontScale)))
+        : undefined;
+      const maxTextW = toDims.width - marginX * 2;
+      const nextW = Math.round(
+        Math.min(maxTextW, Math.max(200, txt.width * Math.min(1.2, toDims.width / fromDims.width + 0.16)))
+      );
+      const heightRatio = nextFont && txt.fontSize ? nextFont / Math.max(1, txt.fontSize) : 1;
+      const nextH = Math.max(44, Math.round(txt.height * Math.max(0.85, heightRatio)));
+      bottomTextGeoms.push({ item: txt, width: nextW, height: nextH, fontSize: nextFont });
+      bottomTextReserve += nextH + 10;
+    }
+    if (bottomTextReserve > 0) {
+      bottomTextReserve = Math.min(160, bottomTextReserve + 6);
+    }
+
+    // 2. Preserve natural visual reading order (top-to-bottom, left-to-right), keeping self-portrait centered
+    const rowBand = Math.max(80, fromDims.height / 4);
+    const selfPhoto = primaryPhotos.find((p) => p.isSelfPortrait) || null;
+    const regularPhotos = primaryPhotos
+      .filter((p) => p !== selfPhoto)
+      .sort((a, b) => {
+        const ra = Math.round((a.y + a.height / 2) / rowBand);
+        const rb = Math.round((b.y + b.height / 2) / rowBand);
+        if (ra !== rb) return ra - rb;
+        return a.x - b.x;
+      });
+    const orderedPhotos = [...regularPhotos];
+    if (selfPhoto) {
+      orderedPhotos.splice(Math.floor(orderedPhotos.length / 2), 0, selfPhoto);
+    }
+
+    const usableW = Math.max(200, toDims.width - marginX * 2);
+    const usableH = Math.max(220, toDims.height - photoTop - bottomSafe - bottomTextReserve);
+    const cols = chooseReflowColumns(orderedPhotos.length, toRatio);
+    const rows = Math.ceil(orderedPhotos.length / cols);
+    const gapX = toRatio === 'phone' ? 14 : 18;
+    const gapY = toRatio === 'phone' ? 14 : 18;
+
+    const rawCellH = (usableH - gapY * Math.max(0, rows - 1)) / Math.max(1, rows);
+    const cellH = Math.max(96, rawCellH);
+    const rowStep =
+      rows > 1 ? Math.min(cellH + gapY, Math.max(64, (usableH - cellH) / (rows - 1))) : cellH;
+    const totalGridH = rows > 1 ? (rows - 1) * rowStep + cellH : cellH;
+    const gridStartY = photoTop + Math.max(0, (usableH - totalGridH) / 2);
+
+    const normalCellW = (usableW - gapX * Math.max(0, cols - 1)) / cols;
+
+    for (let row = 0; row < rows; row++) {
+      const slice = orderedPhotos.slice(row * cols, row * cols + cols);
+      const rowCols = slice.length;
+      const effectiveCols = rowCols < cols && orderedPhotos.length > 2 ? rowCols : cols;
+      const maxCellW = Math.max(
+        84,
+        (usableW - gapX * Math.max(0, effectiveCols - 1)) / effectiveCols
+      );
+      const cellW = Math.min(maxCellW, normalCellW * 1.26);
+      const totalRowW = rowCols * cellW + Math.max(0, rowCols - 1) * gapX;
+      const rowStartX = marginX + (usableW - totalRowW) / 2;
+      const rowTopY = gridStartY + row * rowStep;
+
+      slice.forEach((photo, colIdx) => {
+        const aspect = Math.max(0.42, Math.min(2.35, photo.width / Math.max(1, photo.height)));
+        const polaroidExtra = photo.borderStyle === 'polaroid' ? 40 : 0;
+        const availW = cellW * 0.96;
+        const availH = Math.max(64, cellH * 0.96 - polaroidExtra);
+
+        let nextW = availW;
+        let nextH = nextW / aspect;
+        if (nextH > availH) {
+          nextH = availH;
+          nextW = nextH * aspect;
+        }
+        nextW = Math.max(76, Math.round(nextW));
+        nextH = Math.max(60, Math.round(nextH));
+
+        const cellLeft = rowStartX + colIdx * (cellW + gapX);
+        const rawX = Math.round(cellLeft + (cellW - nextW) / 2);
+        const rawY = Math.max(
+          photoTop,
+          Math.round(rowTopY + (cellH - (nextH + polaroidExtra)) / 2)
+        );
+        const clamped = clampItemToBoardBounds(
+          { ...photo, x: rawX, y: rawY, width: nextW, height: nextH },
+          toDims.width,
+          toDims.height,
+          BOARD_EDGE_PADDING
+        );
+        patches.set(photo.id, {
+          x: clamped.x,
+          y: Math.max(photoTop, clamped.y),
+          width: nextW,
+          height: nextH,
+        });
+      });
+    }
+
+    // 3. Place lower/bottom text notes cleanly under the photo grid
+    if (bottomTextGeoms.length > 0) {
+      let cursorY = Math.min(
+        toDims.height - bottomSafe - bottomTextGeoms[0].height,
+        gridStartY + totalGridH + 14
+      );
+      for (const entry of bottomTextGeoms) {
+        const rawX = Math.round((toDims.width - entry.width) / 2);
+        const clamped = clampItemToBoardBounds(
+          { ...entry.item, x: rawX, y: Math.round(cursorY), width: entry.width, height: entry.height },
+          toDims.width,
+          toDims.height,
+          BOARD_EDGE_PADDING
+        );
+        patches.set(entry.item.id, {
+          x: clamped.x,
+          y: clamped.y,
+          width: entry.width,
+          height: entry.height,
+          ...(entry.fontSize ? { fontSize: entry.fontSize } : {}),
+        });
+        cursorY = clamped.y + entry.height + 10;
+      }
+    }
+
+    // 4. Proportionally re-anchor decorative stickers inside the new photo area
+    const stickerScale = Math.max(0.76, Math.min(1.28, areaScaleSqrt));
+    for (const stk of items) {
+      if (!(stk.type === 'image' && stk.isSticker)) continue;
+      const nextW = Math.max(68, Math.round(stk.width * stickerScale));
+      const nextH = Math.max(52, Math.round(stk.height * stickerScale));
+      const relX = (stk.x + stk.width / 2) / Math.max(1, fromDims.width);
+      const relY = (stk.y + stk.height / 2) / Math.max(1, fromDims.height);
+      const rawX = Math.round(marginX + relX * usableW - nextW / 2);
+      const rawY = Math.round(photoTop + relY * usableH - nextH / 2);
+      const clamped = clampItemToBoardBounds(
+        { ...stk, x: rawX, y: rawY, width: nextW, height: nextH },
+        toDims.width,
+        toDims.height,
+        BOARD_EDGE_PADDING
+      );
+      patches.set(stk.id, {
+        x: clamped.x,
+        y: Math.max(topSafe, clamped.y),
+        width: nextW,
+        height: nextH,
+      });
+    }
+
+    return items.map((it) => {
+      const patch = patches.get(it.id);
+      return patch ? { ...it, ...patch } : it;
+    });
+  }
+
+  // Branch B: Same-orientation switch (e.g. Poster <-> Phone) or single-item board — scale freely without the old 1.15x cap
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const item of items) {
+    const visualH = getItemVisualHeight(item);
+    const cx = item.x + item.width / 2;
+    const cy = item.y + visualH / 2;
+    const ext = getRotatedCornerExtents(item.width, visualH, item.rotation, item.corners);
+    minX = Math.min(minX, cx + ext.minRx);
+    maxX = Math.max(maxX, cx + ext.maxRx);
+    minY = Math.min(minY, cy + ext.minRy);
+    maxY = Math.max(maxY, cy + ext.maxRy);
+  }
+
+  const bboxW = Math.max(120, maxX - minX);
+  const bboxH = Math.max(120, maxY - minY);
+
+  const availW = Math.max(180, toDims.width - marginX * 2);
+  const availH = Math.max(220, toDims.height - topSafe - bottomSafe);
+
+  const scale = Math.max(0.45, Math.min(availW / bboxW, availH / bboxH, 2.4));
+
+  const scaledW = bboxW * scale;
+  const scaledH = bboxH * scale;
+  const offsetX = marginX + (availW - scaledW) / 2;
+  const offsetY = topSafe + (availH - scaledH) / 2;
+
+  return items.map((item) => {
+    const nextW = Math.max(76, Math.round(item.width * scale));
+    const nextH = Math.max(52, Math.round(item.height * scale));
+    const rawX = Math.round(offsetX + (item.x - minX) * scale);
+    const rawY = Math.max(topSafe, Math.round(offsetY + (item.y - minY) * scale));
+
+    const clamped = clampItemToBoardBounds(
+      { ...item, x: rawX, y: rawY, width: nextW, height: nextH },
+      toDims.width,
+      toDims.height,
+      BOARD_EDGE_PADDING
+    );
+
+    return {
+      ...item,
+      x: clamped.x,
+      y: clamped.y,
+      width: nextW,
+      height: nextH,
+      fontSize:
+        item.type === 'text' && item.fontSize
+          ? Math.max(15, Math.min(44, Math.round(item.fontSize * scale)))
+          : item.fontSize,
+    };
+  });
+}
+
+/**
+ * Losslessly switches a board's aspect ratio:
+ * 1. Snapshots the current ratio's exact item geometry into `board.ratioLayouts[fromRatio]`.
+ * 2. If `board.ratioLayouts[toRatio]` has saved geometry for existing items, restores them pixel-for-pixel
+ *    (and places any newly added items cleanly via smart reflow so nothing overlaps or disappears).
+ * 3. Otherwise runs orientation-aware `reflowItemsForRatio` so Desktop <-> Phone always fills the canvas nicely.
+ */
+export function switchBoardRatio(
+  board: BoardState,
+  nextRatioId: BoardRatioId
+): { board: BoardState; restoredFromMemory: boolean } {
+  if (board.ratioId === nextRatioId) {
+    return { board, restoredFromMemory: false };
+  }
+
+  const fromRatio = board.ratioId;
+  const nextLayouts: RatioLayoutsMap = {
+    ...(board.ratioLayouts || {}),
+    [fromRatio]: snapshotRatioLayout(board.items),
+  };
+
+  if (board.items.length === 0) {
+    return {
+      board: {
+        ...board,
+        ratioId: nextRatioId,
+        ratioLayouts: nextLayouts,
+      },
+      restoredFromMemory: false,
+    };
+  }
+
+  const savedTarget = nextLayouts[nextRatioId];
+  const hasAnySavedMatch =
+    Boolean(savedTarget) && board.items.some((it) => Boolean(savedTarget?.[it.id]));
+
+  let nextItems: BoardItem[];
+  let restoredFromMemory = false;
+
+  if (hasAnySavedMatch && savedTarget) {
+    restoredFromMemory = true;
+    const toDims = BOARD_RATIOS[nextRatioId];
+    const missingItems = board.items.filter((it) => !savedTarget[it.id]);
+    const reflowedFallbackMap = new Map<string, BoardItem>();
+    if (missingItems.length > 0) {
+      const reflowedAll = reflowItemsForRatio(board.items, fromRatio, nextRatioId, {
+        showClockSafeZone: board.showClockSafeZone,
+      });
+      for (const r of reflowedAll) {
+        reflowedFallbackMap.set(r.id, r);
+      }
+    }
+
+    nextItems = board.items.map((item) => {
+      const saved = savedTarget[item.id];
+      if (saved) {
+        let restoredW = saved.width;
+        let restoredH = saved.height;
+        let restoredX = saved.x;
+        let restoredY = saved.y;
+
+        if (item.type === 'image') {
+          const curAspect = item.width / Math.max(1, item.height);
+          const savedAspect = saved.width / Math.max(1, saved.height);
+          if (Math.abs(curAspect / Math.max(0.01, savedAspect) - 1) > 0.08) {
+            const savedArea = Math.max(1, saved.width * saved.height);
+            restoredW = Math.max(76, Math.round(Math.sqrt(savedArea * curAspect)));
+            restoredH = Math.max(60, Math.round(restoredW / curAspect));
+            restoredX = Math.round(saved.x + (saved.width - restoredW) / 2);
+            restoredY = Math.round(saved.y + (saved.height - restoredH) / 2);
+          }
+        }
+
+        const clamped = clampItemToBoardBounds(
+          {
+            ...item,
+            x: restoredX,
+            y: restoredY,
+            width: restoredW,
+            height: restoredH,
+            rotation: saved.rotation,
+          },
+          toDims.width,
+          toDims.height,
+          BOARD_EDGE_PADDING
+        );
+        return {
+          ...item,
+          x: clamped.x,
+          y: clamped.y,
+          width: restoredW,
+          height: restoredH,
+          rotation: saved.rotation,
+          fontSize:
+            item.type === 'text' && typeof saved.fontSize === 'number'
+              ? saved.fontSize
+              : item.fontSize,
+        };
+      }
+      return reflowedFallbackMap.get(item.id) ?? item;
+    });
+  } else {
+    nextItems = reflowItemsForRatio(board.items, fromRatio, nextRatioId, {
+      showClockSafeZone: board.showClockSafeZone,
+    });
+  }
+
+  nextLayouts[nextRatioId] = snapshotRatioLayout(nextItems);
+
+  return {
+    board: {
+      ...board,
+      ratioId: nextRatioId,
+      items: nextItems,
+      ratioLayouts: nextLayouts,
+    },
+    restoredFromMemory,
+  };
+}
+

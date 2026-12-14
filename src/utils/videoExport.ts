@@ -251,7 +251,7 @@ export async function renderBoardToReelsVideo(
   const reflowed =
     state.ratioId === 'phone'
       ? state.items
-      : reflowItemsForRatio(state.items, state.ratioId, 'phone');
+      : reflowItemsForRatio(state.items, state.ratioId, 'phone', { showClockSafeZone: false });
 
   // Regular items first (in creation/zIndex order), saving Self Portrait for the grand finale
   const normalItems = reflowed
