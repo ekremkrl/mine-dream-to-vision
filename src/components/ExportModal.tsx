@@ -7,6 +7,7 @@ import {
   Film,
   Image as ImageIcon,
   Laptop,
+  RotateCw,
   Share2,
   ShieldAlert,
   Smartphone,
@@ -25,7 +26,11 @@ import {
   type Language,
 } from '../types/board';
 import { t } from '../i18n/translations';
-import { renderBoardToBlob } from '../utils/geometry';
+import {
+  renderAdaptedPhoneWallpaperBlob,
+  renderBoardToBlob,
+  type PhoneWallpaperFitMode,
+} from '../utils/geometry';
 import {
   canNativeShareFile,
   fileToOptimizedDataUrl,
@@ -40,6 +45,7 @@ import {
   type ReelsStyle,
   type ReelsVideoResult,
   type RenderedImageBlob,
+  type VideoFormatMode,
 } from '../utils/videoExport';
 import { getBrowserInstallInfo } from '../utils/pwaInstall';
 import { useFocusTrap } from '../hooks/useFocusTrap';
@@ -93,12 +99,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (state.ratioId === 'poster') return 'tablet';
     return 'laptop';
   });
+  const [phoneFitMode, setPhoneFitMode] = useState<PhoneWallpaperFitMode>('contain');
+  const [phoneCoverFocusX, setPhoneCoverFocusX] = useState<number>(50);
+  const [debouncedPhoneFocusX, setDebouncedPhoneFocusX] = useState<number>(50);
+  const [phonePreviewLandscape, setPhonePreviewLandscape] = useState<boolean>(false);
+  const [phoneWallpaperRecord, setPhoneWallpaperRecord] = useState<
+    (RenderedImageBlob & { key: string }) | null
+  >(null);
   const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
   const [previewRecord, setPreviewRecord] = useState<(RenderedImageBlob & { key: string }) | null>(null);
 
-  // Reels Video state (cancellable via AbortController)
+  // Reels / Board Video state (cancellable via AbortController)
   const [videoStyle, setVideoStyle] = useState<ReelsStyle>('timelapse');
   const [videoPacing, setVideoPacing] = useState<ReelsPacing>('cinematic');
+  const [videoFormat, setVideoFormat] = useState<VideoFormatMode>('framed-9x16');
   const [videoProgress, setVideoProgress] = useState<number>(0);
   const [videoRendering, setVideoRendering] = useState<boolean>(false);
   const [videoResult, setVideoResult] = useState<ReelsVideoResult | null>(null);
@@ -154,6 +168,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [baNoteOverride]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedPhoneFocusX(phoneCoverFocusX);
+    }, 110);
+    return () => window.clearTimeout(timer);
+  }, [phoneCoverFocusX]);
+
   const effectiveRealPhoto = activeBaItem?.achievedPhotoSrc || demoPreviewSrc;
   const isEmptyBoard = state.items.length === 0;
 
@@ -187,6 +208,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const wrappedKey = `${boardVisualKey}::${lang}`;
   const previewResult = !isEmptyBoard && previewRecord?.key === previewKey ? previewRecord : null;
   const rendering = !isEmptyBoard && !previewResult;
+  const useAdaptedPhoneExport =
+    tab === 'mockup' && mockupDevice === 'phone' && state.ratioId !== 'phone' && !isEmptyBoard;
+  const phoneWallpaperKey = `${previewKey}::${phoneFitMode}::${phoneFitMode === 'cover' ? debouncedPhoneFocusX : 50}`;
+  const adaptedPhoneResult =
+    useAdaptedPhoneExport && phoneWallpaperRecord?.key === phoneWallpaperKey
+      ? phoneWallpaperRecord
+      : null;
+  const adaptedPhoneRendering = useAdaptedPhoneExport && !adaptedPhoneResult;
   const wrappedResult = !isEmptyBoard && wrappedRecord?.key === wrappedKey ? wrappedRecord : null;
 
   // Render full 2x PNG via Blob ObjectURL (fast, low-RAM, Safari-safe)
@@ -210,6 +239,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     };
   }, [previewKey, lang, includeSignature, isEmptyBoard]);
 
+  // Render exact 1260x2240 adapted Phone Wallpaper PNG matching the selected contain / rotate90 / cover mode
+  useEffect(() => {
+    if (!useAdaptedPhoneExport) return;
+    let cancelled = false;
+
+    renderAdaptedPhoneWallpaperBlob(latestStateRef.current, lang, {
+      fitMode: phoneFitMode,
+      focusX: debouncedPhoneFocusX,
+      includeSignature,
+    })
+      .then((blob) => {
+        if (cancelled) return;
+        const producedUrl = URL.createObjectURL(blob);
+        setPhoneWallpaperRecord((prev) => {
+          if (prev?.url) URL.revokeObjectURL(prev.url);
+          return { key: phoneWallpaperKey, blob, url: producedUrl };
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [useAdaptedPhoneExport, phoneWallpaperKey, lang, phoneFitMode, debouncedPhoneFocusX, includeSignature]);
+
   // Revoke ObjectURLs & abort running video render on unmount
   useEffect(() => {
     return () => {
@@ -223,6 +277,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       if (url) URL.revokeObjectURL(url);
     };
   }, [previewRecord?.url]);
+
+  useEffect(() => {
+    const url = phoneWallpaperRecord?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [phoneWallpaperRecord?.url]);
 
   useEffect(() => {
     const url = videoResult?.url;
@@ -333,11 +394,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleGenerateVideo = async (
     overridePacing?: ReelsPacing,
-    overrideStyle?: ReelsStyle
+    overrideStyle?: ReelsStyle,
+    overrideFormat?: VideoFormatMode
   ) => {
     if (videoRendering || isEmptyBoard) return;
     const chosenPacing = overridePacing || videoPacing;
     const chosenStyle = overrideStyle || videoStyle;
+    const chosenFormat = overrideFormat || videoFormat;
     videoAbortRef.current?.abort();
     const controller = new AbortController();
     videoAbortRef.current = controller;
@@ -360,7 +423,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         },
         chosenPacing,
         controller.signal,
-        chosenStyle
+        chosenStyle,
+        chosenFormat
       );
       if (controller.signal.aborted) {
         URL.revokeObjectURL(res.url);
@@ -390,32 +454,47 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     lang === 'tr'
       ? `${periodLabel} Vision Board’un indirildi!`
       : `Your ${periodLabel} Vision Board has been saved!`;
+  const phoneWallpaperSavedToast =
+    lang === 'tr'
+      ? `${periodLabel} telefon duvar kağıdın indirildi!`
+      : `Your ${periodLabel} phone wallpaper has been saved!`;
   const wrappedSavedToast =
     lang === 'tr'
       ? `${periodLabel} Özet Story kartın indirildi!`
       : `Your ${periodLabel} Story Card is saved!`;
 
+  const effectivePngResult = useAdaptedPhoneExport ? adaptedPhoneResult : previewResult;
+  const effectivePngFilename = useAdaptedPhoneExport
+    ? `MINE-DreamToVision-${periodSlug}-phone-${phoneFitMode}.png`
+    : `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`;
+  const effectivePngToast = useAdaptedPhoneExport ? phoneWallpaperSavedToast : pngSavedToast;
+
   const handleDownloadPng = () => {
-    if (!previewResult) return;
-    triggerBlobDownload(previewResult.blob, `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`);
-    onDownloaded(pngSavedToast);
+    if (!effectivePngResult) return;
+    triggerBlobDownload(effectivePngResult.blob, effectivePngFilename);
+    onDownloaded(effectivePngToast);
   };
 
   const handleSharePng = async () => {
-    if (!previewResult) return;
+    if (!effectivePngResult) return;
     const outcome = await shareOrDownloadBlob(
-      previewResult.blob,
-      `MINE-DreamToVision-${periodSlug}-${state.ratioId}.png`,
+      effectivePngResult.blob,
+      effectivePngFilename,
       `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
-      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : pngSavedToast);
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : effectivePngToast);
     }
   };
 
+  const videoAspectSlug = videoResult ? videoResult.aspectLabel.replace(':', 'x') : '9x16';
+
   const handleDownloadVideo = () => {
     if (!videoResult) return;
-    triggerBlobDownload(videoResult.blob, `MINE-${periodSlug}-Reels-Story.${videoResult.extension}`);
+    triggerBlobDownload(
+      videoResult.blob,
+      `MINE-${periodSlug}-Video-${videoAspectSlug}.${videoResult.extension}`
+    );
     onDownloaded(t(lang, 'exportVideoDownloaded'));
   };
 
@@ -423,8 +502,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!videoResult) return;
     const outcome = await shareOrDownloadBlob(
       videoResult.blob,
-      `MINE-${periodSlug}-Reels-Story.${videoResult.extension}`,
-      `MINE ${periodLabel} Reels`
+      `MINE-${periodSlug}-Video-${videoAspectSlug}.${videoResult.extension}`,
+      `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
@@ -469,7 +548,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const canShareCurrent =
     (tab === 'png' || tab === 'mockup')
-      ? Boolean(previewResult && canNativeShareFile(previewResult.blob.type || 'image/png', 'mine.png'))
+      ? Boolean(effectivePngResult && canNativeShareFile(effectivePngResult.blob.type || 'image/png', 'mine.png'))
       : tab === 'video'
       ? Boolean(
           videoResult &&
@@ -713,6 +792,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             const idealRatioId = DEVICE_IDEAL_RATIO[mockupDevice];
             const idealRatioMeta = BOARD_RATIOS[idealRatioId];
             const ratioDiffers = idealRatioId !== state.ratioId;
+            const phoneDisplayUrl =
+              useAdaptedPhoneExport
+                ? adaptedPhoneResult?.url || phoneWallpaperRecord?.url || previewResult?.url || ''
+                : previewResult?.url || '';
 
             return (
               <div className="mockup-stage">
@@ -734,7 +817,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     id="mockup-device-laptop"
                     type="button"
                     className={`mockup-device-btn ${mockupDevice === 'laptop' ? 'active' : ''}`}
-                    onClick={() => setMockupDevice('laptop')}
+                    onClick={() => {
+                      setMockupDevice('laptop');
+                      setPhonePreviewLandscape(false);
+                    }}
                   >
                     <Laptop size={14} />
                     <span>{t(lang, 'mockupDeviceLaptop')}</span>
@@ -743,12 +829,89 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     id="mockup-device-tablet"
                     type="button"
                     className={`mockup-device-btn ${mockupDevice === 'tablet' ? 'active' : ''}`}
-                    onClick={() => setMockupDevice('tablet')}
+                    onClick={() => {
+                      setMockupDevice('tablet');
+                      setPhonePreviewLandscape(false);
+                    }}
                   >
                     <Tablet size={14} />
                     <span>{t(lang, 'mockupDeviceTablet')}</span>
                   </button>
                 </div>
+
+                {mockupDevice === 'phone' && ratioDiffers && !isEmptyBoard && (
+                  <>
+                    <div
+                      className="mockup-phone-fit-bar"
+                      role="group"
+                      aria-label={lang === 'tr' ? 'Telefon yerleşim modu' : 'Phone wallpaper fit mode'}
+                    >
+                      <button
+                        id="mockup-fit-contain"
+                        type="button"
+                        className={`shape-btn ${phoneFitMode === 'contain' ? 'active' : ''}`}
+                        onClick={() => setPhoneFitMode('contain')}
+                      >
+                        {lang === 'tr' ? 'Tamamını Sığdır' : 'Fit Full Board'}
+                      </button>
+                      <button
+                        id="mockup-fit-rotate90"
+                        type="button"
+                        className={`shape-btn ${phoneFitMode === 'rotate90' ? 'active' : ''}`}
+                        onClick={() => setPhoneFitMode('rotate90')}
+                      >
+                        {lang === 'tr' ? '90° Yatay (Büyük)' : 'Rotate 90° (Large)'}
+                      </button>
+                      <button
+                        id="mockup-fit-cover"
+                        type="button"
+                        className={`shape-btn ${phoneFitMode === 'cover' ? 'active' : ''}`}
+                        onClick={() => setPhoneFitMode('cover')}
+                      >
+                        {lang === 'tr' ? 'Doldur' : 'Fill'}
+                      </button>
+                      <button
+                        id="btn-mockup-rotate-phone"
+                        type="button"
+                        className={`mockup-rotate-phone-btn ${phonePreviewLandscape ? 'active' : ''}`}
+                        onClick={() => setPhonePreviewLandscape((v) => !v)}
+                        title={
+                          lang === 'tr'
+                            ? 'Telefon önizlemesini yan çevirerek bak'
+                            : 'Rotate phone preview sideways'
+                        }
+                      >
+                        <RotateCw size={13} />
+                        <span>
+                          {phonePreviewLandscape
+                            ? lang === 'tr'
+                              ? 'Dikey Görünüm'
+                              : 'Portrait View'
+                            : lang === 'tr'
+                            ? 'Telefonu Yan Çevir'
+                            : 'Rotate Phone'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {phoneFitMode === 'cover' && (
+                      <label className="mockup-focus-slider-row">
+                        <span>{lang === 'tr' ? 'Odak: Sol' : 'Focus: Left'}</span>
+                        <input
+                          id="input-mockup-focus-x"
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={phoneCoverFocusX}
+                          onChange={(e) => setPhoneCoverFocusX(Number(e.target.value))}
+                          aria-label={lang === 'tr' ? 'Yatay odak konumu' : 'Horizontal crop focus'}
+                        />
+                        <span>{lang === 'tr' ? 'Sağ' : 'Right'}</span>
+                      </label>
+                    )}
+                  </>
+                )}
 
                 {isEmptyBoard ? (
                   <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
@@ -757,20 +920,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 ) : !previewResult ? (
                   <span className="control-hint" style={{ padding: 48 }}>...</span>
                 ) : mockupDevice === 'phone' ? (
-                  <div className="phone-mockup-frame" id="phone-lockscreen-mockup">
-                    <div className="phone-mockup-island" />
-                    <img
-                      src={previewResult.url}
-                      alt={lang === 'tr' ? 'Telefon kilit ekranı önizlemesi' : 'Phone lock screen preview'}
-                      className="phone-mockup-wallpaper"
-                    />
-                    <div className="phone-mockup-clock">
-                      <div className="phone-mockup-date">
-                        {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
-                      </div>
-                      <div className="phone-mockup-time">09:41</div>
+                  <div className={`phone-mockup-stage-box ${phonePreviewLandscape ? 'is-landscape' : ''}`}>
+                    <div
+                      className={`phone-mockup-frame ${phonePreviewLandscape ? 'is-landscape' : ''}`}
+                      id="phone-lockscreen-mockup"
+                    >
+                      <div className="phone-mockup-island" />
+                      <img
+                        src={phoneDisplayUrl}
+                        alt={lang === 'tr' ? 'Telefon kilit ekranı önizlemesi' : 'Phone lock screen preview'}
+                        className="phone-mockup-wallpaper"
+                        style={adaptedPhoneRendering ? { opacity: 0.72 } : undefined}
+                      />
+                      {!phonePreviewLandscape && (
+                        <div className="phone-mockup-clock">
+                          <div className="phone-mockup-date">
+                            {lang === 'tr' ? 'Cuma, 1 Ocak' : 'Friday, January 1'}
+                          </div>
+                          <div className="phone-mockup-time">09:41</div>
+                        </div>
+                      )}
+                      <div className="phone-mockup-homebar" />
                     </div>
-                    <div className="phone-mockup-homebar" />
                   </div>
                 ) : mockupDevice === 'tablet' ? (
                   <div className="tablet-mockup-frame" id="tablet-ipad-mockup">
@@ -815,13 +986,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
                 {ratioDiffers && onRatioChange && (
                   <div className="mockup-ratio-banner" id="mockup-ratio-banner">
-                    <span>{t(lang, 'mockupRatioMismatchHint')}</span>
+                    <span>
+                      {mockupDevice === 'phone'
+                        ? lang === 'tr'
+                          ? 'Yukarıdan seçtiğin yerleşim birebir 9:16 telefon duvar kağıdı olarak iner — istersen panonun ayrı bir dikey düzenini de açabilirsin.'
+                          : 'Downloading saves this exact 9:16 phone wallpaper — or switch ratios for a dedicated vertical layout.'
+                        : t(lang, 'mockupRatioMismatchHint')}
+                    </span>
                     <button
                       id="btn-mockup-adapt-ratio"
                       type="button"
                       className="btn-secondary"
                       style={{ height: 30, fontSize: 12, padding: '0 12px', whiteSpace: 'nowrap' }}
                       onClick={() => {
+                        setPhonePreviewLandscape(false);
                         onRatioChange(idealRatioId);
                       }}
                     >
@@ -837,16 +1015,62 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             );
           })()}
 
-          {/* TAB 3: Automatic 9:16 Vertical Creation Time-Lapse & Story Video (Mediabunny H.264 MP4) */}
+          {/* TAB 3: Automatic Creation Time-Lapse & Story Video (9:16 Framed / Native 16:10 / 9:16 Vertical — Mediabunny H.264 MP4) */}
           {tab === 'video' && (
             <div className="video-export-stage">
               <p className="control-hint" style={{ marginBottom: 12 }}>
-                {lang === 'tr'
+                {state.ratioId !== 'phone'
+                  ? lang === 'tr'
+                    ? 'Masaüstü dizilimini bozmadan 9:16 dikey çerçeveli, birebir yatay (16:10) veya dikey tam ekran yapım videosu oluştur.'
+                    : 'Render a creation video keeping your exact desktop layout in 9:16, full-screen landscape (16:10), or vertical reflow.'
+                  : lang === 'tr'
                   ? 'Boş panodan başlayıp her fotoğrafın bantlanarak yerleştiği ve finalde kendi portrenin eklendiği 9:16 dikey yapım videosu.'
                   : 'Generate a 9:16 vertical Creation Time-Lapse showing every photo landing, tape rolling on, and your portrait finishing the board.'}
               </p>
 
               <div className="video-controls-stack">
+                {state.ratioId !== 'phone' && (
+                  <div
+                    className="video-pacing-bar"
+                    role="group"
+                    aria-label={lang === 'tr' ? 'Video formatı' : 'Video format'}
+                  >
+                    <button
+                      id="video-format-framed"
+                      type="button"
+                      className={`shape-btn ${videoFormat === 'framed-9x16' ? 'active' : ''}`}
+                      disabled={videoRendering}
+                      onClick={() => setVideoFormat('framed-9x16')}
+                    >
+                      {lang === 'tr' ? '9:16 · Panoyu Koru' : '9:16 · Keep Layout'}
+                    </button>
+                    <button
+                      id="video-format-native"
+                      type="button"
+                      className={`shape-btn ${videoFormat === 'native' ? 'active' : ''}`}
+                      disabled={videoRendering}
+                      onClick={() => setVideoFormat('native')}
+                    >
+                      {state.ratioId === 'desktop'
+                        ? lang === 'tr'
+                          ? '16:10 · Yatay (Birebir)'
+                          : '16:10 · Landscape'
+                        : lang === 'tr'
+                        ? '3:4 · Poster (Birebir)'
+                        : '3:4 · Poster'}
+                    </button>
+                    <button
+                      id="video-format-reflow"
+                      type="button"
+                      className={`shape-btn ${videoFormat === 'reflow-9x16' ? 'active' : ''}`}
+                      disabled={videoRendering}
+                      onClick={() => setVideoFormat('reflow-9x16')}
+                    >
+                      {lang === 'tr' ? '9:16 · Dikey Uyarla' : '9:16 · Vertical Fill'}
+                    </button>
+                  </div>
+                )}
+
                 <div
                   className="video-pacing-bar"
                   role="group"
@@ -901,7 +1125,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       type="button"
                       className="btn-secondary"
                       style={{ height: 34, fontSize: 12, marginLeft: 'auto' }}
-                      onClick={() => handleGenerateVideo(videoPacing, videoStyle)}
+                      onClick={() => handleGenerateVideo(videoPacing, videoStyle, videoFormat)}
                     >
                       <Film size={13} />
                       <span>{t(lang, 'exportVideoRegenerateBtn')}</span>
@@ -915,10 +1139,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="video-format-badge" id="reels-format-badge">
                     {videoResult.extension.toUpperCase()} ·{' '}
                     {videoResult.engine === 'webcodecs-mp4'
-                      ? 'H.264 9:16 Ready'
+                      ? `H.264 ${videoResult.aspectLabel} Ready`
                       : videoResult.extension === 'mp4'
-                      ? '9:16 Ready'
-                      : 'WebM'}
+                      ? `${videoResult.aspectLabel} Ready`
+                      : `WebM · ${videoResult.aspectLabel}`}
                   </span>
                   <video
                     id="reels-preview-video"
@@ -952,7 +1176,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         type="button"
                         className="btn-accent"
                         disabled={isEmptyBoard}
-                        onClick={() => handleGenerateVideo(videoPacing, videoStyle)}
+                        onClick={() => handleGenerateVideo(videoPacing, videoStyle, videoFormat)}
                       >
                         <Film size={15} />
                         <span>{t(lang, 'exportVideoGenerateBtn')}</span>
@@ -1261,11 +1485,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 id="btn-download-png"
                 type="button"
                 className="btn-primary"
-                disabled={!previewResult || rendering || isEmptyBoard}
+                disabled={!effectivePngResult || rendering || adaptedPhoneRendering || isEmptyBoard}
                 onClick={handleDownloadPng}
               >
                 <Download size={15} />
-                <span>{t(lang, 'exportDownloadBtn')}</span>
+                <span>
+                  {useAdaptedPhoneExport
+                    ? lang === 'tr'
+                      ? 'Telefon Duvar Kağıdı İndir (PNG)'
+                      : 'Download Phone Wallpaper (PNG)'
+                    : t(lang, 'exportDownloadBtn')}
+                </span>
               </button>
             )}
 

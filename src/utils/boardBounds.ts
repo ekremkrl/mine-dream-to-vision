@@ -938,3 +938,214 @@ export function switchBoardRatio(
   };
 }
 
+export type VideoFormatMode = 'framed-9x16' | 'native' | 'reflow-9x16';
+
+export interface ResolvedVideoGeometry {
+  resolvedMode: VideoFormatMode;
+  outW: number;
+  outH: number;
+  boardDims: { width: number; height: number };
+  stageX: number;
+  stageY: number;
+  stageW: number;
+  stageH: number;
+  scaleFactor: number;
+  needsReflow: boolean;
+  isFramed: boolean;
+  aspectLabel: string;
+}
+
+/**
+ * Pure geometry resolver for Video Export so Desktop (16:10) and Poster (3:4) boards
+ * can export either as a framed 9:16 vertical Reels/Story (preserving exact layout),
+ * native landscape 16:10 / 3:4 full-bleed video, or reflowed 9:16 full-screen vertical video.
+ */
+export function resolveVideoExportGeometry(
+  ratioId: BoardRatioId,
+  requestedMode: VideoFormatMode = 'framed-9x16'
+): ResolvedVideoGeometry {
+  if (ratioId === 'phone') {
+    const phoneDims = BOARD_RATIOS.phone;
+    return {
+      resolvedMode: 'reflow-9x16',
+      outW: 720,
+      outH: 1280,
+      boardDims: { width: phoneDims.width, height: phoneDims.height },
+      stageX: 0,
+      stageY: 0,
+      stageW: 720,
+      stageH: 1280,
+      scaleFactor: 720 / phoneDims.width,
+      needsReflow: false,
+      isFramed: false,
+      aspectLabel: '9:16',
+    };
+  }
+
+  if (requestedMode === 'reflow-9x16') {
+    const phoneDims = BOARD_RATIOS.phone;
+    return {
+      resolvedMode: 'reflow-9x16',
+      outW: 720,
+      outH: 1280,
+      boardDims: { width: phoneDims.width, height: phoneDims.height },
+      stageX: 0,
+      stageY: 0,
+      stageW: 720,
+      stageH: 1280,
+      scaleFactor: 720 / phoneDims.width,
+      needsReflow: true,
+      isFramed: false,
+      aspectLabel: '9:16',
+    };
+  }
+
+  const nativeDims = BOARD_RATIOS[ratioId];
+
+  if (requestedMode === 'native') {
+    // Even dimensions divisible by 16 for hardware WebCodecs H.264 compatibility
+    const outW = ratioId === 'desktop' ? 1280 : 720;
+    const outH = ratioId === 'desktop' ? 800 : 960;
+    return {
+      resolvedMode: 'native',
+      outW,
+      outH,
+      boardDims: { width: nativeDims.width, height: nativeDims.height },
+      stageX: 0,
+      stageY: 0,
+      stageW: outW,
+      stageH: outH,
+      scaleFactor: outW / nativeDims.width,
+      needsReflow: false,
+      isFramed: false,
+      aspectLabel: ratioId === 'desktop' ? '16:10' : '3:4',
+    };
+  }
+
+  // Default for Desktop / Poster: 'framed-9x16' — keep user's exact layout framed cleanly in 9:16
+  // with generous breathing room for the top header and bottom MINE · DREAM TO VISION signature.
+  const outW = 720;
+  const outH = 1280;
+  const padX = 22;
+  const topClearance = 210;
+  const bottomClearance = 216;
+  const availW = outW - padX * 2;
+  const availH = outH - topClearance - bottomClearance;
+  const scaleFactor = Math.min(availW / nativeDims.width, availH / nativeDims.height);
+  const stageW = Math.round(nativeDims.width * scaleFactor);
+  const stageH = Math.round(nativeDims.height * scaleFactor);
+  const stageX = Math.round((outW - stageW) / 2);
+  const stageY = Math.round(topClearance + (availH - stageH) / 2);
+
+  return {
+    resolvedMode: 'framed-9x16',
+    outW,
+    outH,
+    boardDims: { width: nativeDims.width, height: nativeDims.height },
+    stageX,
+    stageY,
+    stageW,
+    stageH,
+    scaleFactor,
+    needsReflow: false,
+    isFramed: true,
+    aspectLabel: '9:16',
+  };
+}
+
+export type PhoneWallpaperFitMode = 'contain' | 'rotate90' | 'cover';
+
+export interface PhoneWallpaperTransform {
+  fitMode: PhoneWallpaperFitMode;
+  drawX: number;
+  drawY: number;
+  drawW: number;
+  drawH: number;
+  centerX: number;
+  centerY: number;
+  rotationRad: number;
+  cornerRadius: number;
+}
+
+/**
+ * Pure geometry calculator for adapting a non-phone (e.g., 16:10 Desktop or 3:4 Poster)
+ * vision board into a crisp 9:16 phone lockscreen wallpaper without destructive center-cropping.
+ */
+export function computePhoneWallpaperTransform(
+  srcW: number,
+  srcH: number,
+  outW: number,
+  outH: number,
+  fitMode: PhoneWallpaperFitMode,
+  focusX = 50
+): PhoneWallpaperTransform {
+  const safeSrcW = Math.max(1, srcW);
+  const safeSrcH = Math.max(1, srcH);
+  const clampedFocus = Math.max(0, Math.min(100, Number.isFinite(focusX) ? focusX : 50)) / 100;
+
+  if (fitMode === 'rotate90') {
+    const padX = Math.round(outW * 0.036);
+    const padY = Math.round(outH * 0.038);
+    // After +90deg rotation, source height spans outW and source width spans outH
+    const scale = Math.min((outW - padX * 2) / safeSrcH, (outH - padY * 2) / safeSrcW);
+    const drawW = Math.round(safeSrcW * scale);
+    const drawH = Math.round(safeSrcH * scale);
+    const centerX = Math.round(outW / 2);
+    const centerY = Math.round(outH / 2);
+    return {
+      fitMode,
+      drawX: Math.round(centerX - drawW / 2),
+      drawY: Math.round(centerY - drawH / 2),
+      drawW,
+      drawH,
+      centerX,
+      centerY,
+      rotationRad: Math.PI / 2,
+      cornerRadius: Math.round(outW * 0.014),
+    };
+  }
+
+  if (fitMode === 'cover') {
+    const scale = Math.max(outW / safeSrcW, outH / safeSrcH);
+    const drawW = Math.round(safeSrcW * scale);
+    const drawH = Math.round(safeSrcH * scale);
+    const drawX = -Math.round(Math.max(0, drawW - outW) * clampedFocus) || 0;
+    const drawY = -Math.round(Math.max(0, drawH - outH) / 2) || 0;
+    return {
+      fitMode,
+      drawX,
+      drawY,
+      drawW,
+      drawH,
+      centerX: Math.round(drawX + drawW / 2),
+      centerY: Math.round(drawY + drawH / 2),
+      rotationRad: 0,
+      cornerRadius: 0,
+    };
+  }
+
+  // Default: 'contain' — entire board preserved cleanly below the 09:41 lockscreen clock zone
+  const padX = Math.round(outW * 0.038);
+  const topClockSafe = Math.round(outH * 0.215);
+  const bottomSafe = Math.round(outH * 0.065);
+  const availW = outW - padX * 2;
+  const availH = outH - topClockSafe - bottomSafe;
+  const scale = Math.min(availW / safeSrcW, availH / safeSrcH);
+  const drawW = Math.round(safeSrcW * scale);
+  const drawH = Math.round(safeSrcH * scale);
+  const drawX = Math.round((outW - drawW) / 2);
+  const drawY = Math.round(topClockSafe + (availH - drawH) / 2);
+  return {
+    fitMode: 'contain',
+    drawX,
+    drawY,
+    drawW,
+    drawH,
+    centerX: Math.round(drawX + drawW / 2),
+    centerY: Math.round(drawY + drawH / 2),
+    rotationRad: 0,
+    cornerRadius: Math.round(outW * 0.016),
+  };
+}
+
+

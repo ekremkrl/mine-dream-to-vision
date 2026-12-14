@@ -22,12 +22,15 @@ import {
   clampItemResizeToBoard,
   clampItemToBoardBounds,
   clampWarpCornerToBoard,
+  computePhoneWallpaperTransform,
   getWarpPad,
   isEditorialBleedPhoto,
   isWarped,
   reflowItemsForRatio,
   snapshotRatioLayout,
   switchBoardRatio,
+  type PhoneWallpaperFitMode,
+  type PhoneWallpaperTransform,
   type ReflowRatioOptions,
 } from './boardBounds';
 import {
@@ -42,12 +45,15 @@ export {
   clampItemResizeToBoard,
   clampItemToBoardBounds,
   clampWarpCornerToBoard,
+  computePhoneWallpaperTransform,
   getWarpPad,
   isEditorialBleedPhoto,
   isWarped,
   reflowItemsForRatio,
   snapshotRatioLayout,
   switchBoardRatio,
+  type PhoneWallpaperFitMode,
+  type PhoneWallpaperTransform,
   type ReflowRatioOptions,
 };
 
@@ -950,3 +956,114 @@ export async function renderBoardToDataUrl(
     canvas.height = 0;
   }
 }
+
+/**
+ * Adapts a non-phone (e.g., 16:10 Desktop or 3:4 Poster) vision board into a crisp 1260×2240 (9:16)
+ * phone lockscreen wallpaper PNG Blob matching the user's chosen fit mode:
+ * - `'contain'`: full intact board framed below the 09:41 lockscreen clock over seamless theme background
+ * - `'rotate90'`: full intact board rotated +90° clockwise to fill the tall screen large & uncropped
+ * - `'cover'`: full-bleed vertical fill with user-selected horizontal focusX (0..100)
+ */
+export async function renderAdaptedPhoneWallpaperBlob(
+  state: BoardState,
+  lang: Language,
+  options: {
+    fitMode: PhoneWallpaperFitMode;
+    focusX?: number;
+    includeSignature?: boolean;
+  }
+): Promise<Blob> {
+  const srcCanvas = await renderBoardToCanvas(state, lang, {
+    scale: 2,
+    includeSignature: options.includeSignature,
+  });
+
+  const phoneDims = BOARD_RATIOS.phone;
+  const outW = phoneDims.width * 2; // 1260
+  const outH = phoneDims.height * 2; // 2240
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+
+  try {
+    const outCtx = outCanvas.getContext('2d');
+    if (!outCtx) throw new Error('Canvas 2D unavailable');
+
+    const theme = resolveBoardTheme(state);
+    drawThemeBackground(outCtx, theme, outW, outH, state.customBgColor);
+
+    if (options.fitMode !== 'cover') {
+      if (state.customBgImage) {
+        try {
+          const bgImg = await loadImage(state.customBgImage);
+          drawCoverImage(outCtx, bgImg, outW, outH);
+          outCtx.fillStyle = theme.isDark ? 'rgba(14, 14, 18, 0.36)' : 'rgba(250, 248, 244, 0.28)';
+          outCtx.fillRect(0, 0, outW, outH);
+        } catch {
+          // Theme backdrop already painted
+        }
+      } else {
+        outCtx.fillStyle = theme.isDark ? 'rgba(0, 0, 0, 0.2)' : 'rgba(28, 25, 20, 0.045)';
+        outCtx.fillRect(0, 0, outW, outH);
+      }
+    }
+
+    const tx = computePhoneWallpaperTransform(
+      srcCanvas.width,
+      srcCanvas.height,
+      outW,
+      outH,
+      options.fitMode,
+      options.focusX ?? 50
+    );
+
+    if (tx.fitMode === 'cover') {
+      outCtx.drawImage(srcCanvas, tx.drawX, tx.drawY, tx.drawW, tx.drawH);
+    } else {
+      outCtx.save();
+      outCtx.translate(tx.centerX, tx.centerY);
+      if (tx.rotationRad !== 0) {
+        outCtx.rotate(tx.rotationRad);
+      }
+
+      // Soft elevated artboard shadow
+      outCtx.save();
+      outCtx.shadowColor = theme.isDark ? 'rgba(0, 0, 0, 0.54)' : 'rgba(28, 25, 20, 0.18)';
+      outCtx.shadowBlur = 44;
+      outCtx.shadowOffsetY = 18;
+      outCtx.fillStyle = state.customBgColor || theme.canvasBg;
+      outCtx.beginPath();
+      outCtx.roundRect(-tx.drawW / 2, -tx.drawH / 2, tx.drawW, tx.drawH, tx.cornerRadius);
+      outCtx.fill();
+      outCtx.restore();
+
+      // Clipped crisp board surface
+      outCtx.save();
+      outCtx.beginPath();
+      outCtx.roundRect(-tx.drawW / 2, -tx.drawH / 2, tx.drawW, tx.drawH, tx.cornerRadius);
+      outCtx.clip();
+      outCtx.drawImage(srcCanvas, -tx.drawW / 2, -tx.drawH / 2, tx.drawW, tx.drawH);
+      outCtx.restore();
+
+      // Delicate hairline edge
+      outCtx.strokeStyle = theme.isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(24, 24, 27, 0.1)';
+      outCtx.lineWidth = 2;
+      outCtx.beginPath();
+      outCtx.roundRect(-tx.drawW / 2, -tx.drawH / 2, tx.drawW, tx.drawH, tx.cornerRadius);
+      outCtx.stroke();
+
+      outCtx.restore();
+    }
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      outCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Phone PNG encode failed'))), 'image/png');
+    });
+    return blob;
+  } finally {
+    srcCanvas.width = 0;
+    srcCanvas.height = 0;
+    outCanvas.width = 0;
+    outCanvas.height = 0;
+  }
+}
+

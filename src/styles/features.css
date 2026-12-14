@@ -240,6 +240,82 @@
   padding: 10px 0 4px;
 }
 
+.mockup-phone-fit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-width: 100%;
+}
+
+.mockup-phone-fit-bar .shape-btn {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mockup-rotate-phone-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mockup-rotate-phone-btn:hover,
+.mockup-rotate-phone-btn.active {
+  background: var(--ink-primary);
+  color: #faf9f6;
+  border-color: var(--ink-primary);
+}
+
+.mockup-focus-slider-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.mockup-focus-slider-row input[type='range'] {
+  width: 140px;
+  accent-color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.phone-mockup-stage-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 462px;
+  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.phone-mockup-stage-box.is-landscape {
+  height: 244px;
+}
+
 .phone-mockup-frame {
   position: relative;
   width: 224px;
@@ -249,6 +325,22 @@
   background: linear-gradient(145deg, #2b2b30, #141417);
   box-shadow: 0 24px 52px rgba(18, 16, 14, 0.28), inset 0 0 0 2px rgba(255, 255, 255, 0.14);
   overflow: hidden;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+}
+
+.phone-mockup-frame.is-landscape {
+  transform: rotate(-90deg);
+}
+
+@media (max-width: 520px) {
+  .phone-mockup-stage-box.is-landscape {
+    height: 196px;
+  }
+
+  .phone-mockup-frame.is-landscape {
+    transform: rotate(-90deg) scale(0.74);
+  }
 }
 
 .phone-mockup-wallpaper {

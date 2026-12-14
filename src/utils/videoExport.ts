@@ -1,5 +1,4 @@
 import {
-  BOARD_RATIOS,
   getBoardPeriodLabel,
   type BoardItem,
   type BoardState,
@@ -20,6 +19,7 @@ import {
   renderBoardToCanvas,
   wrapTextLines,
 } from './geometry';
+import { resolveVideoExportGeometry, type VideoFormatMode } from './boardBounds';
 import { loadImage } from './storage';
 import { computeDailySky } from './astronomy';
 import {
@@ -29,6 +29,8 @@ import {
   supportsCanvasFilter,
 } from './colorDna';
 
+export type { VideoFormatMode };
+export { resolveVideoExportGeometry };
 export type ReelsPacing = 'fast' | 'cinematic';
 export type ReelsStyle = 'timelapse' | 'cinematic';
 
@@ -162,6 +164,10 @@ export interface ReelsVideoResult {
   extension: 'mp4' | 'webm';
   durationSec: number;
   engine: 'webcodecs-mp4' | 'mediarecorder';
+  width: number;
+  height: number;
+  formatMode: VideoFormatMode;
+  aspectLabel: string;
 }
 
 export interface RenderedImageBlob {
@@ -207,15 +213,15 @@ export function computeSettledPrefixCount(
 }
 
 /**
- * Generates an animated 9:16 vertical video (Reels / TikTok / Shorts) 100% locally ($0 cost):
- * - `'timelapse'` (Default Viral Mode): True tactile Creation Time-Lapse — empty board desk establish ->
+ * Generates an animated Vision Board video (9:16 framed preserving Desktop/Poster layout,
+ * native 16:10 / 3:4 full-bleed, or 9:16 vertical full-screen) 100% locally ($0 cost):
+ * - `'timelapse'` (Default Viral Mode): Tactile Creation Time-Lapse — empty board desk establish ->
  *   each photo drops onto the surface in order with elevated drop-shadow landing -> washi tape unrolls /
- *   brass push-pin clicks into place -> subtle live desk camera micro-follow -> Self Portrait finale +
- *   crimson wax seal stamp + mantra!
+ *   brass push-pin clicks into place -> Self Portrait finale + crimson wax seal stamp + mantra!
  * - `'cinematic'`: Calm 4-Chapter Editorial Story reveal.
- * - Memory-hardened for iOS Safari: instead of holding 25 item canvases in RAM simultaneously,
- *   prepares items lazily in a tiny sliding window and immediately bakes each landed photo into
- *   a single running `settledCanvas` before zeroing its temporary canvas (~85% peak RAM reduction).
+ * - Top header & persistent bottom `MINE · DREAM TO VISION` signature are always rendered in the
+ *   topmost layer with safe clearance so branding never vanishes behind photos.
+ * - Memory-hardened for iOS Safari: streaming single-canvas `settledCanvas` eviction (~85% less peak RAM).
  * Primary encoder: Mediabunny + WebCodecs hardware-accelerated H.264 `.mp4`; automatic MediaRecorder fallback.
  */
 export async function renderBoardToReelsVideo(
@@ -224,7 +230,8 @@ export async function renderBoardToReelsVideo(
   onProgress?: (pct: number) => void,
   pacing: ReelsPacing = 'cinematic',
   signal?: AbortSignal,
-  style: ReelsStyle = 'timelapse'
+  style: ReelsStyle = 'timelapse',
+  formatMode: VideoFormatMode = 'framed-9x16'
 ): Promise<ReelsVideoResult> {
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');
@@ -234,10 +241,22 @@ export async function renderBoardToReelsVideo(
     await document.fonts.ready.catch(() => {});
   }
 
-  const outW = 720;
-  const outH = 1280;
-  const phoneDims = BOARD_RATIOS.phone; // 630 x 1120 -> exact 9:16
-  const scaleFactor = outW / phoneDims.width;
+  const geom = resolveVideoExportGeometry(state.ratioId, formatMode);
+  const {
+    resolvedMode,
+    outW,
+    outH,
+    boardDims,
+    stageX,
+    stageY,
+    stageW,
+    stageH,
+    scaleFactor,
+    needsReflow,
+    isFramed,
+    aspectLabel,
+  } = geom;
+  const isLandscapeOut = outW > outH;
   const SETTLED_PAD = 40; // Extra edge bleed margin so camera pan never clips editorial-bleed edges
   const settledPadLogical = SETTLED_PAD / scaleFactor;
 
@@ -248,10 +267,9 @@ export async function renderBoardToReelsVideo(
   const itemSurfaceDpr = isCompactMobile ? 1.0 : 1.5;
 
   const theme = resolveBoardTheme(state);
-  const reflowed =
-    state.ratioId === 'phone'
-      ? state.items
-      : reflowItemsForRatio(state.items, state.ratioId, 'phone', { showClockSafeZone: false });
+  const reflowed = needsReflow
+    ? reflowItemsForRatio(state.items, state.ratioId, 'phone', { showClockSafeZone: true })
+    : state.items;
 
   // Regular items first (in creation/zIndex order), saving Self Portrait for the grand finale
   const normalItems = reflowed
@@ -330,7 +348,51 @@ export async function renderBoardToReelsVideo(
   bgCanvas.height = outH;
   const bgCtx = bgCanvas.getContext('2d')!;
   drawThemeBackground(bgCtx, theme, outW, outH, state.customBgColor);
-  if (state.customBgImage) {
+
+  const stageRadius = isFramed ? 14 : 0;
+
+  if (isFramed) {
+    // Subtle outer studio gallery mat tint so the framed horizontal/poster artboard reads like a tactile print
+    bgCtx.save();
+    bgCtx.fillStyle = theme.isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(28, 25, 20, 0.048)';
+    bgCtx.fillRect(0, 0, outW, outH);
+
+    // Elevated artboard card drop shadow
+    bgCtx.shadowColor = theme.isDark ? 'rgba(0, 0, 0, 0.56)' : 'rgba(28, 25, 20, 0.18)';
+    bgCtx.shadowBlur = 32;
+    bgCtx.shadowOffsetY = 14;
+    bgCtx.fillStyle = state.customBgColor || theme.canvasBg;
+    bgCtx.beginPath();
+    bgCtx.roundRect(stageX, stageY, stageW, stageH, stageRadius);
+    bgCtx.fill();
+    bgCtx.restore();
+
+    // Paint the exact board surface inside the framed artboard card
+    bgCtx.save();
+    bgCtx.beginPath();
+    bgCtx.roundRect(stageX, stageY, stageW, stageH, stageRadius);
+    bgCtx.clip();
+    bgCtx.translate(stageX, stageY);
+    drawThemeBackground(bgCtx, theme, stageW, stageH, state.customBgColor);
+    if (state.customBgImage) {
+      try {
+        const bgImg = await loadImage(state.customBgImage);
+        drawCoverImage(bgCtx, bgImg, stageW, stageH);
+      } catch {
+        // Fallback to theme background
+      }
+    }
+    bgCtx.restore();
+
+    // Crisp hairline border around framed artboard card
+    bgCtx.save();
+    bgCtx.strokeStyle = theme.isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(24, 24, 27, 0.1)';
+    bgCtx.lineWidth = 1.2;
+    bgCtx.beginPath();
+    bgCtx.roundRect(stageX, stageY, stageW, stageH, stageRadius);
+    bgCtx.stroke();
+    bgCtx.restore();
+  } else if (state.customBgImage) {
     try {
       const bgImg = await loadImage(state.customBgImage);
       drawCoverImage(bgCtx, bgImg, outW, outH);
@@ -341,8 +403,8 @@ export async function renderBoardToReelsVideo(
 
   // Single running canvas accumulating all already-settled normal items (O(1) draw & constant RAM!)
   const settledCanvas = document.createElement('canvas');
-  settledCanvas.width = outW + SETTLED_PAD * 2;
-  settledCanvas.height = outH + SETTLED_PAD * 2;
+  settledCanvas.width = stageW + SETTLED_PAD * 2;
+  settledCanvas.height = stageH + SETTLED_PAD * 2;
   const settledCtx = settledCanvas.getContext('2d')!;
 
   const canvas = document.createElement('canvas');
@@ -580,6 +642,10 @@ export async function renderBoardToReelsVideo(
     }
   };
 
+  const periodLabel = getBoardPeriodLabel(state);
+  const scrimTopColor = theme.isDark ? 'rgba(18, 18, 22, 0.78)' : 'rgba(248, 245, 239, 0.84)';
+  const scrimClearColor = theme.isDark ? 'rgba(18, 18, 22, 0)' : 'rgba(248, 245, 239, 0)';
+
   const renderFrame = (elapsedMs: number) => {
     bakeSettledItems(elapsedMs);
     const progress01 = Math.min(1, elapsedMs / Math.max(1, totalDurationMs));
@@ -590,59 +656,10 @@ export async function renderBoardToReelsVideo(
     const shimmerX = outW * (0.35 + 0.3 * Math.sin(progress01 * Math.PI * 2));
     const shimmerY = outH * (0.28 + 0.14 * Math.cos(progress01 * Math.PI * 1.5));
     const amb = ctx.createRadialGradient(shimmerX, shimmerY, 20, shimmerX, shimmerY, 460);
-    amb.addColorStop(0, theme.isDark ? 'rgba(232, 202, 140, 0.08)' : 'rgba(255, 252, 244, 0.24)');
+    amb.addColorStop(0, theme.isDark ? 'rgba(232, 202, 140, 0.08)' : 'rgba(255, 252, 244, 0.22)');
     amb.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = amb;
     ctx.fillRect(0, 0, outW, outH);
-
-    // CHAPTER 1: Editorial Intro Title Cover (smoothly moves up into header)
-    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 560));
-    const headerLiftP =
-      elapsedMs <= introDurationMs * 0.54
-        ? 0
-        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.54) / (introDurationMs * 0.46)));
-
-    const titleSize = (isTimelapse ? 66 : 72) + (44 - (isTimelapse ? 66 : 72)) * headerLiftP;
-    const titleCenterY = 580 + (126 - 580) * headerLiftP;
-    const eyebrowY = titleCenterY - (titleSize * 0.65 + 26);
-    const subtitleY = titleCenterY + (titleSize * 0.62 + 28);
-
-    ctx.save();
-    ctx.globalAlpha = introFadeIn;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const periodLabel = getBoardPeriodLabel(state);
-    ctx.fillStyle = theme.mutedInk;
-    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(
-      isTimelapse
-        ? lang === 'tr'
-          ? `VİZYON PANOMU KURUYORUM · ${periodLabel}`
-          : `MAKING MY ${periodLabel} VISION BOARD`
-        : 'MINE · DREAM TO VISION',
-      outW / 2,
-      eyebrowY
-    );
-
-    ctx.fillStyle = theme.inkColor;
-    ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
-    ctx.fillText(state.title || `MINE ${periodLabel}`, outW / 2, titleCenterY, outW - 76);
-
-    if (headerLiftP < 0.95) {
-      ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
-      ctx.fillStyle = theme.mutedInk;
-      ctx.font = '500 19px "Plus Jakarta Sans", sans-serif';
-      const subText = isTimelapse
-        ? lang === 'tr'
-          ? `${ordered.length} parça · Makas, bant ve niyetle`
-          : `${ordered.length} pieces · Cut, taped & claimed`
-        : lang === 'tr'
-        ? `${periodLabel} Hayal Panom · ${ordered.length} Vizyon`
-        : `My ${periodLabel} Vision Board · ${ordered.length} Visuals`;
-      ctx.fillText(subText, outW / 2, subtitleY);
-    }
-    ctx.restore();
 
     // Dynamic Desk Camera
     let camScale = 1;
@@ -653,7 +670,7 @@ export async function renderBoardToReelsVideo(
     if (isTimelapse) {
       if (elapsedMs < introDurationMs) {
         const introP = easeOutCubic(elapsedMs / Math.max(1, introDurationMs));
-        camScale = 1.065 - 0.065 * introP;
+        camScale = 1.05 - 0.05 * introP;
       } else if (elapsedMs < outroStartMs && ordered.length > 0) {
         let activeIdx = -1;
         let localP = 0;
@@ -668,26 +685,33 @@ export async function renderBoardToReelsVideo(
         }
         if (activeIdx >= 0) {
           const active = ordered[activeIdx];
-          const normX = (active.x + active.width / 2) / phoneDims.width - 0.5;
-          const normY = (active.y + active.height / 2) / phoneDims.height - 0.5;
+          const normX = (active.x + active.width / 2) / boardDims.width - 0.5;
+          const normY = (active.y + active.height / 2) / boardDims.height - 0.5;
           const focusWeight = Math.sin(Math.min(1, localP) * Math.PI) * 0.72 + 0.16;
-          camScale = 1 + 0.036 * focusWeight;
-          camPanX = -normX * 42 * focusWeight;
-          camPanY = -normY * 46 * focusWeight;
+          const panAmp = isFramed ? 18 : 38;
+          camScale = 1 + (isFramed ? 0.022 : 0.034) * focusWeight;
+          camPanX = -normX * panAmp * focusWeight;
+          camPanY = -normY * panAmp * focusWeight;
         }
       } else {
         const outroP = Math.min(1, Math.max(0, elapsedMs - outroStartMs) / Math.max(1, outroHoldMs));
-        camScale = 1 + 0.018 * easeInOutQuad(outroP);
+        camScale = 1 + 0.015 * easeInOutQuad(outroP);
       }
     } else {
       const outroP = elapsedMs > outroStartMs ? Math.min(1, (elapsedMs - outroStartMs) / outroHoldMs) : 0;
-      camScale = 1 + 0.018 * easeInOutQuad(outroP);
+      camScale = 1 + 0.015 * easeInOutQuad(outroP);
     }
 
+    // CHAPTER 2 & 3 (BOARD STAGE — DRAWN BEFORE HEADER & BRAND SIGNATURE SO BRANDING NEVER VANISHES!)
     ctx.save();
-    ctx.translate(outW / 2 + camPanX, outH / 2 + camPanY);
+    if (isFramed) {
+      ctx.beginPath();
+      ctx.roundRect(stageX, stageY, stageW, stageH, stageRadius);
+      ctx.clip();
+    }
+    ctx.translate(stageX + stageW / 2 + camPanX, stageY + stageH / 2 + camPanY);
     ctx.scale(camScale, camScale);
-    ctx.translate(-outW / 2, -outH / 2);
+    ctx.translate(-stageW / 2, -stageH / 2);
     ctx.scale(scaleFactor, scaleFactor);
 
     // 1. O(1) blit of all settled items in one drawImage call!
@@ -696,8 +720,8 @@ export async function renderBoardToReelsVideo(
         settledCanvas,
         -settledPadLogical,
         -settledPadLogical,
-        phoneDims.width + settledPadLogical * 2,
-        phoneDims.height + settledPadLogical * 2
+        boardDims.width + settledPadLogical * 2,
+        boardDims.height + settledPadLogical * 2
       );
     }
 
@@ -799,18 +823,87 @@ export async function renderBoardToReelsVideo(
 
     ctx.restore();
 
+    // TOPMOST EDITORIAL LAYER 1: Intro Title Cover -> Parked Top Header (NEVER buried under photos!)
+    const introFadeIn = easeOutCubic(Math.min(1, elapsedMs / 560));
+    const headerLiftP =
+      elapsedMs <= introDurationMs * 0.54
+        ? 0
+        : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.54) / (introDurationMs * 0.46)));
+
+    // Subtle soft top gradient scrim on full-bleed canvases so title stays readable over any photo edge
+    if (!isFramed && headerLiftP > 0.25) {
+      const scrimH = isLandscapeOut ? 112 : 178;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (headerLiftP - 0.25) / 0.75);
+      const topGrad = ctx.createLinearGradient(0, 0, 0, scrimH);
+      topGrad.addColorStop(0, scrimTopColor);
+      topGrad.addColorStop(0.62, scrimTopColor);
+      topGrad.addColorStop(1, scrimClearColor);
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, outW, scrimH);
+      ctx.restore();
+    }
+
+    const startTitleSize = isLandscapeOut ? 62 : isTimelapse ? 64 : 70;
+    const endTitleSize = isLandscapeOut ? 32 : isFramed ? 42 : 40;
+    const startTitleY = isLandscapeOut ? outH * 0.46 : 580;
+    const endTitleY = isLandscapeOut ? 64 : isFramed ? 124 : 114;
+
+    const titleSize = startTitleSize + (endTitleSize - startTitleSize) * headerLiftP;
+    const titleCenterY = startTitleY + (endTitleY - startTitleY) * headerLiftP;
+    const eyebrowY = titleCenterY - (titleSize * 0.58 + (isLandscapeOut ? 18 : 24));
+    const subtitleY = titleCenterY + (titleSize * 0.58 + 26);
+
+    ctx.save();
+    ctx.globalAlpha = introFadeIn;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = theme.mutedInk;
+    ctx.font = `600 ${isLandscapeOut ? 13 : 14}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(
+      isTimelapse
+        ? lang === 'tr'
+          ? `VİZYON PANOM · ${periodLabel}`
+          : `MY ${periodLabel} VISION BOARD`
+        : lang === 'tr'
+        ? `${periodLabel} VİZYON PANOM`
+        : `${periodLabel} VISION BOARD`,
+      outW / 2,
+      eyebrowY
+    );
+
+    ctx.fillStyle = theme.inkColor;
+    ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
+    ctx.fillText(state.title || `MINE ${periodLabel}`, outW / 2, titleCenterY, outW - 76);
+
+    if (headerLiftP < 0.95) {
+      ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
+      ctx.fillStyle = theme.mutedInk;
+      ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+      const subText = isTimelapse
+        ? lang === 'tr'
+          ? `${ordered.length} parça · Tek tek yerleşiyor`
+          : `${ordered.length} pieces · Building the board`
+        : lang === 'tr'
+        ? `${periodLabel} Hayal Panom · ${ordered.length} Görsel`
+        : `My ${periodLabel} Vision Board · ${ordered.length} Visuals`;
+      ctx.fillText(subText, outW / 2, subtitleY);
+    }
+    ctx.restore();
+
     // Subtle Atelier Step Counter Pill in Time-Lapse mode (top-right: "02 / 06")
     if (isTimelapse && placedCount > 0 && elapsedMs < outroStartMs + 400) {
       const fadeOut =
         elapsedMs >= outroStartMs ? Math.max(0, 1 - (elapsedMs - outroStartMs) / 400) : 1;
       ctx.save();
-      ctx.globalAlpha = 0.86 * fadeOut;
+      ctx.globalAlpha = 0.88 * fadeOut;
       const counterStr = `${String(placedCount).padStart(2, '0')} / ${String(ordered.length).padStart(2, '0')}`;
       ctx.font = '600 13px "JetBrains Mono", monospace';
       const cw = ctx.measureText(counterStr).width + 24;
       const cxPill = outW - 26 - cw;
-      const cyPill = 36;
-      ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(24,24,27,0.08)';
+      const cyPill = isLandscapeOut ? 30 : 36;
+      ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(24,24,27,0.09)';
       ctx.beginPath();
       ctx.roundRect(cxPill, cyPill, cw, 28, 14);
       ctx.fill();
@@ -821,19 +914,24 @@ export async function renderBoardToReelsVideo(
       ctx.restore();
     }
 
-    // Floating Goal Spotlight Pill gliding smoothly in sync with each photo
+    // Floating Goal Spotlight Pill gliding smoothly in sync with each photo (sits cleanly above bottom brand mark)
     if (activeCaption && activeCaptionAlpha > 0.02 && elapsedMs < outroStartMs) {
       ctx.save();
       ctx.globalAlpha = activeCaptionAlpha;
-      ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '500 19px "Plus Jakarta Sans", sans-serif';
       const label = `✦  ${activeCaption}`;
       const pillW = Math.min(outW - 72, ctx.measureText(label).width + 44);
-      const pillH = 44;
+      const pillH = 42;
       const px = (outW - pillW) / 2;
-      const py = outH - 110 + activeCaptionOffsetY;
-      ctx.fillStyle = theme.isDark ? 'rgba(248, 244, 236, 0.14)' : 'rgba(24, 24, 27, 0.82)';
+      const basePy = isFramed
+        ? Math.min(outH - 122, stageY + stageH + 46)
+        : isLandscapeOut
+        ? outH - 96
+        : outH - 120;
+      const py = basePy + activeCaptionOffsetY;
+      ctx.fillStyle = theme.isDark ? 'rgba(248, 244, 236, 0.16)' : 'rgba(24, 24, 27, 0.84)';
       ctx.beginPath();
-      ctx.roundRect(px, py, pillW, pillH, 22);
+      ctx.roundRect(px, py, pillW, pillH, 21);
       ctx.fill();
       ctx.fillStyle = '#FAF6EE';
       ctx.textAlign = 'center';
@@ -842,33 +940,69 @@ export async function renderBoardToReelsVideo(
       ctx.restore();
     }
 
-    // CHAPTER 4: Crimson Wax Seal Stamp (Time-Lapse) + Footer Mantra & Signature Reveal
+    // CHAPTER 4: Crimson Wax Seal Stamp (Time-Lapse) + Outro Personal Mantra Reveal
     if (elapsedMs >= outroStartMs) {
       const mp = easeOutCubic(Math.min(1, (elapsedMs - outroStartMs) / 760));
       if (isTimelapse) {
         const waxP = Math.min(1, (elapsedMs - outroStartMs) / 620);
-        drawWaxSealStamp(ctx, outW - 68, outH - 96, periodLabel, waxP);
+        const waxX = isFramed ? stageX + stageW - 40 : outW - (isLandscapeOut ? 62 : 68);
+        const waxY = isFramed ? stageY + stageH - 14 : outH - (isLandscapeOut ? 72 : 98);
+        drawWaxSealStamp(ctx, waxX, waxY, periodLabel, waxP);
       }
-      ctx.save();
-      ctx.globalAlpha = mp;
       if (state.personalMantra) {
-        ctx.font = 'italic 27px "Instrument Serif", Georgia, serif';
+        ctx.save();
+        ctx.globalAlpha = mp;
+        const mantraY = isFramed
+          ? Math.min(outH - 86, stageY + stageH + 86)
+          : isLandscapeOut
+          ? outH - 68
+          : outH - 82;
+        if (!isFramed) {
+          const mGrad = ctx.createLinearGradient(0, mantraY - 46, 0, outH);
+          mGrad.addColorStop(0, scrimClearColor);
+          mGrad.addColorStop(0.55, scrimTopColor);
+          mGrad.addColorStop(1, scrimTopColor);
+          ctx.fillStyle = mGrad;
+          ctx.fillRect(0, mantraY - 46, outW, outH - (mantraY - 46));
+        }
+        ctx.font = `italic ${isLandscapeOut ? 24 : 26}px "Instrument Serif", Georgia, serif`;
         ctx.fillStyle = theme.inkColor;
         ctx.textAlign = 'center';
-        ctx.fillText(`“${state.personalMantra}”`, outW / 2, outH - 76, outW - 140);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`“${state.personalMantra}”`, outW / 2, mantraY, outW - 150);
+        ctx.restore();
       }
-      ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-      ctx.fillStyle = theme.mutedInk;
-      ctx.textAlign = 'center';
-      ctx.fillText(`MINE · ${periodLabel} · visionbymine.com`, outW / 2, outH - 34);
-      ctx.restore();
     }
+
+    // TOPMOST PERSISTENT BRAND SIGNATURE: Always visible from frame 1 to end — never covered by photos!
+    ctx.save();
+    ctx.globalAlpha = introFadeIn;
+    const brandFooterText = 'MINE  ·  DREAM TO VISION';
+    const footerY = isLandscapeOut ? outH - 28 : outH - 36;
+    ctx.font = `600 ${isLandscapeOut ? 12.5 : 13.5}px "Plus Jakarta Sans", sans-serif`;
+    if (!isFramed) {
+      const tw = ctx.measureText(brandFooterText).width;
+      const pillW = tw + 28;
+      const pillH = 26;
+      ctx.fillStyle = theme.isDark ? 'rgba(18, 18, 22, 0.58)' : 'rgba(252, 250, 246, 0.82)';
+      ctx.strokeStyle = theme.isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(24, 24, 27, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect((outW - pillW) / 2, footerY - pillH / 2, pillW, pillH, 13);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = isFramed ? theme.mutedInk : theme.inkColor;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(brandFooterText, outW / 2, footerY + 0.5);
+    ctx.restore();
 
     // Sleek 3px top Story progress bar
     ctx.fillStyle = theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(24,24,27,0.1)';
-    ctx.fillRect(24, 18, outW - 48, 3);
+    ctx.fillRect(24, 16, outW - 48, 3);
     ctx.fillStyle = theme.isDark ? '#E8CA8C' : '#18181B';
-    ctx.fillRect(24, 18, (outW - 48) * progress01, 3);
+    ctx.fillRect(24, 16, (outW - 48) * progress01, 3);
   };
 
   try {
@@ -935,6 +1069,10 @@ export async function renderBoardToReelsVideo(
             extension: 'mp4',
             durationSec,
             engine: 'webcodecs-mp4',
+            width: outW,
+            height: outH,
+            formatMode: resolvedMode,
+            aspectLabel,
           };
         }
       } catch (err) {
@@ -984,6 +1122,10 @@ export async function renderBoardToReelsVideo(
           extension,
           durationSec,
           engine: 'mediarecorder',
+          width: outW,
+          height: outH,
+          formatMode: resolvedMode,
+          aspectLabel,
         });
       };
     });

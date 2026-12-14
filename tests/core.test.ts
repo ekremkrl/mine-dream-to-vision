@@ -2745,6 +2745,88 @@ test('v3.15.0 Shuffle & Editorial Collage: guaranteed slot permutation, focal he
   assert.match(guideCss, /\.canvas-shuffle-label\s*\{\s*display:\s*none;/);
 });
 
+test('v3.16.0 Smart Video Formats, Persistent Branding Z-Order & Adapted Phone Wallpaper Fit/Rotate', async () => {
+  const { computePhoneWallpaperTransform, resolveVideoExportGeometry } = await import(
+    '../src/utils/boardBounds.ts'
+  );
+
+  // 1. Desktop (16:10) video geometry across all 3 format modes
+  const framedDesktop = resolveVideoExportGeometry('desktop', 'framed-9x16');
+  assert.equal(framedDesktop.outW, 720);
+  assert.equal(framedDesktop.outH, 1280);
+  assert.equal(framedDesktop.needsReflow, false, 'Framed 9:16 must preserve exact desktop layout without reflow');
+  assert.equal(framedDesktop.isFramed, true);
+  assert.equal(framedDesktop.aspectLabel, '9:16');
+  assert.ok(framedDesktop.stageY >= 200, 'Framed stage must leave generous top header clearance');
+  assert.ok(
+    framedDesktop.stageY + framedDesktop.stageH <= 1280 - 200,
+    'Framed stage must leave generous bottom brand/mantra clearance'
+  );
+
+  const nativeDesktop = resolveVideoExportGeometry('desktop', 'native');
+  assert.equal(nativeDesktop.outW, 1280);
+  assert.equal(nativeDesktop.outH, 800);
+  assert.equal(nativeDesktop.outW % 16, 0, 'H.264 width must be divisible by 16');
+  assert.equal(nativeDesktop.outH % 16, 0, 'H.264 height must be divisible by 16');
+  assert.equal(nativeDesktop.needsReflow, false);
+  assert.equal(nativeDesktop.isFramed, false);
+  assert.equal(nativeDesktop.aspectLabel, '16:10');
+
+  const reflowDesktop = resolveVideoExportGeometry('desktop', 'reflow-9x16');
+  assert.equal(reflowDesktop.outW, 720);
+  assert.equal(reflowDesktop.outH, 1280);
+  assert.equal(reflowDesktop.needsReflow, true);
+  assert.equal(reflowDesktop.isFramed, false);
+
+  // Phone board always stays native 9:16 without reflow
+  const phoneVid = resolveVideoExportGeometry('phone', 'framed-9x16');
+  assert.equal(phoneVid.needsReflow, false);
+  assert.equal(phoneVid.isFramed, false);
+  assert.equal(phoneVid.outW, 720);
+  assert.equal(phoneVid.outH, 1280);
+
+  // 2. Phone wallpaper adaptation math (Desktop 2400x1500 -> Phone 1260x2240)
+  const containTx = computePhoneWallpaperTransform(2400, 1500, 1260, 2240, 'contain', 50);
+  assert.equal(containTx.rotationRad, 0);
+  assert.ok(containTx.drawY >= 460, 'Contain mode must keep board below 09:41 lockscreen clock');
+  assert.ok(containTx.drawX >= 40 && containTx.drawX + containTx.drawW <= 1220);
+
+  const rotTx = computePhoneWallpaperTransform(2400, 1500, 1260, 2240, 'rotate90', 50);
+  assert.ok(Math.abs(rotTx.rotationRad - Math.PI / 2) < 1e-6);
+  // After 90deg rotation, visual width = drawH <= 1260 and visual height = drawW <= 2240
+  assert.ok(rotTx.drawH <= 1260 && rotTx.drawH >= 1100, `Rotated board should fill width cleanly, got ${rotTx.drawH}`);
+  assert.ok(rotTx.drawW <= 2240 && rotTx.drawW >= 1800, `Rotated board should fill height cleanly, got ${rotTx.drawW}`);
+
+  const coverLeft = computePhoneWallpaperTransform(2400, 1500, 1260, 2240, 'cover', 0);
+  const coverCenter = computePhoneWallpaperTransform(2400, 1500, 1260, 2240, 'cover', 50);
+  const coverRight = computePhoneWallpaperTransform(2400, 1500, 1260, 2240, 'cover', 100);
+  assert.equal(coverLeft.drawX, 0, 'Focus 0% must align left edge of board');
+  assert.ok(coverCenter.drawX < coverLeft.drawX && coverRight.drawX < coverCenter.drawX);
+  assert.equal(coverRight.drawX + coverRight.drawW, 1260, 'Focus 100% must align right edge of board');
+
+  // 3. Video branding Z-order & persistent footer mark guards (header + MINE · DREAM TO VISION drawn AFTER items!)
+  const videoSrc = fs.readFileSync(path.resolve('src/utils/videoExport.ts'), 'utf8');
+  const stageIdx = videoSrc.indexOf('CHAPTER 2 & 3 (BOARD STAGE');
+  const headerIdx = videoSrc.indexOf('TOPMOST EDITORIAL LAYER 1');
+  const brandIdx = videoSrc.indexOf('TOPMOST PERSISTENT BRAND SIGNATURE');
+  assert.ok(stageIdx > 0 && headerIdx > stageIdx && brandIdx > headerIdx, 'Header and persistent MINE · DREAM TO VISION mark MUST render after board items');
+  assert.match(videoSrc, /MINE\s+·\s+DREAM TO VISION/);
+  assert.match(videoSrc, /showClockSafeZone:\s*true/);
+
+  // 4. ExportModal UI & adapted Phone PNG parity guards
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="video-format-framed"/);
+  assert.match(exportSrc, /id="video-format-native"/);
+  assert.match(exportSrc, /id="video-format-reflow"/);
+  assert.match(exportSrc, /id="mockup-fit-contain"/);
+  assert.match(exportSrc, /id="mockup-fit-rotate90"/);
+  assert.match(exportSrc, /id="mockup-fit-cover"/);
+  assert.match(exportSrc, /id="btn-mockup-rotate-phone"/);
+  assert.match(exportSrc, /id="input-mockup-focus-x"/);
+  assert.match(exportSrc, /renderAdaptedPhoneWallpaperBlob/);
+});
+
+
 
 
 
