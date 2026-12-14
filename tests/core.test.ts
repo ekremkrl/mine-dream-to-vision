@@ -2564,6 +2564,13 @@ test('v3.13.0 Lossless Ratio Switching (Per-Ratio Memory + Orientation-Aware Sma
     undefined,
     'Unknown ratio keys must be stripped from imported ratioLayouts'
   );
+
+  // 8. Published Chrome Web Store listing URL is active in LAUNCH_CONFIG
+  const { LAUNCH_CONFIG } = await import('../src/config/launch.ts');
+  assert.equal(
+    LAUNCH_CONFIG.chromeWebStoreUrl,
+    'https://chromewebstore.google.com/detail/cnnomdhkpbhdlooifbfnlhpofadegjkc'
+  );
 });
 
 

@@ -14,11 +14,12 @@ export const LAUNCH_CONFIG = {
   publicAppUrl: (env.VITE_PUBLIC_APP_URL || '').trim() || 'https://visionbymine.com/',
 
   /**
-   * Paste your approved Chrome Web Store listing URL here (or set VITE_CHROME_WEB_STORE_URL).
-   * Once non-empty, the "Coming Soon" pill in Pinterest Studio automatically becomes a live
-   * "Add to Chrome" install button!
+   * Approved Chrome Web Store listing URL (overridable via VITE_CHROME_WEB_STORE_URL).
+   * Activates the live "Chrome'a Ekle / Add to Chrome" button inside Pinterest Studio.
    */
-  chromeWebStoreUrl: (env.VITE_CHROME_WEB_STORE_URL || '').trim(),
+  chromeWebStoreUrl:
+    (env.VITE_CHROME_WEB_STORE_URL || '').trim() ||
+    'https://chromewebstore.google.com/detail/cnnomdhkpbhdlooifbfnlhpofadegjkc',
 
   /**
    * Optional cookie-free PostHog Cloud EU (1M events/mo free, Frankfurt EU hosting, no IP storage)
