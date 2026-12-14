@@ -42,6 +42,7 @@ interface TopBarProps {
   onLangChange: (lang: Language) => void;
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
+  onPreloadTab?: (tab: ActiveTab) => void;
   boardTitle: string;
   boardCount: number;
   items: BoardItem[];
@@ -82,6 +83,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLangChange,
   activeTab,
   onTabChange,
+  onPreloadTab,
   boardTitle,
   boardCount,
   items,
@@ -321,6 +323,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               id="nav-plan"
               className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
               aria-current={activeTab === 'plan' ? 'page' : undefined}
+              onMouseEnter={() => onPreloadTab?.('plan')}
+              onPointerDown={() => onPreloadTab?.('plan')}
               onClick={() => onTabChange('plan')}
               type="button"
             >
@@ -331,6 +335,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               id="nav-astrology"
               className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
               aria-current={activeTab === 'astrology' ? 'page' : undefined}
+              onMouseEnter={() => onPreloadTab?.('astrology')}
+              onPointerDown={() => onPreloadTab?.('astrology')}
               onClick={() => onTabChange('astrology')}
               type="button"
               style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
@@ -342,6 +348,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               id="nav-capsule"
               className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
               aria-current={activeTab === 'capsule' ? 'page' : undefined}
+              onMouseEnter={() => onPreloadTab?.('capsule')}
+              onPointerDown={() => onPreloadTab?.('capsule')}
               onClick={() => onTabChange('capsule')}
               type="button"
               title={t(lang, 'capsuleBtnTitle')}
@@ -879,6 +887,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="mobile-nav-plan"
             className={`segmented-btn ${activeTab === 'plan' ? 'active' : ''}`}
             aria-current={activeTab === 'plan' ? 'page' : undefined}
+            onPointerDown={() => onPreloadTab?.('plan')}
             onClick={() => onTabChange('plan')}
             type="button"
           >
@@ -889,6 +898,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="mobile-nav-astrology"
             className={`segmented-btn ${activeTab === 'astrology' ? 'active' : ''}`}
             aria-current={activeTab === 'astrology' ? 'page' : undefined}
+            onPointerDown={() => onPreloadTab?.('astrology')}
             onClick={() => onTabChange('astrology')}
             type="button"
             style={{ opacity: astroEnabled || activeTab === 'astrology' ? 1 : 0.65 }}
@@ -900,6 +910,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             id="mobile-nav-capsule"
             className={`segmented-btn ${activeTab === 'capsule' ? 'active' : ''}`}
             aria-current={activeTab === 'capsule' ? 'page' : undefined}
+            onPointerDown={() => onPreloadTab?.('capsule')}
             onClick={() => onTabChange('capsule')}
             type="button"
           >

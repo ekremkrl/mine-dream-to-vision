@@ -29,6 +29,7 @@ import { savePushAstroSigns, syncPushSubscriptionIfActive } from '../utils/pushN
 import { trackFunnelEvent } from '../utils/telemetry';
 import { CalendarAddMenu } from './CalendarAddMenu';
 import { PushNotificationsPanel } from './PushNotificationsPanel';
+import { Time24Select } from './Time24Select';
 
 interface AstrologyViewProps {
   lang: Language;
@@ -83,6 +84,12 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   onExportIcsToast,
 }) => {
   const [nowDate] = useState(() => new Date());
+  const todayIso = useMemo(() => {
+    const y = nowDate.getFullYear();
+    const m = String(nowDate.getMonth() + 1).padStart(2, '0');
+    const d = String(nowDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, [nowDate]);
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
   const upcomingSkyEvent = useMemo(
     () =>
@@ -105,6 +112,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const [draftCountry, setDraftCountry] = useState(initialCityObj.countryCode);
   const [draftCity, setDraftCity] = useState(initialCityObj.id);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const sortedCountries = useMemo(() => {
     const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
@@ -159,6 +167,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     setDraftTime(astro.birthTime || '');
     setDraftCountry(curCity.countryCode);
     setDraftCity(curCity.id);
+    setFormError(null);
     setIsEditingProfile(true);
   };
 
@@ -176,6 +185,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     setDraftTime('');
     setDraftCountry(defCity.countryCode);
     setDraftCity(defCity.id);
+    setFormError(null);
     setIsEditingProfile(false);
     onChangeAstro({
       birthDate: '',
@@ -186,10 +196,29 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
 
   const handleCalculateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftDate) return;
-    const detected = getZodiacFromBirthDate(draftDate, draftTime || undefined, draftCity);
+    const cleanDate = (draftDate || '').trim();
+    if (!cleanDate) {
+      setFormError(
+        lang === 'tr'
+          ? 'Lütfen doğum tarihini eksiksiz seç (gün / ay / yıl).'
+          : 'Please enter your complete birth date.'
+      );
+      return;
+    }
+    const previewNatal = computeNatalChart(cleanDate, draftTime || undefined, draftCity);
+    if (!previewNatal) {
+      setFormError(
+        lang === 'tr'
+          ? 'Geçerli bir doğum yılı gir (ör. 1995).'
+          : 'Please enter a valid 4-digit birth year (e.g. 1995).'
+      );
+      return;
+    }
+    setFormError(null);
+    const detected = getZodiacFromBirthDate(cleanDate, draftTime || undefined, draftCity);
     onChangeAstro({
-      birthDate: draftDate,
+      enabled: true,
+      birthDate: cleanDate,
       birthTime: draftTime || '',
       birthCityId: draftCity,
       ...(detected ? { zodiacSign: detected } : {}),
@@ -263,6 +292,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
               id="astro-setup-card"
               className="astro-setup-card"
               onSubmit={handleCalculateSubmit}
+              noValidate
             >
               <div className="astro-setup-icon">
                 <Sparkles size={20} strokeWidth={1.7} />
@@ -282,23 +312,31 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                       id="astro-birthdate"
                       type="date"
                       className="text-input"
+                      min="1900-01-01"
+                      max={todayIso}
                       value={draftDate}
-                      onChange={(e) => setDraftDate(e.target.value)}
+                      onChange={(e) => {
+                        setDraftDate(e.target.value);
+                        if (formError) setFormError(null);
+                      }}
                       required
                     />
                   </div>
 
                   <div className="field-group">
-                    <label className="field-label" htmlFor="astro-birthtime">
+                    <label className="field-label" htmlFor="astro-birthtime-hour">
                       <span>{t(lang, 'astroBirthTime')}</span>
                     </label>
-                    <input
+                    <Time24Select
                       id="astro-birthtime"
-                      type="time"
-                      className="text-input"
+                      lang={lang}
                       value={draftTime}
+                      allowEmpty
                       title={t(lang, 'astroBirthTimeHint')}
-                      onChange={(e) => setDraftTime(e.target.value)}
+                      onChange={(next) => {
+                        setDraftTime(next);
+                        if (formError) setFormError(null);
+                      }}
                     />
                   </div>
                 </div>
@@ -343,6 +381,11 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 </div>
 
                 <p className="astro-setup-time-hint">{t(lang, 'astroSetupTimeHint')}</p>
+                {formError && (
+                  <p id="astro-setup-error" className="astro-setup-error" role="alert">
+                    {formError}
+                  </p>
+                )}
               </div>
 
               <div className="astro-setup-actions">
@@ -351,7 +394,10 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     <button
                       type="button"
                       className="btn-secondary"
-                      onClick={() => setIsEditingProfile(false)}
+                      onClick={() => {
+                        setFormError(null);
+                        setIsEditingProfile(false);
+                      }}
                     >
                       {t(lang, 'cancelBtn')}
                     </button>
@@ -371,7 +417,6 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                   id="btn-astro-calculate"
                   type="submit"
                   className="btn-primary astro-setup-submit"
-                  disabled={!draftDate}
                 >
                   <Sparkles size={14} />
                   <span>

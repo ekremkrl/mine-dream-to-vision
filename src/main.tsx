@@ -12,6 +12,7 @@ if (typeof window !== 'undefined') {
       const now = Date.now();
       if (!Number.isFinite(last) || now - last > 20_000) {
         sessionStorage.setItem(key, String(now));
+        sessionStorage.setItem('mine_restore_tab_once_v1', '1');
         event.preventDefault();
         window.location.reload();
       }

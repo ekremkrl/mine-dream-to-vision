@@ -42,6 +42,7 @@ import { playPasteSound } from '../utils/sound';
 import { loadPushAstroSigns } from '../utils/pushNotifications';
 import { VoiceMantraRecorder } from './VoiceMantraRecorder';
 import { PushNotificationsPanel } from './PushNotificationsPanel';
+import { Time24Select } from './Time24Select';
 
 interface RitualModalProps {
   state: BoardState;
@@ -507,15 +508,18 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                     : 'Never generic quotes — shows your own board goal and mantra on your lock screen at your chosen time.'}
                 </p>
               </div>
-              <label className="ritual-time-picker" htmlFor="input-ritual-time">
-                <span className="ritual-time-label">{isTr ? 'Saat' : 'Time'}</span>
-                <input
+              <div className="ritual-time-picker">
+                <label className="ritual-time-label" htmlFor="input-ritual-time-hour">
+                  {isTr ? 'Saat' : 'Time'}
+                </label>
+                <Time24Select
                   id="input-ritual-time"
-                  type="time"
+                  lang={lang}
                   value={ritual.time}
-                  onChange={(e) => handleTimeChange(e.target.value)}
+                  compact
+                  onChange={handleTimeChange}
                 />
-              </label>
+              </div>
             </div>
 
             <div className="ritual-freq-grid" role="radiogroup" aria-label={isTr ? 'Hatırlatıcı sıklığı' : 'Reminder frequency'}>

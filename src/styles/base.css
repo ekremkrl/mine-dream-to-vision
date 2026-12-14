@@ -130,10 +130,11 @@ button:disabled {
 .topbar-row-primary {
   height: var(--header-h);
   width: 100%;
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
 }
 
 .topbar-brand-group {
@@ -273,6 +274,7 @@ button:disabled {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .icon-btn {

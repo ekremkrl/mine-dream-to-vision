@@ -1618,6 +1618,72 @@ body:has(.modal-backdrop) .toast-pill {
   border: 1px solid var(--border-hairline);
 }
 
+@media (min-width: 1720px) {
+  .segmented-nav.topbar-nav-desktop {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* 6. Locale-Independent 24-Hour Time Select & Astrology Inline Error */
+.time24-select-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.time24-select-field {
+  flex: 1 1 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.time24-select-field:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.time24-colon {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.time24-select-group--compact {
+  width: auto;
+  gap: 3px;
+}
+
+.time24-select-compact {
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  outline: none;
+  cursor: pointer;
+  padding: 2px 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.astro-setup-error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(180, 62, 54, 0.08);
+  border: 1px solid rgba(180, 62, 54, 0.24);
+  color: #9e2f28;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 @media (max-width: 600px) {
   .astro-setup-card {
     padding: 24px 18px 22px;

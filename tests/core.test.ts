@@ -2826,14 +2826,37 @@ test('v3.16.0 Smart Video Formats, Persistent Branding Z-Order & Adapted Phone W
   assert.match(exportSrc, /renderAdaptedPhoneWallpaperBlob/);
 });
 
+test('v3.17.0 TopBar Zero-Shift, Turkish 24h Time Pickers & Astrology First-Entry Reliability', () => {
+  const astroSrc = fs.readFileSync(path.resolve('src/components/AstrologyView.tsx'), 'utf8');
+  const ritualSrc = fs.readFileSync(path.resolve('src/components/RitualModal.tsx'), 'utf8');
+  const time24Src = fs.readFileSync(path.resolve('src/components/Time24Select.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const mainSrc = fs.readFileSync(path.resolve('src/main.tsx'), 'utf8');
+  const topbarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  const baseCss = fs.readFileSync(path.resolve('src/styles/base.css'), 'utf8');
+  const respCss = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
 
+  // 1. Native <input type="time"> eliminated so Windows/OS English locales never force AM/PM in Turkish
+  assert.doesNotMatch(astroSrc, /type="time"/);
+  assert.doesNotMatch(ritualSrc, /type="time"/);
+  assert.match(astroSrc, /<Time24Select/);
+  assert.match(ritualSrc, /<Time24Select/);
+  assert.match(time24Src, /if \(lang === 'tr'\) return h;/);
 
+  // 2. Astrology setup form never silently fails on partial/invalid dates
+  assert.match(astroSrc, /noValidate/);
+  assert.match(astroSrc, /id="astro-setup-error"/);
+  assert.doesNotMatch(astroSrc, /disabled=\{!draftDate\}/);
 
+  // 3. First-click Astrology chunk retry + idle/hover preload + stale-chunk tab restoration
+  assert.match(appSrc, /function lazyWithRetry/);
+  assert.match(appSrc, /mine_restore_tab_once_v1/);
+  assert.match(appSrc, /preloadTabChunk/);
+  assert.match(mainSrc, /mine_restore_tab_once_v1/);
+  assert.match(topbarSrc, /onPreloadTab\?\.\('astrology'\)/);
 
-
-
-
-
-
-
-
+  // 4. TopBar 4-tab nav anchored with zero horizontal jump across tabs on desktop
+  assert.match(baseCss, /\.topbar-row-primary\s*\{[\s\S]*?justify-content:\s*flex-start;/);
+  assert.match(baseCss, /\.topbar-right\s*\{[\s\S]*?margin-left:\s*auto;/);
+  assert.match(respCss, /@media \(min-width: 1720px\)\s*\{\s*\.segmented-nav\.topbar-nav-desktop\s*\{[\s\S]*?left:\s*50%;/);
+});

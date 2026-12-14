@@ -83,16 +83,35 @@ import { AddTextModal } from './components/AddTextModal';
 import type { ExportTab } from './components/ExportModal';
 import type { LegalTab } from './components/LegalModal';
 
-// Code-split heavy secondary tabs & media/astronomy/legal modals so initial Studio bundle loads fast
-const MonthlyPlanView = lazy(() =>
-  import('./components/MonthlyPlanView').then((m) => ({ default: m.MonthlyPlanView }))
-);
-const AstrologyView = lazy(() =>
-  import('./components/AstrologyView').then((m) => ({ default: m.AstrologyView }))
-);
-const TimeCapsuleView = lazy(() =>
-  import('./components/TimeCapsuleView').then((m) => ({ default: m.TimeCapsuleView }))
-);
+// Code-split heavy secondary tabs & media/astronomy/legal modals so initial Studio bundle loads fast.
+// Retry transient dynamic-import failures once before bubbling, and share loaders for idle/hover preloading.
+function lazyWithRetry<P extends object>(
+  loader: () => Promise<{ default: React.ComponentType<P> }>
+): React.LazyExoticComponent<React.ComponentType<P>> {
+  return lazy(async () => {
+    try {
+      return await loader();
+    } catch (firstErr) {
+      await new Promise((resolve) => window.setTimeout(resolve, 350));
+      try {
+        return await loader();
+      } catch {
+        throw firstErr;
+      }
+    }
+  });
+}
+
+const loadMonthlyPlanView = () =>
+  import('./components/MonthlyPlanView').then((m) => ({ default: m.MonthlyPlanView }));
+const loadAstrologyView = () =>
+  import('./components/AstrologyView').then((m) => ({ default: m.AstrologyView }));
+const loadTimeCapsuleView = () =>
+  import('./components/TimeCapsuleView').then((m) => ({ default: m.TimeCapsuleView }));
+
+const MonthlyPlanView = lazyWithRetry(loadMonthlyPlanView);
+const AstrologyView = lazyWithRetry(loadAstrologyView);
+const TimeCapsuleView = lazyWithRetry(loadTimeCapsuleView);
 const InspirationModal = lazy(() =>
   import('./components/InspirationModal').then((m) => ({ default: m.InspirationModal }))
 );
@@ -479,7 +498,58 @@ export function App() {
   const { workspace, past, future } = editor;
   const [hydrated, setHydrated] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window === 'undefined') return 'studio';
+    try {
+      const h = window.location.hash.toLowerCase();
+      if (h === '#plan' || h === '#astrology' || h === '#capsule' || h === '#studio') {
+        return h.slice(1) as ActiveTab;
+      }
+      if (sessionStorage.getItem('mine_restore_tab_once_v1') === '1') {
+        sessionStorage.removeItem('mine_restore_tab_once_v1');
+        const raw = sessionStorage.getItem('mine_last_nav_tab_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { tab?: ActiveTab; ts?: number };
+          if (
+            parsed.tab &&
+            ['studio', 'plan', 'astrology', 'capsule'].includes(parsed.tab) &&
+            typeof parsed.ts === 'number' &&
+            Date.now() - parsed.ts < 30_000
+          ) {
+            return parsed.tab;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted private browsing modes
+    }
+    return 'studio';
+  });
+
+  const preloadTabChunk = useCallback((tab: ActiveTab) => {
+    if (tab === 'astrology') void loadAstrologyView().catch(() => {});
+    else if (tab === 'plan') void loadMonthlyPlanView().catch(() => {});
+    else if (tab === 'capsule') void loadTimeCapsuleView().catch(() => {});
+  }, []);
+
+  // Quietly warm secondary tab chunks during idle time so first tap on Astroloji / Aylık Plan / Mektup is instant
+  useEffect(() => {
+    const warm = () => {
+      void loadAstrologyView().catch(() => {});
+      void loadMonthlyPlanView().catch(() => {});
+      void loadTimeCapsuleView().catch(() => {});
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 3500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 1800);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [focusMode, setFocusMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
@@ -2602,7 +2672,17 @@ export function App() {
           }
         }}
         activeTab={activeTab}
+        onPreloadTab={preloadTabChunk}
         onTabChange={(tab) => {
+          try {
+            sessionStorage.setItem(
+              'mine_last_nav_tab_v1',
+              JSON.stringify({ tab, ts: Date.now() })
+            );
+          } catch {
+            // Ignore storage errors
+          }
+          preloadTabChunk(tab);
           setActiveTab(tab);
           if (tab !== 'studio') setFocusMode(false);
           setWarpMode(false);
