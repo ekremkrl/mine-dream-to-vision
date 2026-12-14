@@ -70,8 +70,8 @@ const RESERVED_PINTEREST_SEGMENTS = new Set([
   'oembed.json',
 ]);
 
-// Strict slug whitelist: alphanumeric, underscore, hyphen ONLY (no dots -> blocks `..` / `%2e%2e` traversal)
-const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]{1,90}$/;
+// Strict slug whitelist: Unicode letters/digits, underscore, hyphen ONLY (blocks dots -> no `..` / `%2e%2e` traversal)
+const SAFE_SLUG_RE = /^[\p{L}\p{N}_-]{1,90}$/u;
 const PIN_ID_RE = /^\d{5,25}$/;
 const SHORTLINK_SEG_RE = /^[a-zA-Z0-9_-]{3,40}$/;
 
@@ -189,17 +189,36 @@ export function decodeHtmlEntities(input: string): string {
 // Reject raw path-traversal segments BEFORE new URL() collapses "/user/%2e%2e/other/" -> "/other/"
 const RAW_TRAVERSAL_RE = /(?:^|[/?#\\])(?:\.\.?|%2e%2e|%2e|%252e%252e)(?:[/?#\\]|$)/i;
 
+/** Extracts a Pinterest / pin.it / pinimg URL even when mobile Share sheets include caption prose around the link */
+function extractPinterestUrlToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  // Look for an explicit http(s) URL first (mobile Pinterest shares often say "Bu Pine göz at! https://pin.it/xyz")
+  const explicitMatch = trimmed.match(/https?:\/\/[^\s<>"')]+/i);
+  if (explicitMatch) {
+    return explicitMatch[0].replace(/[.,!?;:]+$/, '');
+  }
+  // Or bare domain pasted inside prose (e.g. "pin.it/abc123" or "tr.pinterest.com/user/board")
+  const bareMatch = trimmed.match(
+    /(?:(?:[a-z]{2,4}\.)?pinterest\.[a-z.]{2,10}\/[^\s<>"')]+|pin\.it\/[^\s<>"')]+|i\.pinimg\.com\/[^\s<>"')]+)/i
+  );
+  if (bareMatch) {
+    return bareMatch[0].replace(/[.,!?;:]+$/, '');
+  }
+  return trimmed;
+}
+
 /** Parses any Pinterest Pin, Board, Profile, pin.it shortlink, or direct i.pinimg.com image URL */
 export function parsePinterestUrl(raw: string): PinterestTarget | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
+  const extracted = extractPinterestUrlToken(raw);
+  if (!extracted) return null;
 
   // Support users pasting bare domain without protocol (e.g. "tr.pinterest.com/pin/12345")
-  const candidate = /^https?:\/\//i.test(trimmed)
-    ? trimmed
-    : /^(?:(?:[a-z]{2,4}\.)?pinterest\.|pin\.it\/|i\.pinimg\.com\/)/i.test(trimmed)
-    ? `https://${trimmed}`
-    : trimmed;
+  const candidate = /^https?:\/\//i.test(extracted)
+    ? extracted
+    : /^(?:(?:[a-z]{2,4}\.)?pinterest\.|pin\.it\/|i\.pinimg\.com\/)/i.test(extracted)
+    ? `https://${extracted}`
+    : extracted;
 
   // Inspect raw path before WHATWG URL normalization can silently resolve ".." or "%2e%2e"
   const afterScheme = candidate.replace(/^https?:\/\//i, '');

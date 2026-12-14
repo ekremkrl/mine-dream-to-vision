@@ -36,6 +36,7 @@ import {
   type PinterestPinItem,
 } from '../utils/pinterest';
 import { trackFunnelEvent } from '../utils/telemetry';
+import { getBrowserInstallInfo } from '../utils/pwaInstall';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type GalleryCollectionTab = InspirationCollectionId | 'pinterest' | 'stickers';
@@ -214,6 +215,12 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [returnedFromPinterest, setReturnedFromPinterest] = useState(false);
   const [extensionInstalled] = useState<boolean>(() =>
     typeof document !== 'undefined' && Boolean(document.documentElement.dataset.mineExtension)
+  );
+  const isMobileBrowser = useMemo(
+    () =>
+      getBrowserInstallInfo().isMobileDevice ||
+      (typeof window !== 'undefined' && window.innerWidth <= 768),
+    []
   );
   const launchedPinterestRef = useRef(false);
   const autoFetchedInitialRef = useRef<string | null>(null);
@@ -1007,16 +1014,21 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     <div className="pinterest-ext-strip-left">
                       <span className="pinterest-dot" aria-hidden="true" />
                       <span>
-                        {extensionInstalled
+                        {isMobileBrowser
+                          ? isTr
+                            ? 'Telefonda eklenti gerekmez — Pinterest uygulamasında Paylaş → Bağlantıyı Kopyala yapıp yukarı yapıştır.'
+                            : 'No extension needed on mobile — tap Share → Copy Link in Pinterest and paste above.'
+                          : extensionInstalled
                           ? isTr
                             ? 'Chrome eklentisi aktif — Pinterest’ten tek tıkla panona ekle.'
                             : 'Chrome extension active — add straight from Pinterest in 1 click.'
                           : isTr
-                          ? 'Chrome eklentisiyle Pinterest’teki her görseli tek tıkla panona ekle'
-                          : '1-click “+ Add to MINE” directly on Pinterest via Chrome Extension'}
+                          ? 'Bilgisayarda Chrome eklentisiyle Pinterest’teki her görseli tek tıkla ekle'
+                          : '1-click “+ Add to MINE” on Desktop Pinterest via Chrome Extension'}
                       </span>
                     </div>
-                    {!extensionInstalled &&
+                    {!isMobileBrowser &&
+                      !extensionInstalled &&
                       (LAUNCH_CONFIG.chromeWebStoreUrl ? (
                         <a
                           id="pinterest-ext-store-link"

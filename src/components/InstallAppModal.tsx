@@ -44,12 +44,15 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   useFocusTrap(modalRef, true);
 
   const isTr = lang === 'tr';
+  const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth <= 768;
   const defaultView: GuideView =
     platformInfo.platform === 'ios-safari' || platformInfo.platform === 'ios-other'
       ? 'ios'
       : platformInfo.platform === 'android'
         ? 'android'
-        : 'desktop';
+        : isNarrowViewport
+          ? 'ios'
+          : 'desktop';
 
   const [guideView, setGuideView] = useState<GuideView>(defaultView);
   const [promptBusy, setPromptBusy] = useState(false);

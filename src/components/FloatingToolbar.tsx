@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
@@ -112,6 +112,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const isDraggingOpacityRef = useRef(false);
   const opacityStartRef = useRef<number>(1);
   const opacityLatestRef = useRef<number>(1);
+  const inspectorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (inspectorRef.current) {
+      inspectorRef.current.scrollLeft = 0;
+    }
+  }, [warpMode, selectedItem?.id]);
 
   const activePopover: InspectorPopoverKind | null =
     selectedItem && popoverState?.itemId === selectedItem.id
@@ -488,7 +495,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
 
       {/* Calm Minimalist Contextual Inspector — 5 Core Actions + "More" Drawer */}
       {selectedItem && (
-        <div className="inspector-bar" id="item-inspector">
+        <div className="inspector-bar" id="item-inspector" ref={inspectorRef}>
           {/* Mobile-only Left-Pinned Done Button for effortless 1-thumb deselect */}
           <button
             id="btn-inspector-done"

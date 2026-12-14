@@ -602,7 +602,7 @@ export function reflowItemsForRatio(
         height: nextH,
         ...(nextFont ? { fontSize: nextFont } : {}),
       });
-      photoTop = clamped.y + nextH + 14;
+      photoTop = clamped.y + nextH + 24;
     }
 
     // Reserve tidy space for bottom/lower notes if present

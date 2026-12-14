@@ -56,10 +56,11 @@ const ALLOWED_IMAGE_MIMES = new Set([
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const PIN_IT_PATH_RE = /^\/[a-zA-Z0-9_-]{3,40}\/?$/;
+const SAFE_SLUG_SEGMENT = '(?:[a-zA-Z0-9_-]|%(?!(?:2[eEfF]|5[cC]|00))[0-9a-fA-F]{2}){1,180}';
 const SAFE_PIDGETS_PATH_PATTERNS = [
   /^pins\/info\/\?pin_ids=\d{5,25}$/,
-  /^boards\/[a-zA-Z0-9_-]{1,90}\/[a-zA-Z0-9_-]{1,90}\/pins\/$/,
-  /^users\/[a-zA-Z0-9_-]{1,90}\/pins\/$/,
+  new RegExp(`^boards/${SAFE_SLUG_SEGMENT}/${SAFE_SLUG_SEGMENT}/pins/$`),
+  new RegExp(`^users/${SAFE_SLUG_SEGMENT}/pins/$`),
 ];
 
 function isAllowedOrigin(origin: string | null, env: Env): string | null {
@@ -136,14 +137,19 @@ async function handlePinResolve(reqUrl: URL, origin: string | null): Promise<Res
 
   let currentUrl = `https://pin.it${current.pathname}`;
   for (let hop = 0; hop < 4; hop++) {
-    const res = await fetch(currentUrl, {
-      method: 'GET',
-      redirect: 'manual',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MINEVisionStudio/1.0; +https://visionbymine.com)',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-    });
+    let res: Response;
+    try {
+      res = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; MINEVisionStudio/1.0; +https://visionbymine.com)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      });
+    } catch {
+      return jsonResponse({ ok: false, error: 'UPSTREAM_UNREACHABLE' }, 502, origin);
+    }
     const loc = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && loc) {
       let nextUrl: URL;
@@ -189,17 +195,44 @@ async function handlePinImg(reqUrl: URL, origin: string | null): Promise<Respons
     return jsonResponse({ ok: false, error: 'ONLY_PINIMG_ALLOWED' }, 403, origin);
   }
 
-  const upstream = await fetch(parsed.href, {
-    method: 'GET',
-    redirect: 'error',
-    headers: {
-      Accept: 'image/jpeg,image/png,image/webp,image/avif,*/*;q=0.8',
-    },
-    cf: { cacheTtl: 86400, cacheEverything: true },
-  } as RequestInit);
+  let fetchUrl = parsed.href;
+  let upstream: Response | null = null;
+  for (let hop = 0; hop < 2; hop++) {
+    try {
+      // Cloudflare Workers only accepts 'follow' or 'manual' redirect modes; enforce pinimg host check manually
+      upstream = await fetch(fetchUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          Accept: 'image/jpeg,image/png,image/webp,image/avif,*/*;q=0.8',
+        },
+        cf: { cacheTtl: 86400, cacheEverything: true },
+      } as RequestInit);
+    } catch {
+      return jsonResponse({ ok: false, error: 'UPSTREAM_FETCH_FAILED' }, 502, origin);
+    }
 
-  if (!upstream.ok) {
-    return jsonResponse({ ok: false, error: `UPSTREAM_${upstream.status}` }, upstream.status === 404 ? 404 : 502, origin);
+    if (upstream.status >= 300 && upstream.status < 400) {
+      const loc = upstream.headers.get('location');
+      if (!loc) return jsonResponse({ ok: false, error: 'INVALID_IMAGE_REDIRECT' }, 502, origin);
+      let nextUrl: URL;
+      try {
+        nextUrl = new URL(loc, fetchUrl);
+      } catch {
+        return jsonResponse({ ok: false, error: 'INVALID_IMAGE_REDIRECT' }, 502, origin);
+      }
+      if (nextUrl.protocol !== 'https:' || !isPinimgHost(nextUrl.hostname)) {
+        return jsonResponse({ ok: false, error: 'DISALLOWED_IMAGE_REDIRECT' }, 403, origin);
+      }
+      fetchUrl = nextUrl.href;
+      continue;
+    }
+    break;
+  }
+
+  if (!upstream || !upstream.ok) {
+    const code = upstream?.status || 502;
+    return jsonResponse({ ok: false, error: `UPSTREAM_${code}` }, code === 404 ? 404 : 502, origin);
   }
 
   const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -281,16 +314,22 @@ async function handlePinMeta(reqUrl: URL, origin: string | null): Promise<Respon
   }
 
   const upstreamUrl = `https://widgets.pinterest.com/v3/pidgets/${endpointPath}`;
-  const res = await fetch(upstreamUrl, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-      'User-Agent': 'Mozilla/5.0 (compatible; MINEVisionStudio/1.0; +https://visionbymine.com)',
-    },
-    cf: { cacheTtl: 900, cacheEverything: true },
-  } as RequestInit);
+  let res: Response | null = null;
+  try {
+    res = await fetch(upstreamUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; MINEVisionStudio/1.0; +https://visionbymine.com)',
+      },
+      cf: { cacheTtl: 900, cacheEverything: true },
+    } as RequestInit);
+  } catch {
+    res = null;
+  }
 
-  if (res.ok) {
+  if (res && res.ok) {
     const text = await res.text();
     return new Response(text, {
       status: 200,
@@ -311,7 +350,8 @@ async function handlePinMeta(reqUrl: URL, origin: string | null): Promise<Respon
     }
   }
 
-  return jsonResponse({ ok: false, error: `PINTEREST_HTTP_${res.status}` }, res.status === 404 ? 404 : 502, origin);
+  const status = res?.status || 502;
+  return jsonResponse({ ok: false, error: `PINTEREST_HTTP_${status}` }, status === 404 ? 404 : 502, origin);
 }
 
 async function handleDrandMirror(roundParam: string, origin: string | null): Promise<Response> {

@@ -2573,6 +2573,61 @@ test('v3.13.0 Lossless Ratio Switching (Per-Ratio Memory + Orientation-Aware Sma
   );
 });
 
+test('v3.14.0 Mobile Reliability: Pinterest Mobile Share Prose + Turkish Slugs, Worker /pin-img 1101 Fix, Mektup Overflow & In-App Browser Guards', async () => {
+  const { parsePinterestUrl } = await import('../src/utils/pinterest.ts');
+
+  // 1. Mobile Pinterest app "Share -> Copy Link" prose extraction
+  const mobileShort = parsePinterestUrl('Bu Pine göz at! 👀 https://pin.it/5AbCdEf');
+  assert.deepEqual(mobileShort, { kind: 'shortlink', url: 'https://pin.it/5AbCdEf' });
+
+  const mobileBare = parsePinterestUrl('Şu panoya bak: pin.it/9XyZ123.');
+  assert.deepEqual(mobileBare, { kind: 'shortlink', url: 'https://pin.it/9XyZ123' });
+
+  // 2. Turkish / Unicode Pinterest board slugs work while traversal stays strictly blocked
+  const turkishBoard = parsePinterestUrl('Panom: https://tr.pinterest.com/ayse_yilmaz/2027-yılı-hayallerim/');
+  assert.equal(turkishBoard?.kind, 'board');
+  assert.equal(turkishBoard?.username, 'ayse_yilmaz');
+  assert.equal(turkishBoard?.boardSlug, '2027-yılı-hayallerim');
+
+  const traversalInProse = parsePinterestUrl('Look at https://www.pinterest.com/user/%2e%2e/secret/');
+  assert.equal(traversalInProse, null, 'Path traversal embedded in prose MUST still be rejected');
+
+  // 3. Cloudflare Worker must NEVER use unsupported `redirect: 'error'` (which causes 1101 HTTP 500 without CORS)
+  const workerSrc = fs.readFileSync(path.resolve('worker/src/index.ts'), 'utf8');
+  assert.doesNotMatch(workerSrc, /redirect:\s*['"]error['"]/);
+  assert.match(workerSrc, /redirect:\s*['"]manual['"]/);
+
+  // Worker /pin-meta accepts encoded Turkish board slug while rejecting %2e%2e traversal
+  const workerMod = (await import('../worker/src/index.ts')).default;
+  const badMeta = await workerMod.fetch(
+    new Request('https://api.visionbymine.com/pin-meta?path=boards/user/%2e%2e/pins/', {
+      headers: { Origin: 'https://visionbymine.com' },
+    }),
+    {}
+  );
+  assert.equal(badMeta.status, 400);
+  assert.equal(badMeta.headers.get('Access-Control-Allow-Origin'), 'https://visionbymine.com');
+
+  // 4. Mobile UI guards: hide Chrome Web Store CTA on phones, in-app save tip, warp scroll reset, Mektup minmax(0,1fr), modal toast top-lift
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.match(inspSrc, /isMobileBrowser/);
+  assert.match(inspSrc, /!isMobileBrowser &&/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="export-inapp-notice"/);
+
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(toolbarSrc, /inspectorRef\.current\.scrollLeft = 0/);
+
+  const installSrc = fs.readFileSync(path.resolve('src/components/InstallAppModal.tsx'), 'utf8');
+  assert.match(installSrc, /isNarrowViewport/);
+
+  const respCss = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
+  assert.match(respCss, /\.capsule-desk-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+  assert.match(respCss, /body:has\(\.modal-backdrop\)\s*\.toast-pill/);
+});
+
+
 
 
 

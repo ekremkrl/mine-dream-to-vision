@@ -41,6 +41,7 @@ import {
   type ReelsVideoResult,
   type RenderedImageBlob,
 } from '../utils/videoExport';
+import { getBrowserInstallInfo } from '../utils/pwaInstall';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export type ExportTab = 'png' | 'mockup' | 'video' | 'wrapped' | 'before-after';
@@ -85,6 +86,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
+  const installInfo = useMemo(() => getBrowserInstallInfo(), []);
   const [tab, setTab] = useState<ExportTab>(initialTab);
   const [mockupDevice, setMockupDevice] = useState<MockupDevice>(() => {
     if (state.ratioId === 'phone') return 'phone';
@@ -1153,6 +1155,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
             </div>
           )}
+          {installInfo.isInAppBrowser && (
+            <div className="ios-itp-safeguard-strip" id="export-inapp-notice">
+              <span className="ios-itp-safeguard-copy">
+                <ShieldAlert size={15} />
+                <span>
+                  {lang === 'tr'
+                    ? 'Instagram / uygulama içi tarayıcıdasın — indirme başlamazsa yukarıdaki görsele basılı tutup Fotoğraflara Kaydet veya sağ üst menüden Safari / Chrome’da Aç.'
+                    : 'You’re in an in-app browser — if download doesn’t start, long-press the preview image to Save to Photos or open in Safari / Chrome.'}
+                </span>
+              </span>
+            </div>
+          )}
           {isIosSafariNonStandalone && onOpenInstall && (
             <div className="ios-itp-safeguard-strip" id="export-ios-itp-notice">
               <span className="ios-itp-safeguard-copy">
@@ -1232,7 +1246,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onClick={handleNativeShareCurrent}
               >
                 <Share2 size={15} />
-                <span>{t(lang, 'shareNativeBtn')}</span>
+                <span>
+                  {installInfo.isMobileDevice
+                    ? lang === 'tr'
+                      ? 'Galeriye Kaydet / Paylaş'
+                      : 'Save to Photos / Share'
+                    : t(lang, 'shareNativeBtn')}
+                </span>
               </button>
             )}
 

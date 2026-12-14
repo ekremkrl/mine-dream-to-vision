@@ -81,7 +81,47 @@
   .astro-grid,
   .self-grid,
   .capsule-desk-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .capsule-desk-main,
+  .capsule-desk-sidebar,
+  .capsule-compose-card,
+  .capsule-vault-card,
+  .capsule-stationery,
+  .capsule-prompt-btn {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .capsule-prompt-btn {
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .capsule-stationery-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .capsule-date-presets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .capsule-date-presets .shape-btn {
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .capsule-compose-footer .btn-wax {
+    width: 100%;
+    max-width: 100%;
   }
 
   .inspiration-grid {
@@ -91,6 +131,12 @@
   .editorial-h1 {
     font-size: 30px;
   }
+}
+
+/* Keep toasts from covering sticky modal footer download/save buttons */
+body:has(.modal-backdrop) .toast-pill {
+  bottom: auto;
+  top: calc(14px + env(safe-area-inset-top, 0px));
 }
 
 @media (max-width: 640px) {
@@ -103,7 +149,17 @@
   .capsule-compose-card,
   .capsule-vault-card,
   .capsule-opened-paper-lg {
-    padding: 16px;
+    padding: 14px;
+  }
+
+  .capsule-stationery-lg {
+    padding: 12px 14px;
+  }
+
+  .pinterest-import-head--compact .pinterest-head-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .tablet-mockup-frame {
