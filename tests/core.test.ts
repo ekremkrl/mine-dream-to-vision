@@ -3423,4 +3423,172 @@ test('v3.21.0 Pre-Launch UX Polish: 344-Photo Catalog, Smart TR/EN Synonym Searc
   assert.match(trSrc, /finalSelfStep:\s*'Add Yourself'/);
 });
 
+test('v3.22.0 Real-Device Polish: Chunk Recovery, Exact Aspects, Cover-Crop, Shaped Editorial Collage, Inline Mantra, Pinterest UX & 1-Click Confirmations', async () => {
+  const { INSPIRATION_CATALOG } = await import('../src/data/inspirationCatalog.ts');
+  const { arrangeBoardImages, shuffleBoardImages } = await import('../src/utils/autoLayout.ts');
+  const {
+    buildOrganicPebblePolygon,
+    buildTornPaperPolygon,
+    getClipShapeCssStyle,
+    shouldUseCoverFit,
+  } = await import('../src/utils/clipShapes.ts');
+
+  // 1. Chunk load reliability: all lazy modals wrapped in lazyWithRetry + ErrorBoundary chunk reload guard
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.doesNotMatch(
+    appSrc,
+    /=\s*lazy\(\(\)\s*=>/,
+    'No raw lazy() modal imports may bypass lazyWithRetry in App.tsx'
+  );
+  assert.match(appSrc, /loadInspirationModal\(\)\.catch/);
+  const errSrc = fs.readFileSync(path.resolve('src/components/ErrorBoundary.tsx'), 'utf8');
+  assert.match(errSrc, /isChunkLoadError/);
+  assert.match(errSrc, /mine_chunk_reload_at/);
+
+  // 2. Exact verified natural aspect ratios (including formerly portrait-stretched landscape photos) & zero Full HD hype copy
+  const catLines = fs.readFileSync(path.resolve('src/data/inspirationCatalog.ts'), 'utf8').split(/\r?\n/);
+  const pexelsMatches = catLines
+    .map((line) => line.match(/^\s*pexels\((.+)\),?\s*$/))
+    .filter((m): m is RegExpMatchArray => Boolean(m));
+  assert.equal(pexelsMatches.length, 339, `Expected exact 339 Pexels entries, got ${pexelsMatches.length}`);
+  for (const m of pexelsMatches) {
+    let inQ = false;
+    let commas = 0;
+    for (const ch of m[1]) {
+      if (ch === "'") inQ = !inQ;
+      else if (ch === ',' && !inQ) commas += 1;
+    }
+    assert.equal(commas + 1, 8, `pexels(${m[1].split(',')[0]}) must include explicit 8th natural aspect ratio argument`);
+  }
+  const landscapeCheck = INSPIRATION_CATALOG.find((p) => p.id === 'px-34378030');
+  assert.ok(landscapeCheck && landscapeCheck.aspect > 1.3, 'px-34378030 must carry landscape aspect (>1.3)');
+
+  assert.equal(shouldUseCoverFit({ isSticker: false, isSelfPortrait: false, src: 'https://a.jpg' }), true);
+  assert.equal(shouldUseCoverFit({ isSticker: true, src: 'data:image/svg+xml;base64,AA' }), false);
+  assert.equal(shouldUseCoverFit({ isSelfPortrait: true, src: 'data:image/png;base64,AA' }), false);
+  assert.equal(
+    shouldUseCoverFit({ src: 'data:image/png;base64,CUT', originalSrc: 'data:image/jpeg;base64,ORIG' }),
+    false
+  );
+
+  const guidedSrc = fs.readFileSync(path.resolve('src/components/GuidedBoardModal.tsx'), 'utf8');
+  const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
+  assert.doesNotMatch(guidedSrc, /Full HD/i, 'GuidedBoardModal must not use Full HD hype wording');
+  assert.doesNotMatch(guideSrc, /Full HD/i, 'GuideModal must not use Full HD hype wording');
+
+  // 3. Deterministic clipShapes & Next-Gen 15-photo Shaped Editorial Collage + Non-Destructive Reset
+  const tornPts = buildTornPaperPolygon('item-1');
+  const organicPts = buildOrganicPebblePolygon('item-2');
+  assert.ok(tornPts.length >= 24 && organicPts.length >= 24);
+  for (const pt of [...tornPts, ...organicPts]) {
+    assert.ok(pt.x >= 0 && pt.x <= 1 && pt.y >= 0 && pt.y <= 1, 'Clip polygon coords must stay within [0,1]');
+  }
+  assert.ok(getClipShapeCssStyle('arch', 'a').borderRadius);
+  assert.ok(getClipShapeCssStyle('torn', 'a').clipPath?.startsWith('polygon('));
+
+  const unitCorners = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ] as [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+  ];
+  const deck15 = [
+    {
+      id: 'txt-top',
+      type: 'text' as const,
+      text: '2027',
+      x: 450,
+      y: 28,
+      width: 240,
+      height: 60,
+      rotation: 0,
+      zIndex: 1,
+      corners: unitCorners,
+      decoration: 'none' as const,
+      borderStyle: 'none' as const,
+      shadow: false,
+    },
+    ...Array.from({ length: 15 }, (_, idx) => ({
+      id: `p-${idx}`,
+      type: 'image' as const,
+      src: INSPIRATION_CATALOG[idx].src,
+      x: 40 + (idx % 5) * 80,
+      y: 120 + Math.floor(idx / 5) * 90,
+      width: idx % 3 === 0 ? 320 : 210,
+      height: idx % 3 === 0 ? 210 : 260,
+      rotation: 0,
+      zIndex: idx + 2,
+      corners: unitCorners,
+      decoration: 'none' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+    })),
+  ];
+
+  const ed15 = arrangeBoardImages(deck15, 1200, 750, 'desktop', 'editorial');
+  const edPhotos = ed15.filter((it) => it.type === 'image');
+  const shapedCount = edPhotos.filter((it) => Boolean(it.clipShape && it.clipShape !== 'none')).length;
+  const distinctShapes = new Set(edPhotos.map((it) => it.clipShape).filter(Boolean));
+  assert.ok(shapedCount >= 4, `Expected >=4 shaped cards in 15-photo editorial layout, got ${shapedCount}`);
+  assert.ok(distinctShapes.size >= 3, `Expected >=3 distinct clipShapes, got ${Array.from(distinctShapes).join(',')}`);
+  const areas = edPhotos.map((it) => it.width * it.height);
+  assert.ok(
+    Math.max(...areas) > Math.min(...areas) * 1.25,
+    'Editorial layout must create clear hero-vs-accent scale hierarchy'
+  );
+  const topText = ed15.find((it) => it.id === 'txt-top')!;
+  const maxPhotoZ = Math.max(...edPhotos.map((it) => it.zIndex));
+  assert.ok(topText.zIndex > maxPhotoZ, 'Text notes stay strictly above all 15 editorial photos');
+
+  // Non-destructive reset when switching away from editorial -> grid
+  const backToGrid = arrangeBoardImages(ed15, 1200, 750, 'desktop', 'grid');
+  assert.equal(
+    backToGrid.filter((it) => it.type === 'image' && it.clipShape).length,
+    0,
+    'Switching from editorial to grid must cleanly reset clipShape non-destructively'
+  );
+  const shuffled15 = shuffleBoardImages(ed15, 1200, 750, 'desktop', 'editorial', { seed: 777 });
+  assert.ok(
+    shuffled15.some((it) => Boolean(it.clipShape)),
+    'Shuffling in editorial mode preserves mixed clipShape accents'
+  );
+
+  // 4. Studio zero-overlap controls strip & click-to-edit bottom-left mantra
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const studioCss = fs.readFileSync(path.resolve('src/styles/studio.css'), 'utf8');
+  assert.match(canvasSrc, /has-studio-controls/);
+  assert.match(studioCss, /\.studio-viewport\.has-studio-controls/);
+  assert.match(canvasSrc, /id="board-mantra-bar"/);
+  assert.match(canvasSrc, /id="board-mantra-input"/);
+  assert.match(canvasSrc, /id="btn-clear-mantra"/);
+  assert.match(canvasSrc, /shouldUseCoverFit\(item\)/);
+
+  // 5. Pinterest external repositioning, hidden gallery counts & coming-soon footer
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.doesNotMatch(inspSrc, /inspiration-pill-count/, 'Category pills must not show finite numeric counts');
+  assert.match(inspSrc, /id="gallery-cat-pinterest"/);
+  assert.match(inspSrc, /id="btn-back-to-gallery"/);
+  assert.match(inspSrc, /id="gallery-more-coming-card"/);
+  assert.match(inspSrc, /id="btn-gallery-footer-pinterest"/);
+  assert.match(toolbarSrc, /Pinterest’ten Çek/);
+  assert.doesNotMatch(toolbarSrc, /pinterest-dot/, 'Bottom dock Pinterest button uses MINE monochrome icon');
+  assert.doesNotMatch(canvasSrc, /pinterest-dot/, 'Empty board Pinterest button uses MINE monochrome icon');
+
+  // 6. Astrology 1-click confirmed banner & TimeCapsule universal Home Screen guide
+  const astroSrc = fs.readFileSync(path.resolve('src/components/AstrologyView.tsx'), 'utf8');
+  const capsuleSrc = fs.readFileSync(path.resolve('src/components/TimeCapsuleView.tsx'), 'utf8');
+  assert.match(astroSrc, /id="astro-step-done-banner"/);
+  assert.match(astroSrc, /id="btn-astro-next-step"/);
+  assert.match(astroSrc, /id="btn-astro-undo-step"/);
+  assert.match(capsuleSrc, /id="capsule-home-screen-hint"/);
+  assert.match(capsuleSrc, /Ana Ekrana Nasıl Eklenir\?/);
+});
+
+
 

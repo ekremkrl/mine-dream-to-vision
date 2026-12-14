@@ -28,6 +28,7 @@ import {
   resolveItemCssFilter,
   supportsCanvasFilter,
 } from './colorDna';
+import { shouldUseCoverFit } from './clipShapes';
 
 export type { VideoFormatMode };
 export { resolveVideoExportGeometry };
@@ -314,6 +315,9 @@ export async function renderBoardToReelsVideo(
         if (signal?.aborted || settledIds.has(item.id)) return;
         const styled = buildStyledImageSurface(img, item.width, item.height, {
           borderStyle: item.borderStyle,
+          clipShape: item.clipShape,
+          clipSeed: item.id,
+          coverFit: shouldUseCoverFit(item),
           caption: item.caption,
           flipX: item.flipX,
           warmHarmony: item.warmHarmony,

@@ -16,6 +16,7 @@ import {
   Image as ImageIcon,
   ImagePlus,
   Layers,
+  Link2,
   Lock,
   MoreHorizontal,
   Move,
@@ -782,9 +783,13 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
             className="dock-btn dock-pinterest-btn"
             onClick={onOpenPinterest}
           >
-            <span className="pinterest-dot" aria-hidden="true" />
-            <span className="label-full">Pinterest</span>
-            <span className="label-short">Pin</span>
+            <Link2 size={16} strokeWidth={1.7} />
+            <span className="label-full">
+              {lang === 'tr' ? 'Pinterest’ten Çek' : 'From Pinterest'}
+            </span>
+            <span className="label-short">
+              {lang === 'tr' ? 'Pin Çek' : 'Import'}
+            </span>
           </button>
 
           <button

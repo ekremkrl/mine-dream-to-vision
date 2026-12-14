@@ -1,6 +1,7 @@
 import {
   BOARD_RATIOS,
   getBoardPeriodLabel,
+  type BoardClipShape,
   type BoardItem,
   type BoardState,
   type BorderStyle,
@@ -16,6 +17,7 @@ import {
   resolveItemCssFilter,
   supportsCanvasFilter,
 } from './colorDna';
+import { applyClipShapePath, shouldUseCoverFit } from './clipShapes';
 import { loadImage } from './storage';
 import {
   BOARD_EDGE_PADDING,
@@ -191,6 +193,9 @@ export function buildStyledImageSurface(
   height: number,
   options: {
     borderStyle: BorderStyle;
+    clipShape?: BoardClipShape;
+    clipSeed?: string;
+    coverFit?: boolean;
     caption?: string;
     flipX?: boolean;
     warmHarmony?: boolean;
@@ -203,6 +208,8 @@ export function buildStyledImageSurface(
   const isPolaroid = options.borderStyle === 'polaroid';
   const isMinimal = options.borderStyle === 'minimal';
   const isSticker = options.borderStyle === 'sticker';
+  const activeClipShape =
+    options.clipShape && options.clipShape !== 'none' ? options.clipShape : undefined;
 
   const pad = isMinimal ? 8 : isPolaroid ? 12 : isSticker ? 6 : 0;
   const bottomExtra = isPolaroid ? 40 : 0;
@@ -232,16 +239,47 @@ export function buildStyledImageSurface(
     dy: number,
     dw: number,
     dh: number,
-    applyFilter = true
+    applyFilter = true,
+    withClipShape = false
   ) => {
+    const natW = img instanceof HTMLImageElement ? img.naturalWidth || img.width : img.width;
+    const natH = img instanceof HTMLImageElement ? img.naturalHeight || img.height : img.height;
+
+    let sx = 0;
+    let sy = 0;
+    let sw = natW;
+    let sh = natH;
+    if (options.coverFit && natW > 0 && natH > 0 && dw > 0 && dh > 0) {
+      const imgAspect = natW / natH;
+      const boxAspect = dw / dh;
+      if (Math.abs(imgAspect - boxAspect) > 0.01) {
+        if (imgAspect > boxAspect) {
+          sw = natH * boxAspect;
+          sx = (natW - sw) / 2;
+        } else {
+          sh = natW / boxAspect;
+          sy = (natH - sh) / 2;
+        }
+      }
+    }
+
     targetCtx.save();
+    if (withClipShape && activeClipShape) {
+      applyClipShapePath(targetCtx, activeClipShape, dx, dy, dw, dh, options.clipSeed || '');
+    }
     if (applyFilter && effectiveFilter && canFilter) {
       targetCtx.filter = effectiveFilter;
     }
     if (options.flipX) {
       targetCtx.translate(dx + dw, dy);
       targetCtx.scale(-1, 1);
-      targetCtx.drawImage(img, 0, 0, dw, dh);
+      if (natW > 0 && natH > 0) {
+        targetCtx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      } else {
+        targetCtx.drawImage(img, 0, 0, dw, dh);
+      }
+    } else if (natW > 0 && natH > 0) {
+      targetCtx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     } else {
       targetCtx.drawImage(img, dx, dy, dw, dh);
     }
@@ -260,7 +298,7 @@ export function buildStyledImageSurface(
 
     const innerW = Math.max(10, width - pad * 2);
     const innerH = Math.max(10, height - pad * 2);
-    drawSourceImg(ctx, pad, pad, innerW, innerH);
+    drawSourceImg(ctx, pad, pad, innerW, innerH, true, true);
 
     if (isPolaroid && options.caption) {
       const maxCapW = Math.max(24, logicalWidth - 14);
@@ -286,7 +324,7 @@ export function buildStyledImageSurface(
     const sCtx = sil.getContext('2d');
     if (sCtx) {
       sCtx.scale(dpr, dpr);
-      drawSourceImg(sCtx, 0, 0, width, height, false);
+      drawSourceImg(sCtx, 0, 0, width, height, false, true);
       sCtx.globalCompositeOperation = 'source-in';
       sCtx.fillStyle = '#FFFFFF';
       sCtx.fillRect(0, 0, width, height);
@@ -307,11 +345,11 @@ export function buildStyledImageSurface(
     }
     sil.width = 0;
     sil.height = 0;
-    drawSourceImg(ctx, pad, pad, width, height);
+    drawSourceImg(ctx, pad, pad, width, height, true, true);
     return { canvas, logicalWidth, logicalHeight };
   }
 
-  drawSourceImg(ctx, 0, 0, logicalWidth, logicalHeight);
+  drawSourceImg(ctx, 0, 0, logicalWidth, logicalHeight, true, true);
   return { canvas, logicalWidth, logicalHeight };
 }
 
@@ -668,6 +706,9 @@ export async function renderBoardToCanvas(
 
         const styled = buildStyledImageSurface(img, item.width, item.height, {
           borderStyle: item.borderStyle,
+          clipShape: item.clipShape,
+          clipSeed: item.id,
+          coverFit: shouldUseCoverFit(item),
           caption: item.caption,
           flipX: item.flipX,
           warmHarmony: item.warmHarmony,

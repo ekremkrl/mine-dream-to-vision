@@ -32,6 +32,8 @@ export type TapeColorId = 'cream' | 'kraft' | 'sage' | 'rose' | 'gold' | 'ink';
 
 export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
 
+export type BoardClipShape = 'none' | 'arch' | 'circle' | 'rounded' | 'organic' | 'torn';
+
 export type TextFontFamily = 'serif' | 'sans' | 'handwriting' | 'mono' | 'display';
 
 export type BoardFilterId = 'none' | 'portra' | 'editorial-bw' | 'soft-pastel' | 'cinema';
@@ -70,6 +72,8 @@ export interface BoardItem {
   decoration: DecorationStyle;
   tapeColor?: TapeColorId;
   borderStyle: BorderStyle;
+  /** Optional non-destructive editorial frame mask (arch, torn, circle, organic, rounded) */
+  clipShape?: BoardClipShape;
   shadow: boolean;
   /** Optional editorial transparency (0.15..1, defaults to 1) */
   opacity?: number;

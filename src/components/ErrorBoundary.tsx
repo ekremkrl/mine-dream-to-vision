@@ -5,6 +5,19 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
+const CHUNK_RELOAD_KEY = 'mine_chunk_reload_at';
+
+function isChunkLoadError(error: Error | null | undefined): boolean {
+  const msg = String(error?.message || error?.name || '').toLowerCase();
+  return (
+    msg.includes('chunkloaderror') ||
+    msg.includes('failed to fetch dynamically imported module') ||
+    msg.includes('importing a module script failed') ||
+    msg.includes('loading chunk') ||
+    msg.includes('error loading dynamically imported module')
+  );
+}
+
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
@@ -21,8 +34,20 @@ export class ErrorBoundary extends React.Component<
     };
   }
 
-  componentDidCatch(_error: Error): void {
-    // Error captured by boundary; UI offers safe recovery without crashing to white screen
+  componentDidCatch(error: Error): void {
+    // Auto-recover silently once if a fresh deployment invalidated an older lazy JS chunk hash
+    if (isChunkLoadError(error) && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+        const now = Date.now();
+        if (!Number.isFinite(lastReload) || now - lastReload > 20_000) {
+          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+          window.location.reload();
+        }
+      } catch {
+        // Fallback to manual reload UI if sessionStorage is unavailable
+      }
+    }
   }
 
   private handleReload = () => {

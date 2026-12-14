@@ -107,10 +107,11 @@ import type { ExportTab } from './components/ExportModal';
 import type { LegalTab } from './components/LegalModal';
 
 // Code-split heavy secondary tabs & media/astronomy/legal modals so initial Studio bundle loads fast.
-// Retry transient dynamic-import failures once before bubbling, and share loaders for idle/hover preloading.
-function lazyWithRetry<P extends object>(
-  loader: () => Promise<{ default: React.ComponentType<P> }>
-): React.LazyExoticComponent<React.ComponentType<P>> {
+// Retry transient dynamic-import failures twice before bubbling, and share loaders for idle/hover preloading.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
   return lazy(async () => {
     try {
       return await loader();
@@ -119,7 +120,12 @@ function lazyWithRetry<P extends object>(
       try {
         return await loader();
       } catch {
-        throw firstErr;
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
+        try {
+          return await loader();
+        } catch {
+          throw firstErr;
+        }
       }
     }
   });
@@ -131,44 +137,44 @@ const loadAstrologyView = () =>
   import('./components/AstrologyView').then((m) => ({ default: m.AstrologyView }));
 const loadTimeCapsuleView = () =>
   import('./components/TimeCapsuleView').then((m) => ({ default: m.TimeCapsuleView }));
+const loadInspirationModal = () =>
+  import('./components/InspirationModal').then((m) => ({ default: m.InspirationModal }));
 
 const MonthlyPlanView = lazyWithRetry(loadMonthlyPlanView);
 const AstrologyView = lazyWithRetry(loadAstrologyView);
 const TimeCapsuleView = lazyWithRetry(loadTimeCapsuleView);
-const InspirationModal = lazy(() =>
-  import('./components/InspirationModal').then((m) => ({ default: m.InspirationModal }))
-);
-const CutoutModal = lazy(() =>
+const InspirationModal = lazyWithRetry(loadInspirationModal);
+const CutoutModal = lazyWithRetry(() =>
   import('./components/CutoutModal').then((m) => ({ default: m.CutoutModal }))
 );
-const ExportModal = lazy(() =>
+const ExportModal = lazyWithRetry(() =>
   import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
 );
-const MindMovieModal = lazy(() =>
+const MindMovieModal = lazyWithRetry(() =>
   import('./components/MindMovieModal').then((m) => ({ default: m.MindMovieModal }))
 );
-const GuideModal = lazy(() =>
+const GuideModal = lazyWithRetry(() =>
   import('./components/GuideModal').then((m) => ({ default: m.GuideModal }))
 );
-const RitualModal = lazy(() =>
+const RitualModal = lazyWithRetry(() =>
   import('./components/RitualModal').then((m) => ({ default: m.RitualModal }))
 );
-const LegalModal = lazy(() =>
+const LegalModal = lazyWithRetry(() =>
   import('./components/LegalModal').then((m) => ({ default: m.LegalModal }))
 );
-const SharedLayoutModal = lazy(() =>
+const SharedLayoutModal = lazyWithRetry(() =>
   import('./components/SharedLayoutModal').then((m) => ({ default: m.SharedLayoutModal }))
 );
-const FeedbackModal = lazy(() =>
+const FeedbackModal = lazyWithRetry(() =>
   import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal }))
 );
-const InstallAppModal = lazy(() =>
+const InstallAppModal = lazyWithRetry(() =>
   import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal }))
 );
-const ProWaitlistModal = lazy(() =>
+const ProWaitlistModal = lazyWithRetry(() =>
   import('./components/ProWaitlistModal').then((m) => ({ default: m.ProWaitlistModal }))
 );
-const GuidedBoardModal = lazy(() =>
+const GuidedBoardModal = lazyWithRetry(() =>
   import('./components/GuidedBoardModal').then((m) => ({ default: m.GuidedBoardModal }))
 );
 
@@ -558,9 +564,10 @@ export function App() {
     else if (tab === 'capsule') void loadTimeCapsuleView().catch(() => {});
   }, []);
 
-  // Quietly warm secondary tab chunks during idle time so first tap on Astroloji / Aylık Plan / Mektup is instant
+  // Quietly warm secondary tab & gallery chunks during idle time so first tap is instant
   useEffect(() => {
     const warm = () => {
+      void loadInspirationModal().catch(() => {});
       void loadAstrologyView().catch(() => {});
       void loadMonthlyPlanView().catch(() => {});
       void loadTimeCapsuleView().catch(() => {});
@@ -3396,6 +3403,17 @@ export function App() {
               setShowExport(true);
             }}
             onUpdateItem={handleUpdateItem}
+            onUpdatePersonalMantra={(nextMantra) => {
+              const cleaned = nextMantra?.trim().slice(0, 120) || undefined;
+              if (cleaned === state.personalMantra) return;
+              updateActiveBoard(
+                (prev) => ({
+                  ...prev,
+                  personalMantra: cleaned,
+                }),
+                true
+              );
+            }}
             onDoubleClickItem={(item) => {
               if (item.locked) return;
               setSelectedId(item.id);
@@ -3606,6 +3624,7 @@ export function App() {
             onOpenInstall={openInstallModal}
             onOpenNotificationSettings={() => setShowRitual(true)}
             isIosSafariNonStandalone={isIosSafariNonStandalone}
+            isAppInstalled={isAppInstalled}
           />
         </Suspense>
       )}

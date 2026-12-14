@@ -252,8 +252,8 @@ export const GuidedBoardModal: React.FC<GuidedBoardModalProps> = ({
             <>
               <p className="control-hint" style={{ marginBottom: 12 }}>
                 {isTr
-                  ? '2–4 alan seçmen yeterli — sana uygun Full HD görselleri hazırlayalım. Sonra istediğin zaman kendi fotoğraflarını ekleyebilirsin.'
-                  : 'Pick 2–4 areas — we’ll curate matching Full HD visuals for your board. You can always swap or add your own photos later.'}
+                  ? '2–4 alan seçmen yeterli — sana uygun seçkin görselleri hazırlayalım. Sonra istediğin zaman kendi fotoğraflarını ekleyebilirsin.'
+                  : 'Pick 2–4 areas — we’ll curate matching editorial visuals for your board. You can always swap or add your own photos later.'}
               </p>
 
               <div className="guided-areas-grid" id="guided-areas-grid">

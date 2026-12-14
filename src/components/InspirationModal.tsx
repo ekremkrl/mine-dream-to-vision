@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   Check,
   ClipboardPaste,
   ExternalLink,
@@ -265,15 +267,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     [existingBoardSrcSet, addedIds]
   );
 
-  const collectionCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: 0, stickers: EDITORIAL_STICKERS.length };
-    for (const item of INSPIRATION_CATALOG) {
-      if (brokenIds[item.id]) continue;
-      counts.all += 1;
-      counts[item.collection] = (counts[item.collection] || 0) + 1;
-    }
-    return counts;
-  }, [brokenIds]);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const filteredPhotos = useMemo(() => {
     if (collection === 'stickers' || collection === 'pinterest') return [];
@@ -314,13 +308,6 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     () => Object.values(addedIds).reduce((sum, n) => sum + n, 0),
     [addedIds]
   );
-
-  const visibleCount =
-    collection === 'stickers'
-      ? filteredStickers.length
-      : collection === 'pinterest'
-      ? filteredPinterestPins.length
-      : filteredPhotos.length;
 
   const toggleSelectCatalogPhoto = (photo: InspirationPhoto) => {
     const measuredAspect = loadedAspects[photo.id] || photo.aspect;
@@ -730,20 +717,27 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 ? isTr
                   ? 'Fotoğrafı Değiştir'
                   : 'Replace Photo'
+                : collection === 'pinterest'
+                ? isTr
+                  ? 'Pinterest’ten Çek'
+                  : 'Import from Pinterest'
                 : t(lang, 'galleryTitle')}
-              <span className="inspiration-count-badge">
-                {collection === 'pinterest'
-                  ? pinResult
-                    ? `${visibleCount} ${isTr ? 'pin' : visibleCount === 1 ? 'pin' : 'pins'}`
-                    : 'Pinterest'
-                  : `${visibleCount} ${collection === 'stickers' ? t(lang, 'stickersCountLabel') : t(lang, 'galleryResultsCount')}`}
-              </span>
+              {collection === 'pinterest' && pinResult && (
+                <span className="inspiration-count-badge">
+                  {filteredPinterestPins.length}{' '}
+                  {isTr ? 'pin' : filteredPinterestPins.length === 1 ? 'pin' : 'pins'}
+                </span>
+              )}
             </h2>
             <p className="control-hint" style={{ marginTop: 3 }}>
               {replaceMode
                 ? isTr
                   ? 'Yeni bir fotoğraf seç — mevcut konumun, çerçeven, döndürmen ve hedefin korunur.'
                   : 'Pick a new photo — your current position, frame, rotation & goal stay intact.'
+                : collection === 'pinterest'
+                ? isTr
+                  ? 'Kendi Pinterest panondan veya pin linkinden fotoğrafları çevrimdışı kalıcı olarak aktar.'
+                  : 'Pull visuals straight from your own Pinterest board or pin link for offline use.'
                 : t(lang, 'gallerySub')}
             </p>
           </div>
@@ -760,9 +754,22 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
         {/* Sticky Search & Category Filter Controls */}
         <div className="inspiration-controls">
-          {(collection !== 'pinterest' || Boolean(pinResult)) && (
-            <>
-              <div className="inspiration-search-row">
+          {collection === 'pinterest' ? (
+            <div className="inspiration-search-row inspiration-pinterest-topbar">
+              <button
+                id="btn-back-to-gallery"
+                type="button"
+                className="btn-secondary inspiration-back-btn"
+                onClick={() => {
+                  setQuery('');
+                  setCollection('all');
+                }}
+              >
+                <ArrowLeft size={14} />
+                <span>{isTr ? 'İlham Galerisine Dön' : 'Back to Gallery'}</span>
+              </button>
+
+              {Boolean(pinResult) && (
                 <div className="inspiration-search-box">
                   <Search size={15} className="inspiration-search-icon" />
                   <input
@@ -770,11 +777,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     type="text"
                     className="inspiration-search-input"
                     placeholder={
-                      collection === 'pinterest'
-                        ? isTr
-                          ? 'Getirilen pinler içinde filtrele...'
-                          : 'Filter fetched pins...'
-                        : t(lang, 'gallerySearchPlaceholder')
+                      isTr
+                        ? 'Getirilen pinler içinde filtrele...'
+                        : 'Filter fetched pins...'
                     }
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -790,21 +795,63 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     </button>
                   )}
                 </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="inspiration-search-row">
+                <div className="inspiration-search-box">
+                  <Search size={15} className="inspiration-search-icon" />
+                  <input
+                    id="inspiration-search-input"
+                    type="text"
+                    className="inspiration-search-input"
+                    placeholder={t(lang, 'gallerySearchPlaceholder')}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="inspiration-search-clear"
+                      onClick={() => setQuery('')}
+                      aria-label={isTr ? 'Aramayı temizle' : 'Clear search'}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
 
-                {collection !== 'pinterest' && !replaceMode && (
-                  <button
-                    id="btn-toggle-custom-url"
-                    type="button"
-                    className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
-                    onClick={() => setShowUrlBar((v) => !v)}
-                  >
-                    <Link2 size={14} />
-                    <span>{t(lang, 'galleryCustomUrlToggle')}</span>
-                  </button>
+                {!replaceMode && (
+                  <div className="inspiration-external-actions">
+                    <button
+                      id="gallery-cat-pinterest"
+                      type="button"
+                      className="btn-secondary inspiration-pinterest-action"
+                      onClick={() => {
+                        setShowUrlBar(false);
+                        setQuery('');
+                        setCollection('pinterest');
+                      }}
+                    >
+                      <ExternalLink size={13} />
+                      <span>{isTr ? 'Pinterest’ten Çek' : 'From Pinterest'}</span>
+                    </button>
+
+                    <button
+                      id="btn-toggle-custom-url"
+                      type="button"
+                      className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
+                      onClick={() => setShowUrlBar((v) => !v)}
+                    >
+                      <Link2 size={14} />
+                      <span>{t(lang, 'galleryCustomUrlToggle')}</span>
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {showUrlBar && collection !== 'pinterest' && !replaceMode && (
+              {showUrlBar && !replaceMode && (
                 <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
                   <input
                     id="inspiration-custom-url-input"
@@ -854,19 +901,15 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   {urlError && <p className="inspiration-url-error">{urlError}</p>}
                 </form>
               )}
-            </>
-          )}
 
-          <div
-            className="inspiration-pills"
-            role="tablist"
-            aria-label={isTr ? 'İlham kategorileri' : 'Inspiration categories'}
-          >
-            {INSPIRATION_COLLECTIONS.map((col, idx) => {
-              const count = collectionCounts[col.id] || 0;
-              return (
-                <React.Fragment key={col.id}>
+              <div
+                className="inspiration-pills"
+                role="tablist"
+                aria-label={isTr ? 'İlham kategorileri' : 'Inspiration categories'}
+              >
+                {INSPIRATION_COLLECTIONS.map((col) => (
                   <button
+                    key={col.id}
                     id={`gallery-cat-${col.id}`}
                     type="button"
                     role="tab"
@@ -875,52 +918,29 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                     onClick={() => setCollection(col.id)}
                   >
                     <span>{isTr ? col.labelTr : col.labelEn}</span>
-                    <span className="inspiration-pill-count">{count}</span>
                   </button>
+                ))}
 
-                  {/* Put Pinterest right after "All" so users discover it effortlessly! */}
-                  {idx === 0 && !replaceMode && (
-                    <button
-                      id="gallery-cat-pinterest"
-                      type="button"
-                      role="tab"
-                      aria-selected={collection === 'pinterest'}
-                      className={`inspiration-pill inspiration-pill-pinterest ${collection === 'pinterest' ? 'active' : ''}`}
-                      onClick={() => {
-                        setShowUrlBar(false);
-                        setCollection('pinterest');
-                      }}
-                    >
-                      <span className="pinterest-dot" aria-hidden="true" />
-                      <span>Pinterest</span>
-                      {pinResult && (
-                        <span className="inspiration-pill-count">{pinResult.pins.length}</span>
-                      )}
-                    </button>
-                  )}
-                </React.Fragment>
-              );
-            })}
-
-            {!replaceMode && (
-              <button
-                id="gallery-cat-stickers"
-                type="button"
-                role="tab"
-                aria-selected={collection === 'stickers'}
-                className={`inspiration-pill ${collection === 'stickers' ? 'active' : ''}`}
-                onClick={() => setCollection('stickers')}
-              >
-                <Sticker size={13} />
-                <span>{t(lang, 'stickersTabLabel')}</span>
-                <span className="inspiration-pill-count">{EDITORIAL_STICKERS.length}</span>
-              </button>
-            )}
-          </div>
+                {!replaceMode && (
+                  <button
+                    id="gallery-cat-stickers"
+                    type="button"
+                    role="tab"
+                    aria-selected={collection === 'stickers'}
+                    className={`inspiration-pill ${collection === 'stickers' ? 'active' : ''}`}
+                    onClick={() => setCollection('stickers')}
+                  >
+                    <Sticker size={13} />
+                    <span>{t(lang, 'stickersTabLabel')}</span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Main Content: Curated Gallery / Pinterest Importer / Stickers */}
-        <div className="modal-body inspiration-grid-scroll">
+        <div ref={scrollContainerRef} className="modal-body inspiration-grid-scroll">
           {collection === 'pinterest' ? (
             <div className="pinterest-tab-stage" id="pinterest-importer-stage">
               <div className="pinterest-import-panel pinterest-import-panel--clean">
@@ -1439,10 +1459,55 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                           setExtraPages({ key: filterKey, limit: visibleLimit + 48 })
                         }
                       >
-                        {isTr
-                          ? `Daha Fazla Fotoğraf Göster (+${Math.min(48, remainingPhotos)} / ${remainingPhotos} kaldı)`
-                          : `Load More Photos (+${Math.min(48, remainingPhotos)} / ${remainingPhotos} left)`}
+                        {isTr ? 'Daha Fazla Görsel Göster' : 'Show More Visuals'}
                       </button>
+                    </div>
+                  )}
+
+                  {!replaceMode && (
+                    <div className="gallery-more-coming-card" id="gallery-more-coming-card">
+                      <div className="gallery-more-coming-copy">
+                        <span className="gallery-more-coming-eyebrow">
+                          <Sparkles size={13} />
+                          <span>
+                            {isTr
+                              ? 'Yeni ilham koleksiyonları çok yakında ekleniyor'
+                              : 'Fresh curated collections coming soon'}
+                          </span>
+                        </span>
+                        <p>
+                          {isTr
+                            ? 'Aklındaki özel bir kareyi mi arıyorsun? Kendi Pinterest panondan çekebilir veya görsel linkiyle anında ekleyebilirsin.'
+                            : 'Looking for a specific aesthetic? Pull directly from your Pinterest board or add any image link.'}
+                        </p>
+                      </div>
+                      <div className="gallery-more-coming-actions">
+                        <button
+                          id="btn-gallery-footer-pinterest"
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => {
+                            setShowUrlBar(false);
+                            setQuery('');
+                            setCollection('pinterest');
+                            scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                        >
+                          <span>{isTr ? 'Pinterest’ten Çek' : 'Import from Pinterest'}</span>
+                          <ArrowRight size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setShowUrlBar(true);
+                            scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                        >
+                          <Link2 size={13} />
+                          <span>{isTr ? 'Linkle Ekle' : 'Add by URL'}</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>

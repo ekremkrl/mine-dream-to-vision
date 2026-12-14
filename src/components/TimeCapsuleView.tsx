@@ -48,6 +48,7 @@ interface TimeCapsuleViewProps {
   onOpenInstall?: () => void;
   onOpenNotificationSettings?: () => void;
   isIosSafariNonStandalone?: boolean;
+  isAppInstalled?: boolean;
 }
 
 function toLocalIsoDate(d: Date): string {
@@ -102,6 +103,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onOpenInstall,
   onOpenNotificationSettings,
   isIosSafariNonStandalone,
+  isAppInstalled,
 }) => {
   const isTr = lang === 'tr';
   const capsule = state.timeCapsule;
@@ -733,34 +735,43 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                       );
                     })()}
 
-                    {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click encrypted .mine.json backup */}
+                    {/* Archival Safeguard: Honest iOS Safari 7-day ITP notice + 1-click encrypted .mine.json backup + universal Home Screen guide */}
                     <div className="capsule-safeguard-box" id="capsule-safeguard-box">
                       <div className="capsule-safeguard-head">
                         <ShieldAlert size={15} strokeWidth={1.8} />
                         <strong>{t(lang, 'capsuleSafeguardTitle')}</strong>
                       </div>
                       <p className="capsule-safeguard-desc">{t(lang, 'capsuleSafeguardDesc')}</p>
+                      {(!isAppInstalled || isIosSafariNonStandalone) && (
+                        <p className="capsule-safeguard-hint" id="capsule-home-screen-hint">
+                          {isTr
+                            ? 'iPhone Safari: Paylaş (↑) → Ana Ekrana Ekle · Android/PC: Tarayıcı menüsü → Uygulamayı Yükle.'
+                            : 'iPhone Safari: Share (↑) → Add to Home Screen · Android/Desktop: Browser menu → Install App.'}
+                        </p>
+                      )}
                       <div className="capsule-safeguard-actions">
                         <button
                           id="btn-capsule-backup-json"
                           type="button"
                           className="btn-secondary"
-                          style={{ height: 34, fontSize: 12 }}
+                          style={{ height: 36, fontSize: 12 }}
                           onClick={onExportBackup}
                         >
                           <Download size={13} />
                           <span>{t(lang, 'capsuleBackupBtn')}</span>
                         </button>
-                        {isIosSafariNonStandalone && onOpenInstall && (
+                        {onOpenInstall && (!isAppInstalled || isIosSafariNonStandalone) && (
                           <button
                             id="btn-capsule-ios-add-home"
                             type="button"
                             className="btn-secondary"
-                            style={{ height: 34, fontSize: 12 }}
+                            style={{ height: 36, fontSize: 12 }}
                             onClick={onOpenInstall}
                           >
                             <Smartphone size={13} />
-                            <span>{isTr ? 'Ana Ekrana Ekle (iPhone Koruması)' : 'Add to Home Screen (iOS Safe)'}</span>
+                            <span>
+                              {isTr ? 'Ana Ekrana Nasıl Eklenir?' : 'How to Add to Home Screen'}
+                            </span>
                           </button>
                         )}
                       </div>

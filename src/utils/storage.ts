@@ -1,6 +1,7 @@
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
+  type BoardClipShape,
   type BoardFilterId,
   type BoardItem,
   type BoardRatioId,
@@ -67,6 +68,14 @@ const VALID_CATEGORIES = new Set<GoalCategory>([
 const VALID_DECORATIONS = new Set<DecorationStyle>(['none', 'tape-top', 'tape-corners', 'pin']);
 const VALID_TAPE_COLORS = new Set<TapeColorId>(['cream', 'kraft', 'sage', 'rose', 'gold', 'ink']);
 const VALID_BORDERS = new Set<BorderStyle>(['none', 'minimal', 'polaroid', 'sticker']);
+const VALID_CLIP_SHAPES = new Set<BoardClipShape>([
+  'none',
+  'arch',
+  'circle',
+  'rounded',
+  'organic',
+  'torn',
+]);
 const VALID_FONTS = new Set<TextFontFamily>(['serif', 'sans', 'handwriting', 'mono', 'display']);
 const VALID_ZODIAC = new Set<ZodiacSignId>([
   'aries',
@@ -258,6 +267,12 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
       typeof r.borderStyle === 'string' && VALID_BORDERS.has(r.borderStyle as BorderStyle)
         ? (r.borderStyle as BorderStyle)
         : 'none',
+    clipShape:
+      typeof r.clipShape === 'string' &&
+      r.clipShape !== 'none' &&
+      VALID_CLIP_SHAPES.has(r.clipShape as BoardClipShape)
+        ? (r.clipShape as BoardClipShape)
+        : undefined,
     shadow: r.shadow !== false,
     opacity:
       r.opacity !== undefined

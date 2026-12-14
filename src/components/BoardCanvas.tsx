@@ -8,10 +8,12 @@ import {
   ImagePlus,
   Layers,
   LayoutGrid,
+  Link2,
   Lock,
   Maximize2,
   Minimize2,
   Minus,
+  Pencil,
   Plus,
   RotateCw,
   Shuffle,
@@ -23,6 +25,7 @@ import {
 import {
   BOARD_RATIOS,
   getBoardPeriodLabel,
+  type BoardClipShape,
   type BoardItem,
   type BoardState,
   type GoalCategory,
@@ -51,6 +54,7 @@ import {
   type ResizeCorner,
 } from '../utils/boardBounds';
 import { resolveItemCssFilter } from '../utils/colorDna';
+import { getClipShapeCssStyle, shouldUseCoverFit } from '../utils/clipShapes';
 import {
   analyzeRgbaBuffer,
   computeRelativeLuminance,
@@ -75,6 +79,9 @@ interface WarpedPreviewProps {
   height: number;
   corners: QuadCorners;
   borderStyle: BoardItem['borderStyle'];
+  clipShape?: BoardClipShape;
+  clipSeed?: string;
+  coverFit?: boolean;
   caption?: string;
   flipX?: boolean;
   warmHarmony?: boolean;
@@ -87,6 +94,9 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
   height,
   corners,
   borderStyle,
+  clipShape,
+  clipSeed,
+  coverFit,
   caption,
   flipX,
   warmHarmony,
@@ -142,6 +152,9 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const styled = buildStyledImageSurface(img, width, height, {
       borderStyle,
+      clipShape,
+      clipSeed,
+      coverFit,
       caption,
       flipX,
       warmHarmony,
@@ -154,7 +167,20 @@ const WarpedImageCanvas: React.FC<WarpedPreviewProps> = React.memo(({
       logicalHeight: styled.logicalHeight,
     };
     setSurfaceVersion((v) => v + 1);
-  }, [loadedSrc, src, width, height, borderStyle, caption, flipX, warmHarmony, cssFilter]);
+  }, [
+    loadedSrc,
+    src,
+    width,
+    height,
+    borderStyle,
+    clipShape,
+    clipSeed,
+    coverFit,
+    caption,
+    flipX,
+    warmHarmony,
+    cssFilter,
+  ]);
 
   const stickerShift = borderStyle === 'sticker' ? -6 : 0;
   const estLogicalW = Math.max(10, width + (borderStyle === 'sticker' ? 12 : 0));
@@ -230,6 +256,7 @@ interface BoardCanvasProps {
   onToggleFlipCard: (id: string | null) => void;
   onOpenBeforeAfter: (itemId: string) => void;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
+  onUpdatePersonalMantra?: (mantra: string | undefined) => void;
   onDoubleClickItem: (item: BoardItem) => void;
   onDropFiles: (files: FileList) => void;
   onTriggerUpload: () => void;
@@ -261,6 +288,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onToggleFlipCard,
   onOpenBeforeAfter,
   onUpdateItem,
+  onUpdatePersonalMantra,
   onDoubleClickItem,
   onDropFiles,
   onTriggerUpload,
@@ -336,6 +364,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   // Local draft states so warp dragging & text editing NEVER trigger App re-renders or corrupt Undo!
   const [warpDraft, setWarpDraft] = useState<{ id: string; corners: QuadCorners } | null>(null);
   const [captionDraft, setCaptionDraft] = useState<{ id: string; value: string } | null>(null);
+  const [editingMantra, setEditingMantra] = useState(false);
+  const [mantraDraft, setMantraDraft] = useState('');
   const [backDraft, setBackDraft] = useState<{
     id: string;
     title: string;
@@ -529,6 +559,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     if (
       target &&
       (target.closest('.board-item') ||
+        target.closest('.board-mantra-bar') ||
         target.closest('.canvas-studio-controls') ||
         target.closest('.arrange-style-popover') ||
         target.closest('.layers-drawer') ||
@@ -829,6 +860,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     onCaptionFocusHandled?.();
   }, [captionFocusId, onCaptionFocusHandled]);
 
+  const hasStudioControls = state.items.length > 0;
+
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -837,7 +870,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const rect = el.getBoundingClientRect();
       const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
       const padX = isNarrow ? 6 : 16;
-      const padY = isNarrow ? 54 : 16;
+      const padY = isNarrow ? 54 : hasStudioControls ? 58 : 16;
       const availW = Math.max(240, rect.width - padX);
       const availH = Math.max(240, rect.height - padY);
       const nextScale = Math.min(availW / dims.width, availH / dims.height, 1.05);
@@ -849,7 +882,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const ro = new ResizeObserver(recalc);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [dims.width, dims.height]);
+  }, [dims.width, dims.height, hasStudioControls]);
 
   const toBoardDelta = (dxScreen: number, dyScreen: number) => {
     const s = Math.max(0.1, scaleRef.current * viewZoomRef.current);
@@ -1731,7 +1764,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   return (
     <div
       ref={viewportRef}
-      className={`studio-viewport ${viewZoom > 1.02 ? 'is-zoomed' : ''}`}
+      className={`studio-viewport ${viewZoom > 1.02 ? 'is-zoomed' : ''} ${hasStudioControls ? 'has-studio-controls' : ''}`}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
       onPointerUp={handleViewportPointerEnd}
@@ -1796,10 +1829,84 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </div>
           )}
 
-          {/* Personal Mantra sits cleanly at bottom-left */}
-          {state.personalMantra && (
-            <div className="board-mantra-bar" style={{ color: theme.mutedInk }}>
-              “{state.personalMantra}”
+          {/* Personal Mantra sits cleanly at bottom-left — directly click-to-edit inline */}
+          {(state.personalMantra || editingMantra) && (
+            <div
+              id="board-mantra-bar"
+              className={`board-mantra-bar ${editingMantra ? 'is-editing' : ''} ${onUpdatePersonalMantra ? 'is-editable' : ''}`}
+              style={{ color: theme.mutedInk }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {editingMantra ? (
+                <div className="board-mantra-editor">
+                  <input
+                    id="board-mantra-input"
+                    type="text"
+                    className="board-mantra-input"
+                    style={{ color: theme.inkColor }}
+                    value={mantraDraft}
+                    maxLength={120}
+                    autoFocus
+                    placeholder={
+                      lang === 'tr' ? 'Kişisel mantranı yaz...' : 'Write your personal mantra...'
+                    }
+                    onChange={(e) => setMantraDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        onUpdatePersonalMantra?.(mantraDraft);
+                        setEditingMantra(false);
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setEditingMantra(false);
+                      }
+                    }}
+                    onBlur={() => {
+                      onUpdatePersonalMantra?.(mantraDraft);
+                      setEditingMantra(false);
+                    }}
+                    aria-label={lang === 'tr' ? 'Kişisel mantra düzenle' : 'Edit personal mantra'}
+                  />
+                  <button
+                    id="btn-clear-mantra"
+                    type="button"
+                    className="board-mantra-clear"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      onUpdatePersonalMantra?.(undefined);
+                      setMantraDraft('');
+                      setEditingMantra(false);
+                    }}
+                    title={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
+                    aria-label={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id="btn-edit-mantra"
+                  type="button"
+                  className="board-mantra-trigger"
+                  style={{ color: theme.mutedInk }}
+                  title={
+                    lang === 'tr'
+                      ? 'Düzenlemek için tıkla'
+                      : 'Click to edit personal mantra'
+                  }
+                  onClick={() => {
+                    if (!onUpdatePersonalMantra) return;
+                    setMantraDraft(state.personalMantra || '');
+                    setEditingMantra(true);
+                  }}
+                >
+                  <span>“{state.personalMantra}”</span>
+                  {onUpdatePersonalMantra && (
+                    <Pencil size={12} className="board-mantra-pencil" aria-hidden="true" />
+                  )}
+                </button>
+              )}
             </div>
           )}
 
@@ -1811,6 +1918,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             const itemWarped = item.type === 'image' && isWarped(activeCorners);
             const showWarpHandles = isSelected && warpMode && item.type === 'image' && !item.locked && !isFlipped;
             const tapePalette = getTapeColors(item.tapeColor);
+            const hasClipShape = Boolean(item.clipShape && item.clipShape !== 'none');
+            const clipCssStyle =
+              item.type === 'image' && hasClipShape && !itemWarped
+                ? getClipShapeCssStyle(item.clipShape, item.id)
+                : {};
+            const useCoverFit = item.type === 'image' ? shouldUseCoverFit(item) : false;
 
             const frameClass =
               item.type === 'image' && !itemWarped
@@ -1827,6 +1940,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             const effectClass =
               item.borderStyle === 'sticker' && !itemWarped
                 ? 'item-sticker-border'
+                : hasClipShape && item.borderStyle === 'none' && !itemWarped
+                ? item.shadow
+                  ? 'item-clip-shaped'
+                  : ''
                 : item.shadow || (item.borderStyle === 'sticker' && itemWarped)
                 ? 'item-shadow-on'
                 : '';
@@ -1876,6 +1993,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   else itemElRefs.current.delete(item.id);
                 }}
                 id={`board-item-${item.id}`}
+                data-clip-shape={item.clipShape || 'none'}
                 className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''} ${isFlipped ? 'is-flipped-item' : ''}`}
                 style={{
                   left: renderLeft,
@@ -1976,6 +2094,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                             height={item.height}
                             corners={activeCorners}
                             borderStyle={item.borderStyle}
+                            clipShape={item.clipShape}
+                            clipSeed={item.id}
+                            coverFit={useCoverFit}
                             caption={currentCaptionValue}
                             flipX={item.flipX}
                             warmHarmony={item.warmHarmony}
@@ -1996,11 +2117,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                             style={{
                               width: '100%',
                               height: '100%',
-                              objectFit: item.isSticker ? 'contain' : 'fill',
+                              objectFit: useCoverFit ? 'cover' : item.isSticker ? 'contain' : 'fill',
+                              objectPosition: 'center center',
                               display: 'block',
                               transform: item.flipX ? 'scaleX(-1)' : undefined,
                               filter: resolveItemCssFilter(state.boardFilter, item.warmHarmony, item.isSticker),
                               borderRadius: item.borderStyle === 'none' ? 2 : 1,
+                              ...clipCssStyle,
                             }}
                           />
                         )}
@@ -2445,8 +2568,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   className="btn-secondary empty-pinterest-btn"
                   onClick={onOpenPinterest}
                 >
-                  <span className="pinterest-dot" aria-hidden="true" />
-                  <span>Pinterest</span>
+                  <Link2 size={14} strokeWidth={1.8} />
+                  <span>{lang === 'tr' ? 'Pinterest’ten Çek' : 'From Pinterest'}</span>
                 </button>
               )}
             </div>

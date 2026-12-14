@@ -1,4 +1,10 @@
-import type { BoardItem, BoardRatioId, DecorationStyle, QuadCorners } from '../types/board';
+import type {
+  BoardClipShape,
+  BoardItem,
+  BoardRatioId,
+  DecorationStyle,
+  QuadCorners,
+} from '../types/board';
 
 export type AutoLayoutMode = 'grid' | 'scrapbook' | 'polaroid' | 'editorial';
 
@@ -54,6 +60,7 @@ const POLAROID_ANGLES = [-4.2, 3.5, -2.6, 4.0, -3.1, 2.9, -3.7, 3.3, -2.1, 3.8] 
 const EDITORIAL_ANGLES = [-4.1, 2.9, -1.8, 3.8, -2.7, 2.2, -3.5, 3.4, -1.5, 2.6] as const;
 const SCRAPBOOK_DECOS: readonly DecorationStyle[] = ['tape-top', 'tape-corners', 'pin', 'tape-top', 'none'];
 const EDITORIAL_DECOS: readonly DecorationStyle[] = ['tape-top', 'none', 'tape-corners', 'none', 'pin', 'none'];
+const EDITORIAL_SHAPES: readonly BoardClipShape[] = ['arch', 'torn', 'circle', 'organic', 'rounded'];
 
 function createSeededRng(seed: number): () => number {
   let a = (seed >>> 0) || 1;
@@ -97,6 +104,11 @@ function shuffleOrderGuaranteedChange(items: BoardItem[], rng: () => number): Bo
  * Arranges all unlocked, non-sticker image items on a board into a balanced,
  * aesthetic layout while preserving locked items, text notes,
  * stickers, and the phone 09:41 lockscreen clock safe zone.
+ *
+ * In `editorial` mode, builds a magazine-grade visual hierarchy (hero + mid + accent cards),
+ * applies non-destructive mixed clip shapes (arch, torn paper, circle, organic, rounded),
+ * and uses controlled organic overlap with center-subject protection so even 15–25 photos
+ * look lush and intentional instead of tiny uniform thumbnails.
  */
 export function arrangeBoardImages(
   items: BoardItem[],
@@ -143,7 +155,7 @@ export function arrangeBoardImages(
     (it) => it.type === 'text' && it.y < (ratioId === 'phone' ? 320 : 140)
   );
 
-  const padX = ratioId === 'phone' ? 26 : ratioId === 'poster' ? 34 : 44;
+  const padX = ratioId === 'phone' ? 24 : ratioId === 'poster' ? 32 : 42;
   // Keep bottom-right editorial MINE signature comfortably unobstructed across all ratios
   const padBottom = ratioId === 'phone' ? 54 : 52;
   let padTop = ratioId === 'phone' ? (showClock ? 226 : 44) : 44;
@@ -160,8 +172,8 @@ export function arrangeBoardImages(
   const gapX =
     mode === 'editorial'
       ? ratioId === 'phone'
-        ? 10
-        : 14
+        ? 6
+        : 8
       : mode === 'grid'
       ? ratioId === 'phone'
         ? 14
@@ -172,8 +184,8 @@ export function arrangeBoardImages(
   const gapY =
     mode === 'editorial'
       ? ratioId === 'phone'
-        ? 12
-        : 14
+        ? 6
+        : 8
       : mode === 'polaroid'
       ? ratioId === 'phone'
         ? 14
@@ -186,29 +198,109 @@ export function arrangeBoardImages(
   const polaroidExtraH = mode === 'polaroid' ? 40 : 0;
   const styleOffset = hasShuffle ? seed % 10 : 0;
 
-  // Editorial focal hero + secondary accent slots
+  // Editorial multi-hero & accent slot distribution (spatially spread across the board)
   const selfIdx = ordered.findIndex((it) => Boolean(it.isSelfPortrait));
-  const editorialHeroCandidates = [
-    Math.floor(ordered.length / 2),
-    Math.min(ordered.length - 1, Math.max(0, Math.floor(cols / 2))),
-    Math.max(0, ordered.length - 1 - Math.floor(cols / 2)),
-  ];
-  const heroIdx =
-    mode === 'editorial'
-      ? selfIdx >= 0
-        ? selfIdx
-        : editorialHeroCandidates[seed % editorialHeroCandidates.length]
-      : -1;
-  const accentIdx =
-    mode === 'editorial' && ordered.length >= 6
-      ? (heroIdx + Math.max(2, Math.floor(ordered.length / 2))) % ordered.length
-      : -1;
+  const heroSet = new Set<number>();
+  const accentSet = new Set<number>();
+  if (mode === 'editorial') {
+    const editorialHeroCandidates = [
+      Math.floor(ordered.length / 2),
+      Math.min(ordered.length - 1, Math.max(0, Math.floor(cols / 2))),
+      Math.max(0, ordered.length - 1 - Math.floor(cols / 2)),
+    ];
+    const primaryHero =
+      selfIdx >= 0 ? selfIdx : editorialHeroCandidates[seed % editorialHeroCandidates.length];
+    heroSet.add(primaryHero);
+
+    if (ordered.length >= 7) {
+      const hero2 = (primaryHero + Math.max(2, Math.round(ordered.length * 0.42))) % ordered.length;
+      heroSet.add(hero2);
+    }
+    if (ordered.length >= 14) {
+      const hero3 = (primaryHero + Math.max(4, Math.round(ordered.length * 0.74))) % ordered.length;
+      heroSet.add(hero3);
+    }
+    for (let i = 0; i < ordered.length; i++) {
+      if (!heroSet.has(i) && (i + styleOffset) % 3 === 1) {
+        accentSet.add(i);
+      }
+    }
+  }
+
+  // Non-destructive clip-shape plan for Editorial mode (~50% shaped accents: arch, torn, circle, organic, rounded)
+  const editorialShapePlan = new Map<number, BoardClipShape>();
+  if (mode === 'editorial' && ordered.length >= 4) {
+    const eligible: number[] = [];
+    ordered.forEach((it, idx) => {
+      const hasCustomCutout = Boolean(it.originalSrc && it.src && it.src !== it.originalSrc);
+      if (!it.isSelfPortrait && !hasCustomCutout && !heroSet.has(idx)) {
+        eligible.push(idx);
+      }
+    });
+    const desiredShaped = Math.max(
+      ordered.length >= 6 ? 3 : 2,
+      Math.round(eligible.length * 0.52)
+    );
+    // Rotate starting offset by seed so every Shuffle tries a fresh shape rhythm
+    const rotStart = seed % Math.max(1, eligible.length);
+    const rotatedEligible = [
+      ...eligible.slice(rotStart),
+      ...eligible.slice(0, rotStart),
+    ];
+    let shapeCursor = seed % EDITORIAL_SHAPES.length;
+    // Guarantee arch + torn + circle/organic mix first when >= 6 items
+    const priorityOrder: BoardClipShape[] = [
+      'arch',
+      'torn',
+      'circle',
+      'organic',
+      'arch',
+      'torn',
+      'rounded',
+    ];
+    rotatedEligible.slice(0, desiredShaped).forEach((targetIdx, pickIdx) => {
+      const shape =
+        pickIdx < priorityOrder.length
+          ? priorityOrder[(pickIdx + (seed % 3)) % priorityOrder.length]
+          : EDITORIAL_SHAPES[shapeCursor++ % EDITORIAL_SHAPES.length];
+      editorialShapePlan.set(targetIdx, shape);
+    });
+  }
+
+  // Controlled overlap boost keeps 10–25+ photo boards lush & readable instead of tiny stamps
+  const editorialOverlapBoost =
+    mode !== 'editorial'
+      ? 1
+      : ordered.length <= 3
+      ? 1.04
+      : ordered.length <= 6
+      ? 1.15
+      : ordered.length <= 12
+      ? 1.26
+      : 1.36;
 
   const rawCellH = (usableH - gapY * Math.max(0, rows - 1)) / Math.max(1, rows);
   const cellH = Math.max(polaroidExtraH + 56, rawCellH);
   const effectiveRowStep =
     rows > 1 ? Math.min(cellH + gapY, Math.max(48, (usableH - cellH) / (rows - 1))) : cellH;
-  const updates = new Map<string, Partial<BoardItem>>();
+
+  interface DraftPlacement {
+    id: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    polaroidExtra: number;
+    rotation: number;
+    zIndex: number;
+    borderStyle: BoardItem['borderStyle'];
+    clipShape: BoardClipShape | undefined;
+    decoration: BoardItem['decoration'];
+    tapeColor: BoardItem['tapeColor'];
+    isHero: boolean;
+  }
+
+  const drafts: DraftPlacement[] = [];
   let zCursor = items.reduce((m, it) => Math.max(m, it.zIndex), 0);
 
   for (let row = 0; row < rows; row++) {
@@ -233,29 +325,43 @@ export function arrangeBoardImages(
     rowItems.forEach((it, colIdx) => {
       const globalIdx = startIdx + colIdx;
       const naturalAspect = it.width / Math.max(1, it.height);
-      const safeAspect = Math.max(0.55, Math.min(1.85, naturalAspect));
+      const assignedClipShape = mode === 'editorial' ? editorialShapePlan.get(globalIdx) : undefined;
+
+      // Harmonize frame aspect for geometric shapes (cover-crop keeps photos crisp & undistorted!)
+      let safeAspect = Math.max(0.55, Math.min(1.85, naturalAspect));
+      if (assignedClipShape === 'circle' || assignedClipShape === 'organic') {
+        safeAspect = 1;
+      } else if (assignedClipShape === 'arch') {
+        safeAspect = Math.max(0.68, Math.min(0.84, safeAspect));
+      }
 
       const isSelf = Boolean(it.isSelfPortrait);
-      const isEditorialHero = mode === 'editorial' && globalIdx === heroIdx;
-      const isEditorialAccent = mode === 'editorial' && globalIdx === accentIdx && !isEditorialHero;
+      const isEditorialHero = mode === 'editorial' && heroSet.has(globalIdx);
+      const isEditorialAccent = mode === 'editorial' && accentSet.has(globalIdx) && !isEditorialHero;
       const isEditorialPolaroid =
-        mode === 'editorial' && !isSelf && !isEditorialHero && (globalIdx + styleOffset) % 4 === 1;
+        mode === 'editorial' &&
+        !isSelf &&
+        !isEditorialHero &&
+        !assignedClipShape &&
+        (globalIdx + styleOffset) % 4 === 1;
       const itemPolaroidExtraH = mode === 'polaroid' || isEditorialPolaroid ? 40 : 0;
 
       let scaleBoost = 1;
       if (mode === 'editorial') {
         if (isEditorialHero) {
-          scaleBoost = ordered.length <= 3 ? 1.08 : 1.22;
+          scaleBoost = (ordered.length <= 3 ? 1.08 : 1.26) * editorialOverlapBoost;
+        } else if (assignedClipShape) {
+          scaleBoost = (0.9 + rng() * 0.14) * editorialOverlapBoost;
         } else if (isEditorialAccent) {
-          scaleBoost = 1.12;
+          scaleBoost = (1.06 + rng() * 0.1) * editorialOverlapBoost;
         } else {
-          scaleBoost = 0.91 + rng() * 0.16;
+          scaleBoost = (0.96 + rng() * 0.14) * editorialOverlapBoost;
         }
       }
 
-      const maxEditorialW = Math.min(usableW * (ratioId === 'phone' ? 0.56 : 0.44), cellW * scaleBoost);
+      const maxEditorialW = Math.min(usableW * (ratioId === 'phone' ? 0.56 : 0.42), cellW * scaleBoost);
       const maxEditorialH = Math.max(
-        54,
+        58,
         Math.min(usableH * 0.54, cellH * scaleBoost) - itemPolaroidExtraH
       );
 
@@ -272,6 +378,11 @@ export function arrangeBoardImages(
         h = availH;
         w = h * safeAspect;
       }
+      if (assignedClipShape === 'circle' || assignedClipShape === 'organic') {
+        const side = Math.min(w, h);
+        w = side;
+        h = side;
+      }
 
       // Enforce sensible minimum card dimensions while never exceeding cell
       w = Math.round(Math.max(58, Math.min(availW, w)));
@@ -283,8 +394,8 @@ export function arrangeBoardImages(
 
       // Subtle organic stagger in scrapbook / polaroid / editorial modes so it looks art-directed
       if (mode === 'editorial' && ordered.length >= 2) {
-        const jitterX = (rng() - 0.5) * Math.min(26, cellW * 0.18);
-        const jitterY = (rng() - 0.5) * Math.min(24, cellH * 0.16);
+        const jitterX = (rng() - 0.5) * Math.min(34, cellW * 0.22);
+        const jitterY = (rng() - 0.5) * Math.min(28, cellH * 0.2);
         x = Math.round(x + jitterX);
         y = Math.round(y + jitterY);
       } else if (mode !== 'grid' && ordered.length >= 3) {
@@ -316,31 +427,113 @@ export function arrangeBoardImages(
         borderStyle = isSelf ? 'sticker' : 'polaroid';
         decoration = isSelf ? 'none' : (globalIdx + styleOffset) % 3 === 0 ? 'tape-top' : 'none';
       } else {
-        // Editorial collage: magazine centerpiece + subtle asymmetric tilts & mixed borders
+        // Editorial collage: magazine centerpieces + non-destructive shaped accents + subtle tilts
         const rawAngle = EDITORIAL_ANGLES[(globalIdx + styleOffset) % EDITORIAL_ANGLES.length];
-        rotation = isSelf ? 0 : isEditorialHero ? +(rawAngle * 0.35).toFixed(1) : rawAngle;
-        borderStyle = isSelf ? 'sticker' : isEditorialPolaroid ? 'polaroid' : 'minimal';
+        rotation =
+          isSelf || assignedClipShape === 'circle'
+            ? 0
+            : isEditorialHero
+            ? +(rawAngle * 0.35).toFixed(1)
+            : rawAngle;
+        borderStyle = isSelf
+          ? 'sticker'
+          : assignedClipShape
+          ? 'none'
+          : isEditorialPolaroid
+          ? 'polaroid'
+          : 'minimal';
         decoration =
-          isSelf || isEditorialHero
+          isSelf || isEditorialHero || assignedClipShape === 'circle' || assignedClipShape === 'organic'
             ? 'none'
+            : assignedClipShape === 'torn'
+            ? 'tape-top'
             : EDITORIAL_DECOS[(globalIdx + styleOffset) % EDITORIAL_DECOS.length];
       }
 
       zCursor += 1;
-      const zBoost = isSelf ? 60 : isEditorialHero ? 36 : isEditorialAccent ? 18 : 0;
-      updates.set(it.id, {
+      const zBoost = isSelf ? 60 : isEditorialHero ? 36 : assignedClipShape ? 22 : isEditorialAccent ? 14 : 0;
+      drafts.push({
+        id: it.id,
         x,
         y,
         width: w,
         height: h,
+        polaroidExtra: itemPolaroidExtraH,
         rotation,
         zIndex: zCursor + zBoost,
         borderStyle,
+        clipShape: mode === 'editorial' ? assignedClipShape : undefined,
         decoration,
         tapeColor: it.tapeColor || 'cream',
-        shadow: true,
-        corners: RESET_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+        isHero: isEditorialHero,
       });
+    });
+  }
+
+  // Controlled overlap relaxation for Editorial mode: preserve organic 12%–22% overlap while
+  // preventing any card's central subject area from getting buried (>34% overlap).
+  if (mode === 'editorial' && drafts.length >= 3) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < drafts.length; i++) {
+        for (let j = i + 1; j < drafts.length; j++) {
+          const a = drafts[i];
+          const b = drafts[j];
+          const ah = a.height + a.polaroidExtra;
+          const bh = b.height + b.polaroidExtra;
+          const ov = overlapArea(a.x, a.y, a.width, ah, b.x, b.y, b.width, bh);
+          const minArea = Math.max(1, Math.min(a.width * ah, b.width * bh));
+          const ratio = ov / minArea;
+          if (ratio > 0.34) {
+            const acx = a.x + a.width / 2;
+            const acy = a.y + ah / 2;
+            const bcx = b.x + b.width / 2;
+            const bcy = b.y + bh / 2;
+            let dx = bcx - acx;
+            let dy = bcy - acy;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 1) {
+              dx = 1;
+              dy = 0.5;
+            } else {
+              dx /= dist;
+              dy /= dist;
+            }
+            const push = Math.min(24, (ratio - 0.24) * 44);
+            const aWeight = a.isHero && !b.isHero ? 0.35 : 0.5;
+            const bWeight = 1 - aWeight;
+            a.x = Math.round(
+              Math.max(14, Math.min(boardWidth - a.width - 14, a.x - dx * push * aWeight))
+            );
+            a.y = Math.round(
+              Math.max(padTop, Math.min(boardHeight - ah - padBottom + 10, a.y - dy * push * aWeight))
+            );
+            b.x = Math.round(
+              Math.max(14, Math.min(boardWidth - b.width - 14, b.x + dx * push * bWeight))
+            );
+            b.y = Math.round(
+              Math.max(padTop, Math.min(boardHeight - bh - padBottom + 10, b.y + dy * push * bWeight))
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const updates = new Map<string, Partial<BoardItem>>();
+  for (const d of drafts) {
+    updates.set(d.id, {
+      x: d.x,
+      y: d.y,
+      width: d.width,
+      height: d.height,
+      rotation: d.rotation,
+      zIndex: d.zIndex,
+      borderStyle: d.borderStyle,
+      clipShape: d.clipShape,
+      decoration: d.decoration,
+      tapeColor: d.tapeColor,
+      shadow: true,
+      corners: RESET_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
     });
   }
 

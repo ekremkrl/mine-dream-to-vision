@@ -2139,18 +2139,18 @@ body.studio-scroll-lock {
    ========================================================================== */
 
 .dock-pinterest-btn:hover {
-  border-color: rgba(230, 0, 35, 0.35);
-  color: #b8001b;
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
 }
 
 .empty-pinterest-btn {
-  border-color: rgba(230, 0, 35, 0.24);
+  border-color: var(--border-hairline);
 }
 
 .empty-pinterest-btn:hover {
-  border-color: rgba(230, 0, 35, 0.5);
-  color: #b8001b;
-  background: rgba(230, 0, 35, 0.04);
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+  background: var(--bg-subtle);
 }
 
 .pinterest-head-top {
@@ -2900,20 +2900,29 @@ body.studio-scroll-lock {
     top: 4px;
     right: 6px;
     bottom: auto;
+    max-width: calc(100vw - 12px);
     padding: 3px 5px;
     gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .canvas-studio-controls::-webkit-scrollbar {
+    display: none;
   }
 
   .canvas-ctrl-btn {
-    min-width: 34px;
+    min-width: 32px;
     height: 34px;
-    padding: 0 7px;
+    padding: 0 6px;
+    flex-shrink: 0;
   }
 
   .canvas-ctrl-zoom-label {
-    min-width: 40px;
+    min-width: 38px;
     height: 34px;
     font-size: 11px;
+    flex-shrink: 0;
   }
 
   .layers-drawer {
@@ -6089,4 +6098,137 @@ body.studio-scroll-lock {
     min-height: 44px;
   }
 }
+
+/* ==========================================================================
+   V3.22.0 — External Pinterest Action, Coming-Soon Gallery Footer,
+             Astrology 1-Click Confirmation & Time Capsule Home Screen Hint
+   ========================================================================== */
+
+.inspiration-external-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.inspiration-pinterest-action {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inspiration-pinterest-topbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.inspiration-back-btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gallery-more-coming-card {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px dashed var(--border-strong);
+  background: linear-gradient(135deg, rgba(248, 245, 239, 0.92), rgba(255, 255, 255, 0.96));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.gallery-more-coming-copy {
+  flex: 1 1 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.gallery-more-coming-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.gallery-more-coming-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.gallery-more-coming-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gallery-more-coming-actions button {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+.astro-action-box.is-completed {
+  background: rgba(34, 134, 78, 0.18);
+  border-color: rgba(126, 226, 166, 0.42);
+}
+
+.astro-step-done-banner {
+  margin: 0;
+}
+
+.capsule-safeguard-hint {
+  margin: -2px 0 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 640px) {
+  .inspiration-search-row {
+    flex-wrap: wrap;
+  }
+
+  .inspiration-external-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .inspiration-pinterest-action,
+  .inspiration-url-toggle,
+  .inspiration-back-btn {
+    flex: 1;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .gallery-more-coming-card {
+    padding: 14px;
+  }
+
+  .gallery-more-coming-actions {
+    width: 100%;
+  }
+
+  .gallery-more-coming-actions button {
+    flex: 1;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
 

@@ -128,6 +128,10 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const [draftCity, setDraftCity] = useState(initialCityObj.id);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [completedFeedback, setCompletedFeedback] = useState<{
+    stepId: string;
+    stepTitle: string;
+  } | null>(null);
 
   const sortedCountries = useMemo(() => {
     const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
@@ -690,28 +694,86 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="astro-action-box">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: '#D8C7A6', marginBottom: 6 }}>
-                      <Compass size={14} />
-                      <span>{t(lang, 'astroActionTip')}</span>
+                  <div className={`astro-action-box ${completedFeedback ? 'is-completed' : ''}`}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: completedFeedback ? '#9EE4B8' : '#D8C7A6', marginBottom: 6 }}>
+                      {completedFeedback ? <Check size={14} strokeWidth={2.6} /> : <Compass size={14} />}
+                      <span>
+                        {completedFeedback
+                          ? lang === 'tr'
+                            ? 'Bugünkü Adım Tamamlandı ✓'
+                            : 'Today’s Step Completed ✓'
+                          : t(lang, 'astroActionTip')}
+                      </span>
                     </div>
-                    <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
-                      {guidance.actionTip}
-                    </p>
+
+                    {completedFeedback ? (
+                      <div id="astro-step-done-banner" className="astro-step-done-banner">
+                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                          “{completedFeedback.stepTitle}”{' '}
+                          <span style={{ color: '#C6EBD4' }}>
+                            {lang === 'tr'
+                              ? 'tamamlandı olarak işaretlendi ve Aylık Planın güncellendi.'
+                              : 'marked done and synced with your Monthly Plan.'}
+                          </span>
+                        </p>
+                      </div>
+                    ) : (
+                      <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                        {guidance.actionTip}
+                      </p>
+                    )}
 
                     <div className="astro-action-footer">
-                      {guidance.actionPlanStepId && (
-                        <button
-                          id="btn-astro-complete-step"
-                          type="button"
-                          className="astro-complete-step-btn"
-                          onClick={() => onTogglePlanStep(guidance.actionPlanStepId!)}
-                        >
-                          <Check size={14} strokeWidth={2.4} />
-                          <span>
-                            {lang === 'tr' ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
-                          </span>
-                        </button>
+                      {completedFeedback ? (
+                        <>
+                          {guidance.actionPlanStepId &&
+                            guidance.actionPlanStepId !== completedFeedback.stepId && (
+                              <button
+                                id="btn-astro-next-step"
+                                type="button"
+                                className="astro-complete-step-btn"
+                                onClick={() => setCompletedFeedback(null)}
+                              >
+                                <span>{lang === 'tr' ? 'Sıradaki Adımı Gör' : 'See Next Step'}</span>
+                                <ArrowRight size={13} />
+                              </button>
+                            )}
+                          <button
+                            id="btn-astro-undo-step"
+                            type="button"
+                            className="astro-goto-plan-btn"
+                            onClick={() => {
+                              const undoId = completedFeedback.stepId;
+                              setCompletedFeedback(null);
+                              onTogglePlanStep(undoId);
+                            }}
+                          >
+                            <RotateCcw size={13} />
+                            <span>{lang === 'tr' ? 'Geri Al' : 'Undo'}</span>
+                          </button>
+                        </>
+                      ) : (
+                        guidance.actionPlanStepId && (
+                          <button
+                            id="btn-astro-complete-step"
+                            type="button"
+                            className="astro-complete-step-btn"
+                            onClick={() => {
+                              const targetId = guidance.actionPlanStepId!;
+                              const matchedStep = monthlySteps.find((s) => s.id === targetId);
+                              setCompletedFeedback({
+                                stepId: targetId,
+                                stepTitle: matchedStep?.title || guidance.actionTip,
+                              });
+                              onTogglePlanStep(targetId);
+                            }}
+                          >
+                            <Check size={14} strokeWidth={2.4} />
+                            <span>
+                              {lang === 'tr' ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
+                            </span>
+                          </button>
+                        )
                       )}
 
                       <button
