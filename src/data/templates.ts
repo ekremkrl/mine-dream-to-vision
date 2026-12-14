@@ -61,7 +61,7 @@ function resolveSlotSrc(source: TemplatePhotoSlot['source'], baseUrl: string): s
     const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
     return `${cleanBase}${source.path}`;
   }
-  return `https://images.pexels.com/photos/${source.pexelsId}/pexels-photo-${source.pexelsId}.jpeg?auto=compress&cs=tinysrgb&w=1080`;
+  return `https://images.pexels.com/photos/${source.pexelsId}/pexels-photo-${source.pexelsId}.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90`;
 }
 
 export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
@@ -162,7 +162,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
     slots: [
       {
         slotKey: 'a',
-        source: { kind: 'pexels', pexelsId: 35553889 },
+        source: { kind: 'pexels', pexelsId: 8436771 },
         rotation: -3.0,
         decoration: 'tape-top',
         borderStyle: 'minimal',
@@ -251,7 +251,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'b',
-        source: { kind: 'pexels', pexelsId: 36733322 },
+        source: { kind: 'pexels', pexelsId: 35779124 },
         rotation: -1.5,
         decoration: 'pin',
         borderStyle: 'polaroid',
@@ -264,7 +264,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'c',
-        source: { kind: 'pexels', pexelsId: 34221175 },
+        source: { kind: 'pexels', pexelsId: 7383469 },
         rotation: 2.5,
         decoration: 'tape-corners',
         borderStyle: 'minimal',
@@ -275,7 +275,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'd',
-        source: { kind: 'pexels', pexelsId: 30703811 },
+        source: { kind: 'pexels', pexelsId: 30812807 },
         rotation: 3.0,
         decoration: 'none',
         borderStyle: 'polaroid',
@@ -288,7 +288,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'e',
-        source: { kind: 'pexels', pexelsId: 14820447 },
+        source: { kind: 'pexels', pexelsId: 6770609 },
         rotation: -2.1,
         decoration: 'tape-top',
         borderStyle: 'minimal',
@@ -420,7 +420,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'c',
-        source: { kind: 'pexels', pexelsId: 30765736 },
+        source: { kind: 'pexels', pexelsId: 33287940 },
         rotation: 2.7,
         decoration: 'tape-corners',
         borderStyle: 'minimal',
@@ -498,7 +498,7 @@ export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
       },
       {
         slotKey: 'c',
-        source: { kind: 'pexels', pexelsId: 6500708 },
+        source: { kind: 'pexels', pexelsId: 4009376 },
         rotation: 2.6,
         decoration: 'tape-corners',
         borderStyle: 'minimal',

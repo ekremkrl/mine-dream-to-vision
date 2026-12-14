@@ -194,6 +194,10 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
   const [loadedAspects, setLoadedAspects] = useState<Record<string, number>>({});
+  const [extraPages, setExtraPages] = useState<{ key: string; limit: number }>({
+    key: '',
+    limit: 48,
+  });
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
@@ -1220,61 +1224,88 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               </button>
             </div>
           ) : (
-            <div className="inspiration-grid">
-              {filteredPhotos.map((photo) => {
-                const countAdded = addedIds[photo.id] || 0;
-                const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
-                const label = isTr ? photo.titleTr : photo.titleEn;
+            (() => {
+              const filterKey = `${collection}|${query.trim().toLowerCase()}`;
+              const visibleLimit = extraPages.key === filterKey ? extraPages.limit : 48;
+              const displayedPhotos = filteredPhotos.slice(0, visibleLimit);
+              const remainingPhotos = filteredPhotos.length - displayedPhotos.length;
 
-                return (
-                  <button
-                    key={photo.id}
-                    id={`add-${photo.id}`}
-                    type="button"
-                    className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
-                    onClick={() => handlePickPhoto(photo)}
-                  >
-                    <img
-                      src={photo.thumbSrc}
-                      alt={label}
-                      loading="lazy"
-                      decoding="async"
-                      onLoad={(e) => {
-                        const img = e.currentTarget;
-                        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                          const aspect = img.naturalWidth / img.naturalHeight;
-                          setLoadedAspects((prev) =>
-                            prev[photo.id] ? prev : { ...prev, [photo.id]: aspect }
-                          );
-                        }
-                      }}
-                      onError={() => {
-                        setBrokenIds((prev) => ({ ...prev, [photo.id]: true }));
-                      }}
-                    />
-                    <span
-                      className="inspiration-tile-cat-dot"
-                      style={{ backgroundColor: catColor }}
-                    />
-                    <span className="inspiration-tile-action">
-                      {countAdded > 0 ? (
-                        <>
-                          <Check size={12} strokeWidth={2.5} />
-                          <span>
-                            {countAdded > 1
-                              ? `${countAdded}×`
-                              : t(lang, 'galleryAddedBadge')}
+              return (
+                <>
+                  <div className="inspiration-grid">
+                    {displayedPhotos.map((photo) => {
+                      const countAdded = addedIds[photo.id] || 0;
+                      const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
+                      const label = isTr ? photo.titleTr : photo.titleEn;
+
+                      return (
+                        <button
+                          key={photo.id}
+                          id={`add-${photo.id}`}
+                          type="button"
+                          className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
+                          onClick={() => handlePickPhoto(photo)}
+                        >
+                          <img
+                            src={photo.thumbSrc}
+                            alt={label}
+                            loading="lazy"
+                            decoding="async"
+                            onLoad={(e) => {
+                              const img = e.currentTarget;
+                              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                                const aspect = img.naturalWidth / img.naturalHeight;
+                                setLoadedAspects((prev) =>
+                                  prev[photo.id] ? prev : { ...prev, [photo.id]: aspect }
+                                );
+                              }
+                            }}
+                            onError={() => {
+                              setBrokenIds((prev) => ({ ...prev, [photo.id]: true }));
+                            }}
+                          />
+                          <span
+                            className="inspiration-tile-cat-dot"
+                            style={{ backgroundColor: catColor }}
+                          />
+                          <span className="inspiration-tile-action">
+                            {countAdded > 0 ? (
+                              <>
+                                <Check size={12} strokeWidth={2.5} />
+                                <span>
+                                  {countAdded > 1
+                                    ? `${countAdded}×`
+                                    : t(lang, 'galleryAddedBadge')}
+                                </span>
+                              </>
+                            ) : (
+                              <Plus size={14} strokeWidth={2.2} />
+                            )}
                           </span>
-                        </>
-                      ) : (
-                        <Plus size={14} strokeWidth={2.2} />
-                      )}
-                    </span>
-                    <span className="gallery-tile-label">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
+                          <span className="gallery-tile-label">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {remainingPhotos > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'center', padding: '16px 0 6px' }}>
+                      <button
+                        id="btn-gallery-load-more"
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() =>
+                          setExtraPages({ key: filterKey, limit: visibleLimit + 48 })
+                        }
+                      >
+                        {isTr
+                          ? `Daha Fazla Fotoğraf Göster (+${Math.min(48, remainingPhotos)} / ${remainingPhotos} kaldı)`
+                          : `Load More Photos (+${Math.min(48, remainingPhotos)} / ${remainingPhotos} left)`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()
           )}
         </div>
 

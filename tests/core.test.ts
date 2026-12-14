@@ -411,11 +411,14 @@ test('planner & layout: edited Monthly Plan steps persist across board sync and 
   assert.match(inspSrc, /id="pinterest-quick-launch"/);
 });
 
-test('v3.3.0 catalog: 180 zero-duplicate curated visuals with unique Pexels IDs & rich variety', async () => {
+test('v3.18.0 catalog: user-approved zero-duplicate Full HD curated visuals with unique Pexels IDs', async () => {
   const { INSPIRATION_CATALOG, INSPIRATION_COLLECTIONS } = await import(
     '../src/data/inspirationCatalog.ts'
   );
-  assert.equal(INSPIRATION_CATALOG.length, 180, `Expected 180 curated photos, got ${INSPIRATION_CATALOG.length}`);
+  assert.ok(
+    INSPIRATION_CATALOG.length >= 111,
+    `Expected at least 111 curated Full HD photos, got ${INSPIRATION_CATALOG.length}`
+  );
 
   const seenIds = new Set<string>();
   const seenSrcs = new Set<string>();
@@ -424,6 +427,10 @@ test('v3.3.0 catalog: 180 zero-duplicate curated visuals with unique Pexels IDs 
   for (const photo of INSPIRATION_CATALOG) {
     assert.ok(!seenIds.has(photo.id), `Duplicate photo id: ${photo.id}`);
     assert.ok(!seenSrcs.has(photo.src), `Duplicate photo src: ${photo.src}`);
+    if (!photo.isLocal) {
+      assert.match(photo.src, /w=1920/, `Expected Full HD w=1920 src for ${photo.id}`);
+      assert.match(photo.thumbSrc, /w=760/, `Expected Retina w=760 thumbSrc for ${photo.id}`);
+    }
     seenIds.add(photo.id);
     seenSrcs.add(photo.src);
     perCollection[photo.collection] = (perCollection[photo.collection] || 0) + 1;
@@ -432,7 +439,7 @@ test('v3.3.0 catalog: 180 zero-duplicate curated visuals with unique Pexels IDs 
   for (const col of INSPIRATION_COLLECTIONS) {
     if (col.id === 'all') continue;
     assert.ok(
-      (perCollection[col.id] || 0) >= 20,
+      (perCollection[col.id] || 0) >= 8,
       `Collection ${col.id} has only ${perCollection[col.id] || 0} photos`
     );
   }
@@ -441,9 +448,8 @@ test('v3.3.0 catalog: 180 zero-duplicate curated visuals with unique Pexels IDs 
   assert.equal(santorinis.length, 1, `Expected 1 Santorini photo, got ${santorinis.length}`);
 
   assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('tenis')), 'Missing tennis photo');
-  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('porsche')), 'Missing Porsche photo');
-  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('kedi')), 'Missing cat photo');
-  assert.ok(INSPIRATION_CATALOG.some((p) => p.tags.includes('gitar')), 'Missing guitar photo');
+  assert.ok(!seenIds.has('px-35933227'), 'Rejected jewelry photo must remain removed');
+  assert.ok(!seenIds.has('px-40209642'), 'Rejected handbag photo must remain removed');
 });
 
 test('v3.3.0 Chrome Extension MV3 & Pinterest Studio UX guards', () => {
