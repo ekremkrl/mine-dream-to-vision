@@ -336,7 +336,11 @@ export const RitualModal: React.FC<RitualModalProps> = ({
             <div className="ritual-focus-top">
               {focus.imageSrc ? (
                 <div className="ritual-focus-thumb">
-                  <img src={focus.imageSrc} alt={focus.title} />
+                  <img
+                    src={focus.imageSrc}
+                    alt={focus.title}
+                    crossOrigin={/^https?:\/\//i.test(focus.imageSrc) ? 'anonymous' : undefined}
+                  />
                 </div>
               ) : (
                 <div className="ritual-focus-thumb ritual-focus-thumb-empty">

@@ -59,15 +59,17 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   onApply,
 }) => {
   const sourceUrl = item.originalSrc || item.src || '';
-  const initialMode: CutMode = item.clipShape === 'torn' ? 'torn' : 'shape';
-  const initialShape: ModalShapeChoice = item.appliedShape
-    ? item.appliedShape
-    : item.clipShape === 'arch' ||
-        item.clipShape === 'circle' ||
-        item.clipShape === 'rounded' ||
-        item.clipShape === 'organic'
-      ? item.clipShape
-      : 'arch';
+  const initialMode: CutMode =
+    item.clipShape === 'torn' || item.appliedShape === 'torn' ? 'torn' : 'shape';
+  const initialShape: ModalShapeChoice =
+    item.appliedShape && item.appliedShape !== 'torn'
+      ? item.appliedShape
+      : item.clipShape === 'arch' ||
+          item.clipShape === 'circle' ||
+          item.clipShape === 'rounded' ||
+          item.clipShape === 'organic'
+        ? item.clipShape
+        : 'arch';
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const origImgRef = useRef<HTMLImageElement | null>(null);
@@ -1352,7 +1354,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 aspect: resultAspect,
                 caption: appliedCaption,
                 borderStyle: 'none',
-                appliedShape: undefined,
+                appliedShape: mode === 'torn' ? 'torn' : undefined,
               });
             }}
           >

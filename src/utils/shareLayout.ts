@@ -1,4 +1,5 @@
 import type {
+  BoardClipShape,
   BoardFilterId,
   BoardItem,
   BoardRatioId,
@@ -39,6 +40,7 @@ const VALID_RATIOS = new Set<BoardRatioId>(['desktop', 'phone', 'poster']);
 const VALID_DECORATIONS = new Set<DecorationStyle>(['none', 'tape-top', 'tape-corners', 'pin']);
 const VALID_TAPE_COLORS = new Set<TapeColorId>(['cream', 'kraft', 'sage', 'rose', 'gold', 'ink']);
 const VALID_BORDERS = new Set<BorderStyle>(['none', 'minimal', 'polaroid', 'sticker']);
+const VALID_CLIP_SHAPES = new Set<BoardClipShape>(['arch', 'circle', 'rounded', 'organic', 'torn']);
 const VALID_FONTS = new Set<TextFontFamily>(['serif', 'sans', 'handwriting', 'mono', 'display']);
 const VALID_CATEGORIES = new Set<GoalCategory>([
   'career',
@@ -98,6 +100,7 @@ export interface CompactSharedItem {
   dc?: DecorationStyle;
   tc?: TapeColorId;
   bs?: BorderStyle;
+  cs?: BoardClipShape;
   sh?: 0 | 1;
   fx?: 1;
   // Content refs
@@ -257,6 +260,9 @@ export function buildSharedLayoutPayload(
       ...(it.decoration !== 'none' ? { dc: it.decoration } : {}),
       ...(it.tapeColor && it.tapeColor !== 'cream' ? { tc: it.tapeColor } : {}),
       ...(it.borderStyle !== 'none' ? { bs: it.borderStyle } : {}),
+      ...(it.clipShape && it.clipShape !== 'none' && VALID_CLIP_SHAPES.has(it.clipShape)
+        ? { cs: it.clipShape }
+        : {}),
       ...(it.shadow === false ? { sh: 0 as const } : {}),
       ...(it.flipX ? { fx: 1 as const } : {}),
       ...(includePersonalText && it.goalTitle ? { gt: it.goalTitle.trim().slice(0, 64) } : {}),
@@ -379,6 +385,7 @@ export async function decodeSharedLayoutFromHash(
       const dc = raw.dc && VALID_DECORATIONS.has(raw.dc) ? raw.dc : undefined;
       const tc = raw.tc && VALID_TAPE_COLORS.has(raw.tc) ? raw.tc : undefined;
       const bs = raw.bs && VALID_BORDERS.has(raw.bs) ? raw.bs : undefined;
+      const cs = raw.cs && VALID_CLIP_SHAPES.has(raw.cs) ? raw.cs : undefined;
       const gc = raw.gc && VALID_CATEGORIES.has(raw.gc) ? raw.gc : undefined;
       const tm =
         typeof raw.tm === 'number' && Number.isFinite(raw.tm)
@@ -397,6 +404,7 @@ export async function decodeSharedLayoutFromHash(
         ...(dc ? { dc } : {}),
         ...(tc ? { tc } : {}),
         ...(bs ? { bs } : {}),
+        ...(cs ? { cs } : {}),
         ...(raw.sh === 0 ? { sh: 0 as const } : {}),
         ...(raw.fx === 1 ? { fx: 1 as const } : {}),
         ...(cleanStr(raw.gt, 64) ? { gt: cleanStr(raw.gt, 64) } : {}),
@@ -476,6 +484,7 @@ export function materializeSharedLayoutItems(
       decoration: entry.dc ?? 'none',
       tapeColor: entry.tc ?? 'cream',
       borderStyle: entry.bs ?? 'none',
+      clipShape: entry.cs,
       shadow: entry.sh !== 0,
       flipX: entry.fx === 1,
       goalTitle: entry.gt,

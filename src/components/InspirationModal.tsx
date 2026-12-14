@@ -843,6 +843,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                       type="button"
                       className={`btn-secondary inspiration-url-toggle ${showUrlBar ? 'active-subtle' : ''}`}
                       onClick={() => setShowUrlBar((v) => !v)}
+                      aria-label={t(lang, 'galleryCustomUrlToggle')}
+                      title={t(lang, 'galleryCustomUrlToggle')}
                     >
                       <Link2 size={14} />
                       <span>{t(lang, 'galleryCustomUrlToggle')}</span>

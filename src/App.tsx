@@ -727,47 +727,58 @@ export function App() {
   useEffect(() => {
     trackFunnelEvent('app_opened');
 
+    const closeAllWorkspaceModals = () => {
+      setShowGallery(false);
+      setReplacingItemId(null);
+      setShowGuidedBuilder(false);
+      setShowBoardsModal(false);
+      setShowMindMovie(false);
+      setShowGuide(false);
+      setShowRitual(false);
+      setShowFeedback(false);
+      setShowInstallModal(false);
+      setLegalTab(null);
+      setShowCutout(false);
+      setShowSelfFinale(false);
+      setShowGoalModal(false);
+      setShowAddText(false);
+      setShowExport(false);
+      setProWaitlistSource(null);
+      setPendingSharedLayout(null);
+    };
+
     const inspectHash = () => {
       const rawHash = window.location.hash || '';
       const h = rawHash.toLowerCase();
       if (h === '#privacy') {
-        setShowFeedback(false);
-        setShowInstallModal(false);
+        closeAllWorkspaceModals();
         setLegalTab('privacy');
         return;
       }
       if (h === '#terms') {
-        setShowFeedback(false);
-        setShowInstallModal(false);
+        closeAllWorkspaceModals();
         setLegalTab('terms');
         return;
       }
       if (h === '#feedback') {
-        setLegalTab(null);
-        setShowInstallModal(false);
+        closeAllWorkspaceModals();
         setShowFeedback(true);
         return;
       }
       if (h === '#install') {
-        setLegalTab(null);
-        setShowFeedback(false);
+        closeAllWorkspaceModals();
         setShowInstallModal(true);
         return;
       }
       if (h === '#studio' || h === '#plan' || h === '#astrology' || h === '#capsule') {
-        setLegalTab(null);
-        setShowFeedback(false);
-        setShowInstallModal(false);
-        setShowRitual(false);
+        closeAllWorkspaceModals();
         const targetTab = h.slice(1) as ActiveTab;
         setActiveTab(targetTab);
         if (targetTab !== 'studio') setFocusMode(false);
         return;
       }
       if (h === '#ritual') {
-        setLegalTab(null);
-        setShowFeedback(false);
-        setShowInstallModal(false);
+        closeAllWorkspaceModals();
         setActiveTab('studio');
         setFocusMode(false);
         setShowRitual(true);
@@ -777,7 +788,10 @@ export function App() {
         import('./utils/shareLayout')
           .then(({ decodeSharedLayoutFromHash }) => decodeSharedLayoutFromHash(rawHash))
           .then((decoded) => {
-            if (decoded) setPendingSharedLayout(decoded);
+            if (decoded) {
+              closeAllWorkspaceModals();
+              setPendingSharedLayout(decoded);
+            }
           })
           .catch(() => {});
       }
@@ -1028,7 +1042,9 @@ export function App() {
     };
   }, [applyHydrationResult]);
 
-  // Multi-tab BroadcastChannel listener: keeps peer tabs informed without overwriting new boards
+  // Multi-tab BroadcastChannel listener: syncs deletions & peer-tab saves cleanly without bounce-writes
+  const skipNextSaveRef = useRef<boolean>(false);
+
   useEffect(() => {
     if (!tabIdRef.current) {
       tabIdRef.current = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1043,6 +1059,33 @@ export function App() {
         if (!msg || msg.sender === tabIdRef.current) return;
         if (msg.type === 'BOARD_DELETED' && typeof msg.deletedBoardId === 'string') {
           deletedBoardIdsRef.current.add(msg.deletedBoardId);
+          if (
+            latestWorkspaceRef.current.boards.length > 1 &&
+            latestWorkspaceRef.current.boards.some((b) => b.id === msg.deletedBoardId)
+          ) {
+            skipNextSaveRef.current = true;
+            dispatch({ type: 'DELETE_BOARD', boardId: msg.deletedBoardId });
+          }
+          return;
+        }
+        if (msg.type === 'WORKSPACE_SAVED' && !storageLockedRef.current) {
+          void loadWorkspaceWithStatus()
+            .then((res) => {
+              if (res.status !== 'ok' && res.status !== 'partial') return;
+              const cur = latestWorkspaceRef.current;
+              const curSig = cur.boards.map((b) => `${b.id}:${b.updatedAt}`).join('|');
+              const incomingSig = res.workspace.boards.map((b) => `${b.id}:${b.updatedAt}`).join('|');
+              if (curSig === incomingSig) return;
+              const preservedActiveId = res.workspace.boards.some((b) => b.id === cur.activeBoardId)
+                ? cur.activeBoardId
+                : res.workspace.activeBoardId;
+              skipNextSaveRef.current = true;
+              dispatch({
+                type: 'HYDRATE',
+                workspace: { ...res.workspace, activeBoardId: preservedActiveId },
+              });
+            })
+            .catch(() => {});
         }
       };
     } catch {
@@ -1061,6 +1104,10 @@ export function App() {
   // Debounced Auto-Save to IndexedDB with write-lock protection + quota & non-quota error surfacing
   useEffect(() => {
     if (!hydrated || storageLoadError) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
     const timer = window.setTimeout(() => {
       if (storageLockedRef.current) return;
       const deletedList = Array.from(deletedBoardIdsRef.current);
@@ -3123,6 +3170,7 @@ export function App() {
       (prev) => ({
         ...prev,
         items: [],
+        monthlySteps: prev.monthlySteps.filter((s) => s.source === 'custom'),
         ratioLayouts: undefined,
         personalMantra: undefined,
         sealedAt: undefined,
@@ -3311,6 +3359,7 @@ export function App() {
         boardCount={workspace.boards.length}
         items={state.items}
         hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
+        hasPlanSteps={state.monthlySteps.length > 0}
         ritualNeedsCheckIn={
           state.items.length > 0 && !(state.ritual?.checkedInDates || []).includes(getLocalTodayIso())
         }

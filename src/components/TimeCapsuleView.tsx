@@ -390,11 +390,27 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     id="capsule-letter-input"
                     className="capsule-letter-textarea"
                     rows={9}
+                    maxLength={8000}
                     placeholder={t(lang, 'capsuleLetterPlaceholder')}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     required
                   />
+                  <div
+                    className="capsule-char-counter"
+                    aria-live="polite"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      marginTop: 6,
+                      fontSize: 11,
+                      color: message.length >= 7600 ? 'var(--stamp-red)' : 'var(--ink-muted)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {message.length.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')} /{' '}
+                    {(8000).toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US')}
+                  </div>
                 </div>
 
                 <div className="field-group">

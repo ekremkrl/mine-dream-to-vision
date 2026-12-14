@@ -112,8 +112,13 @@
 
   .capsule-date-presets .shape-btn {
     min-width: 0;
-    padding: 0 6px;
+    min-height: 44px;
+    padding: 8px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 11.5px;
+    line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -300,10 +305,6 @@ body:has(.modal-backdrop) .toast-pill {
   .inspiration-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-  }
-
-  .inspiration-url-toggle span {
-    display: none;
   }
 
   .inspiration-footer {
@@ -1418,7 +1419,7 @@ body:has(.modal-backdrop) .toast-pill {
 }
 
 .topbar-right .pill-select {
-  max-width: 196px;
+  max-width: 224px;
   text-overflow: ellipsis;
 }
 
@@ -1448,7 +1449,7 @@ body:has(.modal-backdrop) .toast-pill {
   }
 
   .topbar-right .pill-select {
-    max-width: 176px;
+    max-width: 204px;
   }
 
   .topbar-right .icon-btn {

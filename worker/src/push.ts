@@ -50,6 +50,7 @@ export interface StoredPushSubscription {
   risingSign?: ZodiacSignId;
   capsuleUnlockDate?: string; // YYYY-MM-DD
   lastSentDate?: string; // YYYY-MM-DD (subscriber local date)
+  lastTestSentAt?: number; // Epoch ms of last /push/test dispatch (cooldown guard)
   manageTokenHash?: string; // SHA-256 hex of per-device ownership token
   updatedAt: string;
 }

@@ -445,6 +445,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
               <img
                 src={current.src}
                 alt={current.title}
+                crossOrigin={/^https?:\/\//i.test(current.src) ? 'anonymous' : undefined}
                 className={playing ? 'ken-burns-active' : ''}
                 style={current.cssFilter ? { filter: current.cssFilter } : undefined}
               />

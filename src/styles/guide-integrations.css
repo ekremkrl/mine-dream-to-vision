@@ -6212,8 +6212,29 @@ body.studio-scroll-lock {
   .inspiration-url-toggle,
   .inspiration-back-btn {
     flex: 1;
-    min-height: 40px;
+    min-height: 44px;
     justify-content: center;
+  }
+
+  .mobile-install-banner-cta {
+    min-height: 36px;
+    padding: 0 14px;
+  }
+
+  .mobile-install-banner-close {
+    width: 36px;
+    height: 36px;
+  }
+
+  .astro-inline-btn {
+    min-height: 38px;
+    padding: 0 12px;
+  }
+
+  .step-edit-btn,
+  .step-delete-btn {
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .gallery-more-coming-card {

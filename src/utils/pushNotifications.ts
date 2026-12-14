@@ -428,7 +428,11 @@ export async function sendTestWebPush(lang: Language): Promise<PushActionResult>
       mode: 'cors',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subscription: sub.toJSON(), lang }),
+      body: JSON.stringify({
+        subscription: sub.toJSON(),
+        lang,
+        manageToken: getOrCreatePushManageToken(),
+      }),
     });
     if (!res.ok) {
       return { ok: false, reason: res.status === 503 ? 'SERVER_NOT_READY' : 'NETWORK_ERROR' };

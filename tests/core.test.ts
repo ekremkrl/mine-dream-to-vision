@@ -3605,8 +3605,11 @@ test('v3.22.1 Shape Studio: Biçimlendir discoverability, Shapes-first default, 
   assert.match(toolbarSrc, /id="btn-cutout-item"[\s\S]{0,420}<Shapes\s/);
   assert.match(toolbarSrc, /t\(lang, 'cutoutBtn'\)/);
 
-  // 2. CutoutModal opens on Shapes tab by default (or Torn if clipShape==='torn'), lists Original shape, and restores original cleanly
-  assert.match(cutoutSrc, /const initialMode: CutMode = item\.clipShape === 'torn' \? 'torn' : 'shape'/);
+  // 2. CutoutModal opens on Shapes tab by default (or Torn if clipShape/appliedShape==='torn'), lists Original shape, and restores original cleanly
+  assert.match(
+    cutoutSrc,
+    /const initialMode: CutMode =\s*item\.clipShape === 'torn' \|\| item\.appliedShape === 'torn' \? 'torn' : 'shape'/
+  );
   assert.match(cutoutSrc, /id="shape-opt-original"/);
   assert.ok(
     cutoutSrc.indexOf('id="cut-tab-shape"') < cutoutSrc.indexOf('id="cut-tab-scissors"'),
@@ -3629,6 +3632,254 @@ test('v3.22.1 Shape Studio: Biçimlendir discoverability, Shapes-first default, 
   assert.match(storageSrc, /VALID_APPLIED_SHAPES/);
   assert.match(storageSrc, /appliedShape:/);
 });
+
+test('v3.23.0 Final Release-Lock: #layout clipShape, poster 4:5 video, capsule caps, modal stack, clear-board, dark mantra, resize math, multi-tab sync & hardened /push/test', async () => {
+  const {
+    buildSharedLayoutPayload,
+    decodeSharedLayoutFromHash,
+    encodeBoardToShareUrl,
+    materializeSharedLayoutItems,
+  } = await import('../src/utils/shareLayout.ts');
+  const { resolveVideoExportGeometry } = await import('../src/utils/boardBounds.ts');
+  const { computeDailySky, generatePersonalizedGuidance } = await import(
+    '../src/utils/astronomy.ts'
+  );
+
+  // 1. #layout= round-trip preserves clipShape and rejects forged values
+  const shapedBoard: BoardState = {
+    id: 'board-v323-test',
+    title: 'Editorial 2027',
+    year: 2027,
+    themeId: 'minimalist',
+    ratioId: 'desktop',
+    showClockSafeZone: false,
+    soundEnabled: true,
+    astro: { enabled: false },
+    monthlySteps: [],
+    createdAt: '2026-12-14T12:00:00.000Z',
+    updatedAt: '2026-12-14T12:00:00.000Z',
+    items: [
+      {
+        id: 'p1',
+        type: 'image',
+        src: 'https://images.pexels.com/photos/301599/pexels-photo-301599.jpeg?auto=compress&cs=tinysrgb&w=900',
+        x: 60,
+        y: 60,
+        width: 240,
+        height: 300,
+        rotation: -2,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'none',
+        clipShape: 'arch',
+        shadow: true,
+      },
+      {
+        id: 'p2',
+        type: 'image',
+        src: 'https://images.pexels.com/photos/1285625/pexels-photo-1285625.jpeg?auto=compress&cs=tinysrgb&w=900',
+        x: 340,
+        y: 90,
+        width: 220,
+        height: 220,
+        rotation: 1.5,
+        zIndex: 2,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'none',
+        clipShape: 'torn',
+        shadow: true,
+      },
+    ],
+  };
+
+  const payload = buildSharedLayoutPayload(shapedBoard);
+  assert.equal(payload.it[0].cs, 'arch');
+  assert.equal(payload.it[1].cs, 'torn');
+
+  const { url } = await encodeBoardToShareUrl(shapedBoard, 'https://visionbymine.com/');
+  const hash = url.slice(url.indexOf('#'));
+  const decoded = await decodeSharedLayoutFromHash(hash);
+  assert.ok(decoded, 'Encoded #layout= hash must decode cleanly');
+  assert.equal(decoded!.it[0].cs, 'arch');
+  assert.equal(decoded!.it[1].cs, 'torn');
+
+  const restored = materializeSharedLayoutItems(decoded!, 'tr', 'https://visionbymine.com/');
+  assert.equal(restored[0].clipShape, 'arch');
+  assert.equal(restored[1].clipShape, 'torn');
+
+  // Invalid forged clipShape value is stripped on decode
+  const forged = { ...payload, it: [{ ...payload.it[0], cs: 'xss-script' }] };
+  const forgedToken = `u.${Buffer.from(JSON.stringify(forged)).toString('base64url')}`;
+  const decodedForged = await decodeSharedLayoutFromHash(`#layout=${forgedToken}`);
+  assert.ok(decodedForged);
+  assert.equal(decodedForged!.it[0].cs, undefined, 'Invalid clipShape must be rejected on decode');
+
+  // 2. Poster (4:5) native video geometry produces exact 768x960 (4:5, divisible by 16)
+  const nativePoster = resolveVideoExportGeometry('poster', 'native');
+  assert.equal(nativePoster.outW, 768);
+  assert.equal(nativePoster.outH, 960);
+  assert.equal(nativePoster.outW % 16, 0);
+  assert.equal(nativePoster.outH % 16, 0);
+  assert.equal(nativePoster.aspectLabel, '4:5');
+  assert.equal(
+    Math.round(nativePoster.boardDims.height * nativePoster.scaleFactor),
+    nativePoster.outH,
+    'Poster native video scaleFactor must fill exact 960px height with zero blank bottom strip'
+  );
+
+  // 3. Astrology guidance strips existing outer quotes so no double-quote artifacts appear
+  const sky = computeDailySky(new Date('2026-12-14T12:00:00Z'));
+  const guidanceTr = generatePersonalizedGuidance(
+    sky,
+    'aries',
+    shapedBoard.items,
+    'tr',
+    'cancer',
+    [
+      {
+        id: 'st-quoted',
+        month: 12,
+        category: 'career',
+        title: '“Yeni iş teklifini değerlendir”',
+        completed: false,
+        source: 'custom',
+      },
+    ]
+  );
+  assert.doesNotMatch(guidanceTr.actionTip, /““|””/, 'Daily guidance must never emit nested double quotes');
+  assert.match(guidanceTr.actionTip, /“Yeni iş teklifini değerlendir”/);
+
+  // 4. Static regression guards across UI, CSS, Storage, App & Cloudflare Worker
+  const respCss = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
+  const studioCss = fs.readFileSync(path.resolve('src/styles/studio.css'), 'utf8');
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const capsuleSrc = fs.readFileSync(path.resolve('src/components/TimeCapsuleView.tsx'), 'utf8');
+  const storageSrc = fs.readFileSync(path.resolve('src/utils/storage.ts'), 'utf8');
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  const workerSrc = fs.readFileSync(path.resolve('worker/src/index.ts'), 'utf8');
+  const pushClientSrc = fs.readFileSync(path.resolve('src/utils/pushNotifications.ts'), 'utf8');
+
+  assert.match(respCss, /\.capsule-date-presets\s+\.shape-btn[\s\S]{0,200}min-height:\s*44px/);
+  assert.doesNotMatch(respCss, /\.inspiration-url-toggle\s+span\s*\{\s*display:\s*none;/);
+  assert.match(inspSrc, /id="btn-toggle-custom-url"[\s\S]{0,240}aria-label=/);
+
+  assert.match(appSrc, /const closeAllWorkspaceModals = \(\) =>/);
+  assert.match(appSrc, /monthlySteps:\s*prev\.monthlySteps\.filter\(\(s\)\s*=>\s*s\.source === 'custom'\)/);
+  assert.match(appSrc, /skipNextSaveRef\.current = true;\s*dispatch\(\{\s*type:\s*'DELETE_BOARD'/);
+  assert.match(appSrc, /msg\.type === 'WORKSPACE_SAVED'/);
+
+  assert.match(topBarSrc, /hasCompanionWorkspaceData = hasSealedCapsule \|\| astroEnabled \|\| hasPlanSteps/);
+  assert.match(topBarSrc, /activeTab === 'studio' && items\.length > 0/);
+
+  assert.match(canvasSrc, /isDarkBoardSurface/);
+  assert.match(canvasSrc, /is-dark-surface/);
+  assert.match(studioCss, /\.board-mantra-bar\.is-dark-surface\s+\.board-mantra-editor/);
+  assert.match(canvasSrc, /const diagLenSq = origW \* origW \+ origH \* origH;/);
+  assert.match(canvasSrc, /topSigOverlap\.src\?\.length/);
+
+  assert.match(capsuleSrc, /id="capsule-letter-input"[\s\S]{0,180}maxLength=\{8000\}/);
+  assert.match(storageSrc, /sanitizeB64Field\(r\.encryptedPayload,\s*64000\)/);
+
+  assert.match(exportSrc, /4:5 · Poster/);
+  assert.match(exportSrc, /id="btn-retry-png-preview"/);
+  assert.match(exportSrc, /id="btn-retry-mockup-preview"/);
+  assert.match(exportSrc, /id="btn-retry-wrapped-preview"/);
+  assert.match(exportSrc, /videoResult\.aspectLabel/);
+
+  // 5. Runtime Worker /push/test enforces PUSH_KV existence (404), ownership token (403) & 15s cooldown (429)
+  assert.match(pushClientSrc, /manageToken:\s*getOrCreatePushManageToken\(\)/);
+  assert.match(workerSrc, /SUBSCRIPTION_NOT_FOUND/);
+  assert.match(workerSrc, /TEST_RATE_LIMITED/);
+  assert.match(workerSrc, /lastTestSentAt/);
+
+  const workerMod = (await import('../worker/src/index.ts')).default;
+  const { sha256Hex } = await import('../worker/src/push.ts');
+  const kvStore = new Map<string, string>();
+  const mockKv = {
+    async get(k: string, type?: 'text' | 'json') {
+      const val = kvStore.get(k);
+      if (val === undefined) return null;
+      return type === 'json' ? JSON.parse(val) : val;
+    },
+    async put(k: string, v: string) {
+      kvStore.set(k, v);
+    },
+    async delete(k: string) {
+      kvStore.delete(k);
+    },
+    async list() {
+      return { keys: [], list_complete: true };
+    },
+  };
+  const mockEnv = {
+    PUSH_KV: mockKv,
+    VAPID_PUBLIC_KEY: 'B' + 'A'.repeat(86),
+    VAPID_PRIVATE_KEY: 'A'.repeat(43),
+    VAPID_SUBJECT: 'mailto:minedreamtovision@gmail.com',
+  };
+  const testSub = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/v323-test-endpoint-abc123',
+    keys: {
+      p256dh: 'B' + 'Q'.repeat(86),
+      auth: 'Q'.repeat(22),
+    },
+  };
+  const makeTestReq = (bodyObj: Record<string, unknown>) =>
+    new Request('https://mine-edge.ekremkorlu.workers.dev/push/test', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://visionbymine.com',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(bodyObj),
+    });
+
+  // Unregistered endpoint -> 404
+  const res404 = await workerMod.fetch(makeTestReq({ subscription: testSub, lang: 'tr', manageToken: 'tok-valid-12345678901234567890' }), mockEnv);
+  assert.equal(res404.status, 404);
+
+  // Seed KV with a registered subscription & manageTokenHash
+  const validToken = 'tok-valid-12345678901234567890';
+  const subKey = `sub:${await sha256Hex(testSub.endpoint)}`;
+  kvStore.set(
+    subKey,
+    JSON.stringify({
+      ...testSub,
+      lang: 'tr',
+      tz: 'Europe/Istanbul',
+      preferredHour: 9,
+      prefs: { dailyAstrology: true, lunarCycles: true, monthlyStart: true, visionRitual: 'weekly', capsuleUnlock: true },
+      manageTokenHash: await sha256Hex(validToken),
+      lastTestSentAt: Date.now(),
+      updatedAt: new Date().toISOString(),
+    })
+  );
+
+  // Wrong manageToken -> 403
+  const res403 = await workerMod.fetch(makeTestReq({ subscription: testSub, lang: 'tr', manageToken: 'tok-wrong-00000000000000000000' }), mockEnv);
+  assert.equal(res403.status, 403);
+
+  // Valid manageToken within 15s cooldown -> 429
+  const res429 = await workerMod.fetch(makeTestReq({ subscription: testSub, lang: 'tr', manageToken: validToken }), mockEnv);
+  assert.equal(res429.status, 429);
+});
+
+
 
 
 

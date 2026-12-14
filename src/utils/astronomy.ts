@@ -735,15 +735,20 @@ export function generatePersonalizedGuidance(
     ? `during the ${sky.moonPhaseNameEn} (${sky.moonIlluminationPct}% lit), a focused 15-minute starting move builds strong momentum`
     : `during the ${sky.moonPhaseNameEn} (${sky.moonIlluminationPct}% lit), clearing half-finished loose ends frees up real clarity`;
 
+  const stripOuterQuotes = (raw: string): string =>
+    raw.trim().replace(/^[“”"'«»]+|[“”"'«»]+$/g, '').trim();
+
   if (lang === 'tr') {
     const aspectBadge = usedRisingAnchor
       ? `Yükselen ${anchorSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`
       : `${userSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`;
 
     const headline = isWaxing ? houseProfile.headlineWaxingTr : houseProfile.headlineWaningTr;
+    const cleanGoalTitle = matchedGoal?.goalTitle ? stripOuterQuotes(matchedGoal.goalTitle) : '';
+    const cleanStepTitle = activeStep?.title ? stripOuterQuotes(activeStep.title) : '';
 
-    const goalSentence = matchedGoal
-      ? ` Panondaki “${matchedGoal.goalTitle}” (${catLabel}) hedefin bu dönem öne çıkıyor.`
+    const goalSentence = matchedGoal && cleanGoalTitle
+      ? ` Panondaki “${cleanGoalTitle}” (${catLabel}) hedefin bu dönem öne çıkıyor.`
       : ` Panonda ${catLabel} alanına yeni bir hedef fotoğrafı veya küçük bir adım eklemek için verimli bir gün.`;
 
     const jupSentence = ` Jüpiter ${jupiterSignLabel} burcunda ${jupiterHouse}. Evinde uzun vadeli gelişim alanını öne çıkarıyor.`;
@@ -752,14 +757,14 @@ export function generatePersonalizedGuidance(
 
     let actionTip: string;
     let referencedStep: MonthlyActionStep | undefined;
-    if (activeStep && activeStep.category === luckyCategory) {
+    if (activeStep && cleanStepTitle && activeStep.category === luckyCategory) {
       referencedStep = activeStep;
-      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Aylık Planındaki “${activeStep.title}” adımına bugün 15 dk ayır — ${timingCueTr}.`;
-    } else if (matchedGoal?.goalTitle) {
-      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Panondaki “${matchedGoal.goalTitle}” hedefin için bugün tek bir somut adım at — ${timingCueTr}.`;
-    } else if (activeStep) {
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Aylık Planındaki “${cleanStepTitle}” adımına bugün 15 dk ayır — ${timingCueTr}.`;
+    } else if (cleanGoalTitle) {
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): Panondaki “${cleanGoalTitle}” hedefin için bugün tek bir somut adım at — ${timingCueTr}.`;
+    } else if (activeStep && cleanStepTitle) {
       referencedStep = activeStep;
-      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionTr} Ayrıca Aylık Planındaki “${activeStep.title}” adımını ilerletebilirsin.`;
+      actionTip = `Ay ${moonHouse}. Evinde (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionTr} Ayrıca Aylık Planındaki “${cleanStepTitle}” adımını ilerletebilirsin.`;
     } else {
       actionTip = `${houseProfile.actionTr} (${timingCueTr}.)`;
     }
@@ -788,9 +793,11 @@ export function generatePersonalizedGuidance(
     : `${userSignLabel} · Moon in ${moonHouse}H (${moonSignLabel})`;
 
   const headline = isWaxing ? houseProfile.headlineWaxingEn : houseProfile.headlineWaningEn;
+  const cleanGoalTitle = matchedGoal?.goalTitle ? stripOuterQuotes(matchedGoal.goalTitle) : '';
+  const cleanStepTitle = activeStep?.title ? stripOuterQuotes(activeStep.title) : '';
 
-  const goalSentence = matchedGoal
-    ? ` Your vision board goal “${matchedGoal.goalTitle}” (${catLabel}) lines up directly with today’s transit.`
+  const goalSentence = matchedGoal && cleanGoalTitle
+    ? ` Your vision board goal “${cleanGoalTitle}” (${catLabel}) lines up directly with today’s transit.`
     : ` It’s a good day to check in on your ${catLabel} goals or pin a fresh photo for this life area.`;
 
   const jupSentence = ` Meanwhile, Jupiter in ${jupiterSignLabel} expands your ${jupiterHouse}H over the longer arc.`;
@@ -799,14 +806,14 @@ export function generatePersonalizedGuidance(
 
   let actionTip: string;
   let referencedStep: MonthlyActionStep | undefined;
-  if (activeStep && activeStep.category === luckyCategory) {
+  if (activeStep && cleanStepTitle && activeStep.category === luckyCategory) {
     referencedStep = activeStep;
-    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Spend 15 minutes on your Monthly Plan step “${activeStep.title}” — ${timingCueEn}.`;
-  } else if (matchedGoal?.goalTitle) {
-    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Take one tangible step toward your board goal “${matchedGoal.goalTitle}” — ${timingCueEn}.`;
-  } else if (activeStep) {
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Spend 15 minutes on your Monthly Plan step “${cleanStepTitle}” — ${timingCueEn}.`;
+  } else if (cleanGoalTitle) {
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): Take one tangible step toward your board goal “${cleanGoalTitle}” — ${timingCueEn}.`;
+  } else if (activeStep && cleanStepTitle) {
     referencedStep = activeStep;
-    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionEn} You can also advance “${activeStep.title}” in your Monthly Plan.`;
+    actionTip = `Moon in your ${moonHouse}H (${moonSignLabel} ${sky.moon.degreeInSign}°): ${houseProfile.actionEn} You can also advance “${cleanStepTitle}” in your Monthly Plan.`;
   } else {
     actionTip = `${houseProfile.actionEn} (${timingCueEn}.)`;
   }

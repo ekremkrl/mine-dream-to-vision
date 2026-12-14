@@ -34,7 +34,14 @@ export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
 
 export type BoardClipShape = 'none' | 'arch' | 'circle' | 'rounded' | 'organic' | 'torn';
 
-export type AppliedCutoutShape = 'arch' | 'polaroid' | 'circle' | 'rounded' | 'organic' | 'heart';
+export type AppliedCutoutShape =
+  | 'arch'
+  | 'polaroid'
+  | 'circle'
+  | 'rounded'
+  | 'organic'
+  | 'heart'
+  | 'torn';
 
 export type TextFontFamily = 'serif' | 'sans' | 'handwriting' | 'mono' | 'display';
 

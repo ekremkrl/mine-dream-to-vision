@@ -350,7 +350,11 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           >
             <div className="plan-quick-tag-thumb">
               {activeUntagged.src && (
-                <img src={activeUntagged.src} alt="" />
+                <img
+                  src={activeUntagged.src}
+                  alt=""
+                  crossOrigin={/^https?:\/\//i.test(activeUntagged.src) ? 'anonymous' : undefined}
+                />
               )}
             </div>
 

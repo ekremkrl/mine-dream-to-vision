@@ -37,8 +37,10 @@ import {
 } from './boardBounds';
 import {
   analyzeRgbaBuffer,
+  computeRelativeLuminance,
   findTopOverlappingItem,
   getSignatureBox,
+  parseHexRgb,
   pickSignaturePalette,
 } from './signatureContrast';
 
@@ -868,9 +870,16 @@ export async function renderBoardToCanvas(
   if (state.personalMantra) {
     ctx.save();
     ctx.font = 'italic 20px "Instrument Serif", Georgia, serif';
-    ctx.fillStyle = theme.mutedInk;
+    const customRgb = state.customBgColor ? parseHexRgb(state.customBgColor) : null;
+    const mantraInk = customRgb
+      ? computeRelativeLuminance(customRgb[0], customRgb[1], customRgb[2]) < 0.45
+        ? 'rgba(250, 246, 238, 0.86)'
+        : 'rgba(28, 25, 23, 0.72)'
+      : theme.mutedInk;
+    ctx.fillStyle = mantraInk;
     ctx.textAlign = 'left';
-    ctx.fillText(`“${state.personalMantra}”`, 28, dims.height - 22);
+    const mantraMaxW = Math.max(120, dims.width - 210);
+    ctx.fillText(`“${state.personalMantra}”`, 28, dims.height - 22, mantraMaxW);
     ctx.restore();
   }
 

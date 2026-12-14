@@ -84,6 +84,7 @@ const VALID_APPLIED_SHAPES = new Set<AppliedCutoutShape>([
   'rounded',
   'organic',
   'heart',
+  'torn',
 ]);
 const VALID_FONTS = new Set<TextFontFamily>(['serif', 'sans', 'handwriting', 'mono', 'display']);
 const VALID_ZODIAC = new Set<ZodiacSignId>([
@@ -360,7 +361,7 @@ function sanitizeTimeCapsule(raw: unknown): TimeCapsuleLetter | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const r = raw as Record<string, unknown>;
 
-  const encryptedPayload = sanitizeB64Field(r.encryptedPayload, 32000);
+  const encryptedPayload = sanitizeB64Field(r.encryptedPayload, 64000);
   const payloadIv = sanitizeB64Field(r.payloadIv, 64);
   const hasV3Ciphertext = Boolean(encryptedPayload && payloadIv);
 

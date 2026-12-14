@@ -190,6 +190,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     latestStateRef.current = state;
   }, [state]);
 
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const [phoneRetry, setPhoneRetry] = useState(0);
+  const [wrappedRetry, setWrappedRetry] = useState(0);
+  const [previewErrorRecord, setPreviewErrorRecord] = useState<{ key: string; message: string } | null>(null);
+  const [phoneErrorRecord, setPhoneErrorRecord] = useState<{ key: string; message: string } | null>(null);
+  const [wrappedErrorRecord, setWrappedErrorRecord] = useState<{ key: string; message: string } | null>(null);
+
   const boardVisualKey = useMemo(
     () =>
       [
@@ -203,26 +210,30 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         state.items
           .map(
             (i) =>
-              `${i.id}:${i.x}:${i.y}:${i.width}:${i.height}:${i.rotation}:${i.zIndex}:${i.borderStyle}:${i.decoration}:${i.tapeColor || ''}:${i.achieved ? 1 : 0}:${i.caption || ''}:${i.text || ''}:${i.src?.length || 0}`
+              `${i.id}:${i.x}:${i.y}:${i.width}:${i.height}:${i.rotation}:${i.zIndex}:${i.borderStyle}:${i.clipShape || ''}:${i.decoration}:${i.tapeColor || ''}:${i.achieved ? 1 : 0}:${i.caption || ''}:${i.text || ''}:${i.src?.length || 0}`
           )
           .join('|'),
       ].join('::'),
     [state]
   );
 
-  const previewKey = `${boardVisualKey}::${lang}::${includeSignature ? 1 : 0}`;
-  const wrappedKey = `${boardVisualKey}::${lang}`;
+  const previewKey = `${boardVisualKey}::${lang}::${includeSignature ? 1 : 0}::r${previewRetry}`;
+  const wrappedKey = `${boardVisualKey}::${lang}::r${wrappedRetry}`;
   const previewResult = !isEmptyBoard && previewRecord?.key === previewKey ? previewRecord : null;
-  const rendering = !isEmptyBoard && !previewResult;
+  const previewError = !isEmptyBoard && previewErrorRecord?.key === previewKey ? previewErrorRecord.message : null;
+  const rendering = !isEmptyBoard && !previewResult && !previewError;
   const useAdaptedPhoneExport =
     tab === 'mockup' && mockupDevice === 'phone' && state.ratioId !== 'phone' && !isEmptyBoard;
-  const phoneWallpaperKey = `${previewKey}::${phoneFitMode}::${phoneFitMode === 'cover' ? debouncedPhoneFocusX : 50}`;
+  const phoneWallpaperKey = `${previewKey}::${phoneFitMode}::${phoneFitMode === 'cover' ? debouncedPhoneFocusX : 50}::pr${phoneRetry}`;
   const adaptedPhoneResult =
     useAdaptedPhoneExport && phoneWallpaperRecord?.key === phoneWallpaperKey
       ? phoneWallpaperRecord
       : null;
-  const adaptedPhoneRendering = useAdaptedPhoneExport && !adaptedPhoneResult;
+  const phoneWallpaperError =
+    useAdaptedPhoneExport && phoneErrorRecord?.key === phoneWallpaperKey ? phoneErrorRecord.message : null;
+  const adaptedPhoneRendering = useAdaptedPhoneExport && !adaptedPhoneResult && !phoneWallpaperError;
   const wrappedResult = !isEmptyBoard && wrappedRecord?.key === wrappedKey ? wrappedRecord : null;
+  const wrappedError = !isEmptyBoard && wrappedErrorRecord?.key === wrappedKey ? wrappedErrorRecord.message : null;
 
   // Render full 2x PNG via Blob ObjectURL (fast, low-RAM, Safari-safe)
   useEffect(() => {
@@ -233,12 +244,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       .then((blob) => {
         if (cancelled) return;
         const producedUrl = URL.createObjectURL(blob);
+        setPreviewErrorRecord((prev) => (prev?.key === previewKey ? null : prev));
         setPreviewRecord((prev) => {
           if (prev?.url) URL.revokeObjectURL(prev.url);
           return { key: previewKey, blob, url: producedUrl };
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setPreviewErrorRecord({
+          key: previewKey,
+          message:
+            lang === 'tr'
+              ? 'Önizleme oluşturulamadı (görsel bağlantısı veya cihaz belleği yoğun olabilir).'
+              : 'Could not render preview (image source or device memory may be busy).',
+        });
+      });
 
     return () => {
       cancelled = true;
@@ -258,12 +279,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       .then((blob) => {
         if (cancelled) return;
         const producedUrl = URL.createObjectURL(blob);
+        setPhoneErrorRecord((prev) => (prev?.key === phoneWallpaperKey ? null : prev));
         setPhoneWallpaperRecord((prev) => {
           if (prev?.url) URL.revokeObjectURL(prev.url);
           return { key: phoneWallpaperKey, blob, url: producedUrl };
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setPhoneErrorRecord({
+          key: phoneWallpaperKey,
+          message:
+            lang === 'tr'
+              ? 'Telefon duvar kâğıdı hazırlanamadı. Lütfen tekrar dene.'
+              : 'Could not prepare phone wallpaper. Please retry.',
+        });
+      });
 
     return () => {
       cancelled = true;
@@ -323,12 +354,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           URL.revokeObjectURL(res.url);
           return;
         }
+        setWrappedErrorRecord((prev) => (prev?.key === wrappedKey ? null : prev));
         setWrappedRecord((prev) => {
           if (prev?.url) URL.revokeObjectURL(prev.url);
           return { key: wrappedKey, ...res };
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setWrappedErrorRecord({
+          key: wrappedKey,
+          message:
+            lang === 'tr'
+              ? 'Özet kartı oluşturulamadı. Lütfen tekrar dene.'
+              : 'Could not render your Story Card. Please retry.',
+        });
+      });
 
     return () => {
       cancelled = true;
@@ -496,6 +537,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const videoAspectSlug = videoResult ? videoResult.aspectLabel.replace(':', 'x') : '9x16';
+  const videoSavedToast = videoResult
+    ? lang === 'tr'
+      ? `${videoResult.aspectLabel} yapım videon indirildi!`
+      : `Your ${videoResult.aspectLabel} video is saved!`
+    : t(lang, 'exportVideoDownloaded');
 
   const handleDownloadVideo = () => {
     if (!videoResult) return;
@@ -504,7 +550,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE-${periodSlug}-Video-${videoAspectSlug}.${videoResult.extension}`
     );
     setHasSavedOutput(true);
-    onDownloaded(t(lang, 'exportVideoDownloaded'));
+    onDownloaded(videoSavedToast);
   };
 
   const handleShareVideo = async () => {
@@ -516,7 +562,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     );
     if (outcome !== 'cancelled') {
       setHasSavedOutput(true);
-      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
+      onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : videoSavedToast);
     }
   };
 
@@ -681,6 +727,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
                     {t(lang, 'exportEmptyBoardHint')}
                   </span>
+                ) : previewError ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 36,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, color: 'var(--stamp-red)' }}>{previewError}</span>
+                    <button
+                      id="btn-retry-png-preview"
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setPreviewRetry((n) => n + 1)}
+                    >
+                      {lang === 'tr' ? 'Tekrar Dene' : 'Retry'}
+                    </button>
+                  </div>
                 ) : rendering || !previewResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr' ? 'Yüksek kalite görsel hazırlanıyor...' : 'Rendering 2x high-resolution PNG...'}
@@ -960,6 +1027,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
                     {t(lang, 'exportEmptyBoardHint')}
                   </span>
+                ) : (useAdaptedPhoneExport && phoneWallpaperError) || (!previewResult && previewError) ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 36,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, color: 'var(--stamp-red)' }}>
+                      {useAdaptedPhoneExport && phoneWallpaperError ? phoneWallpaperError : previewError}
+                    </span>
+                    <button
+                      id="btn-retry-mockup-preview"
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        if (useAdaptedPhoneExport && phoneWallpaperError) {
+                          setPhoneRetry((n) => n + 1);
+                        } else {
+                          setPreviewRetry((n) => n + 1);
+                        }
+                      }}
+                    >
+                      {lang === 'tr' ? 'Tekrar Dene' : 'Retry'}
+                    </button>
+                  </div>
                 ) : !previewResult ? (
                   <span className="control-hint" style={{ padding: 48 }}>...</span>
                 ) : mockupDevice === 'phone' ? (
@@ -1099,8 +1195,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           ? '16:10 · Yatay (Birebir)'
                           : '16:10 · Landscape'
                         : lang === 'tr'
-                        ? '3:4 · Poster (Birebir)'
-                        : '3:4 · Poster'}
+                        ? '4:5 · Poster (Birebir)'
+                        : '4:5 · Poster'}
                     </button>
                     <button
                       id="video-format-reflow"
@@ -1249,6 +1345,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="control-hint" style={{ padding: 44, textAlign: 'center' }}>
                     {t(lang, 'exportEmptyBoardHint')}
                   </span>
+                ) : wrappedError ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: 36,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, color: 'var(--stamp-red)' }}>{wrappedError}</span>
+                    <button
+                      id="btn-retry-wrapped-preview"
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setWrappedRetry((n) => n + 1)}
+                    >
+                      {lang === 'tr' ? 'Tekrar Dene' : 'Retry'}
+                    </button>
+                  </div>
                 ) : !wrappedResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr'
@@ -1306,7 +1423,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           setBeforeAfterResult(null);
                         }}
                       >
-                        <img src={it.src} alt="" className="ba-item-chip-thumb" />
+                        <img
+                          src={it.src}
+                          alt=""
+                          className="ba-item-chip-thumb"
+                          crossOrigin={it.src && /^https?:\/\//i.test(it.src) ? 'anonymous' : undefined}
+                        />
                         <span>{it.goalTitle || it.caption || (lang === 'tr' ? 'Görsel' : 'Visual')}</span>
                         {(it.achieved || it.achievedPhotoSrc) && (
                           <Check size={12} strokeWidth={2.6} style={{ color: 'var(--success)' }} />

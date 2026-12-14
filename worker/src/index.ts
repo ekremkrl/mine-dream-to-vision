@@ -620,7 +620,7 @@ async function handlePushUnsubscribe(request: Request, env: Env, origin: string 
 
 async function handlePushTest(request: Request, env: Env, origin: string | null): Promise<Response> {
   if (!origin) return jsonResponse({ ok: false, error: 'FORBIDDEN_ORIGIN' }, 403, origin);
-  if (!isPushConfigured(env)) {
+  if (!isPushConfigured(env) || !env.PUSH_KV) {
     return jsonResponse({ ok: false, error: 'PUSH_NOT_CONFIGURED' }, 503, origin);
   }
   const body = await readSafeJsonBody(request);
@@ -628,9 +628,39 @@ async function handlePushTest(request: Request, env: Env, origin: string | null)
   const subKeys = parseValidatedPushKeys(body);
   if (!subKeys) return jsonResponse({ ok: false, error: 'INVALID_SUBSCRIPTION' }, 400, origin);
 
+  const kvKey = `${SUB_PREFIX}${await sha256Hex(subKeys.endpoint)}`;
+  let existing: StoredPushSubscription | null = null;
+  try {
+    existing = (await env.PUSH_KV.get(kvKey, 'json')) as StoredPushSubscription | null;
+  } catch {
+    existing = null;
+  }
+  if (!existing || !existing.endpoint || !existing.keys) {
+    return jsonResponse({ ok: false, error: 'SUBSCRIPTION_NOT_FOUND' }, 404, origin);
+  }
+
+  const keysMatch =
+    existing.keys.p256dh === subKeys.p256dh && existing.keys.auth === subKeys.auth;
+  if (!keysMatch) {
+    return jsonResponse({ ok: false, error: 'OWNERSHIP_MISMATCH' }, 403, origin);
+  }
+
+  if (typeof existing.manageTokenHash === 'string' && existing.manageTokenHash.length === 64) {
+    const token = parseOptionalManageToken(body);
+    const tokenHash = token ? await sha256Hex(token) : '';
+    if (tokenHash !== existing.manageTokenHash) {
+      return jsonResponse({ ok: false, error: 'OWNERSHIP_MISMATCH' }, 403, origin);
+    }
+  }
+
+  const nowMs = Date.now();
+  if (typeof existing.lastTestSentAt === 'number' && nowMs - existing.lastTestSentAt < 15_000) {
+    return jsonResponse({ ok: false, error: 'TEST_RATE_LIMITED' }, 429, origin);
+  }
+
   const isTr = body.lang === 'tr';
   const result = await sendWebPushMessage(
-    { endpoint: subKeys.endpoint, keys: { p256dh: subKeys.p256dh, auth: subKeys.auth } },
+    { endpoint: existing.endpoint, keys: { p256dh: existing.keys.p256dh, auth: existing.keys.auth } },
     {
       type: 'vision_ritual',
       title: isTr ? '✨ MINE Bildirimleri Aktif!' : '✨ MINE Notifications Are Live!',
@@ -646,12 +676,18 @@ async function handlePushTest(request: Request, env: Env, origin: string | null)
   );
 
   if (!result.ok) {
+    if (result.expired) {
+      await env.PUSH_KV.delete(kvKey).catch(() => {});
+    }
     return jsonResponse(
       { ok: false, error: `PUSH_PROVIDER_${result.status}`, expired: result.expired },
       result.expired ? 410 : 502,
       origin
     );
   }
+
+  const updated: StoredPushSubscription = { ...existing, lastTestSentAt: nowMs };
+  await env.PUSH_KV.put(kvKey, JSON.stringify(updated), { expirationTtl: SUB_TTL_SECONDS });
   return jsonResponse({ ok: true, status: result.status }, 200, origin);
 }
 

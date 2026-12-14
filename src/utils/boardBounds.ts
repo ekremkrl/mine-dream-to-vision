@@ -1004,7 +1004,7 @@ export function resolveVideoExportGeometry(
 
   if (requestedMode === 'native') {
     // Even dimensions divisible by 16 for hardware WebCodecs H.264 compatibility
-    const outW = ratioId === 'desktop' ? 1280 : 720;
+    const outW = ratioId === 'desktop' ? 1280 : 768;
     const outH = ratioId === 'desktop' ? 800 : 960;
     return {
       resolvedMode: 'native',
@@ -1018,7 +1018,7 @@ export function resolveVideoExportGeometry(
       scaleFactor: outW / nativeDims.width,
       needsReflow: false,
       isFramed: false,
-      aspectLabel: ratioId === 'desktop' ? '16:10' : '3:4',
+      aspectLabel: ratioId === 'desktop' ? '16:10' : '4:5',
     };
   }
 

@@ -621,11 +621,17 @@
 
 .board-mantra-bar.is-editable .board-mantra-trigger:hover,
 .board-mantra-bar.is-editable .board-mantra-trigger:focus-visible {
-  background: rgba(252, 250, 246, 0.78);
+  background: rgba(252, 250, 246, 0.82);
   border-color: rgba(24, 24, 27, 0.16);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   opacity: 1;
+}
+
+.board-mantra-bar.is-dark-surface.is-editable .board-mantra-trigger:hover,
+.board-mantra-bar.is-dark-surface.is-editable .board-mantra-trigger:focus-visible {
+  background: rgba(24, 24, 27, 0.76);
+  border-color: rgba(250, 246, 238, 0.24);
 }
 
 .board-mantra-pencil {
@@ -652,15 +658,34 @@
   -webkit-backdrop-filter: blur(10px);
 }
 
+.board-mantra-bar.is-dark-surface .board-mantra-editor {
+  background: rgba(24, 24, 27, 0.9);
+  border-color: rgba(250, 246, 238, 0.28);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+}
+
 .board-mantra-input {
   width: min(360px, 52vw);
   border: none;
   background: transparent;
+  color: #18181b;
   font-family: var(--font-serif);
   font-style: italic;
   font-size: 19px;
   outline: none;
   padding: 2px 0;
+}
+
+.board-mantra-input::placeholder {
+  color: rgba(24, 24, 27, 0.45);
+}
+
+.board-mantra-bar.is-dark-surface .board-mantra-input {
+  color: #faf6ee;
+}
+
+.board-mantra-bar.is-dark-surface .board-mantra-input::placeholder {
+  color: rgba(250, 246, 238, 0.55);
 }
 
 .board-mantra-clear {
@@ -677,9 +702,19 @@
   flex-shrink: 0;
 }
 
+.board-mantra-bar.is-dark-surface .board-mantra-clear {
+  background: rgba(250, 246, 238, 0.14);
+  color: #faf6ee;
+}
+
 .board-mantra-clear:hover {
   background: rgba(158, 56, 50, 0.14);
   color: #9e3832;
+}
+
+.board-mantra-bar.is-dark-surface .board-mantra-clear:hover {
+  background: rgba(220, 88, 80, 0.28);
+  color: #ffe4e2;
 }
 
 .board-signature {

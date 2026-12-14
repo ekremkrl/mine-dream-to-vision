@@ -1257,10 +1257,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== primaryPointerId) return;
       const { dx, dy } = toBoardDelta(ev.clientX - startX, ev.clientY - startY);
-      // Project pointer delta onto item's local rotated axes so resizing tilted photos feels natural
+      // Project pointer delta onto item's local rotated axes & outward corner diagonal for smooth proportional resize
       const ldx = dx * cos + dy * sin;
       const ldy = -dx * sin + dy * cos;
-      const deltaW = Math.abs(ldx) >= Math.abs(ldy * aspect) ? sx * ldx : sy * ldy * aspect;
+      const diagLenSq = origW * origW + origH * origH;
+      const scaleDelta = (sx * ldx * origW + sy * ldy * origH) / Math.max(1, diagLenSq);
+      const deltaW = origW * scaleDelta;
       const rawW = ev.shiftKey
         ? Math.max(68, Math.round(origW + sx * ldx))
         : Math.max(68, Math.round(origW + deltaW));
@@ -1601,9 +1603,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   } | null>(null);
 
   const sigSampleKey = topSigOverlap
-    ? `item:${topSigOverlap.id}:${Math.round(topSigOverlap.x)}:${Math.round(topSigOverlap.y)}:${Math.round(topSigOverlap.width)}:${Math.round(topSigOverlap.height)}:${Math.round(topSigOverlap.rotation)}:${topSigOverlap.borderStyle}:${topSigOverlap.flipX ? 1 : 0}:${topSigOverlap.textBg || ''}:${topSigOverlap.src?.slice(0, 64) || ''}:${dims.width}x${dims.height}`
+    ? `item:${topSigOverlap.id}:${Math.round(topSigOverlap.x)}:${Math.round(topSigOverlap.y)}:${Math.round(topSigOverlap.width)}:${Math.round(topSigOverlap.height)}:${Math.round(topSigOverlap.rotation)}:${topSigOverlap.borderStyle}:${topSigOverlap.flipX ? 1 : 0}:${topSigOverlap.textBg || ''}:${topSigOverlap.src?.length || 0}:${topSigOverlap.src?.slice(0, 64) || ''}:${topSigOverlap.src?.slice(-24) || ''}:${dims.width}x${dims.height}`
     : state.customBgImage
-    ? `bgimg:${state.customBgImage.slice(0, 64)}:${dims.width}x${dims.height}`
+    ? `bgimg:${state.customBgImage.length}:${state.customBgImage.slice(0, 64)}:${state.customBgImage.slice(-24)}:${dims.width}x${dims.height}`
     : '';
 
   useEffect(() => {
@@ -1830,85 +1832,96 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           )}
 
           {/* Personal Mantra sits cleanly at bottom-left — directly click-to-edit inline */}
-          {(state.personalMantra || editingMantra) && (
-            <div
-              id="board-mantra-bar"
-              className={`board-mantra-bar ${editingMantra ? 'is-editing' : ''} ${onUpdatePersonalMantra ? 'is-editable' : ''}`}
-              style={{ color: theme.mutedInk }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {editingMantra ? (
-                <div className="board-mantra-editor">
-                  <input
-                    id="board-mantra-input"
-                    type="text"
-                    className="board-mantra-input"
-                    style={{ color: theme.inkColor }}
-                    value={mantraDraft}
-                    maxLength={120}
-                    autoFocus
-                    placeholder={
-                      lang === 'tr' ? 'Kişisel mantranı yaz...' : 'Write your personal mantra...'
-                    }
-                    onChange={(e) => setMantraDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
+          {(state.personalMantra || editingMantra) && (() => {
+            const customBgRgb = state.customBgColor ? parseHexRgb(state.customBgColor) : null;
+            const isDarkBoardSurface = customBgRgb
+              ? computeRelativeLuminance(customBgRgb[0], customBgRgb[1], customBgRgb[2]) < 0.45
+              : theme.isDark;
+            const mantraTriggerColor = customBgRgb
+              ? isDarkBoardSurface
+                ? 'rgba(250, 246, 238, 0.86)'
+                : 'rgba(28, 25, 23, 0.72)'
+              : theme.mutedInk;
+
+            return (
+              <div
+                id="board-mantra-bar"
+                className={`board-mantra-bar ${isDarkBoardSurface ? 'is-dark-surface' : ''} ${editingMantra ? 'is-editing' : ''} ${onUpdatePersonalMantra ? 'is-editable' : ''}`}
+                style={{ color: mantraTriggerColor }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {editingMantra ? (
+                  <div className="board-mantra-editor">
+                    <input
+                      id="board-mantra-input"
+                      type="text"
+                      className="board-mantra-input"
+                      value={mantraDraft}
+                      maxLength={120}
+                      autoFocus
+                      placeholder={
+                        lang === 'tr' ? 'Kişisel mantranı yaz...' : 'Write your personal mantra...'
+                      }
+                      onChange={(e) => setMantraDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          onUpdatePersonalMantra?.(mantraDraft);
+                          setEditingMantra(false);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setEditingMantra(false);
+                        }
+                      }}
+                      onBlur={() => {
                         onUpdatePersonalMantra?.(mantraDraft);
                         setEditingMantra(false);
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
+                      }}
+                      aria-label={lang === 'tr' ? 'Kişisel mantra düzenle' : 'Edit personal mantra'}
+                    />
+                    <button
+                      id="btn-clear-mantra"
+                      type="button"
+                      className="board-mantra-clear"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onUpdatePersonalMantra?.(undefined);
+                        setMantraDraft('');
                         setEditingMantra(false);
-                      }
-                    }}
-                    onBlur={() => {
-                      onUpdatePersonalMantra?.(mantraDraft);
-                      setEditingMantra(false);
-                    }}
-                    aria-label={lang === 'tr' ? 'Kişisel mantra düzenle' : 'Edit personal mantra'}
-                  />
+                      }}
+                      title={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
+                      aria-label={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    id="btn-clear-mantra"
+                    id="btn-edit-mantra"
                     type="button"
-                    className="board-mantra-clear"
-                    onMouseDown={(e) => e.preventDefault()}
+                    className="board-mantra-trigger"
+                    style={{ color: mantraTriggerColor }}
+                    title={
+                      lang === 'tr'
+                        ? 'Düzenlemek için tıkla'
+                        : 'Click to edit personal mantra'
+                    }
                     onClick={() => {
-                      onUpdatePersonalMantra?.(undefined);
-                      setMantraDraft('');
-                      setEditingMantra(false);
+                      if (!onUpdatePersonalMantra) return;
+                      setMantraDraft(state.personalMantra || '');
+                      setEditingMantra(true);
                     }}
-                    title={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
-                    aria-label={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
                   >
-                    <X size={13} />
+                    <span>“{state.personalMantra}”</span>
+                    {onUpdatePersonalMantra && (
+                      <Pencil size={12} className="board-mantra-pencil" aria-hidden="true" />
+                    )}
                   </button>
-                </div>
-              ) : (
-                <button
-                  id="btn-edit-mantra"
-                  type="button"
-                  className="board-mantra-trigger"
-                  style={{ color: theme.mutedInk }}
-                  title={
-                    lang === 'tr'
-                      ? 'Düzenlemek için tıkla'
-                      : 'Click to edit personal mantra'
-                  }
-                  onClick={() => {
-                    if (!onUpdatePersonalMantra) return;
-                    setMantraDraft(state.personalMantra || '');
-                    setEditingMantra(true);
-                  }}
-                >
-                  <span>“{state.personalMantra}”</span>
-                  {onUpdatePersonalMantra && (
-                    <Pencil size={12} className="board-mantra-pencil" aria-hidden="true" />
-                  )}
-                </button>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
 
           {/* Render All Vision Board Items */}
           {sortedItems.map((item) => {
@@ -3010,7 +3023,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 >
                   <div className="layer-row-thumb">
                     {it.type === 'image' && it.src ? (
-                      <img src={it.src} alt="" />
+                      <img
+                        src={it.src}
+                        alt=""
+                        crossOrigin={/^https?:\/\//i.test(it.src) ? 'anonymous' : undefined}
+                      />
                     ) : (
                       <Type size={14} strokeWidth={1.9} />
                     )}
