@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Check,
   Cloud,
+  Copy,
   Download,
   Eraser,
   FolderPlus,
@@ -13,9 +14,15 @@ import {
 } from 'lucide-react';
 import { BOARD_RATIOS, type BoardState, type Language } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
-import { BOARD_TEMPLATES, type BoardTemplateId } from '../data/templates';
+import {
+  BOARD_TEMPLATES,
+  getTemplateSlotThumbUrl,
+  type BoardTemplateId,
+} from '../data/templates';
 import { t } from '../i18n/translations';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+
+const BOARD_YEAR_OPTIONS = [2026, 2027, 2028, 2029, 2030] as const;
 
 interface BoardsModalProps {
   lang: Language;
@@ -24,9 +31,11 @@ interface BoardsModalProps {
   onClose: () => void;
   onSelectBoard: (boardId: string) => void;
   onCreateBoard: (withSample: boolean) => void;
+  onDuplicateActiveBoard?: () => void;
   onCreateBoardFromTemplate: (templateId: BoardTemplateId) => void;
   onRenameActiveBoard: (title: string) => void;
   onUpdateActivePeriod: (periodLabel: string) => void;
+  onUpdateActiveYear?: (year: number) => void;
   onClearActiveBoard: () => void;
   onDeleteBoard: (boardId: string) => void;
   onExportBackup: () => void;
@@ -42,9 +51,11 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   onClose,
   onSelectBoard,
   onCreateBoard,
+  onDuplicateActiveBoard,
   onCreateBoardFromTemplate,
   onRenameActiveBoard,
   onUpdateActivePeriod,
+  onUpdateActiveYear,
   onClearActiveBoard,
   onDeleteBoard,
   onExportBackup,
@@ -60,6 +71,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   useFocusTrap(dialogRef, true);
 
   const isTr = lang === 'tr';
+  const baseUrl = import.meta.env.BASE_URL || './';
 
   const handleSwitch = (board: BoardState) => {
     onSelectBoard(board.id);
@@ -75,7 +87,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
       aria-label={t(lang, 'boardsTitle')}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div ref={dialogRef} className="modal-card" id="boards-manager-modal" style={{ maxWidth: 700 }}>
+      <div ref={dialogRef} className="modal-card" id="boards-manager-modal" style={{ maxWidth: 740 }}>
         <div className="modal-header">
           <div>
             <h2 className="modal-title">{t(lang, 'boardsTitle')}</h2>
@@ -94,10 +106,10 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Active Board Rename, Period Label & Clear Bar */}
+          {/* Active Board Rename, Year, Period Label & Clear/Duplicate Bar */}
           {activeBoard && (
             <div className="board-active-editor">
-              <div className="field-group" style={{ flex: 1.4, minWidth: 180 }}>
+              <div className="field-group" style={{ flex: 1.4, minWidth: 165 }}>
                 <label className="field-label" htmlFor="active-board-title-input">
                   <span>{t(lang, 'boardRenameLabel')}</span>
                 </label>
@@ -110,7 +122,27 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                 />
               </div>
 
-              <div className="field-group" style={{ flex: 0.9, minWidth: 130 }}>
+              {onUpdateActiveYear && (
+                <div className="field-group" style={{ flex: 0.48, minWidth: 88 }}>
+                  <label className="field-label" htmlFor="active-board-year-select">
+                    <span>{isTr ? 'Yıl' : 'Year'}</span>
+                  </label>
+                  <select
+                    id="active-board-year-select"
+                    className="text-input"
+                    value={activeBoard.year}
+                    onChange={(e) => onUpdateActiveYear(Number(e.target.value))}
+                  >
+                    {BOARD_YEAR_OPTIONS.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="field-group" style={{ flex: 0.85, minWidth: 120 }}>
                 <label className="field-label" htmlFor="active-board-period-input">
                   <span>{isTr ? 'Dönem / Etiket' : 'Period / Tag'}</span>
                 </label>
@@ -126,6 +158,22 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
               </div>
 
               <div className="board-active-actions">
+                {onDuplicateActiveBoard && (
+                  <button
+                    id="btn-duplicate-board"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      onDuplicateActiveBoard();
+                      onClose();
+                    }}
+                    title={isTr ? 'Aktif panonun kopyasını oluştur' : 'Duplicate active board'}
+                  >
+                    <Copy size={14} />
+                    <span>{isTr ? 'Kopyala' : 'Duplicate'}</span>
+                  </button>
+                )}
+
                 {!confirmClear ? (
                   <button
                     id="btn-clear-board-ask"
@@ -183,28 +231,53 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
             </button>
           </div>
 
-          {/* 6 Evergreen Starter Templates (Year-Independent Concepts) */}
+          {/* 6 Evergreen Starter Templates with Real Visual Miniature Previews */}
           <div className="boards-templates-section" id="boards-templates-section">
-            <span className="field-label" style={{ marginBottom: 8, display: 'block' }}>
-              {isTr ? 'Hazır Konsept Şablonla Yeni Pano Başlat (6)' : 'Start A New Board From Concept Template (6)'}
-            </span>
-            <div className="boards-templates-grid">
+            <div className="boards-templates-head">
+              <span className="field-label" style={{ marginBottom: 0 }}>
+                {isTr ? 'Hazır Konsept Şablonla Başlat (6)' : 'Start From Visual Concept Template (6)'}
+              </span>
+              <span className="boards-templates-safe-note">
+                {isTr
+                  ? 'Yeni pano açar · mevcut panon korunur'
+                  : 'Opens as a new board · keeps your current board safe'}
+              </span>
+            </div>
+            <div className="boards-templates-grid boards-templates-grid--visual">
               {BOARD_TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.id}
                   id={`btn-create-tpl-${tpl.id}`}
                   type="button"
-                  className="boards-template-card"
+                  className="boards-template-card boards-template-card--visual"
                   onClick={() => {
                     onCreateBoardFromTemplate(tpl.id);
                     onClose();
                   }}
                 >
-                  <span className="boards-template-swatch" style={{ backgroundColor: tpl.swatch }} />
-                  <span className="boards-template-meta">
+                  <div
+                    className="boards-template-preview"
+                    style={{ backgroundColor: tpl.swatch }}
+                    aria-hidden="true"
+                  >
+                    {tpl.slots.map((slot, sIdx) => (
+                      <img
+                        key={slot.slotKey}
+                        src={getTemplateSlotThumbUrl(slot.source, baseUrl)}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className={`tpl-mini-slot tpl-mini-slot-${sIdx}`}
+                      />
+                    ))}
+                    <span className="tpl-mini-badge">
+                      {isTr ? tpl.badgeTr : tpl.badgeEn}
+                    </span>
+                  </div>
+                  <div className="boards-template-meta boards-template-meta--visual">
                     <strong>{isTr ? tpl.nameTr : tpl.nameEn}</strong>
-                    <small>{isTr ? tpl.badgeTr : tpl.badgeEn}</small>
-                  </span>
+                    <small>{isTr ? tpl.headlineTr : tpl.headlineEn}</small>
+                  </div>
                 </button>
               ))}
             </div>
@@ -236,9 +309,9 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                     <div className="board-list-meta">
                       <div className="board-list-title-row">
                         <span className="board-list-title">{board.title}</span>
-                        {board.periodLabel && (
-                          <span className="board-period-badge">{board.periodLabel}</span>
-                        )}
+                        <span className="board-period-badge">
+                          {board.periodLabel || board.year}
+                        </span>
                         {isActive && (
                           <span className="board-active-pill">
                             <Check size={11} />

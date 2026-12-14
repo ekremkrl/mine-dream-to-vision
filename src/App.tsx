@@ -168,6 +168,9 @@ const InstallAppModal = lazy(() =>
 const ProWaitlistModal = lazy(() =>
   import('./components/ProWaitlistModal').then((m) => ({ default: m.ProWaitlistModal }))
 );
+const GuidedBoardModal = lazy(() =>
+  import('./components/GuidedBoardModal').then((m) => ({ default: m.GuidedBoardModal }))
+);
 
 const MAX_HISTORY_STEPS = 30;
 const TEMPLATE_BILINGUAL_PAIRS = getAllTemplateBilingualPairs();
@@ -583,10 +586,14 @@ export function App() {
   const [showGallery, setShowGallery] = useState(false);
   const [galleryInitialTab, setGalleryInitialTab] = useState<'all' | 'pinterest'>('all');
   const [pendingPinterestUrl, setPendingPinterestUrl] = useState<string | null>(null);
+  const [replacingItemId, setReplacingItemId] = useState<string | null>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
   const openGallery = useCallback((tab: 'all' | 'pinterest' = 'all') => {
+    setReplacingItemId(null);
     setGalleryInitialTab(tab);
     setShowGallery(true);
   }, []);
+  const [showGuidedBuilder, setShowGuidedBuilder] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -1596,36 +1603,42 @@ export function App() {
     [state.ratioId, state.items, state.soundEnabled, state.showClockSafeZone, lang, commitItems, triggerToast]
   );
 
+  const handleSelectAutoLayout = useCallback(
+    (nextMode: AutoLayoutMode) => {
+      const dims = BOARD_RATIOS[state.ratioId];
+      setAutoLayoutMode(nextMode);
+      commitItems(
+        (prev) =>
+          arrangeBoardImages(prev, dims.width, dims.height, state.ratioId, nextMode, {
+            showClockSafeZone: state.showClockSafeZone,
+          }),
+        true
+      );
+      setWarpMode(false);
+      setFlippedId(null);
+      playPasteSound(state.soundEnabled);
+      trackFunnelEvent('auto_arrange_used', { mode: nextMode });
+      const label = getAutoLayoutLabel(nextMode, lang);
+      triggerToast(
+        lang === 'tr'
+          ? `✦ ${label} uygulandı · Geri almak için Geri Al’a basabilirsin`
+          : `✦ ${label} applied · Undo anytime`
+      );
+    },
+    [
+      state.ratioId,
+      state.showClockSafeZone,
+      state.soundEnabled,
+      lang,
+      commitItems,
+      triggerToast,
+    ]
+  );
+
   const handleAutoArrange = useCallback(() => {
-    const dims = BOARD_RATIOS[state.ratioId];
     const nextMode = nextAutoLayoutMode(autoLayoutMode);
-    setAutoLayoutMode(nextMode);
-    commitItems(
-      (prev) =>
-        arrangeBoardImages(prev, dims.width, dims.height, state.ratioId, nextMode, {
-          showClockSafeZone: state.showClockSafeZone,
-        }),
-      true
-    );
-    setWarpMode(false);
-    setFlippedId(null);
-    playPasteSound(state.soundEnabled);
-    trackFunnelEvent('auto_arrange_used', { mode: nextMode });
-    const label = getAutoLayoutLabel(nextMode, lang);
-    triggerToast(
-      lang === 'tr'
-        ? `✦ ${label} uygulandı · Geri almak için Geri Al’a basabilirsin`
-        : `✦ ${label} applied · Undo anytime`
-    );
-  }, [
-    state.ratioId,
-    state.showClockSafeZone,
-    state.soundEnabled,
-    autoLayoutMode,
-    lang,
-    commitItems,
-    triggerToast,
-  ]);
+    handleSelectAutoLayout(nextMode);
+  }, [autoLayoutMode, handleSelectAutoLayout]);
 
   const shuffleTickRef = useRef<number>(0);
 
@@ -1925,6 +1938,7 @@ export function App() {
 
   const anyModalOpen =
     showGallery ||
+    showGuidedBuilder ||
     showBoardsModal ||
     showMindMovie ||
     showGuide ||
@@ -2006,6 +2020,8 @@ export function App() {
         setFlippedId(null);
         setSelectedId(null);
         setShowGallery(false);
+        setShowGuidedBuilder(false);
+        setReplacingItemId(null);
         setShowBoardsModal(false);
         setShowMindMovie(false);
         setShowGuide(false);
@@ -2190,6 +2206,217 @@ export function App() {
         })
         .catch(() => {});
     }
+  };
+
+  // Batch add multi-selected curated photos as a balanced collage via placeUploadedBatch
+  const handleAddInspirationPhotosBatch = (
+    entries: { photo: InspirationPhoto; naturalAspect?: number }[]
+  ) => {
+    if (entries.length === 0) return;
+    if (entries.length === 1) {
+      handleAddInspirationPhoto(entries[0].photo, entries[0].naturalAspect);
+      return;
+    }
+
+    const dims = BOARD_RATIOS[state.ratioId];
+    let maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+    const topSafe = state.ratioId === 'phone' ? 226 : 52;
+    const hadNoPhotos = state.items.filter((i) => i.type === 'image' && !i.isSticker).length === 0;
+
+    const created: BoardItem[] = entries.map(({ photo, naturalAspect }, idx) => {
+      const safeAspect =
+        naturalAspect && naturalAspect > 0.25 && naturalAspect < 4
+          ? naturalAspect
+          : photo.aspect || 0.8;
+      const w = Math.min(256, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.24)));
+      const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
+      maxZ += 1;
+      return {
+        id: `insp-batch-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        type: 'image',
+        x: Math.max(20, Math.round(dims.width / 2 - w / 2 + idx * 14)),
+        y: Math.max(topSafe, Math.round(dims.height / 2 - h / 2 + idx * 14)),
+        width: w,
+        height: h,
+        rotation: +((Math.random() - 0.5) * 6).toFixed(1),
+        zIndex: maxZ,
+        originalSrc: photo.src,
+        src: photo.src,
+        corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+        decoration: 'tape-top',
+        tapeColor: 'cream',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
+        goalCategory: photo.category,
+        targetMonth: photo.targetMonth,
+      };
+    });
+
+    updateActiveBoard((prev) => {
+      const placedItems = placeUploadedBatch(
+        prev.items,
+        created,
+        dims.width,
+        dims.height,
+        prev.ratioId,
+        prev.showClockSafeZone
+      ).map((it) => {
+        const pos = clampItemToBoardBounds(it, dims.width, dims.height, BOARD_EDGE_PADDING);
+        return pos.x === it.x && pos.y === it.y ? it : { ...it, x: pos.x, y: pos.y };
+      });
+      return {
+        ...prev,
+        items: placedItems,
+        monthlySteps: generateMonthlyPlanFromBoard(placedItems, lang, prev.monthlySteps),
+      };
+    }, true);
+
+    setSelectedId(null);
+    setWarpMode(false);
+    setFlippedId(null);
+    if (hadNoPhotos) setAutoLayoutMode('grid');
+    playPasteSound(state.soundEnabled);
+    trackFunnelEvent('gallery_batch_added', { count: created.length });
+    triggerToast(
+      lang === 'tr'
+        ? `${created.length} fotoğraf kolaj olarak eklendi ✨ · “Diz” ile stili değiştirebilirsin`
+        : `${created.length} photos added as a collage ✨ · Tap “Arrange” to switch styles`
+    );
+  };
+
+  // Layout-preserving 1-click Replace Photo (keeps x, y, width, height, rotation, border, tape, corners & existing goal!)
+  const handleReplaceItemPhotoFromGallery = (photo: InspirationPhoto) => {
+    const targetId = replacingItemId || selectedId;
+    if (!targetId) return;
+    const target = state.items.find((i) => i.id === targetId);
+    if (!target || target.type !== 'image' || target.locked) return;
+
+    updateActiveBoard((prev) => {
+      const nextItems = prev.items.map((it) => {
+        if (it.id !== targetId || it.locked) return it;
+        const keepExistingGoal = Boolean(it.goalTitle?.trim());
+        return {
+          ...it,
+          src: photo.src,
+          originalSrc: photo.src,
+          goalTitle: keepExistingGoal ? it.goalTitle : lang === 'tr' ? photo.titleTr : photo.titleEn,
+          goalCategory: keepExistingGoal ? it.goalCategory : photo.category,
+          targetMonth: keepExistingGoal ? it.targetMonth : photo.targetMonth,
+        };
+      });
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+      };
+    }, true);
+
+    setReplacingItemId(null);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? 'Fotoğraf değiştirildi ✓ Konumun ve çerçeven korundu.'
+        : 'Photo replaced ✓ Your layout and frame stayed intact.'
+    );
+  };
+
+  const handleReplaceItemPhotoFromFile = async (file: File) => {
+    const targetId = replacingItemId || selectedId;
+    if (!targetId) return;
+    const target = state.items.find((i) => i.id === targetId);
+    if (!target || target.type !== 'image' || target.locked) return;
+    try {
+      const { dataUrl } = await fileToOptimizedDataUrl(file, 1400);
+      handleUpdateItem(
+        targetId,
+        {
+          src: dataUrl,
+          originalSrc: dataUrl,
+        },
+        true
+      );
+      setReplacingItemId(null);
+      playPasteSound(state.soundEnabled);
+      triggerToast(
+        lang === 'tr'
+          ? 'Fotoğraf değiştirildi ✓ Konumun ve çerçeven korundu.'
+          : 'Photo replaced ✓ Your layout and frame stayed intact.'
+      );
+    } catch {
+      setReplacingItemId(null);
+    }
+  };
+
+  // Optional 2-step Guided Board Builder completion (zero AI cost, instant balanced collage + synced Monthly Plan!)
+  const handleCompleteGuidedBuilder = (payload: {
+    photos: InspirationPhoto[];
+    layoutMode: AutoLayoutMode;
+    boardTitle?: string;
+    periodLabel?: string;
+  }) => {
+    if (payload.photos.length === 0) return;
+    const dims = BOARD_RATIOS[state.ratioId];
+    const topSafe = state.ratioId === 'phone' ? 226 : 52;
+    const rawItems: BoardItem[] = payload.photos.map((photo, idx) => {
+      const safeAspect = photo.aspect > 0.25 && photo.aspect < 4 ? photo.aspect : 0.8;
+      const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.24)));
+      const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
+      return {
+        id: `guided-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        type: 'image',
+        x: Math.max(20, Math.round(dims.width / 2 - w / 2)),
+        y: Math.max(topSafe, Math.round(dims.height / 2 - h / 2)),
+        width: w,
+        height: h,
+        rotation: 0,
+        zIndex: idx + 1,
+        originalSrc: photo.src,
+        src: photo.src,
+        corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+        decoration: 'tape-top',
+        tapeColor: 'cream',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
+        goalCategory: photo.category,
+        targetMonth: photo.targetMonth,
+      };
+    });
+
+    const arranged = arrangeBoardImages(
+      rawItems,
+      dims.width,
+      dims.height,
+      state.ratioId,
+      payload.layoutMode,
+      { showClockSafeZone: state.showClockSafeZone }
+    );
+
+    updateActiveBoard((prev) => ({
+      ...prev,
+      title: payload.boardTitle || prev.title,
+      periodLabel: payload.periodLabel || prev.periodLabel,
+      items: arranged,
+      ratioLayouts: undefined,
+      monthlySteps: generateMonthlyPlanFromBoard(arranged, lang, prev.monthlySteps),
+    }), true);
+
+    setAutoLayoutMode(payload.layoutMode);
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+    setShowGuidedBuilder(false);
+    playSealChime(state.soundEnabled);
+    trackFunnelEvent('guided_board_created', {
+      count: arranged.length,
+      mode: payload.layoutMode,
+    });
+    triggerToast(
+      lang === 'tr'
+        ? `Panon ${arranged.length} fotoğrafla hazır ✨ İstediğini değiştirebilir veya sürükleyebilirsin.`
+        : `Your board is ready with ${arranged.length} visuals ✨ Drag, swap, or export anytime.`
+    );
   };
 
   // Add from 18 Minimalist Editorial Stickers
@@ -2787,6 +3014,51 @@ export function App() {
     }));
   };
 
+  const handleUpdateActiveYear = (year: number) => {
+    const safeYear = Math.max(2026, Math.min(2030, Math.round(year)));
+    updateActiveBoard((prev) => {
+      const oldYearStr = String(prev.year);
+      const nextPeriod =
+        prev.periodLabel && prev.periodLabel.trim() === oldYearStr
+          ? String(safeYear)
+          : prev.periodLabel;
+      const nextTitle =
+        prev.title.trim() === `MINE ${oldYearStr}` ? `MINE ${safeYear}` : prev.title;
+      return {
+        ...prev,
+        year: safeYear,
+        title: nextTitle,
+        periodLabel: nextPeriod,
+      };
+    });
+  };
+
+  const handleDuplicateBoard = () => {
+    const suffix = lang === 'tr' ? 'Kopya' : 'Copy';
+    const clonedBoard: BoardState = {
+      ...state,
+      id: `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: `${state.title} (${suffix})`,
+      updatedAt: new Date().toISOString(),
+      items: state.items.map((it) => ({
+        ...it,
+        corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
+      })),
+      monthlySteps: state.monthlySteps.map((s) => ({ ...s })),
+      timeCapsule: undefined,
+    };
+    dispatch({ type: 'CREATE_BOARD', board: clonedBoard });
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? `“${clonedBoard.title}” kopyası oluşturuldu ✓`
+        : `Duplicated as “${clonedBoard.title}” ✓`
+    );
+  };
+
   const handleClearActiveBoard = () => {
     if (state.items.length === 0) return;
     updateActiveBoard(
@@ -3073,6 +3345,21 @@ export function App() {
         }}
       />
 
+      {/* Hidden File Input for Layout-Preserving 1-Click Photo Replacement */}
+      <input
+        ref={replaceFileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void handleReplaceItemPhotoFromFile(file);
+            e.target.value = '';
+          }
+        }}
+      />
+
       {/* TAB 1: Interactive Minimalist Vision Board Studio */}
       {activeTab === 'studio' && (
         <main className="studio-main">
@@ -3118,10 +3405,14 @@ export function App() {
             onTriggerUpload={() => fileInputRef.current?.click()}
             onLoadSampleBoard={handleLoadFullSampleBoard}
             onOpenTemplates={() => setShowBoardsModal(true)}
+            onOpenGallery={() => openGallery('all')}
             onOpenPinterest={() => openGallery('pinterest')}
+            onOpenGuidedBuilder={() => setShowGuidedBuilder(true)}
             onOpenGuide={() => setShowGuide(true)}
             onAutoArrange={handleAutoArrange}
+            onSelectAutoLayout={handleSelectAutoLayout}
             onShuffleArrange={handleShuffleArrange}
+            autoLayoutMode={autoLayoutMode}
             autoLayoutLabel={autoLayoutMode ? getAutoLayoutLabel(autoLayoutMode, lang) : undefined}
           />
 
@@ -3160,6 +3451,17 @@ export function App() {
               if (selectedItem?.locked) return;
               setShowCutout(true);
             }}
+            onReplaceFromDevice={() => {
+              if (!selectedItem || selectedItem.type !== 'image' || selectedItem.locked) return;
+              setReplacingItemId(selectedItem.id);
+              replaceFileInputRef.current?.click();
+            }}
+            onReplaceFromGallery={() => {
+              if (!selectedItem || selectedItem.type !== 'image' || selectedItem.locked) return;
+              setReplacingItemId(selectedItem.id);
+              setGalleryInitialTab('all');
+              setShowGallery(true);
+            }}
             onOpenGoalModal={() => {
               if (selectedItem?.locked) return;
               setShowGoalModal(true);
@@ -3185,6 +3487,7 @@ export function App() {
             onUploadClick={() => fileInputRef.current?.click()}
             onToggleGallery={() => {
               if (showGallery) {
+                setReplacingItemId(null);
                 setShowGallery(false);
               } else {
                 openGallery('all');
@@ -3197,7 +3500,7 @@ export function App() {
         </main>
       )}
 
-      {/* TAB 2: 2027 Monthly Action Plan with 2-way ACHIEVED Sync + Quick-Tag + Inline Step Edit + Calendar Export */}
+      {/* TAB 2: Monthly Action Plan with 2-way ACHIEVED Sync + Quick-Tag + Inline Step Edit + Calendar Export */}
       {activeTab === 'plan' && (
         <Suspense fallback={lazyFallback}>
           <MonthlyPlanView
@@ -3246,7 +3549,7 @@ export function App() {
         </Suspense>
       )}
 
-      {/* TAB 4: Dedicated Editorial 2027 Time Capsule Desk (key resets drafts & scroll per board/tab!) */}
+      {/* TAB 4: Dedicated Editorial Time Capsule Desk (key resets drafts & scroll per board/tab!) */}
       {activeTab === 'capsule' && (
         <Suspense fallback={lazyFallback}>
           <TimeCapsuleView
@@ -3307,20 +3610,27 @@ export function App() {
         </Suspense>
       )}
 
-      {/* 300-Photo Full HD Zero-Duplicate Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
+      {/* 344-Photo Full HD Zero-Duplicate Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
       {showGallery && (
         <Suspense fallback={null}>
           <InspirationModal
             lang={lang}
             initialCollection={galleryInitialTab}
             initialPinterestUrl={pendingPinterestUrl}
+            existingBoardSrcs={state.items
+              .filter((it) => it.type === 'image')
+              .flatMap((it) => [it.src, it.originalSrc].filter((s): s is string => Boolean(s)))}
+            replaceMode={Boolean(replacingItemId)}
             onInitialPinterestHandled={() => setPendingPinterestUrl(null)}
             onClose={() => {
               setPendingPinterestUrl(null);
+              setReplacingItemId(null);
               setGalleryInitialTab('all');
               setShowGallery(false);
             }}
             onAddPhoto={handleAddInspirationPhoto}
+            onAddPhotosBatch={handleAddInspirationPhotosBatch}
+            onPickReplacementPhoto={handleReplaceItemPhotoFromGallery}
             onAddSticker={handleAddSticker}
             onAddCustomUrl={handleAddCustomUrl}
             onAddCustomUrlsBatch={handleAddCustomUrlsBatch}
@@ -3329,6 +3639,18 @@ export function App() {
               triggerToast(t(lang, 'galleryPasteClipboardSuccess'));
             }}
             onLoadFullPreset={handleLoadFullSampleBoard}
+          />
+        </Suspense>
+      )}
+
+      {/* Optional 2-Step Guided Vision Board Builder */}
+      {showGuidedBuilder && (
+        <Suspense fallback={null}>
+          <GuidedBoardModal
+            lang={lang}
+            defaultYear={state.year}
+            onClose={() => setShowGuidedBuilder(false)}
+            onComplete={handleCompleteGuidedBuilder}
           />
         </Suspense>
       )}
@@ -3342,9 +3664,11 @@ export function App() {
           onClose={() => setShowBoardsModal(false)}
           onSelectBoard={handleSelectBoard}
           onCreateBoard={handleCreateBoard}
+          onDuplicateActiveBoard={handleDuplicateBoard}
           onCreateBoardFromTemplate={handleCreateBoardFromTemplate}
           onRenameActiveBoard={handleRenameActiveBoard}
           onUpdateActivePeriod={handleUpdateActivePeriod}
+          onUpdateActiveYear={handleUpdateActiveYear}
           onClearActiveBoard={handleClearActiveBoard}
           onDeleteBoard={handleDeleteBoard}
           onExportBackup={() => void handleExportBackup()}
@@ -3416,6 +3740,8 @@ export function App() {
             onUpdateItem={handleUpdateItem}
             onRatioChange={handleRatioChange}
             onOpenRitual={() => setShowRitual(true)}
+            onOpenMonthlyPlan={() => setActiveTab('plan')}
+            onOpenTimeCapsule={() => setActiveTab('capsule')}
             onOpenFeedback={openFeedback}
             onOpenInstall={openInstallModal}
             isIosSafariNonStandalone={isIosSafariNonStandalone}

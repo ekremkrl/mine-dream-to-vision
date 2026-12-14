@@ -38,6 +38,12 @@ import {
 import { trackFunnelEvent } from '../utils/telemetry';
 import { getBrowserInstallInfo } from '../utils/pwaInstall';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import {
+  getEmptySearchSuggestions,
+  normalizeSearchText,
+  searchEditorialStickers,
+  searchInspirationCatalog,
+} from '../utils/gallerySearch';
 
 type GalleryCollectionTab = InspirationCollectionId | 'pinterest' | 'stickers';
 
@@ -163,9 +169,13 @@ interface InspirationModalProps {
   lang: Language;
   initialCollection?: 'all' | 'pinterest';
   initialPinterestUrl?: string | null;
+  existingBoardSrcs?: readonly string[];
+  replaceMode?: boolean;
   onInitialPinterestHandled?: () => void;
   onClose: () => void;
   onAddPhoto: (photo: InspirationPhoto, naturalAspect?: number) => void;
+  onAddPhotosBatch?: (entries: { photo: InspirationPhoto; naturalAspect?: number }[]) => void;
+  onPickReplacementPhoto?: (photo: InspirationPhoto, naturalAspect?: number) => void;
   onAddSticker: (sticker: EditorialSticker, dataUrl: string) => void;
   onAddCustomUrl: (url: string, aspect: number, title?: string) => void;
   onAddCustomUrlsBatch?: (items: { url: string; aspect: number; title?: string }[]) => void;
@@ -177,9 +187,13 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   lang,
   initialCollection = 'all',
   initialPinterestUrl,
+  existingBoardSrcs = [],
+  replaceMode = false,
   onInitialPinterestHandled,
   onClose,
   onAddPhoto,
+  onAddPhotosBatch,
+  onPickReplacementPhoto,
   onAddSticker,
   onAddCustomUrl,
   onAddCustomUrlsBatch,
@@ -192,6 +206,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
   );
   const [query, setQuery] = useState('');
   const [addedIds, setAddedIds] = useState<Record<string, number>>({});
+  const [selectedCatalogIds, setSelectedCatalogIds] = useState<string[]>([]);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
   const [loadedAspects, setLoadedAspects] = useState<Record<string, number>>({});
   const [extraPages, setExtraPages] = useState<{ key: string; limit: number }>({
@@ -240,6 +255,16 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
     return () => window.removeEventListener('focus', onFocus);
   }, [collection]);
 
+  const existingBoardSrcSet = useMemo(() => new Set(existingBoardSrcs), [existingBoardSrcs]);
+
+  const isPhotoAlreadyOnBoard = useCallback(
+    (photo: InspirationPhoto) =>
+      existingBoardSrcSet.has(photo.src) ||
+      existingBoardSrcSet.has(photo.thumbSrc) ||
+      Boolean(addedIds[photo.id]),
+    [existingBoardSrcSet, addedIds]
+  );
+
   const collectionCounts = useMemo(() => {
     const counts: Record<string, number> = { all: 0, stickers: EDITORIAL_STICKERS.length };
     for (const item of INSPIRATION_CATALOG) {
@@ -252,33 +277,38 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
 
   const filteredPhotos = useMemo(() => {
     if (collection === 'stickers' || collection === 'pinterest') return [];
-    const q = query.trim().toLowerCase();
-    return INSPIRATION_CATALOG.filter((item) => {
-      if (brokenIds[item.id]) return false;
-      if (collection !== 'all' && item.collection !== collection) return false;
-      if (!q) return true;
-      return item.tags.includes(q);
-    });
+    return searchInspirationCatalog(INSPIRATION_CATALOG, query, collection, brokenIds);
   }, [collection, query, brokenIds]);
 
   const filteredStickers = useMemo(() => {
     if (collection !== 'stickers') return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return EDITORIAL_STICKERS;
-    return EDITORIAL_STICKERS.filter((s) =>
-      `${s.labelTr} ${s.labelEn} ${s.tags}`.toLowerCase().includes(q)
-    );
+    return searchEditorialStickers(EDITORIAL_STICKERS, query);
   }, [collection, query]);
 
   const filteredPinterestPins = useMemo(() => {
     if (!pinResult) return [];
-    const q = query.trim().toLowerCase();
+    const normQ = normalizeSearchText(query);
     return pinResult.pins.filter((pin) => {
       if (brokenIds[`pin-${pin.id}`]) return false;
-      if (!q) return true;
-      return pin.title.toLowerCase().includes(q);
+      if (!normQ) return true;
+      return normalizeSearchText(pin.title).includes(normQ);
     });
   }, [pinResult, query, brokenIds]);
+
+  const catalogById = useMemo(
+    () => new Map(INSPIRATION_CATALOG.map((p) => [p.id, p])),
+    []
+  );
+
+  const selectedCatalogPhotos = useMemo(
+    () =>
+      selectedCatalogIds
+        .map((id) => catalogById.get(id))
+        .filter((p): p is InspirationPhoto => Boolean(p)),
+    [selectedCatalogIds, catalogById]
+  );
+
+  const emptySuggestions = useMemo(() => getEmptySearchSuggestions(lang), [lang]);
 
   const totalAddedThisSession = useMemo(
     () => Object.values(addedIds).reduce((sum, n) => sum + n, 0),
@@ -292,10 +322,61 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       ? filteredPinterestPins.length
       : filteredPhotos.length;
 
-  const handlePickPhoto = (photo: InspirationPhoto) => {
+  const toggleSelectCatalogPhoto = (photo: InspirationPhoto) => {
     const measuredAspect = loadedAspects[photo.id] || photo.aspect;
-    onAddPhoto(photo, measuredAspect);
-    setAddedIds((prev) => ({ ...prev, [photo.id]: (prev[photo.id] || 0) + 1 }));
+    if (replaceMode && onPickReplacementPhoto) {
+      onPickReplacementPhoto(photo, measuredAspect);
+      onClose();
+      return;
+    }
+    setSelectedCatalogIds((prev) => {
+      if (prev.includes(photo.id)) return prev.filter((id) => id !== photo.id);
+      if (prev.length >= 16) return prev;
+      return [...prev, photo.id];
+    });
+  };
+
+  const handleToggleSelectTop6Catalog = () => {
+    if (selectedCatalogIds.length > 0) {
+      setSelectedCatalogIds([]);
+      return;
+    }
+    // Prefer photos not already on the user's board to prevent accidental duplicates!
+    const freshCandidates = filteredPhotos.filter((p) => !isPhotoAlreadyOnBoard(p));
+    const pool = freshCandidates.length >= 2 ? freshCandidates : filteredPhotos;
+    setSelectedCatalogIds(pool.slice(0, 6).map((p) => p.id));
+  };
+
+  const handleBatchAddSelectedCatalog = () => {
+    if (selectedCatalogPhotos.length === 0) return;
+    const entries = selectedCatalogPhotos.map((photo) => ({
+      photo,
+      naturalAspect: loadedAspects[photo.id] || photo.aspect,
+    }));
+    if (onAddPhotosBatch) {
+      onAddPhotosBatch(entries);
+    } else {
+      for (const entry of entries) {
+        onAddPhoto(entry.photo, entry.naturalAspect);
+      }
+    }
+    setAddedIds((prev) => {
+      const next = { ...prev };
+      for (const photo of selectedCatalogPhotos) {
+        next[photo.id] = (next[photo.id] || 0) + 1;
+      }
+      return next;
+    });
+    setSelectedCatalogIds([]);
+    onClose();
+  };
+
+  const handleDoneButton = () => {
+    if (selectedCatalogPhotos.length > 0 && !replaceMode) {
+      handleBatchAddSelectedCatalog();
+      return;
+    }
+    onClose();
   };
 
   const handlePickSticker = (sticker: EditorialSticker) => {
@@ -645,7 +726,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         <div className="modal-header">
           <div>
             <h2 className="modal-title">
-              {t(lang, 'galleryTitle')}
+              {replaceMode
+                ? isTr
+                  ? 'Fotoğrafı Değiştir'
+                  : 'Replace Photo'
+                : t(lang, 'galleryTitle')}
               <span className="inspiration-count-badge">
                 {collection === 'pinterest'
                   ? pinResult
@@ -655,7 +740,11 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               </span>
             </h2>
             <p className="control-hint" style={{ marginTop: 3 }}>
-              {t(lang, 'gallerySub')}
+              {replaceMode
+                ? isTr
+                  ? 'Yeni bir fotoğraf seç — mevcut konumun, çerçeven, döndürmen ve hedefin korunur.'
+                  : 'Pick a new photo — your current position, frame, rotation & goal stay intact.'
+                : t(lang, 'gallerySub')}
             </p>
           </div>
           <button
@@ -702,7 +791,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   )}
                 </div>
 
-                {collection !== 'pinterest' && (
+                {collection !== 'pinterest' && !replaceMode && (
                   <button
                     id="btn-toggle-custom-url"
                     type="button"
@@ -715,7 +804,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                 )}
               </div>
 
-              {showUrlBar && collection !== 'pinterest' && (
+              {showUrlBar && collection !== 'pinterest' && !replaceMode && (
                 <form className="inspiration-url-form" onSubmit={handleCustomUrlSubmit}>
                   <input
                     id="inspiration-custom-url-input"
@@ -790,7 +879,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   </button>
 
                   {/* Put Pinterest right after "All" so users discover it effortlessly! */}
-                  {idx === 0 && (
+                  {idx === 0 && !replaceMode && (
                     <button
                       id="gallery-cat-pinterest"
                       type="button"
@@ -813,18 +902,20 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               );
             })}
 
-            <button
-              id="gallery-cat-stickers"
-              type="button"
-              role="tab"
-              aria-selected={collection === 'stickers'}
-              className={`inspiration-pill ${collection === 'stickers' ? 'active' : ''}`}
-              onClick={() => setCollection('stickers')}
-            >
-              <Sticker size={13} />
-              <span>{t(lang, 'stickersTabLabel')}</span>
-              <span className="inspiration-pill-count">{EDITORIAL_STICKERS.length}</span>
-            </button>
+            {!replaceMode && (
+              <button
+                id="gallery-cat-stickers"
+                type="button"
+                role="tab"
+                aria-selected={collection === 'stickers'}
+                className={`inspiration-pill ${collection === 'stickers' ? 'active' : ''}`}
+                onClick={() => setCollection('stickers')}
+              >
+                <Sticker size={13} />
+                <span>{t(lang, 'stickersTabLabel')}</span>
+                <span className="inspiration-pill-count">{EDITORIAL_STICKERS.length}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1210,8 +1301,23 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
               })}
             </div>
           ) : filteredPhotos.length === 0 ? (
-            <div className="inspiration-empty">
+            <div className="inspiration-empty" id="gallery-empty-state">
               <p>{t(lang, 'galleryEmptySearch')}</p>
+              <div className="gallery-empty-suggestions" id="gallery-empty-suggestions">
+                {emptySuggestions.map((chip) => (
+                  <button
+                    key={chip.query}
+                    type="button"
+                    className="gallery-suggestion-chip"
+                    onClick={() => {
+                      setCollection('all');
+                      setQuery(chip.query);
+                    }}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 className="btn-secondary"
@@ -1225,16 +1331,46 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             </div>
           ) : (
             (() => {
-              const filterKey = `${collection}|${query.trim().toLowerCase()}`;
+              const filterKey = `${collection}|${normalizeSearchText(query)}`;
               const visibleLimit = extraPages.key === filterKey ? extraPages.limit : 48;
               const displayedPhotos = filteredPhotos.slice(0, visibleLimit);
               const remainingPhotos = filteredPhotos.length - displayedPhotos.length;
 
               return (
                 <>
-                  <div className="inspiration-grid">
+                  {!replaceMode && (
+                    <div className="catalog-selection-bar" id="catalog-selection-bar">
+                      <span className="catalog-selection-hint">
+                        {selectedCatalogIds.length > 0
+                          ? isTr
+                            ? `${selectedCatalogIds.length} görsel seçili · ekle dediğinde dengeli kolaj oluşur`
+                            : `${selectedCatalogIds.length} selected · adds as a balanced collage`
+                          : isTr
+                          ? 'Birden fazla fotoğraf seç — tek tıkla kolaj yapalım'
+                          : 'Select multiple photos for a 1-click auto-collage'}
+                      </span>
+                      <button
+                        id="btn-catalog-select-top6"
+                        type="button"
+                        className="btn-secondary pinterest-select-top-btn"
+                        onClick={handleToggleSelectTop6Catalog}
+                      >
+                        {selectedCatalogIds.length > 0
+                          ? isTr
+                            ? 'Seçimi Temizle'
+                            : 'Clear Selection'
+                          : isTr
+                          ? "İlk 6'yı Seç"
+                          : 'Select Top 6'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="inspiration-grid" id="catalog-results-grid">
                     {displayedPhotos.map((photo) => {
-                      const countAdded = addedIds[photo.id] || 0;
+                      const alreadyOnBoard = isPhotoAlreadyOnBoard(photo);
+                      const selIndex = selectedCatalogIds.indexOf(photo.id);
+                      const isSelected = selIndex >= 0;
                       const catColor = CATEGORY_LABELS[photo.category]?.color || '#6B5E51';
                       const label = isTr ? photo.titleTr : photo.titleEn;
 
@@ -1243,8 +1379,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                           key={photo.id}
                           id={`add-${photo.id}`}
                           type="button"
-                          className={`inspiration-tile ${countAdded > 0 ? 'added' : ''}`}
-                          onClick={() => handlePickPhoto(photo)}
+                          className={`inspiration-tile ${alreadyOnBoard ? 'added on-board' : ''} ${isSelected ? 'pin-selected' : ''}`}
+                          aria-pressed={!replaceMode ? isSelected : undefined}
+                          onClick={() => toggleSelectCatalogPhoto(photo)}
                         >
                           <img
                             src={photo.thumbSrc}
@@ -1268,16 +1405,21 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                             className="inspiration-tile-cat-dot"
                             style={{ backgroundColor: catColor }}
                           />
-                          <span className="inspiration-tile-action">
-                            {countAdded > 0 ? (
+                          {alreadyOnBoard && !isSelected && (
+                            <span className="inspiration-onboard-pill">
+                              {isTr ? 'Panoda ✓' : 'On Board ✓'}
+                            </span>
+                          )}
+                          <span className={`inspiration-tile-action ${isSelected ? 'is-pin-selected' : ''}`}>
+                            {replaceMode ? (
+                              <span>{isTr ? 'Seç' : 'Use'}</span>
+                            ) : isSelected ? (
                               <>
-                                <Check size={12} strokeWidth={2.5} />
-                                <span>
-                                  {countAdded > 1
-                                    ? `${countAdded}×`
-                                    : t(lang, 'galleryAddedBadge')}
-                                </span>
+                                <Check size={12} strokeWidth={2.8} />
+                                <span>{selIndex + 1}</span>
                               </>
+                            ) : alreadyOnBoard ? (
+                              <Check size={13} strokeWidth={2.5} />
                             ) : (
                               <Plus size={14} strokeWidth={2.2} />
                             )}
@@ -1308,6 +1450,47 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             })()
           )}
         </div>
+
+        {/* Sticky Multi-Select Curated Gallery Auto-Collage Bar with Live Thumbnail Preview Strip */}
+        {!replaceMode &&
+          collection !== 'pinterest' &&
+          collection !== 'stickers' &&
+          selectedCatalogPhotos.length > 0 && (
+            <div className="pinterest-batch-bar catalog-batch-bar" id="catalog-batch-bar">
+              <div className="catalog-batch-left">
+                <div className="catalog-batch-thumbs" aria-hidden="true">
+                  {selectedCatalogPhotos.slice(0, 5).map((p) => (
+                    <img key={p.id} src={p.thumbSrc} alt="" className="catalog-batch-thumb" />
+                  ))}
+                  {selectedCatalogPhotos.length > 5 && (
+                    <span className="catalog-batch-more">+{selectedCatalogPhotos.length - 5}</span>
+                  )}
+                </div>
+                <span className="pinterest-batch-count">
+                  {isTr
+                    ? `${selectedCatalogPhotos.length} seçili`
+                    : `${selectedCatalogPhotos.length} selected`}
+                </span>
+              </div>
+              <button
+                id="btn-catalog-batch-add"
+                type="button"
+                className="btn-primary pinterest-batch-cta"
+                onClick={handleBatchAddSelectedCatalog}
+              >
+                <LayoutGrid size={14} />
+                <span>
+                  {selectedCatalogPhotos.length > 1
+                    ? isTr
+                      ? `Seçilen ${selectedCatalogPhotos.length} Fotoğrafı Kolaj Olarak Ekle`
+                      : `Add ${selectedCatalogPhotos.length} Photos as Collage`
+                    : isTr
+                    ? '1 Fotoğrafı Panoya Ekle'
+                    : 'Add 1 Photo to Board'}
+                </span>
+              </button>
+            </div>
+          )}
 
         {/* Sticky Multi-Select Pinterest Auto-Collage Action Bar */}
         {collection === 'pinterest' && selectedPinIds.length > 0 && (
@@ -1356,25 +1539,36 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
         )}
 
         <div className="modal-footer inspiration-footer">
-          <button
-            id="btn-load-all-preset"
-            type="button"
-            className="btn-secondary"
-            onClick={onLoadFullPreset}
-          >
-            <Sparkles size={14} />
-            <span>{t(lang, 'loadFullPreset')}</span>
-          </button>
+          {!replaceMode ? (
+            <button
+              id="btn-load-all-preset"
+              type="button"
+              className="btn-secondary"
+              onClick={onLoadFullPreset}
+            >
+              <Sparkles size={14} />
+              <span>{t(lang, 'loadFullPreset')}</span>
+            </button>
+          ) : (
+            <span className="control-hint">
+              {isTr ? 'Herhangi bir görsele tıkla' : 'Click any photo to swap'}
+            </span>
+          )}
 
           <button
             id="btn-gallery-done"
             type="button"
             className="btn-primary"
-            onClick={onClose}
+            onClick={handleDoneButton}
           >
             <span>
-              {t(lang, 'galleryDoneBtn')}
-              {totalAddedThisSession > 0 ? ` (${totalAddedThisSession})` : ''}
+              {replaceMode
+                ? t(lang, 'cancelBtn')
+                : selectedCatalogPhotos.length > 0
+                ? isTr
+                  ? `Seçilenleri Ekle (${selectedCatalogPhotos.length})`
+                  : `Add Selected (${selectedCatalogPhotos.length})`
+                : `${t(lang, 'galleryDoneBtn')}${totalAddedThisSession > 0 ? ` (${totalAddedThisSession})` : ''}`}
             </span>
           </button>
         </div>

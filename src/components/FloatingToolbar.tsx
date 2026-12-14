@@ -20,6 +20,7 @@ import {
   MoreHorizontal,
   Move,
   Pin,
+  RefreshCw,
   Repeat2,
   RotateCcw,
   Scissors,
@@ -27,6 +28,7 @@ import {
   Trash2,
   Type,
   Unlock,
+  Upload,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -53,6 +55,8 @@ interface FloatingToolbarProps {
   onDuplicateSelected: () => void;
   onResetCorners: () => void;
   onOpenCutout: () => void;
+  onReplaceFromDevice?: () => void;
+  onReplaceFromGallery?: () => void;
   onOpenGoalModal: () => void;
   onFocusPolaroidCaption: () => void;
   onUpdateSelected: (patch: Partial<BoardItem>) => void;
@@ -73,7 +77,7 @@ const DECO_CYCLE: DecorationStyle[] = ['none', 'tape-top', 'tape-corners', 'pin'
 const BORDER_CYCLE: BorderStyle[] = ['none', 'minimal', 'polaroid', 'sticker'];
 const OPACITY_PRESETS = [1, 0.8, 0.6, 0.4, 0.25] as const;
 
-type InspectorPopoverKind = 'more' | 'opacity' | 'nudge';
+type InspectorPopoverKind = 'more' | 'opacity' | 'nudge' | 'replace';
 
 export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   lang,
@@ -88,6 +92,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onDuplicateSelected,
   onResetCorners,
   onOpenCutout,
+  onReplaceFromDevice,
+  onReplaceFromGallery,
   onOpenGoalModal,
   onFocusPolaroidCaption,
   onUpdateSelected,
@@ -490,10 +496,59 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               </div>
             </div>
           )}
+          {activePopover === 'replace' && selectedItem.type === 'image' && (
+            <div className="inspector-replace-pop" id="inspector-replace-popover">
+              <div className="inspector-pop-head">
+                <span>{lang === 'tr' ? 'Fotoğrafı Değiştir' : 'Replace Photo'}</span>
+                <button
+                  type="button"
+                  className="inspector-pop-back"
+                  onClick={closePopover}
+                >
+                  {lang === 'tr' ? 'Kapat' : 'Close'}
+                </button>
+              </div>
+              <p className="inspector-replace-hint">
+                {lang === 'tr'
+                  ? 'Konumun, çerçeven, döndürmen ve hedefin korunur.'
+                  : 'Position, frame, rotation & goal stay intact.'}
+              </p>
+              <div className="inspector-replace-actions">
+                {onReplaceFromDevice && (
+                  <button
+                    id="btn-replace-from-device"
+                    type="button"
+                    className="inspector-more-item"
+                    onClick={() => {
+                      closePopover();
+                      onReplaceFromDevice();
+                    }}
+                  >
+                    <Upload size={14} strokeWidth={1.9} />
+                    <span>{lang === 'tr' ? 'Cihazdan Seç' : 'From Device'}</span>
+                  </button>
+                )}
+                {onReplaceFromGallery && (
+                  <button
+                    id="btn-replace-from-gallery"
+                    type="button"
+                    className="inspector-more-item"
+                    onClick={() => {
+                      closePopover();
+                      onReplaceFromGallery();
+                    }}
+                  >
+                    <Sparkles size={14} strokeWidth={1.9} />
+                    <span>{lang === 'tr' ? 'İlham Galerisi' : 'From Gallery'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Calm Minimalist Contextual Inspector — 5 Core Actions + "More" Drawer */}
+      {/* Calm Minimalist Contextual Inspector — Core Actions + "More" Drawer */}
       {selectedItem && (
         <div className="inspector-bar" id="item-inspector" ref={inspectorRef}>
           {/* Mobile-only Left-Pinned Done Button for effortless 1-thumb deselect */}
@@ -575,6 +630,24 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 <Scissors size={14} strokeWidth={1.8} />
                 <span>{lang === 'tr' ? 'Kes' : 'Cut'}</span>
               </button>
+
+              {!selectedItem.isSticker && (onReplaceFromDevice || onReplaceFromGallery) && (
+                <button
+                  id="btn-replace-photo"
+                  type="button"
+                  className={`inspector-btn ${activePopover === 'replace' ? 'active' : ''}`}
+                  onClick={() => togglePopover('replace')}
+                  disabled={isLocked}
+                  title={
+                    lang === 'tr'
+                      ? 'Fotoğrafı düzeni bozmadan değiştir'
+                      : 'Replace photo while keeping layout'
+                  }
+                >
+                  <RefreshCw size={13} strokeWidth={1.9} />
+                  <span>{lang === 'tr' ? 'Değiştir' : 'Replace'}</span>
+                </button>
+              )}
 
               <button
                 id="btn-cycle-border"

@@ -397,7 +397,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <UserPlus size={16} />
-                    <strong>{isTr ? 'Son Adım: Kendini Panona Ekle' : 'Final Step: Place Yourself'}</strong>
+                    <strong>{isTr ? 'Kendini Panona Ekle (Opsiyonel)' : 'Add Yourself to Your Board (Optional)'}</strong>
                   </div>
                   <p className="guide-card-copy">
                     {isTr

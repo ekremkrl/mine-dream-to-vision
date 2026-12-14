@@ -67,6 +67,8 @@ interface ExportModalProps {
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
   onRatioChange?: (id: BoardRatioId) => void;
   onOpenRitual?: () => void;
+  onOpenMonthlyPlan?: () => void;
+  onOpenTimeCapsule?: () => void;
   onOpenFeedback?: () => void;
   onOpenInstall?: () => void;
   isIosSafariNonStandalone?: boolean;
@@ -83,6 +85,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onUpdateItem,
   onRatioChange,
   onOpenRitual,
+  onOpenMonthlyPlan,
+  onOpenTimeCapsule,
   onOpenFeedback,
   onOpenInstall,
   isIosSafariNonStandalone,
@@ -94,6 +98,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   useFocusTrap(dialogRef, true);
   const installInfo = useMemo(() => getBrowserInstallInfo(), []);
   const [tab, setTab] = useState<ExportTab>(initialTab);
+  const [hasSavedOutput, setHasSavedOutput] = useState(false);
   const [mockupDevice, setMockupDevice] = useState<MockupDevice>(() => {
     if (state.ratioId === 'phone') return 'phone';
     if (state.ratioId === 'poster') return 'tablet';
@@ -473,6 +478,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleDownloadPng = () => {
     if (!effectivePngResult) return;
     triggerBlobDownload(effectivePngResult.blob, effectivePngFilename);
+    setHasSavedOutput(true);
     onDownloaded(effectivePngToast);
   };
 
@@ -484,6 +490,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
+      setHasSavedOutput(true);
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : effectivePngToast);
     }
   };
@@ -496,6 +503,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       videoResult.blob,
       `MINE-${periodSlug}-Video-${videoAspectSlug}.${videoResult.extension}`
     );
+    setHasSavedOutput(true);
     onDownloaded(t(lang, 'exportVideoDownloaded'));
   };
 
@@ -507,6 +515,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
+      setHasSavedOutput(true);
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'exportVideoDownloaded'));
     }
   };
@@ -514,6 +523,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleDownloadWrapped = () => {
     if (!wrappedResult) return;
     triggerBlobDownload(wrappedResult.blob, `MINE-${periodSlug}-Wrapped-Story.png`);
+    setHasSavedOutput(true);
     onDownloaded(wrappedSavedToast);
   };
 
@@ -525,6 +535,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel} Wrapped`
     );
     if (outcome !== 'cancelled') {
+      setHasSavedOutput(true);
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : wrappedSavedToast);
     }
   };
@@ -532,6 +543,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleDownloadBeforeAfter = () => {
     if (!beforeAfterResult) return;
     triggerBlobDownload(beforeAfterResult.blob, `MINE-${periodSlug}-Dreamed-vs-Lived.png`);
+    setHasSavedOutput(true);
     onDownloaded(t(lang, 'beforeAfterDownloaded'));
   };
 
@@ -543,6 +555,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       `MINE ${periodLabel}`
     );
     if (outcome !== 'cancelled') {
+      setHasSavedOutput(true);
       onDownloaded(outcome === 'shared' ? t(lang, 'shareSuccessToast') : t(lang, 'beforeAfterDownloaded'));
     }
   };
@@ -1444,6 +1457,47 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <Smartphone size={13} />
                 <span>{lang === 'tr' ? 'Uygulamayı Kur' : 'Install App'}</span>
               </button>
+            </div>
+          )}
+
+          {hasSavedOutput && (onOpenMonthlyPlan || onOpenTimeCapsule) && (
+            <div className="export-next-steps-card" id="export-next-steps-card">
+              <span className="export-next-steps-copy">
+                <Check size={14} strokeWidth={2.4} />
+                <span>
+                  {lang === 'tr'
+                    ? 'Kaydedildi ✓ İstersen sıradaki adımlarla panonu canlı tut:'
+                    : 'Saved ✓ Keep your board alive with an optional next step:'}
+                </span>
+              </span>
+              <div className="export-next-steps-actions">
+                {onOpenMonthlyPlan && (
+                  <button
+                    id="btn-export-next-plan"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      handleClose();
+                      onOpenMonthlyPlan();
+                    }}
+                  >
+                    <span>{lang === 'tr' ? 'Aylık Planı Gör' : 'View Monthly Plan'}</span>
+                  </button>
+                )}
+                {onOpenTimeCapsule && (
+                  <button
+                    id="btn-export-next-capsule"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      handleClose();
+                      onOpenTimeCapsule();
+                    }}
+                  >
+                    <span>{lang === 'tr' ? 'Geleceğe Mektup Yaz' : 'Write Future Letter'}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

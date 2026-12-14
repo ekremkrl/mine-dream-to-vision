@@ -69,8 +69,8 @@ function pexels(
 }
 
 /**
- * 324 User-Approved Full HD Editorial Vision Board Visuals (Wave 1 + Wave 2 + Bonus Curated)
- * (5 bundled offline originals + 319 user-approved Full HD unique Pexels photos — all >= 1920x1080)
+ * 344 Visually Verified Full HD Editorial Vision Board Visuals
+ * (5 bundled offline originals + 339 verified Full HD unique Pexels photos — all >= 1920x1080)
  */
 export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   // === 5 Bundled Editorial Originals (Work 100% Offline Too) ===
@@ -480,4 +480,26 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(6964904, 'Zümrüt Koyda Gün Doğumu & Kano Keşfi', 'Aerial Sunrise Over Emerald Cove & Kayak', 'kano koy deniz gün doğumu doğa macera emerald cove', 'style', 'travel', 7, 1.33),
   pexels(20035788, 'Keten Üstünde El Yazısı Günlük & Kahve', 'Handwritten Morning Journal & Coffee on Linen', 'günlük yazmak defter sabah rutini kahve journaling', 'style', 'growth', 1, 0.56),
   pexels(20647014, 'Göl Aynasında Samanyolu & Yıldızlı Gece', 'Milky Way Starry Sky Over Alpine Lake', 'yıldızlar samanyolu gece gökyüzü göl doğa stargazing', 'style', 'travel', 9, 0.67),
+
+  // === v3.21.0 CURATED LIFE GOALS ADDITIONS (20 Visually Verified Full HD) ===
+  pexels(31145680, 'Güneşli Sakin Yatak Odası & Derin Uyku', 'Sunlit Minimalist Bedroom & Deep Rest', 'uyku dinlenme uyku düzeni yatak odası sabah huzur sakinlik sleep rest bedroom', 'homes', 'wellness', 1, 1.5),
+  pexels(5858228, 'Bitkili Ferah Yatak Odası & Dinlenme', 'Bright Botanical Bedroom & Restful Sleep', 'uyku dinlenme yatak odası bitkiler ev huzur sade yaşam sleep bedroom plants', 'homes', 'wellness', 3, 1.5),
+  pexels(4045542, 'Beyaz Keten Çarşaflar & Yavaş Sabahlar', 'Crisp White Linen Sheets & Slow Mornings', 'uyku sabah dinlenme beyaz keten yatak uyku düzeni sleep linen slow morning', 'homes', 'wellness', 2, 0.67),
+  pexels(6801869, 'Yatırım Planı, Borsa Analizi & Tasarruf', 'Investment Planning, Charts & Calm Savings', 'yatırım borsa hisse tasarruf birikim finans bütçe borçsuz portföy investing savings finance', 'wealth', 'finance', 2, 0.56),
+  pexels(8919567, 'Altın Birikim, Teknoloji & Finansal Denge', 'Gold Coins, MacBook & Financial Growth', 'yatırım birikim tasarruf altın para kripto finans borçsuz özgürlük savings gold investing', 'wealth', 'finance', 5, 1.5),
+  pexels(7944064, 'Mezuniyet Kepi, Diploma & Akademik Başarı', 'Graduation Cap, Ribbon Diploma & Milestone', 'mezuniyet diploma kep üniversite yüksek lisans doktora başarı eğitim graduation degree', 'career', 'growth', 6, 1.5),
+  pexels(6177636, 'Tavan Pencereli Aydınlık Teknoloji & Çalışma Alanı', 'Skylight Minimalist Tech Desk & Deep Focus', 'teknoloji laptop çalışma odası tasarım terfi kariyer odak minimalism tech desk office', 'career', 'career', 2, 0.67),
+  pexels(6766264, 'Akşam Mum Işığı & Sakin Zihin Ritüeli', 'Warm Candlelight & Mindful Evening Tea', 'meditasyon huzur mum sakinlik akşam rutini dinlenme uyku farkındalık mindfulness candle calm', 'wellness', 'growth', 1, 0.67),
+  pexels(5359300, 'Mumlarla Meditasyon, Nefes & Yoga Molası', 'Candlelit Meditation, Breath & Slow Stretch', 'meditasyon yoga nefes huzur dinlenme farkındalık şifa sakinlik meditation yoga calm', 'wellness', 'wellness', 2, 1.5),
+  pexels(5359305, 'Yavaş Akşam Ritüeli & İçsel Dinginlik', 'Cozy Candle Ritual & Mindful Rest', 'meditasyon farkındalık akşam huzur mum dinlenme öz bakım self care mindfulness ritual', 'wellness', 'growth', 11, 0.67),
+  pexels(3218839, 'Güneşli Pencere Kenarında Meraklı Kedi', 'Curious Cat on Sunlit Autumn Windowsill', 'kedi evcil hayvan pencere güneş huzur ev dostu cat kitten pet', 'love', 'love', 10, 0.68),
+  pexels(30389456, 'Sabah Güneşinde Pofuduk Sarman Kedi', 'Fluffy Ginger Cat in Warm Morning Light', 'kedi sarman evcil hayvan ev sıcaklığı sevimli dost cat ginger pet', 'love', 'love', 3, 0.67),
+  pexels(30678901, 'Beyaz Battaniyede Huzurlu Tekir Kedi', 'Cozy Tabby Cat Resting on White Blanket', 'kedi tekir evcil hayvan huzur ev sevimli uyku cat tabby pet', 'love', 'love', 11, 0.67),
+  pexels(33741754, 'Gelin Buketi & Altın Alyanslar — Evlilik', 'Bridal Bouquet & Gold Wedding Rings', 'düğün evlilik alyans nikah yüzük gelin buket aşk wedding marriage rings', 'love', 'love', 6, 0.67),
+  pexels(32113390, 'El Ele Gelin & Damat — Beyaz Buket', 'Bride & Groom Hands With White Florals', 'düğün evlilik gelin damat aşk nikah yüzük romantik wedding couple bride', 'love', 'love', 9, 0.67),
+  pexels(18734694, 'Minik Bebek Eli & Anne Sıcaklığı', 'Tiny Newborn Hand Holding Mother’s Finger', 'bebek anne aile ebeveynlik doğum sevgi huzur yuva baby newborn family', 'love', 'love', 5, 0.75),
+  pexels(35346485, 'Anne, Baba & Bebek — Aile Olmak', 'Parents Holding Tiny Baby Hands & Feet', 'bebek aile anne baba ebeveynlik yuva mutluluk sevgi baby family parents', 'love', 'love', 8, 0.67),
+  pexels(6715257, 'Mum Işığında Yakın Dostlarla Sarılma & Kutlama', 'Candlelit Dinner Hug With Best Friends', 'arkadaşlar dostluk akşam yemeği kutlama sohbet sosyal yaşam sevgi best friends dinner', 'love', 'love', 12, 0.67),
+  pexels(15994865, 'Klasik Analog Kamera & Fotoğrafçılık Tutkusu', 'Classic Film Camera & Editorial Flatlay', 'kamera fotoğrafçılık analog çekim sanat yaratıcılık hobi estetik camera photography film', 'style', 'growth', 4, 1.5),
+  pexels(36072621, 'Retro Kompakt Kamera & Yaratıcı Teknoloji Masası', 'Retro Compact Camera & MacBook Creative Desk', 'kamera teknoloji laptop fotoğrafçılık yaratıcılık tasarım hobi camera tech macbook', 'style', 'career', 3, 0.8),
 ];

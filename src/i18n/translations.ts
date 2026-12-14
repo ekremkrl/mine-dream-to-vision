@@ -57,8 +57,8 @@ export const translations = {
     uploadPhoto: 'Fotoğraf Yükle',
     starterGallery: 'İlham Galerisi',
     addNote: 'Not / Söz Ekle',
-    finalSelfStep: 'Son Adım: Kendini Ekle',
-    finalSelfDone: 'Kendi Fotoğrafın Eklendi',
+    finalSelfStep: 'Kendini Ekle',
+    finalSelfDone: 'Portrem Eklendi',
 
     // Empty Canvas State
     emptyTitle: 'Panonu oluştur.',
@@ -93,7 +93,7 @@ export const translations = {
 
     // Starter Gallery Drawer
     galleryTitle: 'İlham Galerisi',
-    gallerySub: 'Panona anında ekleyip kesme ve köşe bükme araçlarını deneyebilirsin.',
+    gallerySub: 'İstediğin fotoğrafları çoklu seçip tek tıkla kolaj yapabilir veya tek tek ekleyebilirsin.',
     loadFullPreset: 'Tümünü Örnek Pano Olarak Diz',
 
     // Cutout Modal
@@ -123,9 +123,9 @@ export const translations = {
     cancelBtn: 'Vazgeç',
     clickToRemoveHint: 'İpucu: Kalan arka plan parçalarına tıklayarak onları da temizleyebilirsin.',
 
-    // Final Step: Self Portrait Modal
-    selfTitle: 'Son Adım: Kendini Panonun Merkezine Yerleştir',
-    selfDesc: 'Görsellerini dizdin — şimdi kendi fotoğrafını ekle. İstersen arka planını temizle ve panonu tamamla.',
+    // Optional Self Portrait Modal
+    selfTitle: 'Kendini Panona Ekle (Opsiyonel)',
+    selfDesc: 'İstersen kendi fotoğrafını panonun merkezine yerleştir, arka planını cihazında temizle ve kişisel dokunuşunu ekle.',
     selfUploadBtn: 'Galeriden Seç',
     selfCameraBtn: 'Kamerayla Çek',
     selfCaptureBtn: 'Fotoğrafı Çek',
@@ -136,7 +136,7 @@ export const translations = {
     selfWarmTone: 'Panonun ışık tonuna uyarla',
     selfMantraLabel: 'Kişisel Hedef Cümlen (Opsiyonel)',
     selfMantraPlaceholder: 'Örn: Daha sade bir yıl, daha net kararlar.',
-    selfPlaceBtn: 'Kendimi Yerleştir ve Panoyu Tamamla',
+    selfPlaceBtn: 'Portremi Panoya Ekle',
 
     // Goal Note Modal
     goalModalTitle: 'Görselin Hedef Notu',
@@ -466,8 +466,8 @@ export const translations = {
     uploadPhoto: 'Upload Photos',
     starterGallery: 'Inspiration',
     addNote: 'Add Note',
-    finalSelfStep: 'Final Step: Add Yourself',
-    finalSelfDone: 'Your Photo Added',
+    finalSelfStep: 'Add Yourself',
+    finalSelfDone: 'Portrait Added',
 
     // Empty Canvas State
     emptyTitle: 'Create your board.',
@@ -502,7 +502,7 @@ export const translations = {
 
     // Starter Gallery Drawer
     galleryTitle: 'Inspiration Gallery',
-    gallerySub: 'Tap any curated editorial photo to add it and test cutting or corner warping.',
+    gallerySub: 'Select multiple curated photos for a 1-click auto-collage, or add any photo individually.',
     loadFullPreset: 'Arrange All as Sample Board',
 
     // Cutout Modal
@@ -532,9 +532,9 @@ export const translations = {
     cancelBtn: 'Cancel',
     clickToRemoveHint: 'Tip: Click remaining background islands on the photo to erase them too.',
 
-    // Final Step: Self Portrait Modal
-    selfTitle: 'Final Step: Place Yourself at the Center',
-    selfDesc: 'Your visuals are set — now add your own portrait. Upload a photo, optionally remove the background, and finish your board.',
+    // Optional Self Portrait Modal
+    selfTitle: 'Add Yourself to Your Board (Optional)',
+    selfDesc: 'Optionally place your own portrait on your board, remove the background on-device, and harmonize its tones.',
     selfUploadBtn: 'Choose From Gallery',
     selfCameraBtn: 'Take a Photo',
     selfCaptureBtn: 'Capture Photo',
@@ -545,7 +545,7 @@ export const translations = {
     selfWarmTone: 'Harmonize lighting with board',
     selfMantraLabel: 'Personal Focus Line (Optional)',
     selfMantraPlaceholder: 'e.g. Less noise, clearer priorities.',
-    selfPlaceBtn: 'Place Myself & Finish Board',
+    selfPlaceBtn: 'Place Portrait on Board',
 
     // Goal Note Modal
     goalModalTitle: 'Goal Note & Category',

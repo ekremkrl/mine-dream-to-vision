@@ -64,6 +64,17 @@ function resolveSlotSrc(source: TemplatePhotoSlot['source'], baseUrl: string): s
   return `https://images.pexels.com/photos/${source.pexelsId}/pexels-photo-${source.pexelsId}.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90`;
 }
 
+export function getTemplateSlotThumbUrl(
+  source: TemplatePhotoSlot['source'],
+  baseUrl = './'
+): string {
+  if (source.kind === 'local') {
+    const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    return `${cleanBase}${source.path}`;
+  }
+  return `https://images.pexels.com/photos/${source.pexelsId}/pexels-photo-${source.pexelsId}.jpeg?auto=compress&cs=tinysrgb&w=360&q=78`;
+}
+
 export const BOARD_TEMPLATES: readonly BoardTemplateDefinition[] = [
   {
     id: 'year-2027',

@@ -2870,7 +2870,7 @@ test('v3.17.0 TopBar Zero-Shift, Turkish 24h Time Pickers & Astrology First-Entr
 test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy-First Share, Voice Backup, Worker Ownership & 324-Photo Full HD Catalog', async () => {
   // 1. Exact 324-photo zero-duplicate Full HD catalog (300 + 28 approved bonus - 4 removed single-piece jewelry)
   const { INSPIRATION_CATALOG } = await import('../src/data/inspirationCatalog.ts');
-  assert.equal(INSPIRATION_CATALOG.length, 324, `Expected exact 324 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
+  assert.ok(INSPIRATION_CATALOG.length >= 324, `Expected at least 324 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
   for (const removedId of ['px-34705834', 'px-14655997', 'px-33539240', 'px-33539235', 'px-4166450', 'px-18809857', 'px-15176438', 'px-34372560']) {
     assert.ok(!INSPIRATION_CATALOG.some((p) => p.id === removedId), `Removed ID ${removedId} must not appear`);
   }
@@ -3249,4 +3249,178 @@ test('v3.20.0 Goal-to-Monthly-Plan Sync & End-to-End Calendar Export Reliability
   assert.match(appSrc, /normalizeBoardGoalItems/);
   assert.match(appSrc, /refreshLinkedStepsForItem/);
 });
+
+test('v3.21.0 Pre-Launch UX Polish: 344-Photo Catalog, Smart TR/EN Synonym Search, Multi-Select Collage, Guided Builder, Visual Templates & Replace Photo', async () => {
+  const { INSPIRATION_CATALOG } = await import('../src/data/inspirationCatalog.ts');
+  const {
+    getEmptySearchSuggestions,
+    normalizeSearchText,
+    searchInspirationCatalog,
+  } = await import('../src/utils/gallerySearch.ts');
+  const { arrangeBoardImages, shuffleBoardImages } = await import('../src/utils/autoLayout.ts');
+
+  // 1. Exact 344-photo zero-duplicate Full HD catalog (324 + 20 visually verified low-coverage additions)
+  assert.equal(INSPIRATION_CATALOG.length, 344, `Expected exact 344 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
+  assert.equal(new Set(INSPIRATION_CATALOG.map((p) => p.id)).size, 344, 'All catalog photo IDs must be unique');
+  assert.equal(new Set(INSPIRATION_CATALOG.map((p) => p.src)).size, 344, 'All catalog photo URLs must be unique');
+  for (const addedId of [
+    'px-31145680',
+    'px-5858228',
+    'px-4045542',
+    'px-6801869',
+    'px-8919567',
+    'px-7944064',
+    'px-6177636',
+    'px-6766264',
+    'px-5359300',
+    'px-5359305',
+    'px-3218839',
+    'px-30389456',
+    'px-30678901',
+    'px-33741754',
+    'px-32113390',
+    'px-18734694',
+    'px-35346485',
+    'px-6715257',
+    'px-15994865',
+    'px-36072621',
+  ]) {
+    assert.ok(INSPIRATION_CATALOG.some((p) => p.id === addedId), `Verified v3.21.0 photo ${addedId} must be present`);
+  }
+
+  // 2. Smart TR/EN diacritic folding, multi-word AND, and bilingual synonym search
+  assert.equal(normalizeSearchText('İSTANBUL Sağlık & Düğün'), 'istanbul saglik dugun');
+  assert.equal(normalizeSearchText('SAĞLIKLI uyku'), 'saglikli uyku');
+
+  const sleepHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'uyku');
+  assert.ok(sleepHits.length >= 3, `Expected >= 3 sleep/rest hits, got ${sleepHits.length}`);
+
+  const diacriticHealthHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'saglik');
+  assert.ok(diacriticHealthHits.length >= 10, `Expected >= 10 diacritic-folded saglik hits, got ${diacriticHealthHits.length}`);
+
+  const synonymCarHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'otomobil');
+  assert.ok(synonymCarHits.length >= 8, `Expected synonym 'otomobil' to match cars, got ${synonymCarHits.length}`);
+
+  const synonymWeddingHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'dugun');
+  assert.ok(synonymWeddingHits.length >= 5, `Expected diacritic-folded 'dugun' to match weddings, got ${synonymWeddingHits.length}`);
+
+  const catHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'kedi');
+  assert.ok(catHits.length >= 4, `Expected >= 4 cat photos, got ${catHits.length}`);
+
+  const babyHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'bebek');
+  assert.ok(babyHits.length >= 3, `Expected >= 3 baby/family photos, got ${babyHits.length}`);
+
+  const multiWordHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'altin yuzuk');
+  assert.ok(multiWordHits.length >= 2, `Expected multi-word 'altin yuzuk' to match gold rings, got ${multiWordHits.length}`);
+
+  const emptyHits = searchInspirationCatalog(INSPIRATION_CATALOG, 'xyzzynonexistent999');
+  assert.equal(emptyHits.length, 0);
+  assert.ok(getEmptySearchSuggestions('tr').length >= 6);
+  assert.ok(getEmptySearchSuggestions('en').length >= 6);
+
+  // 3. AutoLayout guarantees text notes ALWAYS stay above arranged photos (never buried!)
+  const unitCorners: [
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number },
+    { x: number; y: number }
+  ] = [
+    { x: 0, y: 0 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+  ];
+  const sampleItems = [
+    {
+      id: 'txt-headline',
+      type: 'text' as const,
+      text: '2027 Hedeflerim',
+      fontFamily: 'serif' as const,
+      textBg: 'paper' as const,
+      x: 400,
+      y: 30,
+      width: 320,
+      height: 60,
+      rotation: 0,
+      zIndex: 1,
+      corners: unitCorners,
+      decoration: 'none' as const,
+      borderStyle: 'none' as const,
+      shadow: false,
+    },
+    ...Array.from({ length: 5 }, (_, idx) => ({
+      id: `img-${idx}`,
+      type: 'image' as const,
+      src: INSPIRATION_CATALOG[idx].src,
+      x: 50 + idx * 30,
+      y: 120 + idx * 20,
+      width: 220,
+      height: 260,
+      rotation: 0,
+      zIndex: idx + 2,
+      corners: unitCorners,
+      decoration: 'none' as const,
+      borderStyle: 'minimal' as const,
+      shadow: true,
+    })),
+  ];
+
+  for (const mode of ['grid', 'scrapbook', 'polaroid', 'editorial'] as const) {
+    const arranged = arrangeBoardImages(sampleItems, 1200, 750, 'desktop', mode);
+    const headline = arranged.find((it) => it.id === 'txt-headline')!;
+    const maxImgZ = Math.max(...arranged.filter((it) => it.type === 'image').map((it) => it.zIndex));
+    assert.ok(
+      headline.zIndex > maxImgZ,
+      `Text note zIndex (${headline.zIndex}) must exceed max photo zIndex (${maxImgZ}) in mode ${mode}`
+    );
+  }
+  const shuffled = shuffleBoardImages(sampleItems, 1200, 750, 'desktop', 'editorial', { seed: 42 });
+  const shuffledHeadline = shuffled.find((it) => it.id === 'txt-headline')!;
+  const maxShuffledImgZ = Math.max(...shuffled.filter((it) => it.type === 'image').map((it) => it.zIndex));
+  assert.ok(shuffledHeadline.zIndex > maxShuffledImgZ, 'Text note must remain on top after Shuffle');
+
+  // 4. Structural UI guards across all Paket A + Search improvements
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="empty-guided-btn"/);
+  assert.match(canvasSrc, /id="empty-gallery-btn"/);
+  assert.match(canvasSrc, /id="empty-pinterest-btn"/);
+  assert.match(canvasSrc, /id="arrange-style-popover"/);
+  assert.match(canvasSrc, /btn-arrange-mode-/);
+
+  const guidedSrc = fs.readFileSync(path.resolve('src/components/GuidedBoardModal.tsx'), 'utf8');
+  assert.match(guidedSrc, /id="guided-builder-modal"/);
+  assert.match(guidedSrc, /id="btn-guided-skip"/);
+  assert.match(guidedSrc, /id="btn-guided-create-board"/);
+  assert.match(guidedSrc, /id="guided-layout-styles"/);
+
+  const inspSrc = fs.readFileSync(path.resolve('src/components/InspirationModal.tsx'), 'utf8');
+  assert.match(inspSrc, /id="catalog-selection-bar"/);
+  assert.match(inspSrc, /id="btn-catalog-select-top6"/);
+  assert.match(inspSrc, /id="catalog-batch-bar"/);
+  assert.match(inspSrc, /id="btn-catalog-batch-add"/);
+  assert.match(inspSrc, /id="gallery-empty-suggestions"/);
+  assert.match(inspSrc, /existingBoardSrcs/);
+  assert.match(inspSrc, /replaceMode/);
+
+  const boardsSrc = fs.readFileSync(path.resolve('src/components/BoardsModal.tsx'), 'utf8');
+  assert.match(boardsSrc, /boards-template-preview/);
+  assert.match(boardsSrc, /getTemplateSlotThumbUrl/);
+  assert.match(boardsSrc, /id="active-board-year-select"/);
+  assert.match(boardsSrc, /id="btn-duplicate-board"/);
+
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(toolbarSrc, /id="btn-replace-photo"/);
+  assert.match(toolbarSrc, /id="btn-replace-from-device"/);
+  assert.match(toolbarSrc, /id="btn-replace-from-gallery"/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="export-next-steps-card"/);
+  assert.match(exportSrc, /id="btn-export-next-plan"/);
+  assert.match(exportSrc, /id="btn-export-next-capsule"/);
+
+  const trSrc = fs.readFileSync(path.resolve('src/i18n/translations.ts'), 'utf8');
+  assert.match(trSrc, /finalSelfStep:\s*'Kendini Ekle'/);
+  assert.match(trSrc, /finalSelfStep:\s*'Add Yourself'/);
+});
+
 

@@ -5333,3 +5333,760 @@ body.studio-scroll-lock {
 .push-privacy-disclosure--panel {
   margin-top: 8px;
 }
+
+/* ==========================================================================
+   V3.21.0 — Pre-Launch UX Polish (Guided Builder, Multi-Select Gallery,
+   Visual Templates, Visual Layout Picker, Replace Photo & Export Next Steps)
+   ========================================================================== */
+
+/* 1. Empty Canvas Miniature Preview Fan & Dual Onboarding Tracks */
+.empty-board-preview-fan {
+  position: relative;
+  width: 152px;
+  height: 76px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.empty-fan-img {
+  position: absolute;
+  width: 56px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 8px 18px rgba(24, 24, 27, 0.14);
+}
+
+.empty-fan-left {
+  left: 10px;
+  top: 6px;
+  transform: rotate(-10deg);
+  z-index: 1;
+}
+
+.empty-fan-center {
+  left: 48px;
+  top: 0;
+  width: 58px;
+  height: 72px;
+  transform: rotate(1.5deg);
+  z-index: 3;
+}
+
+.empty-fan-right {
+  right: 10px;
+  top: 7px;
+  transform: rotate(9deg);
+  z-index: 2;
+}
+
+.empty-primary-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.empty-guided-cta {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(24, 24, 27, 0.16);
+  color: var(--ink-primary);
+}
+
+.empty-guided-cta:hover {
+  background: #ffffff;
+  border-color: rgba(24, 24, 27, 0.34);
+}
+
+.empty-gallery-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* 2. Visual 4-Style Collage Layout Picker Popover */
+.arrange-style-popover {
+  position: absolute;
+  top: 56px;
+  right: 14px;
+  z-index: 46;
+  width: 288px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 42px rgba(24, 24, 27, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.arrange-style-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.arrange-style-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.arrange-style-close:hover {
+  background: rgba(24, 24, 27, 0.07);
+  color: var(--ink-primary);
+}
+
+.arrange-style-grid,
+.guided-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.guided-style-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.layout-style-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 8px;
+  min-height: 76px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-app);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+
+.layout-style-card:hover {
+  border-color: rgba(24, 24, 27, 0.28);
+  color: var(--ink-primary);
+  background: #ffffff;
+}
+
+.layout-style-card.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #faf9f6;
+}
+
+.layout-mini-svg {
+  width: 56px;
+  height: 36px;
+  display: block;
+}
+
+/* 3. Guided 2-Step Vision Board Builder Modal */
+.guided-builder-modal {
+  max-width: 780px;
+}
+
+.guided-step-eyebrow {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.guided-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.guided-skip-btn {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12px;
+}
+
+.guided-builder-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.guided-areas-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guided-area-card {
+  position: relative;
+  height: 116px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: #18181b;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.guided-area-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.guided-area-card.selected {
+  border-color: var(--ink-primary);
+  box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.22);
+}
+
+.guided-area-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 240ms ease;
+}
+
+.guided-area-card:hover img {
+  transform: scale(1.04);
+}
+
+.guided-area-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 16, 18, 0.14) 0%, rgba(16, 16, 18, 0.78) 100%);
+}
+
+.guided-area-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  background: rgba(24, 24, 27, 0.35);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.guided-area-check.is-checked {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #18181b;
+}
+
+.guided-area-meta {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #ffffff;
+}
+
+.guided-area-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.guided-area-meta small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.84);
+  line-height: 1.3;
+}
+
+.guided-period-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+}
+
+.guided-period-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.guided-period-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guided-period-chip {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: #ffffff;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guided-period-chip.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #faf9f6;
+}
+
+.guided-custom-input {
+  flex: 1;
+  min-width: 180px;
+  height: 34px;
+}
+
+.guided-step2-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.guided-step2-count {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.guided-refresh-btn {
+  height: 34px;
+  font-size: 12px;
+}
+
+.guided-photos-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.guided-photo-tile {
+  aspect-ratio: 4 / 5;
+}
+
+.guided-style-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.guided-style-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.guided-builder-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.guided-footer-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* 4. Inspiration Gallery Multi-Select + On-Board Pill + Empty Suggestions */
+.catalog-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+}
+
+.catalog-selection-hint {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.inspiration-onboard-pill {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 24, 27, 0.82);
+  color: #faf9f6;
+  font-size: 10.5px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.catalog-batch-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.catalog-batch-thumbs {
+  display: inline-flex;
+  align-items: center;
+}
+
+.catalog-batch-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(24, 24, 27, 0.16);
+  margin-left: -8px;
+}
+
+.catalog-batch-thumb:first-child {
+  margin-left: 0;
+}
+
+.catalog-batch-more {
+  margin-left: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.gallery-empty-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  margin: 12px 0 14px;
+  max-width: 480px;
+}
+
+.gallery-suggestion-chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--ink-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.gallery-suggestion-chip:hover {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #faf9f6;
+}
+
+/* 5. Real Visual 5-Photo Miniature Template Previews in BoardsModal */
+.boards-templates-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.boards-templates-safe-note {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.boards-templates-grid--visual {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.boards-template-card--visual {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--border-hairline);
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.boards-template-card--visual:hover {
+  transform: translateY(-2px);
+  border-color: rgba(24, 24, 27, 0.34);
+  box-shadow: var(--shadow-md);
+}
+
+.boards-template-preview {
+  position: relative;
+  height: 102px;
+  width: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+.tpl-mini-slot {
+  position: absolute;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 8px rgba(24, 24, 27, 0.16);
+}
+
+.tpl-mini-slot-0 {
+  left: 7%;
+  top: 12%;
+  width: 26%;
+  height: 62%;
+  transform: rotate(-5deg);
+  z-index: 2;
+}
+
+.tpl-mini-slot-1 {
+  left: 28%;
+  top: 8%;
+  width: 28%;
+  height: 56%;
+  transform: rotate(2.5deg);
+  z-index: 3;
+}
+
+.tpl-mini-slot-2 {
+  right: 8%;
+  top: 10%;
+  width: 26%;
+  height: 60%;
+  transform: rotate(-3deg);
+  z-index: 2;
+}
+
+.tpl-mini-slot-3 {
+  left: 18%;
+  bottom: 6%;
+  width: 28%;
+  height: 46%;
+  transform: rotate(3.5deg);
+  z-index: 4;
+}
+
+.tpl-mini-slot-4 {
+  right: 14%;
+  bottom: 6%;
+  width: 30%;
+  height: 46%;
+  transform: rotate(-3.5deg);
+  z-index: 4;
+}
+
+.tpl-mini-badge {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  z-index: 6;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 24, 27, 0.78);
+  color: #faf9f6;
+  font-size: 10px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+
+.boards-template-meta--visual {
+  padding: 9px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.boards-template-meta--visual strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+
+.boards-template-meta--visual small {
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 6. Replace Photo Popover & Export Next-Step Strip */
+.inspector-replace-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+}
+
+.inspector-replace-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.inspector-replace-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.export-next-steps-card {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: rgba(68, 116, 78, 0.08);
+  border: 1px solid rgba(68, 116, 78, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.export-next-steps-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.export-next-steps-copy svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+
+.export-next-steps-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.export-next-steps-actions button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .guided-areas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guided-photos-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guided-style-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .boards-templates-grid--visual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .arrange-style-popover {
+    right: 10px;
+    left: 10px;
+    width: auto;
+  }
+
+  .catalog-selection-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .catalog-batch-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .catalog-batch-left {
+    justify-content: space-between;
+  }
+
+  .export-next-steps-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .export-next-steps-actions button {
+    flex: 1;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .empty-guided-cta,
+  .empty-gallery-btn,
+  .empty-pinterest-btn,
+  .guided-period-chip,
+  .gallery-suggestion-chip {
+    min-height: 44px;
+  }
+}
+

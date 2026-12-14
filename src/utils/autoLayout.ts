@@ -344,9 +344,23 @@ export function arrangeBoardImages(
     });
   }
 
+  let highestPhotoZ = zCursor;
+  for (const patch of updates.values()) {
+    if (typeof patch.zIndex === 'number' && patch.zIndex > highestPhotoZ) {
+      highestPhotoZ = patch.zIndex;
+    }
+  }
+
+  let textZCursor = highestPhotoZ + 4;
   return items.map((it) => {
     const patch = updates.get(it.id);
-    return patch ? { ...it, ...patch } : it;
+    if (patch) return { ...it, ...patch };
+    // Always keep text notes comfortably above arranged photos so headlines/mantras never hide underneath
+    if (it.type === 'text' && it.zIndex <= highestPhotoZ) {
+      textZCursor += 1;
+      return { ...it, zIndex: textZCursor };
+    }
+    return it;
   });
 }
 

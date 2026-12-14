@@ -62,6 +62,12 @@ import {
 } from '../utils/signatureContrast';
 import { loadImage } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import {
+  AUTO_LAYOUT_ORDER,
+  getAutoLayoutLabel,
+  type AutoLayoutMode,
+} from '../utils/autoLayout';
+import { LayoutStyleMiniIcon } from './LayoutStyleMiniIcon';
 
 interface WarpedPreviewProps {
   src: string;
@@ -229,10 +235,14 @@ interface BoardCanvasProps {
   onTriggerUpload: () => void;
   onLoadSampleBoard: () => void;
   onOpenTemplates?: () => void;
+  onOpenGallery?: () => void;
   onOpenPinterest?: () => void;
+  onOpenGuidedBuilder?: () => void;
   onOpenGuide: () => void;
   onAutoArrange?: () => void;
+  onSelectAutoLayout?: (mode: AutoLayoutMode) => void;
   onShuffleArrange?: () => void;
+  autoLayoutMode?: AutoLayoutMode | null;
   autoLayoutLabel?: string;
   focusMode?: boolean;
   onToggleFocusMode?: () => void;
@@ -256,10 +266,14 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onTriggerUpload,
   onLoadSampleBoard,
   onOpenTemplates,
+  onOpenGallery,
   onOpenPinterest,
+  onOpenGuidedBuilder,
   onOpenGuide,
   onAutoArrange,
+  onSelectAutoLayout,
   onShuffleArrange,
+  autoLayoutMode = null,
   autoLayoutLabel,
   focusMode = false,
   onToggleFocusMode,
@@ -286,6 +300,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const viewZoomRef = useRef(1);
   const viewPanRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const [showLayers, setShowLayers] = useState(false);
+  const [showArrangePicker, setShowArrangePicker] = useState(false);
   const vpPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const vpPinchRef = useRef<{
     startDist: number;
@@ -515,6 +530,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       target &&
       (target.closest('.board-item') ||
         target.closest('.canvas-studio-controls') ||
+        target.closest('.arrange-style-popover') ||
         target.closest('.layers-drawer') ||
         target.closest('.empty-board-card') ||
         target.closest('.mobile-flip-sheet'))
@@ -522,6 +538,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       return;
     }
 
+    setShowArrangePicker(false);
     vpPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (vpPointersRef.current.size === 2) {
@@ -2369,18 +2386,40 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="empty-board-card empty-board-card--calm">
+            <div className="empty-board-preview-fan" aria-hidden="true">
+              <img src="./samples/villa.jpg" alt="" className="empty-fan-img empty-fan-left" />
+              <img src="./samples/travel.jpg" alt="" className="empty-fan-img empty-fan-center" />
+              <img src="./samples/studio.jpg" alt="" className="empty-fan-img empty-fan-right" />
+            </div>
+
             <h1 className="empty-board-title">{t(lang, 'emptyTitle')}</h1>
             <p className="empty-board-desc">{t(lang, 'emptyDesc')}</p>
 
-            <button
-              id="empty-upload-btn"
-              type="button"
-              className="btn-primary empty-primary-cta"
-              onClick={onTriggerUpload}
-            >
-              <ImagePlus size={16} strokeWidth={1.9} />
-              <span>{t(lang, 'emptyUploadCta')}</span>
-            </button>
+            <div className="empty-primary-tracks">
+              <button
+                id="empty-upload-btn"
+                type="button"
+                className="btn-primary empty-primary-cta"
+                onClick={onTriggerUpload}
+              >
+                <ImagePlus size={16} strokeWidth={1.9} />
+                <span>{t(lang, 'emptyUploadCta')}</span>
+              </button>
+
+              {onOpenGuidedBuilder && (
+                <button
+                  id="empty-guided-btn"
+                  type="button"
+                  className="btn-secondary empty-guided-cta"
+                  onClick={onOpenGuidedBuilder}
+                >
+                  <Sparkles size={15} strokeWidth={1.9} />
+                  <span>
+                    {lang === 'tr' ? 'Birlikte Oluşturalım (2 dk)' : 'Build Together (2 min)'}
+                  </span>
+                </button>
+              )}
+            </div>
             <span className="empty-multi-hint">
               {lang === 'tr'
                 ? 'Birden fazla fotoğraf seç — otomatik kolaja dizelim'
@@ -2388,6 +2427,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             </span>
 
             <div className="empty-secondary-row">
+              {onOpenGallery && (
+                <button
+                  id="empty-gallery-btn"
+                  type="button"
+                  className="btn-secondary empty-gallery-btn"
+                  onClick={onOpenGallery}
+                >
+                  <LayoutGrid size={14} strokeWidth={1.8} />
+                  <span>{lang === 'tr' ? 'İlham Galerisi' : 'Inspiration Gallery'}</span>
+                </button>
+              )}
               {onOpenPinterest && (
                 <button
                   id="empty-pinterest-btn"
@@ -2396,23 +2446,23 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   onClick={onOpenPinterest}
                 >
                   <span className="pinterest-dot" aria-hidden="true" />
-                  <span>{lang === 'tr' ? 'Pinterest & Galeri' : 'Pinterest & Gallery'}</span>
+                  <span>Pinterest</span>
                 </button>
               )}
-              <button
-                id="empty-sample-btn"
-                type="button"
-                className="btn-secondary"
-                onClick={onLoadSampleBoard}
-              >
-                <Sparkles size={14} strokeWidth={1.8} />
-                <span>{t(lang, 'emptySampleCta')}</span>
-              </button>
             </div>
 
             <div className="empty-quiet-links">
+              <button
+                id="empty-sample-btn"
+                type="button"
+                className="empty-guide-link"
+                onClick={onLoadSampleBoard}
+              >
+                <span>{t(lang, 'emptySampleCta')}</span>
+              </button>
               {onOpenTemplates && (
                 <>
+                  <span className="empty-quiet-dot" aria-hidden="true">·</span>
                   <button
                     id="empty-templates-btn"
                     type="button"
@@ -2421,9 +2471,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   >
                     <span>{lang === 'tr' ? 'Hazır Şablonlar (6)' : 'Templates (6)'}</span>
                   </button>
-                  <span className="empty-quiet-dot" aria-hidden="true">·</span>
                 </>
               )}
+              <span className="empty-quiet-dot" aria-hidden="true">·</span>
               <button
                 id="empty-guide-btn"
                 type="button"
@@ -2615,19 +2665,26 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             className="canvas-studio-controls"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {(onAutoArrange || onShuffleArrange) && arrangeablePhotoCount >= 2 && (
+            {(onSelectAutoLayout || onAutoArrange || onShuffleArrange) && arrangeablePhotoCount >= 2 && (
               <>
-                {onAutoArrange && (
+                {(onSelectAutoLayout || onAutoArrange) && (
                   <button
                     id="btn-auto-arrange"
                     type="button"
-                    className="canvas-ctrl-btn canvas-arrange-btn"
-                    onClick={onAutoArrange}
+                    className={`canvas-ctrl-btn canvas-arrange-btn ${showArrangePicker ? 'active' : ''}`}
+                    aria-expanded={onSelectAutoLayout ? showArrangePicker : undefined}
+                    onClick={() => {
+                      if (onSelectAutoLayout) {
+                        setShowArrangePicker((v) => !v);
+                      } else if (onAutoArrange) {
+                        onAutoArrange();
+                      }
+                    }}
                     title={
                       autoLayoutLabel
                         ? lang === 'tr'
-                          ? `Düzeni Değiştir (Şu an: ${autoLayoutLabel})`
-                          : `Switch Layout (Current: ${autoLayoutLabel})`
+                          ? `Düzeni Seç (Şu an: ${autoLayoutLabel})`
+                          : `Choose Layout (Current: ${autoLayoutLabel})`
                         : lang === 'tr'
                           ? 'Fotoğrafları Diz (Grid / Scrapbook / Polaroid / Editorial)'
                           : 'Auto-Arrange Photos (Grid / Scrapbook / Polaroid / Editorial)'
@@ -2642,7 +2699,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     id="btn-shuffle-arrange"
                     type="button"
                     className="canvas-ctrl-btn canvas-shuffle-btn"
-                    onClick={onShuffleArrange}
+                    onClick={() => {
+                      setShowArrangePicker(false);
+                      onShuffleArrange();
+                    }}
                     title={
                       lang === 'tr'
                         ? 'Fotoğrafları Karıştır (Her tıkta yeni yerleşim dener)'
@@ -2734,6 +2794,47 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           </div>
         );
       })()}
+
+      {/* Visual 4-Style Collage Layout Picker Popover */}
+      {showArrangePicker && onSelectAutoLayout && state.items.length >= 2 && (
+        <div
+          id="arrange-style-popover"
+          className="arrange-style-popover"
+          role="dialog"
+          aria-label={lang === 'tr' ? 'Kolaj Düzeni Seç' : 'Choose Collage Layout'}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="arrange-style-head">
+            <span>{lang === 'tr' ? 'Kolaj Stili Seç' : 'Choose Collage Style'}</span>
+            <button
+              type="button"
+              className="arrange-style-close"
+              onClick={() => setShowArrangePicker(false)}
+              aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <div className="arrange-style-grid">
+            {AUTO_LAYOUT_ORDER.map((mode) => (
+              <button
+                key={mode}
+                id={`btn-arrange-mode-${mode}`}
+                type="button"
+                className={`layout-style-card ${autoLayoutMode === mode ? 'active' : ''}`}
+                aria-pressed={autoLayoutMode === mode}
+                onClick={() => {
+                  onSelectAutoLayout(mode);
+                  setShowArrangePicker(false);
+                }}
+              >
+                <LayoutStyleMiniIcon mode={mode} />
+                <span>{getAutoLayoutLabel(mode, lang)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Canva-Style Layers Mini-Drawer — 1-tap select & reorder buried photos */}
       {showLayers && state.items.length > 0 && (

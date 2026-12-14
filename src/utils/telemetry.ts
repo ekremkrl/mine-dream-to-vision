@@ -14,6 +14,8 @@ export type FunnelEventName =
   | 'first_photo_added'
   | 'pinterest_fetched'
   | 'pinterest_batch_added'
+  | 'gallery_batch_added'
+  | 'guided_board_created'
   | 'auto_arrange_used'
   | 'template_applied'
   | 'astrology_calculated'
@@ -47,6 +49,8 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   first_photo_added: 0,
   pinterest_fetched: 0,
   pinterest_batch_added: 0,
+  gallery_batch_added: 0,
+  guided_board_created: 0,
   auto_arrange_used: 0,
   template_applied: 0,
   astrology_calculated: 0,
