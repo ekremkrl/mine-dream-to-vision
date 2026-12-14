@@ -1404,6 +1404,72 @@
   }
 }
 
+@media (max-width: 1380px) and (min-width: 1121px) {
+  .topbar {
+    padding: 0 10px;
+  }
+
+  .topbar-row-primary {
+    gap: 5px;
+  }
+
+  .topbar-brand-group {
+    gap: 5px;
+  }
+
+  .boards-chip-btn {
+    max-width: 112px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .theme-picker-trigger {
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .topbar-right {
+    gap: 3px;
+  }
+
+  .topbar-right .pill-select {
+    max-width: 126px;
+    padding-left: 8px;
+    padding-right: 22px;
+    font-size: 12px;
+  }
+
+  .topbar-right .icon-btn {
+    min-width: 28px;
+    padding: 0 5px;
+  }
+
+  .segmented-nav.topbar-nav-desktop .segmented-btn {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .lang-pill {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .topbar-export-btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .topbar-export-btn .label-full {
+    display: none;
+  }
+
+  .topbar-export-btn .label-short {
+    display: inline;
+  }
+}
+
 .step-add-bottom-row {
   display: flex;
   align-items: center;

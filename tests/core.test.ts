@@ -2249,10 +2249,12 @@ test('v3.12.0 Legal/KVKK Parity, Trademark Cleanup, Natural Copy & 1280px Layout
   assert.match(translationsSrc, /Pano temizlendi\. Geri Al ile döndürebilirsin\./);
   assert.match(boardCanvasSrc, /Birden fazla fotoğraf seç — otomatik kolaja dizelim/);
 
-  // 6. 1280x800 overlap & non-studio corner pill fixes + dynamic document.title
+  // 6. 1280x800 overlap & non-studio corner pill fixes + dynamic document.title + 1280px TopBar fit
   assert.match(appSrc, /activeTab === 'studio' && !focusMode && !anyModalOpen && !isCalmEmptyStudio/);
   assert.match(appSrc, /document\.title =/);
   assert.match(cssSrc, /@media \(max-width: 1380px\)\s*\{\s*\.studio-corner-pills/);
+  const respCssSrc = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
+  assert.match(respCssSrc, /@media \(max-width: 1380px\) and \(min-width: 1121px\)/);
 });
 
 
