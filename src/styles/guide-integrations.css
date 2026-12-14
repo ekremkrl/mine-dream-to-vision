@@ -3912,7 +3912,8 @@ body.studio-scroll-lock {
   font-size: 12px;
 }
 
-.canvas-ctrl-btn.canvas-arrange-btn {
+.canvas-ctrl-btn.canvas-arrange-btn,
+.canvas-ctrl-btn.canvas-shuffle-btn {
   width: auto !important;
   padding: 0 9px !important;
   gap: 5px;
@@ -3924,15 +3925,28 @@ body.studio-scroll-lock {
 }
 
 @media (hover: hover) {
-  .canvas-ctrl-btn.canvas-arrange-btn:hover:not(:disabled) {
+  .canvas-ctrl-btn.canvas-arrange-btn:hover:not(:disabled),
+  .canvas-ctrl-btn.canvas-shuffle-btn:hover:not(:disabled) {
     background: var(--ink-primary);
     color: #faf9f6;
   }
 }
 
-.canvas-ctrl-btn.canvas-arrange-btn:active:not(:disabled) {
+.canvas-ctrl-btn.canvas-arrange-btn:active:not(:disabled),
+.canvas-ctrl-btn.canvas-shuffle-btn:active:not(:disabled) {
   background: var(--ink-primary);
   color: #faf9f6;
+}
+
+@media (max-width: 640px) {
+  .canvas-ctrl-btn.canvas-shuffle-btn {
+    min-width: 34px !important;
+    padding: 0 8px !important;
+  }
+
+  .canvas-shuffle-label {
+    display: none;
+  }
 }
 
 .inspector-more-card {

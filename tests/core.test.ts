@@ -1253,7 +1253,8 @@ test('v3.7.0 Calm Minimal Studio: Auto-Collage engine, Option B minimal TopBar, 
   assert.equal(nextAutoLayoutMode(null), 'grid');
   assert.equal(nextAutoLayoutMode('grid'), 'scrapbook');
   assert.equal(nextAutoLayoutMode('scrapbook'), 'polaroid');
-  assert.equal(nextAutoLayoutMode('polaroid'), 'grid');
+  assert.equal(nextAutoLayoutMode('polaroid'), 'editorial');
+  assert.equal(nextAutoLayoutMode('editorial'), 'grid');
 
   // 3. Auto-collage across 10 photos on Phone (9:16) respects 09:41 clock safe zone, locked items & bounds
   const makePhoto = (idx: number, extra: Record<string, unknown> = {}) => ({
@@ -2645,6 +2646,105 @@ test('v3.14.0 Mobile Reliability: Pinterest Mobile Share Prose + Turkish Slugs, 
   assert.match(respCss, /\.capsule-desk-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   assert.match(respCss, /body:has\(\.modal-backdrop\)\s*\.toast-pill/);
 });
+
+test('v3.15.0 Shuffle & Editorial Collage: guaranteed slot permutation, focal hero hierarchy, clock/bounds safety & UI guards', async () => {
+  const { arrangeBoardImages, getAutoLayoutLabel, shuffleBoardImages } = await import(
+    '../src/utils/autoLayout.ts'
+  );
+
+  assert.equal(getAutoLayoutLabel('editorial', 'tr'), 'Editorial Kolaj');
+  assert.equal(getAutoLayoutLabel('editorial', 'en'), 'Editorial Collage');
+
+  const mkPhoto = (idx: number, extra: Record<string, unknown> = {}) => ({
+    id: `shuf-${idx}`,
+    type: 'image' as const,
+    x: 40 + (idx % 4) * 260,
+    y: 80 + Math.floor(idx / 4) * 240,
+    width: 240,
+    height: idx % 2 === 0 ? 300 : 200,
+    rotation: 0,
+    zIndex: idx + 1,
+    src: 'data:image/jpeg;base64,/9j/',
+    originalSrc: 'data:image/jpeg;base64,/9j/',
+    corners: [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ] as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }],
+    decoration: 'none' as const,
+    borderStyle: 'minimal' as const,
+    shadow: true,
+    ...extra,
+  });
+
+  // 1. Even with only 2 photos, repeated Shuffle clicks ALWAYS visibly swap positions
+  const pairStart = arrangeBoardImages([mkPhoto(0), mkPhoto(1)], 1200, 750, 'desktop', 'grid');
+  const pairS1 = shuffleBoardImages(pairStart, 1200, 750, 'desktop', 'grid', { seed: 42 });
+  assert.notEqual(
+    pairS1[0].x,
+    pairStart[0].x,
+    '2-photo shuffle must visibly swap slot X coordinates on first click'
+  );
+  const pairS2 = shuffleBoardImages(pairS1, 1200, 750, 'desktop', 'grid', { seed: 42 });
+  assert.notEqual(
+    pairS2[0].x,
+    pairS1[0].x,
+    'Second shuffle click must visibly move items away from current visual order'
+  );
+
+  // 2. Editorial Collage on Phone (9:16) with 10 photos + locked item + self-portrait respects all safe zones & invariants
+  const locked = mkPhoto(99, { locked: true, x: 35, y: 610, width: 130, height: 150 });
+  const self = mkPhoto(50, { isSelfPortrait: true });
+  const mixedPhone = [locked, self, ...Array.from({ length: 10 }, (_, idx) => mkPhoto(idx))];
+  const shuffledPhone = shuffleBoardImages(mixedPhone, 630, 1120, 'phone', 'editorial', {
+    showClockSafeZone: true,
+    seed: 2027,
+  });
+
+  const lockedAfter = shuffledPhone.find((i) => i.id === 'shuf-99');
+  assert.equal(lockedAfter?.x, 35, 'Locked item X must remain untouched during shuffle');
+  assert.equal(lockedAfter?.y, 610, 'Locked item Y must remain untouched during shuffle');
+
+  const selfAfter = shuffledPhone.find((i) => i.id === 'shuf-50')!;
+  const maxOtherZ = Math.max(
+    ...shuffledPhone.filter((i) => i.id !== 'shuf-50').map((i) => i.zIndex)
+  );
+  assert.equal(selfAfter.rotation, 0, 'Self portrait stays upright in Editorial Collage');
+  assert.ok(selfAfter.zIndex > maxOtherZ, 'Self portrait stays prominently on top in Editorial Collage');
+
+  for (const it of shuffledPhone.filter((i) => i.id !== 'shuf-99')) {
+    const extraH = it.borderStyle === 'polaroid' ? 40 : 0;
+    assert.ok(it.y >= 226, `Editorial phone photo y=${it.y} violated 09:41 clock safe zone`);
+    assert.ok(it.x >= 14 && it.x + it.width <= 630 - 14, `Editorial phone photo exceeded X bounds`);
+    assert.ok(
+      it.y + it.height + extraH <= 1120 - 44,
+      `Editorial phone photo bottom=${it.y + it.height + extraH} violated signature bottom clearance`
+    );
+  }
+
+  // 3. Two distinct desktop editorial shuffle seeds produce visibly different arrangements
+  const deck = Array.from({ length: 8 }, (_, idx) => mkPhoto(idx));
+  const edA = shuffleBoardImages(deck, 1200, 750, 'desktop', 'editorial', { seed: 101 });
+  const edB = shuffleBoardImages(edA, 1200, 750, 'desktop', 'editorial', { seed: 909 });
+  const movedCount = edB.filter((it, idx) => it.x !== edA[idx].x || it.y !== edA[idx].y).length;
+  assert.ok(movedCount >= 4, `Expected shuffle to move at least 4 of 8 photos, moved ${movedCount}`);
+
+  // 4. UI wiring & responsive mobile label collapse guards
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="btn-shuffle-arrange"/);
+  assert.match(canvasSrc, /onShuffleArrange/);
+  assert.match(canvasSrc, /canvas-shuffle-label/);
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /const handleShuffleArrange = useCallback/);
+  assert.match(appSrc, /onShuffleArrange=\{handleShuffleArrange\}/);
+
+  const guideCss = fs.readFileSync(path.resolve('src/styles/guide-integrations.css'), 'utf8');
+  assert.match(guideCss, /\.canvas-ctrl-btn\.canvas-shuffle-btn/);
+  assert.match(guideCss, /\.canvas-shuffle-label\s*\{\s*display:\s*none;/);
+});
+
 
 
 

@@ -14,6 +14,7 @@ import {
   Minus,
   Plus,
   RotateCw,
+  Shuffle,
   Sparkles,
   Type,
   Upload,
@@ -229,6 +230,7 @@ interface BoardCanvasProps {
   onOpenPinterest?: () => void;
   onOpenGuide: () => void;
   onAutoArrange?: () => void;
+  onShuffleArrange?: () => void;
   autoLayoutLabel?: string;
   focusMode?: boolean;
   onToggleFocusMode?: () => void;
@@ -255,6 +257,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onOpenPinterest,
   onOpenGuide,
   onAutoArrange,
+  onShuffleArrange,
   autoLayoutLabel,
   focusMode = false,
   onToggleFocusMode,
@@ -2381,26 +2384,47 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             className="canvas-studio-controls"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {onAutoArrange && arrangeablePhotoCount >= 2 && (
+            {(onAutoArrange || onShuffleArrange) && arrangeablePhotoCount >= 2 && (
               <>
-                <button
-                  id="btn-auto-arrange"
-                  type="button"
-                  className="canvas-ctrl-btn canvas-arrange-btn"
-                  onClick={onAutoArrange}
-                  title={
-                    autoLayoutLabel
-                      ? lang === 'tr'
-                        ? `Düzeni Değiştir (Şu an: ${autoLayoutLabel})`
-                        : `Switch Layout (Current: ${autoLayoutLabel})`
-                      : lang === 'tr'
-                        ? 'Fotoğrafları Otomatik Estetik Diz (Grid / Scrapbook / Polaroid)'
-                        : 'Auto-Arrange Photos (Grid / Scrapbook / Polaroid)'
-                  }
-                >
-                  <LayoutGrid size={13} strokeWidth={2} />
-                  <span>{lang === 'tr' ? 'Diz' : 'Arrange'}</span>
-                </button>
+                {onAutoArrange && (
+                  <button
+                    id="btn-auto-arrange"
+                    type="button"
+                    className="canvas-ctrl-btn canvas-arrange-btn"
+                    onClick={onAutoArrange}
+                    title={
+                      autoLayoutLabel
+                        ? lang === 'tr'
+                          ? `Düzeni Değiştir (Şu an: ${autoLayoutLabel})`
+                          : `Switch Layout (Current: ${autoLayoutLabel})`
+                        : lang === 'tr'
+                          ? 'Fotoğrafları Diz (Grid / Scrapbook / Polaroid / Editorial)'
+                          : 'Auto-Arrange Photos (Grid / Scrapbook / Polaroid / Editorial)'
+                    }
+                  >
+                    <LayoutGrid size={13} strokeWidth={2} />
+                    <span>{lang === 'tr' ? 'Diz' : 'Arrange'}</span>
+                  </button>
+                )}
+                {onShuffleArrange && (
+                  <button
+                    id="btn-shuffle-arrange"
+                    type="button"
+                    className="canvas-ctrl-btn canvas-shuffle-btn"
+                    onClick={onShuffleArrange}
+                    title={
+                      lang === 'tr'
+                        ? 'Fotoğrafları Karıştır (Her tıkta yeni yerleşim dener)'
+                        : 'Shuffle Photos (Try a fresh collage layout)'
+                    }
+                    aria-label={lang === 'tr' ? 'Karıştır' : 'Shuffle'}
+                  >
+                    <Shuffle size={13} strokeWidth={2} />
+                    <span className="canvas-shuffle-label">
+                      {lang === 'tr' ? 'Karıştır' : 'Shuffle'}
+                    </span>
+                  </button>
+                )}
                 <span className="canvas-ctrl-sep" aria-hidden="true" />
               </>
             )}

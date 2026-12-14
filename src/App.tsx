@@ -56,6 +56,7 @@ import {
   getAutoLayoutLabel,
   nextAutoLayoutMode,
   placeUploadedBatch,
+  shuffleBoardImages,
   type AutoLayoutMode,
 } from './utils/autoLayout';
 import { generateMonthlyPlanFromBoard } from './utils/planner';
@@ -1329,6 +1330,45 @@ export function App() {
       lang === 'tr'
         ? `✦ ${label} uygulandı · Geri almak için Geri Al’a basabilirsin`
         : `✦ ${label} applied · Undo anytime`
+    );
+  }, [
+    state.ratioId,
+    state.showClockSafeZone,
+    state.soundEnabled,
+    autoLayoutMode,
+    lang,
+    commitItems,
+    triggerToast,
+  ]);
+
+  const shuffleTickRef = useRef<number>(0);
+
+  const handleShuffleArrange = useCallback(() => {
+    const dims = BOARD_RATIOS[state.ratioId];
+    // Start in Editorial Collage if user hasn't picked a layout style yet; otherwise shuffle within active style
+    const targetMode: AutoLayoutMode = autoLayoutMode ?? 'editorial';
+    if (!autoLayoutMode) {
+      setAutoLayoutMode(targetMode);
+    }
+    shuffleTickRef.current += 1;
+    const seed = ((Date.now() & 0xffffffff) ^ Math.imul(shuffleTickRef.current, 2654435761)) >>> 0;
+    commitItems(
+      (prev) =>
+        shuffleBoardImages(prev, dims.width, dims.height, state.ratioId, targetMode, {
+          showClockSafeZone: state.showClockSafeZone,
+          seed,
+        }),
+      true
+    );
+    setWarpMode(false);
+    setFlippedId(null);
+    playPasteSound(state.soundEnabled);
+    trackFunnelEvent('auto_arrange_used', { mode: targetMode, shuffled: 1 });
+    const label = getAutoLayoutLabel(targetMode, lang);
+    triggerToast(
+      lang === 'tr'
+        ? `🔀 Karıştırıldı (${label}) · Beğenmezsen Geri Al’a basabilirsin`
+        : `🔀 Shuffled (${label}) · Undo anytime`
     );
   }, [
     state.ratioId,
@@ -2676,6 +2716,7 @@ export function App() {
             onOpenPinterest={() => openGallery('pinterest')}
             onOpenGuide={() => setShowGuide(true)}
             onAutoArrange={handleAutoArrange}
+            onShuffleArrange={handleShuffleArrange}
             autoLayoutLabel={autoLayoutMode ? getAutoLayoutLabel(autoLayoutMode, lang) : undefined}
           />
 
