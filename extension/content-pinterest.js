@@ -12,8 +12,9 @@
 
   // Track images already wired with a one-time load listener so MutationObserver never piles up duplicates
   const observedImgs = new WeakSet();
-  let toastTimer = null;
   let scanScheduled = false;
+  let sessionDeliveredCount = 0;
+  let pulseTimer = null;
 
   function sendMessageSafe(payload, cb) {
     try {
@@ -30,45 +31,92 @@
     return rawUrl.replace(/\/(170x|236x|474x|564x)\//i, '/736x/');
   }
 
-  function showToast(deliveredNow) {
-    let toast = document.getElementById('mine-ext-toast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'mine-ext-toast';
-      toast.className = 'mine-ext-toast';
-      document.body.appendChild(toast);
+  function hideDock() {
+    const dock = document.getElementById('mine-ext-dock');
+    if (dock) {
+      dock.classList.remove('visible', 'is-pulse');
+    }
+  }
+
+  function showDock(options) {
+    const mode = options && options.mode ? options.mode : 'queued';
+    const count = Math.max(1, Number(options && options.count) || 1);
+
+    let dock = document.getElementById('mine-ext-dock');
+    if (!dock) {
+      dock = document.createElement('div');
+      dock.id = 'mine-ext-dock';
+      dock.className = 'mine-ext-dock';
+      dock.setAttribute('role', 'status');
+      dock.setAttribute('aria-live', 'polite');
+      document.body.appendChild(dock);
     }
 
-    const msg = deliveredNow
-      ? IS_TR
-        ? 'MINE panona anında eklendi!'
-        : 'Added straight to your MINE board!'
-      : IS_TR
-      ? 'MINE kuyruğuna eklendi — Stüdyo açılınca panona düşer.'
-      : 'Queued for MINE — opens right onto your board.';
+    let msg;
+    let ctaLabel;
+    if (mode === 'delivered') {
+      msg = IS_TR
+        ? `${count} görsel MINE panona eklendi`
+        : count === 1
+        ? '1 photo added to your MINE board'
+        : `${count} photos added to your MINE board`;
+      ctaLabel = IS_TR ? 'Panoda Gör ↗' : 'View Board ↗';
+    } else if (mode === 'full') {
+      msg = IS_TR
+        ? `Kuyruk dolu (${count}) — aktarmak için MINE’ı aç`
+        : `Queue full (${count}) — open MINE to import`;
+      ctaLabel = IS_TR ? 'MINE Panonu Aç ↗' : 'Open MINE Board ↗';
+    } else {
+      msg = IS_TR
+        ? `${count} görsel MINE kuyruğunda bekliyor`
+        : count === 1
+        ? '1 photo queued for your MINE board'
+        : `${count} photos queued for your MINE board`;
+      ctaLabel = IS_TR ? 'MINE Panonu Aç ↗' : 'Open MINE Board ↗';
+    }
 
-    toast.innerHTML = '';
+    dock.textContent = '';
+
     const dot = document.createElement('span');
-    dot.className = 'mine-ext-toast-dot';
-    const text = document.createElement('span');
-    text.textContent = msg;
+    dot.className = `mine-ext-toast-dot${mode === 'full' ? ' is-warn' : ''}`;
+
+    const textWrap = document.createElement('span');
+    textWrap.className = 'mine-ext-dock-text';
+    textWrap.textContent = msg;
+
     const openBtn = document.createElement('button');
     openBtn.type = 'button';
     openBtn.className = 'mine-ext-toast-open';
-    openBtn.textContent = IS_TR ? "MINE'ı Aç ↗" : 'Open MINE ↗';
+    openBtn.textContent = ctaLabel;
     openBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      sessionDeliveredCount = 0;
+      hideDock();
       sendMessageSafe({ type: 'MINE_OPEN_STUDIO' });
     });
 
-    toast.append(dot, text, openBtn);
-    toast.classList.add('visible');
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'mine-ext-dock-close';
+    closeBtn.title = IS_TR ? 'Kapat' : 'Dismiss';
+    closeBtn.setAttribute('aria-label', IS_TR ? 'Kapat' : 'Dismiss');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hideDock();
+    });
 
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.classList.remove('visible');
-    }, 3400);
+    dock.append(dot, textWrap, openBtn, closeBtn);
+    dock.classList.add('visible');
+    dock.classList.remove('is-pulse');
+    void dock.offsetWidth;
+    dock.classList.add('is-pulse');
+    if (pulseTimer) clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(() => {
+      dock.classList.remove('is-pulse');
+    }, 360);
   }
 
   function findPinHostContainer(img) {
@@ -155,13 +203,21 @@
             btn.dataset.state = isQuotaFull ? 'full' : 'error';
             btn.classList.add('is-error');
             labelEl.textContent = isQuotaFull ? LABEL_FULL : LABEL_RETRY;
+            if (isQuotaFull) {
+              showDock({ mode: 'full', count: 12 });
+            }
             return;
           }
 
           btn.dataset.state = 'added';
           btn.classList.add('is-added');
           labelEl.textContent = LABEL_ADDED;
-          showToast(Boolean(res.deliveredNow));
+          if (res.deliveredNow) {
+            sessionDeliveredCount += 1;
+            showDock({ mode: 'delivered', count: sessionDeliveredCount });
+          } else {
+            showDock({ mode: 'queued', count: Number(res.pendingCount) || 1 });
+          }
         }
       );
     };
@@ -198,6 +254,13 @@
   }
 
   scanPins();
+
+  // If pins are already queued from an earlier Pinterest page, surface the dock immediately
+  sendMessageSafe({ type: 'MINE_GET_PINTEREST_STATUS' }, (res, err) => {
+    if (!err && res && res.ok && Number(res.pendingCount) > 0) {
+      showDock({ mode: 'queued', count: Number(res.pendingCount) });
+    }
+  });
 
   const observer = new MutationObserver(() => scheduleScan());
   observer.observe(document.body, { childList: true, subtree: true });

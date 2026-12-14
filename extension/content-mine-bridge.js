@@ -1,7 +1,7 @@
 /* global chrome */
 (() => {
   // Expose installed marker so MINE Studio knows the Chrome Extension is active
-  document.documentElement.dataset.mineExtension = '1.0.4';
+  document.documentElement.dataset.mineExtension = '1.0.5';
 
   function sendMessageSafe(payload) {
     try {
@@ -27,6 +27,10 @@
   }
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (message && message.type === 'MINE_PING') {
+      sendResponse({ ok: true, bridge: true });
+      return false;
+    }
     if (message && message.type === 'MINE_DELIVER_PINS' && Array.isArray(message.pins)) {
       deliverToWebApp(message.pins);
       sendResponse({ ok: true });

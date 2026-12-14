@@ -232,14 +232,33 @@ async function deliverPendingToOpenMineTabs(preferredTabId = null) {
   });
 }
 
+async function isMineTabBridgeAlive(tabId) {
+  if (typeof tabId !== 'number') return false;
+  try {
+    const res = await chrome.tabs.sendMessage(tabId, { type: 'MINE_PING' });
+    return Boolean(res && res.ok);
+  } catch {
+    return false;
+  }
+}
+
 async function openOrFocusMineTab() {
   try {
     const tabs = await chrome.tabs.query({ url: MINE_TAB_PATTERNS });
-    const existing = tabs.find((t) => t.active && typeof t.id === 'number') || tabs.find((t) => typeof t.id === 'number');
+    const existing =
+      tabs.find((t) => t.active && typeof t.id === 'number') ||
+      tabs.find((t) => typeof t.id === 'number');
     if (existing && typeof existing.id === 'number') {
       await chrome.tabs.update(existing.id, { active: true });
       if (typeof existing.windowId === 'number') {
         await chrome.windows.update(existing.windowId, { focused: true });
+      }
+      const alive = await isMineTabBridgeAlive(existing.id);
+      if (alive) {
+        await deliverPendingToOpenMineTabs(existing.id);
+      } else {
+        // Tab was open before extension install/update (no bridge injected yet) — reload so queued pins flush immediately
+        await chrome.tabs.reload(existing.id);
       }
       return;
     }
@@ -248,6 +267,26 @@ async function openOrFocusMineTab() {
   }
   await chrome.tabs.create({ url: MINE_STUDIO_URL });
 }
+
+// Auto-heal MINE Studio tabs that were already open before installing/updating the extension
+// (Chrome does not auto-inject static content_scripts into preexisting tabs; reload needs no extra permissions)
+chrome.runtime.onInstalled.addListener((details) => {
+  if (!details || (details.reason !== 'install' && details.reason !== 'update')) return;
+  void (async () => {
+    try {
+      const tabs = await chrome.tabs.query({ url: MINE_TAB_PATTERNS });
+      for (const tab of tabs) {
+        if (typeof tab.id !== 'number') continue;
+        const alive = await isMineTabBridgeAlive(tab.id);
+        if (!alive) {
+          await chrome.tabs.reload(tab.id).catch(() => {});
+        }
+      }
+    } catch {
+      // Ignore query/reload errors
+    }
+  })();
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!sender || sender.id !== chrome.runtime.id) return false;
@@ -367,6 +406,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'MINE_GET_PINTEREST_STATUS') {
+    if (!isAllowedPinterestPageUrl(senderUrl)) {
+      sendResponse({ ok: false });
+      return false;
+    }
+
+    (async () => {
+      const pending = await getPendingPins();
+      sendResponse({ ok: true, pendingCount: pending.length });
+    })();
+    return true;
+  }
+
   if (message.type === 'MINE_GET_STATUS') {
     if (!isPopup) {
       sendResponse({ ok: false });
@@ -379,11 +431,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         getRecentPins(),
         chrome.tabs.query({ url: MINE_TAB_PATTERNS }).catch(() => []),
       ]);
+      let mineTabOpen = false;
+      for (const tab of tabs) {
+        if (typeof tab.id === 'number' && (await isMineTabBridgeAlive(tab.id))) {
+          mineTabOpen = true;
+          break;
+        }
+      }
       sendResponse({
         ok: true,
         pendingCount: pending.length,
         recent: recent.filter((r) => r && isAllowedPinimgUrl(r.thumbUrl)),
-        mineTabOpen: tabs.length > 0,
+        mineTabOpen,
       });
     })();
     return true;

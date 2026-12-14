@@ -992,9 +992,14 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   assert.match(legalSrc, /mikrofon/i);
   assert.match(legalSrc, /microphone/i);
 
-  // 6. Chrome Extension v1.0.4 + visionbymine.com custom domain + App.tsx 10+ pin queue drain guards
+  // 6. Chrome Extension v1.0.5 + zero extra permissions + pre-install tab self-heal + persistent dock + App.tsx Studio reveal guards
   const manifest = JSON.parse(fs.readFileSync(path.resolve('extension/manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '1.0.4');
+  assert.equal(manifest.version, '1.0.5');
+  assert.deepEqual(
+    manifest.permissions,
+    ['storage'],
+    'Extension must keep minimal storage-only permissions (no new CWS permission prompt)'
+  );
   assert.ok(
     manifest.content_scripts[0].matches.includes('https://*.pinterest.com.br/*'),
     'Manifest must cover Brazil regional Pinterest domain'
@@ -1007,6 +1012,14 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   const bgSrc = fs.readFileSync(path.resolve('extension/background.js'), 'utf8');
   assert.match(bgSrc, /https:\/\/visionbymine\.com\//);
   assert.match(bgSrc, /com\\\.br/);
+  assert.match(bgSrc, /MINE_PING/);
+  assert.match(bgSrc, /chrome\.runtime\.onInstalled\.addListener/);
+  assert.match(bgSrc, /chrome\.tabs\.reload\(/);
+  assert.match(bgSrc, /MINE_GET_PINTEREST_STATUS/);
+
+  const bridgeSrc = fs.readFileSync(path.resolve('extension/content-mine-bridge.js'), 'utf8');
+  assert.match(bridgeSrc, /mineExtension = '1\.0\.5'/);
+  assert.match(bridgeSrc, /MINE_PING/);
 
   const cname = fs.readFileSync(path.resolve('public/CNAME'), 'utf8').trim();
   assert.equal(cname, 'visionbymine.com');
@@ -1016,10 +1029,15 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   const pinCsSrc = fs.readFileSync(path.resolve('extension/content-pinterest.js'), 'utf8');
   assert.match(pinCsSrc, /btn\.dataset\.state === 'full'/);
   assert.match(pinCsSrc, /MINE_OPEN_STUDIO/);
+  assert.match(pinCsSrc, /mine-ext-dock/);
+  assert.match(pinCsSrc, /MINE_GET_PINTEREST_STATUS/);
   assert.doesNotMatch(pinCsSrc, /btn\.innerHTML\s*=/, 'Extension button should use safe createElement instead of innerHTML');
+  assert.doesNotMatch(pinCsSrc, /\.innerHTML\s*=/, 'Extension Pinterest script must avoid innerHTML entirely');
 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
   assert.match(appSrc, /hasMoreQueued/);
+  assert.match(appSrc, /setActiveTab\('studio'\);\s*setShowGallery\(false\);/);
+  assert.match(appSrc, /flushVisibleExtSync/);
 
   // 7. ExportModal 5-tab class & aiCutout memory release guards
   const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
@@ -1764,12 +1782,13 @@ test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, 
   assert.match(extBg, /MAX_PENDING = 12/);
   assert.match(extBg, /MAX_QUEUE_BYTES/);
 
+  const extVersion = JSON.parse(extManifestRaw).version;
   const extPopup = fs.readFileSync(path.resolve('extension/popup.html'), 'utf8');
-  assert.match(extPopup, /v1\.0\.4/);
+  assert.ok(extPopup.includes(`v${extVersion}`), `popup.html must display v${extVersion}`);
   assert.match(extPopup, /https:\/\/visionbymine\.com\/privacy\.html/);
 
   const extBridge = fs.readFileSync(path.resolve('extension/content-mine-bridge.js'), 'utf8');
-  assert.match(extBridge, /1\.0\.4/);
+  assert.ok(extBridge.includes(`'${extVersion}'`), `content-mine-bridge.js must expose ${extVersion}`);
 });
 
 test('v3.10.0 Edge Worker SPOF Removal, AI Cutout Web Worker, Reels Settled-Layer Streaming, iOS 7-Day ITP & Pro Waitlist', async () => {

@@ -899,8 +899,34 @@ export function App() {
 
   // Bidirectional same-origin bridge for the MINE Chrome Extension ("+ MINE'a Ekle" on Pinterest)
   const processedExtPinIdsRef = useRef<Set<string>>(new Set());
+  const pendingExtToastCountRef = useRef<number>(0);
   useEffect(() => {
     if (!hydrated) return;
+
+    const requestPendingPins = () => {
+      window.postMessage(
+        {
+          source: 'mine-web-app',
+          type: 'REQUEST_PENDING_PINS',
+        },
+        window.location.origin
+      );
+    };
+
+    const formatExtToast = (count: number, activeLang: Language) =>
+      activeLang === 'tr'
+        ? `Pinterest’ten ${count} görsel Stüdyo panona eklendi! ✨`
+        : `Added ${count} Pinterest ${count === 1 ? 'photo' : 'photos'} to your Studio board! ✨`;
+
+    const flushVisibleExtSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (pendingExtToastCountRef.current > 0) {
+        const count = pendingExtToastCountRef.current;
+        pendingExtToastCountRef.current = 0;
+        triggerToast(formatExtToast(count, langRef.current));
+      }
+      requestPendingPins();
+    };
 
     const handleExtensionMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
@@ -1024,13 +1050,17 @@ export function App() {
           }, true);
 
           for (const entry of prepared) ackIds.push(entry.id);
+          // Reveal the newly added Pinterest photos immediately even if the user left the Inspiration modal or another tab open
+          setActiveTab('studio');
+          setShowGallery(false);
           if (lastCreatedId) setSelectedId(lastCreatedId);
           playPasteSound(soundOn);
-          triggerToast(
-            activeLang === 'tr'
-              ? `Pinterest’ten ${prepared.length} görsel Stüdyo panona eklendi! ✨`
-              : `Added ${prepared.length} Pinterest ${prepared.length === 1 ? 'photo' : 'photos'} to your Studio board! ✨`
-          );
+          if (document.visibilityState === 'hidden') {
+            pendingExtToastCountRef.current += prepared.length;
+          } else {
+            pendingExtToastCountRef.current = 0;
+            triggerToast(formatExtToast(prepared.length, activeLang));
+          }
         }
 
         if (ackIds.length > 0) {
@@ -1043,30 +1073,22 @@ export function App() {
             window.location.origin
           );
           if (hasMoreQueued) {
-            window.setTimeout(() => {
-              window.postMessage(
-                {
-                  source: 'mine-web-app',
-                  type: 'REQUEST_PENDING_PINS',
-                },
-                window.location.origin
-              );
-            }, 160);
+            window.setTimeout(requestPendingPins, 160);
           }
         }
       })();
     };
 
     window.addEventListener('message', handleExtensionMessage);
+    window.addEventListener('focus', flushVisibleExtSync);
+    document.addEventListener('visibilitychange', flushVisibleExtSync);
     // Ask the bridge script (if installed) to flush any pins queued while MINE was closed
-    window.postMessage(
-      {
-        source: 'mine-web-app',
-        type: 'REQUEST_PENDING_PINS',
-      },
-      window.location.origin
-    );
-    return () => window.removeEventListener('message', handleExtensionMessage);
+    requestPendingPins();
+    return () => {
+      window.removeEventListener('message', handleExtensionMessage);
+      window.removeEventListener('focus', flushVisibleExtSync);
+      document.removeEventListener('visibilitychange', flushVisibleExtSync);
+    };
   }, [hydrated, updateActiveBoard, triggerToast]);
 
   const commitItems = useCallback(
