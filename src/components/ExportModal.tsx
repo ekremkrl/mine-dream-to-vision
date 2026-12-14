@@ -1508,7 +1508,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 onClick={handleDownloadVideo}
               >
                 <Download size={15} />
-                <span>{t(lang, 'exportVideoDownloadBtn')}</span>
+                <span>
+                  {videoResult && videoResult.aspectLabel !== '9:16'
+                    ? lang === 'tr'
+                      ? `Videoyu İndir (${videoResult.aspectLabel})`
+                      : `Download Video (${videoResult.aspectLabel})`
+                    : t(lang, 'exportVideoDownloadBtn')}
+                </span>
               </button>
             )}
 

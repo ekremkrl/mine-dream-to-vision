@@ -830,9 +830,10 @@ export async function renderBoardToReelsVideo(
         ? 0
         : easeInOutQuad(Math.min(1, (elapsedMs - introDurationMs * 0.54) / (introDurationMs * 0.46)));
 
-    // Subtle soft top gradient scrim on full-bleed canvases so title stays readable over any photo edge
-    if (!isFramed && headerLiftP > 0.25) {
-      const scrimH = isLandscapeOut ? 112 : 178;
+    // Subtle soft top gradient scrim on full-bleed vertical canvases so parked title stays readable over any photo edge
+    const keepParkedTopHeader = isFramed || !isLandscapeOut;
+    if (!isFramed && keepParkedTopHeader && headerLiftP > 0.25) {
+      const scrimH = 178;
       ctx.save();
       ctx.globalAlpha = Math.min(1, (headerLiftP - 0.25) / 0.75);
       const topGrad = ctx.createLinearGradient(0, 0, 0, scrimH);
@@ -845,52 +846,59 @@ export async function renderBoardToReelsVideo(
     }
 
     const startTitleSize = isLandscapeOut ? 62 : isTimelapse ? 64 : 70;
-    const endTitleSize = isLandscapeOut ? 32 : isFramed ? 42 : 40;
+    const endTitleSize = isFramed ? 42 : 40;
     const startTitleY = isLandscapeOut ? outH * 0.46 : 580;
-    const endTitleY = isLandscapeOut ? 64 : isFramed ? 124 : 114;
+    const endTitleY = isFramed ? 124 : 114;
 
-    const titleSize = startTitleSize + (endTitleSize - startTitleSize) * headerLiftP;
-    const titleCenterY = startTitleY + (endTitleY - startTitleY) * headerLiftP;
-    const eyebrowY = titleCenterY - (titleSize * 0.58 + (isLandscapeOut ? 18 : 24));
-    const subtitleY = titleCenterY + (titleSize * 0.58 + 26);
+    const headerAlpha = keepParkedTopHeader ? introFadeIn : introFadeIn * (1 - headerLiftP);
+    if (headerAlpha > 0.01) {
+      const titleSize = keepParkedTopHeader
+        ? startTitleSize + (endTitleSize - startTitleSize) * headerLiftP
+        : startTitleSize - 10 * headerLiftP;
+      const titleCenterY = keepParkedTopHeader
+        ? startTitleY + (endTitleY - startTitleY) * headerLiftP
+        : startTitleY - 28 * headerLiftP;
+      const eyebrowY = titleCenterY - (titleSize * 0.58 + (isLandscapeOut ? 18 : 24));
+      const subtitleY = titleCenterY + (titleSize * 0.58 + 26);
 
-    ctx.save();
-    ctx.globalAlpha = introFadeIn;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+      ctx.save();
+      ctx.globalAlpha = headerAlpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
 
-    ctx.fillStyle = theme.mutedInk;
-    ctx.font = `600 ${isLandscapeOut ? 13 : 14}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillText(
-      isTimelapse
-        ? lang === 'tr'
-          ? `VİZYON PANOM · ${periodLabel}`
-          : `MY ${periodLabel} VISION BOARD`
-        : lang === 'tr'
-        ? `${periodLabel} VİZYON PANOM`
-        : `${periodLabel} VISION BOARD`,
-      outW / 2,
-      eyebrowY
-    );
-
-    ctx.fillStyle = theme.inkColor;
-    ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
-    ctx.fillText(state.title || `MINE ${periodLabel}`, outW / 2, titleCenterY, outW - 76);
-
-    if (headerLiftP < 0.95) {
-      ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
       ctx.fillStyle = theme.mutedInk;
-      ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
-      const subText = isTimelapse
-        ? lang === 'tr'
-          ? `${ordered.length} parça · Tek tek yerleşiyor`
-          : `${ordered.length} pieces · Building the board`
-        : lang === 'tr'
-        ? `${periodLabel} Hayal Panom · ${ordered.length} Görsel`
-        : `My ${periodLabel} Vision Board · ${ordered.length} Visuals`;
-      ctx.fillText(subText, outW / 2, subtitleY);
+      ctx.font = `600 ${isLandscapeOut ? 13 : 14}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillText(
+        isTimelapse
+          ? lang === 'tr'
+            ? `VİZYON PANOM · ${periodLabel}`
+            : `MY ${periodLabel} VISION BOARD`
+          : lang === 'tr'
+          ? `${periodLabel} VİZYON PANOM`
+          : `${periodLabel} VISION BOARD`,
+        outW / 2,
+        eyebrowY
+      );
+
+      ctx.fillStyle = theme.inkColor;
+      ctx.font = `400 ${Math.round(titleSize)}px "Instrument Serif", Georgia, serif`;
+      ctx.fillText(state.title || `MINE ${periodLabel}`, outW / 2, titleCenterY, outW - 76);
+
+      if (headerLiftP < 0.95) {
+        ctx.globalAlpha = introFadeIn * (1 - headerLiftP);
+        ctx.fillStyle = theme.mutedInk;
+        ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+        const subText = isTimelapse
+          ? lang === 'tr'
+            ? `${ordered.length} parça · Tek tek yerleşiyor`
+            : `${ordered.length} pieces · Building the board`
+          : lang === 'tr'
+          ? `${periodLabel} Hayal Panom · ${ordered.length} Görsel`
+          : `My ${periodLabel} Vision Board · ${ordered.length} Visuals`;
+        ctx.fillText(subText, outW / 2, subtitleY);
+      }
+      ctx.restore();
     }
-    ctx.restore();
 
     // Subtle Atelier Step Counter Pill in Time-Lapse mode (top-right: "02 / 06")
     if (isTimelapse && placedCount > 0 && elapsedMs < outroStartMs + 400) {
