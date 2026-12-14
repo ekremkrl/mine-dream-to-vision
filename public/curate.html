@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>MINE — 2. Dalga Katalog Onayı (216 Yeni Full HD)</title>
+  <style>
+    :root {
+      --bg: #FAF8F4;
+      --surface: #FFFFFF;
+      --subtle: #F2EEE7;
+      --ink: #18181B;
+      --muted: #66635C;
+      --border: #E5DFD5;
+      --keep-bg: #ECF7F0;
+      --keep-ink: #17613B;
+      --keep-border: #A8DEC0;
+      --rem-bg: #FEF1F0;
+      --rem-ink: #A62626;
+      --rem-border: #F3B7B4;
+      --hd-bg: #F3EFE8;
+      --hd-ink: #524B40;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 102px;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(250, 248, 244, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 18px 12px;
+    }
+    .wrap { max-width: 1440px; margin: 0 auto; }
+    .head-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .quick-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn {
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: #B9B0A2; background: var(--subtle); }
+    .btn-primary {
+      background: var(--ink);
+      color: #FAF8F4;
+      border-color: var(--ink);
+      height: 42px;
+      padding: 0 18px;
+      font-size: 13.5px;
+    }
+    .btn-primary:hover { background: #2D2D32; }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .pill {
+      height: 31px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pill.active {
+      background: var(--ink);
+      color: #FAF8F4;
+      border-color: var(--ink);
+    }
+    .search-box {
+      height: 31px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 12.5px;
+      min-width: 190px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--ink); }
+    main { padding: 18px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 520px) {
+      .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      header { padding: 12px 12px 10px; }
+      main { padding: 12px; }
+    }
+    .card {
+      background: var(--surface);
+      border: 2px solid var(--keep-border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .card:hover { transform: translateY(-2px); }
+    .card.is-removed {
+      border-color: var(--rem-border);
+      background: #FFF9F8;
+    }
+    .card.is-removed .photo-box img {
+      opacity: 0.34;
+      filter: grayscale(65%);
+    }
+    .photo-box {
+      position: relative;
+      aspect-ratio: 4 / 5;
+      background: #EAE5DC;
+      cursor: pointer;
+      overflow: hidden;
+    }
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: opacity 0.15s ease, filter 0.15s ease;
+    }
+    .num-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(24, 24, 27, 0.78);
+      color: #FAF8F4;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 7px;
+    }
+    .status-chip {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+    .status-chip.keep {
+      background: rgba(236, 247, 240, 0.94);
+      color: var(--keep-ink);
+      border: 1px solid var(--keep-border);
+    }
+    .status-chip.remove {
+      background: rgba(254, 241, 240, 0.95);
+      color: var(--rem-ink);
+      border: 1px solid var(--rem-border);
+    }
+    .zoom-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(24, 24, 27, 0.72);
+      color: #FFF;
+      font-size: 15px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .zoom-btn:hover { background: rgba(24, 24, 27, 0.94); }
+    .card-body {
+      padding: 10px 11px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 650;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+    .card-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .hd-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--hd-bg);
+      color: var(--hd-ink);
+      white-space: nowrap;
+    }
+    .toggle-row {
+      margin-top: auto;
+      padding-top: 7px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .toggle-row input {
+      width: 17px;
+      height: 17px;
+      accent-color: #17613B;
+      cursor: pointer;
+    }
+    .card.is-removed .toggle-label { color: var(--rem-ink); }
+    .card:not(.is-removed) .toggle-label { color: var(--keep-ink); }
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding: 12px 18px;
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.06);
+    }
+    .bottom-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 650;
+      align-items: center;
+    }
+    .stat-keep { color: var(--keep-ink); }
+    .stat-rem { color: var(--rem-ink); }
+    .stat-total {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .stat-total.on-target {
+      background: var(--keep-bg);
+      border-color: var(--keep-border);
+      color: var(--keep-ink);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(16, 16, 18, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface);
+      border-radius: 18px;
+      max-width: 600px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+    }
+    .modal-card h2 { margin: 0 0 6px; font-size: 18px; }
+    .modal-card p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .modal-card textarea {
+      width: 100%;
+      min-height: 150px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .modal-actions {
+      margin-top: 12px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .lightbox-card {
+      max-width: min(92vw, 760px);
+      background: #141416;
+      color: #FAF8F4;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .lightbox-card img {
+      max-height: 78vh;
+      max-width: 100%;
+      object-fit: contain;
+      background: #0B0B0D;
+    }
+    .lightbox-meta {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="head-top">
+        <div>
+          <h1>MINE — 2. Dalga Katalog Onayı (216 Yeni Full HD Fotoğraf)</h1>
+          <p class="sub">665 adaydan tek tek gözle elenmiş, tamamı gerçek ≥ 1920×1080 Full HD · Beğenmediklerine tıkla (kırmızı olur), alttaki butondan listeyi kopyalayıp gönder.</p>
+        </div>
+        <div class="quick-actions">
+          <button class="btn" id="btn-keep-all" type="button">✓ Hepsini Seç (216)</button>
+          <input class="search-box" id="search-input" type="search" placeholder="Ara (porsche, bali, pilates...)" />
+        </div>
+      </div>
+
+      <div class="filters" id="status-pills">
+        <button class="pill active" data-status="all" type="button">Tümü (216)</button>
+        <button class="pill" data-status="keep" type="button">✓ Kalsın</button>
+        <button class="pill" data-status="remove" type="button">✕ Kaldırılacak</button>
+      </div>
+
+      <div class="filters" id="col-pills">
+        <button class="pill active" data-col="all" type="button">Tüm Kategoriler</button>
+        <button class="pill" data-col="cities" type="button">Şehirler (+24)</button>
+        <button class="pill" data-col="homes" type="button">Ev &amp; Yaşam (+35)</button>
+        <button class="pill" data-col="wealth" type="button">Para &amp; Özgürlük (+42)</button>
+        <button class="pill" data-col="career" type="button">Kariyer &amp; Eğitim (+35)</button>
+        <button class="pill" data-col="wellness" type="button">Sağlık &amp; Spor (+34)</button>
+        <button class="pill" data-col="love" type="button">Aşk &amp; Sosyal (+22)</button>
+        <button class="pill" data-col="style" type="button">Estetik &amp; Hobi (+24)</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <div class="grid" id="grid"></div>
+    </div>
+  </main>
+
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <div class="stats">
+        <span class="stat-keep" id="stat-keep">✓ Yeni Kalsın: 216</span>
+        <span class="stat-rem" id="stat-rem">✕ Kaldır: 0</span>
+        <span class="stat-total" id="stat-total">Toplam Katalog: 111 + 216 = 327 (Hedef: ~300)</span>
+      </div>
+      <button class="btn btn-primary" id="btn-export" type="button">Onay Listesini Kopyala</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="export-modal">
+    <div class="modal-card">
+      <h2 id="export-title">Liste Kopyalandı ✓</h2>
+      <p>Aşağıdaki metni sohbete yapıştırıp göndermen yeterli — seçtiğin yeni fotoğrafları anında Full HD olarak kataloğa ekleyeceğim.</p>
+      <textarea id="export-text" readonly></textarea>
+      <div class="modal-actions">
+        <button class="btn" id="btn-copy-again" type="button">Tekrar Kopyala</button>
+        <button class="btn btn-primary" id="btn-close-modal" type="button" style="height:36px">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="lightbox-modal">
+    <div class="lightbox-card" onclick="event.stopPropagation()">
+      <img id="lb-img" src="" alt="" />
+      <div class="lightbox-meta">
+        <div>
+          <strong id="lb-title"></strong>
+          <div style="font-size:11.5px;opacity:0.74" id="lb-sub"></div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn" id="lb-toggle" type="button" style="height:32px"></button>
+          <button class="btn" id="lb-close" type="button" style="height:32px">Kapat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_APPROVED = 111;
+    const ITEMS = [{"num": 1, "id": "px-36756314", "col": "cities", "title": "Positano — Begonviller & Akdeniz", "titleEn": "Positano — Bougainvillea Cliffside", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/36756314/pexels-photo-36756314.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36756314/pexels-photo-36756314.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 2, "id": "px-22227592", "col": "cities", "title": "Cinque Terre — Renkli Kayalık Köyü", "titleEn": "Cinque Terre — Colorful Cliffside Village", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/22227592/pexels-photo-22227592.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/22227592/pexels-photo-22227592.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 3, "id": "px-30440284", "col": "cities", "title": "Como Gölü — Altın Saat & Yansıma", "titleEn": "Lake Como — Golden Twilight Reflection", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/30440284/pexels-photo-30440284.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30440284/pexels-photo-30440284.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 4, "id": "px-39450878", "col": "cities", "title": "Como Gölü’nde Klasik Ahşap Tekne", "titleEn": "Classic Wooden Riva Boat on Lake Como", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/39450878/pexels-photo-39450878.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39450878/pexels-photo-39450878.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 5, "id": "px-32486469", "col": "cities", "title": "Fransız Rivierası — Nice & Turkuaz Koy", "titleEn": "French Riviera — Nice Turquoise Bay", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/32486469/pexels-photo-32486469.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/32486469/pexels-photo-32486469.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 6, "id": "px-3016353", "col": "cities", "title": "Côte d’Azur — Gün Batımı Sahil Şeridi", "titleEn": "Côte d’Azur — Twilight Coastal Lights", "res": "1920×1080", "thumb": "https://images.pexels.com/photos/3016353/pexels-photo-3016353.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/3016353/pexels-photo-3016353.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 7, "id": "px-29731432", "col": "cities", "title": "Dolomitler — Altın Çayırlar & Zirveler", "titleEn": "Dolomites — Golden Alpine Peaks", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/29731432/pexels-photo-29731432.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29731432/pexels-photo-29731432.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 8, "id": "px-30782958", "col": "cities", "title": "Alplerde Kayak & Kış Kaçamağı", "titleEn": "Alpine Ski Resort Above the Clouds", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/30782958/pexels-photo-30782958.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30782958/pexels-photo-30782958.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 9, "id": "px-2907196", "col": "cities", "title": "Bali Ubud — Tropikal Orman Havuzu", "titleEn": "Bali Ubud — Jungle Infinity Pool", "res": "1920×2688", "thumb": "https://images.pexels.com/photos/2907196/pexels-photo-2907196.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/2907196/pexels-photo-2907196.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 10, "id": "px-34790496", "col": "cities", "title": "Bali’de Gün Batımı Sonsuzluk Havuzu", "titleEn": "Bali Sunset Infinity Pool Sanctuary", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/34790496/pexels-photo-34790496.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34790496/pexels-photo-34790496.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 11, "id": "px-41250025", "col": "cities", "title": "Budapeşte — Tuna Nehri & Gece Işıkları", "titleEn": "Budapest — Illuminated Parliament on Danube", "res": "1920×1080", "thumb": "https://images.pexels.com/photos/41250025/pexels-photo-41250025.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/41250025/pexels-photo-41250025.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 12, "id": "px-12259685", "col": "cities", "title": "Mikonos — Beyaz Taş Sokaklar", "titleEn": "Mykonos — Whitewashed Stone Alleyway", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/12259685/pexels-photo-12259685.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12259685/pexels-photo-12259685.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 13, "id": "px-18774935", "col": "cities", "title": "Ege Adası — Asma Altında Yaz Sokağı", "titleEn": "Greek Island Vine-Covered Bistro Lane", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/18774935/pexels-photo-18774935.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/18774935/pexels-photo-18774935.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 14, "id": "px-35769517", "col": "cities", "title": "Edinburgh — Renkli Tarihi Sokaklar", "titleEn": "Edinburgh — Historic Victoria Street", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/35769517/pexels-photo-35769517.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35769517/pexels-photo-35769517.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 15, "id": "px-38495408", "col": "cities", "title": "Floransa — Gün Batımında Duomo", "titleEn": "Florence — Golden Sunset Over the Duomo", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/38495408/pexels-photo-38495408.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38495408/pexels-photo-38495408.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 16, "id": "px-34705834", "col": "cities", "title": "Viyana — Tarihi Saray & Altın Işık", "titleEn": "Vienna — Golden Hour Palace Facade", "res": "1920×2550", "thumb": "https://images.pexels.com/photos/34705834/pexels-photo-34705834.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34705834/pexels-photo-34705834.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 17, "id": "px-33557026", "col": "cities", "title": "Dubai Marina — Gökdelenler & Yatlar", "titleEn": "Dubai Marina — Dusk Skyline & Yachts", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/33557026/pexels-photo-33557026.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33557026/pexels-photo-33557026.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 18, "id": "px-36867510", "col": "cities", "title": "Japonya — Yağmurlu Gece & Sakura", "titleEn": "Japan — Rainy Night Cherry Blossoms", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/36867510/pexels-photo-36867510.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36867510/pexels-photo-36867510.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 19, "id": "px-21342583", "col": "cities", "title": "Kaliforniya — Palmiyeli Gün Batımı Yolu", "titleEn": "California — Palm-Lined Sunset Boulevard", "res": "1920×2997", "thumb": "https://images.pexels.com/photos/21342583/pexels-photo-21342583.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/21342583/pexels-photo-21342583.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 20, "id": "px-30362686", "col": "cities", "title": "New York — Central Park’ta Sonbahar", "titleEn": "New York — Central Park Golden Autumn", "res": "1920×2878", "thumb": "https://images.pexels.com/photos/30362686/pexels-photo-30362686.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30362686/pexels-photo-30362686.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 21, "id": "px-16014522", "col": "cities", "title": "Akdeniz Beach Club & Taş Kemer Teras", "titleEn": "Mediterranean Cliffside Beach Club Terrace", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/16014522/pexels-photo-16014522.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/16014522/pexels-photo-16014522.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 22, "id": "px-37625985", "col": "cities", "title": "Okyanus Manzaralı Palmiyeli Havuz", "titleEn": "Oceanfront Palm Resort Pool Horizon", "res": "1752×3115", "thumb": "https://images.pexels.com/photos/37625985/pexels-photo-37625985.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37625985/pexels-photo-37625985.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 23, "id": "px-11181888", "col": "cities", "title": "Çölde Yıldızların Altında Glamping", "titleEn": "Desert Luxury Glamping Under the Stars", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/11181888/pexels-photo-11181888.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/11181888/pexels-photo-11181888.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 24, "id": "px-33337076", "col": "cities", "title": "Gün Batımı Bulutları & Uçak Penceresi", "titleEn": "Sunset Clouds From Airplane Window Seat", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/33337076/pexels-photo-33337076.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33337076/pexels-photo-33337076.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 25, "id": "px-28853362", "col": "homes", "title": "Kavisli Merdivenli Bej Modern Salon", "titleEn": "Sculptural Beige Living Room & Curved Stairs", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/28853362/pexels-photo-28853362.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28853362/pexels-photo-28853362.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 26, "id": "px-28576394", "col": "homes", "title": "Gün Işığı Alan Minimalist Traverten Salon", "titleEn": "Sunlit Minimalist Beige Sofa & Travertine", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/28576394/pexels-photo-28576394.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28576394/pexels-photo-28576394.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 27, "id": "px-29069283", "col": "homes", "title": "Sıcak Ahşap Raflı Akşam Okuma Salonu", "titleEn": "Moody Designer Reading Lounge & Shelving", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/29069283/pexels-photo-29069283.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29069283/pexels-photo-29069283.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 28, "id": "px-32922275", "col": "homes", "title": "Yumuşak Bouclé Koltuk & Beyaz Güller", "titleEn": "Soft Bouclé Sofa & Fresh White Roses", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/32922275/pexels-photo-32922275.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/32922275/pexels-photo-32922275.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 29, "id": "px-17616615", "col": "homes", "title": "Yüksek Tavanlı Cam Cephe Lüks Salon", "titleEn": "Double-Height Glass Atrium & Chandelier", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/17616615/pexels-photo-17616615.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/17616615/pexels-photo-17616615.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 30, "id": "px-24805054", "col": "homes", "title": "Akşam Işıklarında Havuzlu Taş & Cam Villa", "titleEn": "Twilight Glass & Stone Pool Villa", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/24805054/pexels-photo-24805054.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/24805054/pexels-photo-24805054.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 31, "id": "px-19075392", "col": "homes", "title": "Dağ Eteğinde Aydınlık Havuzlu Villa", "titleEn": "Mediterranean Hillside Twilight Pool Villa", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/19075392/pexels-photo-19075392.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/19075392/pexels-photo-19075392.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 32, "id": "px-31737861", "col": "homes", "title": "Modern Mimari Müstakil Ev Girişi", "titleEn": "Architectural Modern Villa Glowing Entrance", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/31737861/pexels-photo-31737861.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31737861/pexels-photo-31737861.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 33, "id": "px-12715490", "col": "homes", "title": "Beyaz Akdeniz Avlusu & Sonsuzluk Havuzu", "titleEn": "White Minimalist Mediterranean Pool Courtyard", "res": "1920×2879", "thumb": "https://images.pexels.com/photos/12715490/pexels-photo-12715490.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12715490/pexels-photo-12715490.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 34, "id": "px-31145679", "col": "homes", "title": "Sabah Güneşi Düşen Minimal Yatak Odası", "titleEn": "Sunlit Minimalist Linen Bedroom Morning", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/31145679/pexels-photo-31145679.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31145679/pexels-photo-31145679.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 35, "id": "px-4792349", "col": "homes", "title": "Meşe Başlıklı Sade Aydınlık Yatak Odası", "titleEn": "Minimalist Oak-Headboard Sunlit Bedroom", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/4792349/pexels-photo-4792349.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4792349/pexels-photo-4792349.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 36, "id": "px-34980879", "col": "homes", "title": "Akşamüstü Işığında Sıcak Yatak Odası", "titleEn": "Golden Hour Sun-Dappled Cozy Bedroom", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/34980879/pexels-photo-34980879.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34980879/pexels-photo-34980879.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 37, "id": "px-19836807", "col": "homes", "title": "Bembeyaz Keten Çarşaflı Huzurlu Oda", "titleEn": "Crisp White Linen Quiet Luxury Bedroom", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/19836807/pexels-photo-19836807.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/19836807/pexels-photo-19836807.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 38, "id": "px-12998902", "col": "homes", "title": "Mermer & Ahşap Çıtalı Şömine Köşesi", "titleEn": "Wood-Slat & Marble Modern Fireplace Lounge", "res": "1920×1279", "thumb": "https://images.pexels.com/photos/12998902/pexels-photo-12998902.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12998902/pexels-photo-12998902.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 39, "id": "px-10755922", "col": "homes", "title": "Parizyen Taş Şömine & Organik Ayna", "titleEn": "Parisian Stone Fireplace Mantel & Mirror", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/10755922/pexels-photo-10755922.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10755922/pexels-photo-10755922.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 40, "id": "px-8480420", "col": "homes", "title": "Odunluklu Sıcak Kış Şöminesi", "titleEn": "Cozy Stacked-Firewood Marble Hearth", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/8480420/pexels-photo-8480420.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8480420/pexels-photo-8480420.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 41, "id": "px-36872364", "col": "homes", "title": "Heykelsi Beyaz Şömine & Deri Koltuklar", "titleEn": "Sculptural White Cone Fireplace & Lounge", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/36872364/pexels-photo-36872364.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36872364/pexels-photo-36872364.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 42, "id": "px-3718434", "col": "homes", "title": "Mermer Adalı Aydınlık Beyaz Mutfak", "titleEn": "Bright White Marble Island Dream Kitchen", "res": "1920×2760", "thumb": "https://images.pexels.com/photos/3718434/pexels-photo-3718434.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/3718434/pexels-photo-3718434.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 43, "id": "px-38310837", "col": "homes", "title": "Koyu Mermer & Mat Bej Tasarım Mutfak", "titleEn": "Matte Beige & Dark Marble Designer Kitchen", "res": "1920×2663", "thumb": "https://images.pexels.com/photos/38310837/pexels-photo-38310837.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38310837/pexels-photo-38310837.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 44, "id": "px-33326580", "col": "homes", "title": "Ceviz Dolaplı Modern Ada Mutfak", "titleEn": "Warm Walnut & Lit Marble Island Kitchen", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/33326580/pexels-photo-33326580.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33326580/pexels-photo-33326580.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 45, "id": "px-11701120", "col": "homes", "title": "Aydınlık Meşe Giyinme Odası", "titleEn": "Symmetrical Warm Oak Walk-In Closet", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/11701120/pexels-photo-11701120.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/11701120/pexels-photo-11701120.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 46, "id": "px-6580380", "col": "homes", "title": "Özel Aydınlatmalı Lüks Giyinme Odası", "titleEn": "Moody Lit Bespoke Walk-In Wardrobe", "res": "1920×1281", "thumb": "https://images.pexels.com/photos/6580380/pexels-photo-6580380.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6580380/pexels-photo-6580380.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 47, "id": "px-35209394", "col": "homes", "title": "Doğal Taş & Ceviz Spa Banyo Lavabosu", "titleEn": "Slate & Walnut Illuminated Spa Vanity", "res": "1920×1920", "thumb": "https://images.pexels.com/photos/35209394/pexels-photo-35209394.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35209394/pexels-photo-35209394.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 48, "id": "px-6621244", "col": "homes", "title": "Mum Işığında Köpüklü Küvet Keyfi", "titleEn": "Candlelit Bubble Bath by Bright Window", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/6621244/pexels-photo-6621244.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6621244/pexels-photo-6621244.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 49, "id": "px-4156285", "col": "homes", "title": "Desenli Karolu Mum Işıklı Spa Banyo", "titleEn": "Candlelit Freestanding Tub on Patterned Tile", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/4156285/pexels-photo-4156285.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4156285/pexels-photo-4156285.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 50, "id": "px-6621052", "col": "homes", "title": "Yuvarlak Pencereli Minimalist Küvet", "titleEn": "Freestanding Tub Framed by Round Window", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/6621052/pexels-photo-6621052.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6621052/pexels-photo-6621052.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 51, "id": "px-36176254", "col": "homes", "title": "Zeytin Ağaçlı Akdeniz Taş Villa Bahçesi", "titleEn": "Terracotta Villa & Ancient Olive Tree Garden", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/36176254/pexels-photo-36176254.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36176254/pexels-photo-36176254.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 52, "id": "px-19069800", "col": "homes", "title": "Güneşli Taş Avlu & Zeytin Ağaçları", "titleEn": "Sunlit Mediterranean Stone Courtyard & Olives", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/19069800/pexels-photo-19069800.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/19069800/pexels-photo-19069800.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 53, "id": "px-10610727", "col": "homes", "title": "Zeytin Ağacı Etrafında Modern Avlu", "titleEn": "Minimalist Courtyard Lounge Around Olive Tree", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/10610727/pexels-photo-10610727.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10610727/pexels-photo-10610727.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 54, "id": "px-40191263", "col": "homes", "title": "Güneşli Balkonda Sabah Türk Kahvesi", "titleEn": "Sunlit Balcony Morning Turkish Coffee", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/40191263/pexels-photo-40191263.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40191263/pexels-photo-40191263.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 55, "id": "px-37972193", "col": "homes", "title": "Işıklarla Süslü Bahçede Akşam Sofrası", "titleEn": "Backyard Fairy-Light Cottage Dinner Table", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/37972193/pexels-photo-37972193.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37972193/pexels-photo-37972193.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 56, "id": "px-9843184", "col": "homes", "title": "Ağaç Altında Işıklı Yaz Bahçesi", "titleEn": "Enchanted Garden String-Light Summer Evening", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/9843184/pexels-photo-9843184.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9843184/pexels-photo-9843184.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 57, "id": "px-35155658", "col": "homes", "title": "Gün Batımı Işığında Sıcak Kitaplık", "titleEn": "Golden Hour Shadows on Wooden Bookshelf", "res": "1920×2914", "thumb": "https://images.pexels.com/photos/35155658/pexels-photo-35155658.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35155658/pexels-photo-35155658.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 58, "id": "px-32024218", "col": "homes", "title": "Duvar Boyu Aydınlık Ev Kütüphanesi", "titleEn": "Sunlit Wall-to-Wall Floating Home Library", "res": "1920×1419", "thumb": "https://images.pexels.com/photos/32024218/pexels-photo-32024218.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/32024218/pexels-photo-32024218.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 59, "id": "px-40535771", "col": "homes", "title": "Güneşli Minimalist Mimari Merdiven", "titleEn": "Sculptural Sunlit Travertine Staircase", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/40535771/pexels-photo-40535771.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40535771/pexels-photo-40535771.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 60, "id": "px-39853357", "col": "wealth", "title": "Gün Batımında Beyaz Süper Spor Araba", "titleEn": "White Supercar at Golden Sunset", "res": "1920×1080", "thumb": "https://images.pexels.com/photos/39853357/pexels-photo-39853357.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39853357/pexels-photo-39853357.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 61, "id": "px-31968460", "col": "wealth", "title": "Üstü Açık Spor Araba & Akşam Güneşi", "titleEn": "Convertible Sports Car Cockpit at Sunset", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/31968460/pexels-photo-31968460.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31968460/pexels-photo-31968460.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 62, "id": "px-39110958", "col": "wealth", "title": "Mat Siyah Porsche 911 — Saf Tasarım", "titleEn": "Matte Black Porsche 911 Editorial", "res": "1920×3131", "thumb": "https://images.pexels.com/photos/39110958/pexels-photo-39110958.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39110958/pexels-photo-39110958.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 63, "id": "px-39408506", "col": "wealth", "title": "Şehirde Antrasit Porsche 911 GT", "titleEn": "Charcoal Porsche 911 Parked in City", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/39408506/pexels-photo-39408506.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39408506/pexels-photo-39408506.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 64, "id": "px-29143565", "col": "wealth", "title": "Avrupa Caddesinde Siyah G-Serisi SUV", "titleEn": "Black Mercedes G-Class on Classic Avenue", "res": "1920×3412", "thumb": "https://images.pexels.com/photos/29143565/pexels-photo-29143565.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29143565/pexels-photo-29143565.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 65, "id": "px-34263625", "col": "wealth", "title": "Sarmaşıklı Kafe Önünde Siyah G-Serisi", "titleEn": "Black G-Class Outside Ivy-Draped Cafe", "res": "1920×2412", "thumb": "https://images.pexels.com/photos/34263625/pexels-photo-34263625.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34263625/pexels-photo-34263625.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 66, "id": "px-31458555", "col": "wealth", "title": "Modern Garaj Önünde Siyah Mercedes Coupe", "titleEn": "Sleek Black Mercedes Coupe & Minimalist House", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/31458555/pexels-photo-31458555.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31458555/pexels-photo-31458555.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 67, "id": "px-10224494", "col": "wealth", "title": "Açık Yolda Siyah Spor Sedan Sürüşü", "titleEn": "Black Luxury AMG Cruising Open Highway", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/10224494/pexels-photo-10224494.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10224494/pexels-photo-10224494.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 68, "id": "px-30962202", "col": "wealth", "title": "Taba Deri Lüks SUV Kabin İç Mekanı", "titleEn": "Cognac Leather Luxury SUV Cabin Interior", "res": "1920×1282", "thumb": "https://images.pexels.com/photos/30962202/pexels-photo-30962202.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30962202/pexels-photo-30962202.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 69, "id": "px-30054873", "col": "wealth", "title": "Ahşap Direksiyonlu Klasik Lüks Kokpit", "titleEn": "Vintage Wood-Rimmed Classic Luxury Steering", "res": "1920×3423", "thumb": "https://images.pexels.com/photos/30054873/pexels-photo-30054873.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30054873/pexels-photo-30054873.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 70, "id": "px-29616930", "col": "wealth", "title": "Gece Şehir Sürüşü & Altın Saat", "titleEn": "Night City Drive & Gold Wristwatch", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/29616930/pexels-photo-29616930.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29616930/pexels-photo-29616930.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 71, "id": "px-28777908", "col": "wealth", "title": "Gün Batımı Sahilinde Motosiklet Özgürlüğü", "titleEn": "Golden Sunset Beach Motorcycle Freedom", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/28777908/pexels-photo-28777908.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28777908/pexels-photo-28777908.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 72, "id": "px-20640861", "col": "wealth", "title": "Özel Hangarda İkiz Özel Jetler", "titleEn": "Twin Private Jets in Architectural Hangar", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/20640861/pexels-photo-20640861.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/20640861/pexels-photo-20640861.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 73, "id": "px-36475264", "col": "wealth", "title": "Gün Işığında Rose Gold Klasik Saat", "titleEn": "Rose-Gold Dress Watch in Window Shadow", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/36475264/pexels-photo-36475264.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36475264/pexels-photo-36475264.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 74, "id": "px-14214186", "col": "wealth", "title": "Sade Lüks Bilekte İnce Altın Saat", "titleEn": "Quiet Luxury Gold Watch on Wrist", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/14214186/pexels-photo-14214186.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/14214186/pexels-photo-14214186.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 75, "id": "px-4166450", "col": "wealth", "title": "İnce Altın Zincir & Zarif Detaylar", "titleEn": "Delicate Gold Chain Jewelry & Soft Florals", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/4166450/pexels-photo-4166450.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4166450/pexels-photo-4166450.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 76, "id": "px-18809857", "col": "wealth", "title": "Beyaz Keten Üzerinde Minimal Altın Yüzükler", "titleEn": "Minimalist Gold Rings on Crisp White Linen", "res": "1920×3418", "thumb": "https://images.pexels.com/photos/18809857/pexels-photo-18809857.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/18809857/pexels-photo-18809857.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 77, "id": "px-15176438", "col": "wealth", "title": "İnci & Altın Halka Küpeler", "titleEn": "Sculptural Gold & Pearl Hoop Earrings", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/15176438/pexels-photo-15176438.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/15176438/pexels-photo-15176438.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 78, "id": "px-36609220", "col": "wealth", "title": "Katmanlı Doğal İnci Kolye", "titleEn": "Layered Cream Freshwater Pearl Necklace", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/36609220/pexels-photo-36609220.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36609220/pexels-photo-36609220.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 79, "id": "px-36553500", "col": "wealth", "title": "Güneş Işığında İnci & Zarif Mücevher", "titleEn": "Sunlit Pearls & Delicate Jewelry Shadows", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/36553500/pexels-photo-36553500.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36553500/pexels-photo-36553500.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 80, "id": "px-34444209", "col": "wealth", "title": "Sedef & Altın Kolye Küpe Takımı", "titleEn": "Mother-of-Pearl & Gold Pendant Earrings", "res": "1920×1920", "thumb": "https://images.pexels.com/photos/34444209/pexels-photo-34444209.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34444209/pexels-photo-34444209.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 81, "id": "px-34372560", "col": "wealth", "title": "Traverten Taş Üzerinde Altın Takılar", "titleEn": "Gold Necklace & Pearl Earrings on Travertine", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/34372560/pexels-photo-34372560.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34372560/pexels-photo-34372560.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 82, "id": "px-19564918", "col": "wealth", "title": "İpek Kumaş Üzerinde Minimal Altın Kolye", "titleEn": "Minimalist Gold Pendant on Soft Silk", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/19564918/pexels-photo-19564918.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/19564918/pexels-photo-19564918.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 83, "id": "px-23223838", "col": "wealth", "title": "Koyu Espresso Sade Deri Lüks Çanta", "titleEn": "Structured Dark Espresso Leather Tote Bag", "res": "1920×2715", "thumb": "https://images.pexels.com/photos/23223838/pexels-photo-23223838.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/23223838/pexels-photo-23223838.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 84, "id": "px-27204288", "col": "wealth", "title": "Konyak Rengi Hakiki Deri El Çantası", "titleEn": "Warm Cognac Pebbled Leather Handbag", "res": "1920×1920", "thumb": "https://images.pexels.com/photos/27204288/pexels-photo-27204288.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/27204288/pexels-photo-27204288.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 85, "id": "px-26316180", "col": "wealth", "title": "Krem Takım & El Yapımı Deri Tote Çanta", "titleEn": "Quiet Luxury Cream Outfit & Leather Tote", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/26316180/pexels-photo-26316180.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/26316180/pexels-photo-26316180.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 86, "id": "px-8502484", "col": "wealth", "title": "Heykelsi Taba Minimalist Deri Çanta", "titleEn": "Sculptural Saddle-Tan Minimalist Leather Bag", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/8502484/pexels-photo-8502484.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8502484/pexels-photo-8502484.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 87, "id": "px-5828579", "col": "wealth", "title": "Klasik Deri Ayakkabı, Saat & Yönetici Seti", "titleEn": "Executive Leather Oxfords, Watch & Wallet", "res": "1920×2878", "thumb": "https://images.pexels.com/photos/5828579/pexels-photo-5828579.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5828579/pexels-photo-5828579.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 88, "id": "px-29511577", "col": "wealth", "title": "Minimal Siyah Gözlük & Gümüş Kartlık", "titleEn": "Minimalist Black Sunglasses & Cardholder", "res": "1920×2557", "thumb": "https://images.pexels.com/photos/29511577/pexels-photo-29511577.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29511577/pexels-photo-29511577.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 89, "id": "px-39202965", "col": "wealth", "title": "Altın Tokalı Siyah Deri Loafer Ayakkabı", "titleEn": "Editorial Black Leather Gold-Bit Loafers", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/39202965/pexels-photo-39202965.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39202965/pexels-photo-39202965.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 90, "id": "px-35569685", "col": "wealth", "title": "Akdeniz Kıyısında Ahşap Yat Güvertesi", "titleEn": "Teak Yacht Bow Gliding Mediterranean Coast", "res": "1920×3412", "thumb": "https://images.pexels.com/photos/35569685/pexels-photo-35569685.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35569685/pexels-photo-35569685.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 91, "id": "px-6752176", "col": "wealth", "title": "Açık Denizde Lüks Yat Güneşlenme Güvertesi", "titleEn": "Luxury Yacht Teak Sun Deck Over Deep Blue", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/6752176/pexels-photo-6752176.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6752176/pexels-photo-6752176.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 92, "id": "px-6877663", "col": "wealth", "title": "Gün Batımında Yat Güvertesinde Akşam Keyfi", "titleEn": "Private Yacht Sunset Dining Deck by Bay", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/6877663/pexels-photo-6877663.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6877663/pexels-photo-6877663.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 93, "id": "px-6349709", "col": "wealth", "title": "Tekne Burnundan Altın Gün Batımı", "titleEn": "Golden Sunset Horizon From Boat Bow", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/6349709/pexels-photo-6349709.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6349709/pexels-photo-6349709.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 94, "id": "px-35215413", "col": "wealth", "title": "Panoramik 5 Yıldızlı Otel Lounge", "titleEn": "Five-Star Modern Architectural Hotel Lounge", "res": "1920×1396", "thumb": "https://images.pexels.com/photos/35215413/pexels-photo-35215413.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35215413/pexels-photo-35215413.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 95, "id": "px-40757500", "col": "wealth", "title": "Mermer & Ceviz Özel Süit Oturma Alanı", "titleEn": "Warm Marble & Walnut Private Luxury Suite", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/40757500/pexels-photo-40757500.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40757500/pexels-photo-40757500.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 96, "id": "px-33857126", "col": "wealth", "title": "Güneş Işıklı Yüksek Mermer Otel Lobisi", "titleEn": "Sunlit Soaring Marble Grand Hotel Lobby", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/33857126/pexels-photo-33857126.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33857126/pexels-photo-33857126.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 97, "id": "px-36747297", "col": "wealth", "title": "Mum Işığında Kristal Kadehli Fine Dining", "titleEn": "Candlelit Fine Dining Crystal Wine Glasses", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/36747297/pexels-photo-36747297.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36747297/pexels-photo-36747297.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 98, "id": "px-36747300", "col": "wealth", "title": "Şık Restoranda Mum Işığında Akşam Sofrası", "titleEn": "Moody Michelin-Style Candlelit Dinner Table", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/36747300/pexels-photo-36747300.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36747300/pexels-photo-36747300.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 99, "id": "px-21775089", "col": "wealth", "title": "Şehir Işıklarına Karşı Terasta Akşam Yemeği", "titleEn": "Rooftop Candlelit Fine Dining Over City Lights", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/21775089/pexels-photo-21775089.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/21775089/pexels-photo-21775089.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 100, "id": "px-40663595", "col": "wealth", "title": "St-Tropez Limanında Klasik Yelkenli Güverte", "titleEn": "St-Tropez Classic Teak Sailboat Deck", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/40663595/pexels-photo-40663595.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40663595/pexels-photo-40663595.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 101, "id": "px-30032207", "col": "wealth", "title": "Gün Batımını Yansıtan Cam Finans Kulesi", "titleEn": "Golden Sunset Reflected in Glass Tower", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/30032207/pexels-photo-30032207.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30032207/pexels-photo-30032207.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 102, "id": "px-36593272", "col": "career", "title": "Kendi Moda Markam — Minimalist Showroom", "titleEn": "My Own Fashion Label — Neutral Rack", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/36593272/pexels-photo-36593272.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36593272/pexels-photo-36593272.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 103, "id": "px-8581406", "col": "career", "title": "Güneşli Butik & Sade Koleksiyon Askısı", "titleEn": "Sunlit Boutique Studio Capsule Rack", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/8581406/pexels-photo-8581406.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8581406/pexels-photo-8581406.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 104, "id": "px-8989864", "col": "career", "title": "Doğal Işıklı Giyim Atölyesi & Koleksiyon", "titleEn": "Natural-Light Fashion Showroom Garment Rack", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/8989864/pexels-photo-8989864.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8989864/pexels-photo-8989864.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 105, "id": "px-30229022", "col": "career", "title": "Kendi Kozmetik & Cilt Bakımı Markam", "titleEn": "Launching My Own Minimalist Skincare Line", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/30229022/pexels-photo-30229022.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30229022/pexels-photo-30229022.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 106, "id": "px-8101511", "col": "career", "title": "Minimalist Beyaz Serum Şişeleri — Marka", "titleEn": "Blank Minimalist Beauty Brand Dropper Trio", "res": "1920×2557", "thumb": "https://images.pexels.com/photos/8101511/pexels-photo-8101511.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8101511/pexels-photo-8101511.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 107, "id": "px-34673912", "col": "career", "title": "Adaçayı & Meşe Modern Kahve Dükkanı", "titleEn": "Sage & Oak Specialty Coffee Bar Interior", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/34673912/pexels-photo-34673912.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34673912/pexels-photo-34673912.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 108, "id": "px-37697623", "col": "career", "title": "Minimalist Espresso Bar & Kendi İşletmem", "titleEn": "Moody Minimalist Espresso Studio Counter", "res": "1920×2902", "thumb": "https://images.pexels.com/photos/37697623/pexels-photo-37697623.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37697623/pexels-photo-37697623.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 109, "id": "px-5865438", "col": "career", "title": "Aydınlık Modern Craft Kahve Barı", "titleEn": "Bright Wood & Marble Specialty Coffee Bar", "res": "1920×1228", "thumb": "https://images.pexels.com/photos/5865438/pexels-photo-5865438.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5865438/pexels-photo-5865438.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 110, "id": "px-41477087", "col": "career", "title": "Kendi Fırınım — Taze Kruvasan & Espresso", "titleEn": "My Artisan Bakery — Croissants & Espresso", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/41477087/pexels-photo-41477087.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/41477087/pexels-photo-41477087.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 111, "id": "px-12194713", "col": "career", "title": "Güneşli Pastane Vitrini & Taze Tatlılar", "titleEn": "Sunlit Artisan Pastry Display Counter", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/12194713/pexels-photo-12194713.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12194713/pexels-photo-12194713.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 112, "id": "px-32570522", "col": "career", "title": "Oxford — Tarihi Avrupa Üniversitesi", "titleEn": "Oxford — Historic Stone University Facade", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/32570522/pexels-photo-32570522.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/32570522/pexels-photo-32570522.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 113, "id": "px-38338207", "col": "career", "title": "Çok Katlı Tarihi Avrupa Kütüphanesi", "titleEn": "Grand Multi-Level Historic European Library", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/38338207/pexels-photo-38338207.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38338207/pexels-photo-38338207.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 114, "id": "px-35538161", "col": "career", "title": "Yeşil Lambalı Tarihi Araştırma Kütüphanesi", "titleEn": "Iconic Arched Library With Green Lamps", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/35538161/pexels-photo-35538161.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35538161/pexels-photo-35538161.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 115, "id": "px-37943778", "col": "career", "title": "Güneşli Kampüs Kemeri & Akademik Hayat", "titleEn": "Golden Sunlight on Historic Campus Archway", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/37943778/pexels-photo-37943778.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37943778/pexels-photo-37943778.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 116, "id": "px-13112441", "col": "career", "title": "Ahşap Kemerli Sessiz Üniversite Salonu", "titleEn": "Classic Sunlit University Reading Room", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/13112441/pexels-photo-13112441.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/13112441/pexels-photo-13112441.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 117, "id": "px-31129059", "col": "career", "title": "Dolu Salonda Sahne & Keynote Konuşması", "titleEn": "Keynote Speaker Facing Packed Auditorium", "res": "1920×1443", "thumb": "https://images.pexels.com/photos/31129059/pexels-photo-31129059.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31129059/pexels-photo-31129059.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 118, "id": "px-30692480", "col": "career", "title": "Spot Işığında Liderlik & Sahne Sunumu", "titleEn": "Spotlight Keynote Speaker on Dark Stage", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/30692480/pexels-photo-30692480.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30692480/pexels-photo-30692480.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 119, "id": "px-12794087", "col": "career", "title": "Mezuniyet Kepi & Kırmızı Kurdeleli Diploma", "titleEn": "Graduation Cap & Red-Ribbon Diploma", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/12794087/pexels-photo-12794087.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12794087/pexels-photo-12794087.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 120, "id": "px-29791979", "col": "career", "title": "Gün Batımında Derin Odak & Laptop Masası", "titleEn": "Golden Hour Deep Focus Laptop & Coffee", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/29791979/pexels-photo-29791979.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29791979/pexels-photo-29791979.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 121, "id": "px-20422944", "col": "career", "title": "Güneş Gölgeli Minimal Çalışma & Espresso", "titleEn": "Crisp Sunlight Shadows Across Laptop & Espresso", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/20422944/pexels-photo-20422944.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/20422944/pexels-photo-20422944.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 122, "id": "px-5827799", "col": "career", "title": "Yönetici Masası — MacBook, Ajanda & Saat", "titleEn": "Executive Dark Wood Desk — MacBook & Journal", "res": "1920×1281", "thumb": "https://images.pexels.com/photos/5827799/pexels-photo-5827799.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5827799/pexels-photo-5827799.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 123, "id": "px-30557076", "col": "career", "title": "Avrupa Sokak Kafesinde Uzaktan Çalışma", "titleEn": "Entrepreneur Working at European Sidewalk Cafe", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/30557076/pexels-photo-30557076.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30557076/pexels-photo-30557076.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 124, "id": "px-6794926", "col": "career", "title": "Cam & Ceviz Modern Ajans Toplantı Odası", "titleEn": "Modern Glass & Walnut Executive Boardroom", "res": "1920×1309", "thumb": "https://images.pexels.com/photos/6794926/pexels-photo-6794926.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6794926/pexels-photo-6794926.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 125, "id": "px-38400813", "col": "career", "title": "Gün Batımında Müzik Prodüksiyon Stüdyosu", "titleEn": "Golden Hour Music Production Synthesizer Studio", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/38400813/pexels-photo-38400813.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38400813/pexels-photo-38400813.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 126, "id": "px-27348308", "col": "career", "title": "Aydınlık Loft Müzik & Kayıt Atölyesi", "titleEn": "Sunlit Loft Creative Music Recording Studio", "res": "1920×1272", "thumb": "https://images.pexels.com/photos/27348308/pexels-photo-27348308.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/27348308/pexels-photo-27348308.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 127, "id": "px-34549306", "col": "career", "title": "Tül Perdeli Sade Ahşap Ev Ofisi", "titleEn": "Calm Minimalist Sunlit Home Office Corner", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/34549306/pexels-photo-34549306.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34549306/pexels-photo-34549306.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 128, "id": "px-33456309", "col": "career", "title": "Kafede Sabah Çalışması — Kruvasan & Laptop", "titleEn": "Morning Cafe Remote Work — Croissant & Laptop", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/33456309/pexels-photo-33456309.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33456309/pexels-photo-33456309.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 129, "id": "px-36211089", "col": "career", "title": "Ahşap Masada MacBook & Özel Latte Art", "titleEn": "Top-Down Wooden Table MacBook & Latte Art", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/36211089/pexels-photo-36211089.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36211089/pexels-photo-36211089.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 130, "id": "px-9053882", "col": "career", "title": "Sıcak Kafe Masasında Buzlu Kahve & İş", "titleEn": "Warm Cafe Remote Work With Iced Latte", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/9053882/pexels-photo-9053882.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9053882/pexels-photo-9053882.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 131, "id": "px-6894105", "col": "career", "title": "Mermer Masada Mimari Proje & Çizimler", "titleEn": "Marble Architect Desk With Floorplan Blueprints", "res": "1920×1080", "thumb": "https://images.pexels.com/photos/6894105/pexels-photo-6894105.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6894105/pexels-photo-6894105.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 132, "id": "px-8102011", "col": "career", "title": "Siyah Keten Üstünde Defter, Gözlük & Kahve", "titleEn": "Minimalist Black-Linen Sketchbook & Coffee", "res": "1920×2557", "thumb": "https://images.pexels.com/photos/8102011/pexels-photo-8102011.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8102011/pexels-photo-8102011.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 133, "id": "px-11578790", "col": "career", "title": "Altın Kapaklı Planlayıcı, Espresso & Laptop", "titleEn": "Warm Gold Planner Notebook, Espresso & Laptop", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/11578790/pexels-photo-11578790.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/11578790/pexels-photo-11578790.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 134, "id": "px-7657963", "col": "career", "title": "Keskin Güneş Işığında Minimal Defter & Kahve", "titleEn": "Architectural Sunlit Coffee & Kraft Notebook", "res": "1920×2878", "thumb": "https://images.pexels.com/photos/7657963/pexels-photo-7657963.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/7657963/pexels-photo-7657963.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 135, "id": "px-40101123", "col": "career", "title": "Gün Batımında Modern Cam Şirket Merkezi", "titleEn": "Modern Terraced Glass Headquarters at Sunset", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/40101123/pexels-photo-40101123.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40101123/pexels-photo-40101123.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 136, "id": "px-10003548", "col": "career", "title": "Mat Siyah Fincan & Sade MacBook Silüeti", "titleEn": "Moody Matte Black Coffee & MacBook Minimal", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/10003548/pexels-photo-10003548.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10003548/pexels-photo-10003548.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 137, "id": "px-37573625", "col": "wellness", "title": "Güneşli Stüdyoda Sabah Yoga & Pilates", "titleEn": "Sunlit Minimalist Yoga & Pilates Mat Studio", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/37573625/pexels-photo-37573625.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37573625/pexels-photo-37573625.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 138, "id": "px-36833354", "col": "wellness", "title": "Aydınlık Minimalist Reformer Pilates Stüdyosu", "titleEn": "Bright Minimalist Reformer Pilates Studio", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/36833354/pexels-photo-36833354.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/36833354/pexels-photo-36833354.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 139, "id": "px-11036673", "col": "wellness", "title": "Yüksek Pencereli Ahşap Reformer Stüdyosu", "titleEn": "Sun-Drenched Loft Wood Reformer Studio", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/11036673/pexels-photo-11036673.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/11036673/pexels-photo-11036673.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 140, "id": "px-33832201", "col": "wellness", "title": "Modern Spor Salonunda Güç & Özgüven", "titleEn": "Strong Athletic Fitness Focus in Modern Gym", "res": "1920×2886", "thumb": "https://images.pexels.com/photos/33832201/pexels-photo-33832201.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33832201/pexels-photo-33832201.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 141, "id": "px-17086560", "col": "wellness", "title": "Ağırlık Antrenmanı & Bedensel Güç", "titleEn": "Editorial Dumbbell Strength Training Session", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/17086560/pexels-photo-17086560.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/17086560/pexels-photo-17086560.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 142, "id": "px-34017306", "col": "wellness", "title": "Gün Doğumunda Sahil Koşu Kulübü", "titleEn": "Sunrise Shoreline Beach Run Club Trio", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/34017306/pexels-photo-34017306.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34017306/pexels-photo-34017306.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 143, "id": "px-35015697", "col": "wellness", "title": "Siyah Beyaz Okyanus Kıyısında Koşu", "titleEn": "Monochrome Coastal Mountain Beach Running", "res": "1920×2881", "thumb": "https://images.pexels.com/photos/35015697/pexels-photo-35015697.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35015697/pexels-photo-35015697.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 144, "id": "px-30449192", "col": "wellness", "title": "Altın Gün Doğumunda Tek Başına Koşu", "titleEn": "Solo Runner Against Golden Sunrise Ocean", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/30449192/pexels-photo-30449192.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30449192/pexels-photo-30449192.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 145, "id": "px-34079415", "col": "wellness", "title": "Pastel Padel Raketi & Güneşli Kort", "titleEn": "Minimalist Pastel Padel Racket & Court Shadow", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/34079415/pexels-photo-34079415.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/34079415/pexels-photo-34079415.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 146, "id": "px-29820785", "col": "wellness", "title": "Mavi & Yeşil Güneşli Tenis Kortu", "titleEn": "Geometric Sunlit Blue-and-Green Tennis Court", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/29820785/pexels-photo-29820785.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29820785/pexels-photo-29820785.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 147, "id": "px-35214630", "col": "wellness", "title": "Klasik Toprak & Turkuaz Tenis Kortu", "titleEn": "Classic Architectural Tennis Court Perspective", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/35214630/pexels-photo-35214630.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35214630/pexels-photo-35214630.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 148, "id": "px-6412478", "col": "wellness", "title": "Turkuaz Mozaik Yüzme Havuzu & Antrenman", "titleEn": "Sparkling Turquoise Mosaic Lap Swimming Pool", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/6412478/pexels-photo-6412478.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6412478/pexels-photo-6412478.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 149, "id": "px-6295868", "col": "wellness", "title": "Boks Salonunda Odak & Mental Dayanıklılık", "titleEn": "Focused Boxer in Moody Modern Training Gym", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/6295868/pexels-photo-6295868.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6295868/pexels-photo-6295868.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 150, "id": "px-6296109", "col": "wellness", "title": "Mat Siyah Boks Eldiveni & Kettlebell", "titleEn": "Matte Charcoal Boxing Gloves & Kettlebell", "res": "1920×1282", "thumb": "https://images.pexels.com/photos/6296109/pexels-photo-6296109.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6296109/pexels-photo-6296109.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 151, "id": "px-9944670", "col": "wellness", "title": "Sessiz Boks Ringi & Antrenman Eldivenleri", "titleEn": "Quiet Boxing Ring With Resting Gloves", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/9944670/pexels-photo-9944670.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9944670/pexels-photo-9944670.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 152, "id": "px-6456165", "col": "wellness", "title": "Pudra Boks Eldiveni & Kardiyo Gücü", "titleEn": "Blush-Pink Boxing Gloves Hitting Heavy Bag", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/6456165/pexels-photo-6456165.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6456165/pexels-photo-6456165.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 153, "id": "px-30593915", "col": "wellness", "title": "Bahçede Buzlu Yulaf Sütlü Matcha Latte", "titleEn": "Layered Iced Oat-Milk Matcha Latte Outdoors", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/30593915/pexels-photo-30593915.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30593915/pexels-photo-30593915.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 154, "id": "px-38925263", "col": "wellness", "title": "Havuz Kenarında Buzlu Matcha & Gözlük", "titleEn": "Poolside Iced Matcha & Sunglasses on Marble", "res": "1920×2600", "thumb": "https://images.pexels.com/photos/38925263/pexels-photo-38925263.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38925263/pexels-photo-38925263.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 155, "id": "px-16751464", "col": "wellness", "title": "Gün Işığında Bambu Pipetli Buzlu Matcha", "titleEn": "Sunlit Green Iced Matcha With Bamboo Straw", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/16751464/pexels-photo-16751464.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/16751464/pexels-photo-16751464.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 156, "id": "px-37119337", "col": "wellness", "title": "Taze Buzlu Seremoni Matcha — Sade", "titleEn": "Vibrant Ceremonial Iced Matcha Overhead", "res": "1920×2804", "thumb": "https://images.pexels.com/photos/37119337/pexels-photo-37119337.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/37119337/pexels-photo-37119337.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 157, "id": "px-28636802", "col": "wellness", "title": "Sabah Güneşinde Limonlu Su & Hidrasyon", "titleEn": "Sunlit Crystal Glass of Fresh Lemon Water", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/28636802/pexels-photo-28636802.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28636802/pexels-photo-28636802.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 158, "id": "px-31685257", "col": "wellness", "title": "Doğal Keten & Taze Limonlu Sabah Işığı", "titleEn": "Morning Sunlight With Fresh Lemons & Net Bag", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/31685257/pexels-photo-31685257.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31685257/pexels-photo-31685257.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 159, "id": "px-14265287", "col": "wellness", "title": "Palmiye Gölgesinde Taze Portakal Suyu", "titleEn": "Fresh Morning Orange Juice & Palm Shadows", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/14265287/pexels-photo-14265287.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/14265287/pexels-photo-14265287.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 160, "id": "px-12101207", "col": "wellness", "title": "Yaban Mersinli & Chialı Acai Smoothie Bowl", "titleEn": "Crimson Acai Berry & Chia Smoothie Bowl", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/12101207/pexels-photo-12101207.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12101207/pexels-photo-12101207.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 161, "id": "px-4099231", "col": "wellness", "title": "Ahududulu Granola & Smoothie Kahvaltı", "titleEn": "Editorial Berry & Granola Smoothie Bowl", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/4099231/pexels-photo-4099231.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4099231/pexels-photo-4099231.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 162, "id": "px-26832331", "col": "wellness", "title": "Muzlu, Yaban Mersinli & Yulaflı Sabah Kasesi", "titleEn": "Minimalist Banana & Blueberry Morning Oat Bowl", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/26832331/pexels-photo-26832331.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/26832331/pexels-photo-26832331.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 163, "id": "px-7937338", "col": "wellness", "title": "Çilekli, Hindistan Cevizli & Kabak Çekirdekli Kase", "titleEn": "Strawberry, Coconut & Seed Smoothie Bowl", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/7937338/pexels-photo-7937338.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/7937338/pexels-photo-7937338.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 164, "id": "px-15913503", "col": "wellness", "title": "Taze Somon, Avokado & Mango Poke Kasesi", "titleEn": "Fresh Salmon, Avocado & Mango Poke Bowl", "res": "1920×1281", "thumb": "https://images.pexels.com/photos/15913503/pexels-photo-15913503.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/15913503/pexels-photo-15913503.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 165, "id": "px-16507285", "col": "wellness", "title": "Fırında Kızarmış Somon & Yeşil Sebze Tabak", "titleEn": "Seared Salmon, Avocado & Greens Dinner Bowl", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/16507285/pexels-photo-16507285.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/16507285/pexels-photo-16507285.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 166, "id": "px-5858237", "col": "wellness", "title": "Güneşli Bembeyaz Çarşaflar & 8 Saat Uyku", "titleEn": "Airy White Linen Bed in Dappled Morning Light", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/5858237/pexels-photo-5858237.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5858237/pexels-photo-5858237.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 167, "id": "px-35884502", "col": "wellness", "title": "Mum Işıklı Butik Spa & Masaj Odası", "titleEn": "Boutique Candlelit Luxury Spa Treatment Suite", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/35884502/pexels-photo-35884502.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35884502/pexels-photo-35884502.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 168, "id": "px-35495081", "col": "wellness", "title": "Sıcak Kemerli Lüks Spa & Termal Huzur", "titleEn": "Warm Terracotta-Arched Luxury Spa Sanctuary", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/35495081/pexels-photo-35495081.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/35495081/pexels-photo-35495081.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 169, "id": "px-14924591", "col": "wellness", "title": "Havuz Kenarında Kitap & Zihin Dinlenmesi", "titleEn": "Poolside Slow Reading & Morning Coffee", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/14924591/pexels-photo-14924591.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/14924591/pexels-photo-14924591.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 170, "id": "px-18537722", "col": "wellness", "title": "Havuz Başında İki Fincan Sabah Kahvesi", "titleEn": "Poolside Morning Turkish Coffees on Travertine", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/18537722/pexels-photo-18537722.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/18537722/pexels-photo-18537722.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 171, "id": "px-5933278", "col": "love", "title": "Avrupa Sokağında El Ele Neşeli Yürüyüş", "titleEn": "Happy Couple Holding Hands on European Street", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/5933278/pexels-photo-5933278.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5933278/pexels-photo-5933278.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 172, "id": "px-24868429", "col": "love", "title": "Gün Batımı Sahilinde El Ele Çift", "titleEn": "Couple Walking Hand in Hand on Sunset Beach", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/24868429/pexels-photo-24868429.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/24868429/pexels-photo-24868429.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 173, "id": "px-32792355", "col": "love", "title": "El Ele Çift & Uzun Güneş Gölgeleri", "titleEn": "Overhead Couple Holding Hands With Long Shadows", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/32792355/pexels-photo-32792355.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/32792355/pexels-photo-32792355.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 174, "id": "px-41534327", "col": "love", "title": "Altın Işıklı Tarihi Sokakta Romantik Yürüyüş", "titleEn": "Couple Strolling Into Golden Italian Sunset", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/41534327/pexels-photo-41534327.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/41534327/pexels-photo-41534327.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 175, "id": "px-11660395", "col": "love", "title": "Şehir Manzarasında Gün Batımı & Aşk", "titleEn": "Couple Silhouetted Over Sunset City Skyline", "res": "1920×1272", "thumb": "https://images.pexels.com/photos/11660395/pexels-photo-11660395.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/11660395/pexels-photo-11660395.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 176, "id": "px-9737563", "col": "love", "title": "Gün Batımında Birlikte Road Trip Macerası", "titleEn": "Couple Watching Fiery Sunset on Jeep Hood", "res": "1920×2400", "thumb": "https://images.pexels.com/photos/9737563/pexels-photo-9737563.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9737563/pexels-photo-9737563.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 177, "id": "px-8527569", "col": "love", "title": "Gün Batımına Doğru Açık Yol & Yolculuk", "titleEn": "Golden Sunset Highway From Car Window", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/8527569/pexels-photo-8527569.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8527569/pexels-photo-8527569.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 178, "id": "px-19906669", "col": "love", "title": "Sade Saten Gelinlik & Beyaz Gül Buketi", "titleEn": "Minimalist Satin Bride With White Rose Bouquet", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/19906669/pexels-photo-19906669.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/19906669/pexels-photo-19906669.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 179, "id": "px-28558246", "col": "love", "title": "Minimalist Gelin Buketi — Beyaz Laleler", "titleEn": "Minimalist Bride Holding White Tulip Bouquet", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/28558246/pexels-photo-28558246.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28558246/pexels-photo-28558246.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 180, "id": "px-38720057", "col": "love", "title": "Güneş Işığında Krem Şakayık Vazosu", "titleEn": "Sunlit Creamy Peonies in Clear Glass Vase", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/38720057/pexels-photo-38720057.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38720057/pexels-photo-38720057.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 181, "id": "px-12615496", "col": "love", "title": "İpek Kurdeleli Pembe Şakayık Buketi", "titleEn": "Blush Pink Peony Bouquet With Silk Ribbon", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/12615496/pexels-photo-12615496.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12615496/pexels-photo-12615496.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 182, "id": "px-38495481", "col": "love", "title": "Seramik Vazoda Fildişi Beyaz Şakayıklar", "titleEn": "Ivory Peonies in Textured Cream Ceramic Vase", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/38495481/pexels-photo-38495481.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/38495481/pexels-photo-38495481.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 183, "id": "px-5913193", "col": "love", "title": "Deniz Kıyısında Gün Batımı Kutlama Kadehleri", "titleEn": "Toasting Rosé Champagne by Sunset Sea", "res": "1920×2421", "thumb": "https://images.pexels.com/photos/5913193/pexels-photo-5913193.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5913193/pexels-photo-5913193.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 184, "id": "px-28859388", "col": "love", "title": "Çiçekli & Mumlu Samimi Dostluk Sofrası", "titleEn": "Intimate Candlelit Dinner Feast With Friends", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/28859388/pexels-photo-28859388.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28859388/pexels-photo-28859388.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 185, "id": "px-8071368", "col": "love", "title": "Sahilde Sırt Sırta Gülüşen Yakın Dostlar", "titleEn": "Close Friends Laughing Together on Twilight Beach", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/8071368/pexels-photo-8071368.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8071368/pexels-photo-8071368.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 186, "id": "px-10058446", "col": "love", "title": "Güneşli Sokak Kafesinde Dostlarla Sohbet", "titleEn": "Sunlit Sidewalk Cafe Brunch With Friends", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/10058446/pexels-photo-10058446.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10058446/pexels-photo-10058446.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 187, "id": "px-40479194", "col": "love", "title": "Sabah Güneşinde Latte & Kruvasan Buluşması", "titleEn": "Friends Clinking Lattes Over Croissants", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/40479194/pexels-photo-40479194.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/40479194/pexels-photo-40479194.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 188, "id": "px-28056775", "col": "love", "title": "Yeşillikler İçinde Öğle Yemeği & Dostlar", "titleEn": "Overhead Sunny Garden Lunch With Friends", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/28056775/pexels-photo-28056775.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28056775/pexels-photo-28056775.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 189, "id": "px-20829495", "col": "love", "title": "Gün Batımı Sahilinde Mutlu Köpek Dostum", "titleEn": "Happy Cream Retriever on Golden Sunset Beach", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/20829495/pexels-photo-20829495.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/20829495/pexels-photo-20829495.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 190, "id": "px-29676920", "col": "love", "title": "Pastel Sahilde Sakin Golden Retriever", "titleEn": "Golden Retriever Portrait on Pastel Dusk Beach", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/29676920/pexels-photo-29676920.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/29676920/pexels-photo-29676920.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 191, "id": "px-18297474", "col": "love", "title": "Güneşli Pencere Köşesinde Uyuyan Sarman Kedi", "titleEn": "Ginger Cat Napping in Sunlit White Window Nook", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/18297474/pexels-photo-18297474.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/18297474/pexels-photo-18297474.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 192, "id": "px-33243730", "col": "love", "title": "Uzun Mumlu & Kurdeleli Vintage Doğum Günü Pastası", "titleEn": "Vintage Ribbon Birthday Cake With Taper Candles", "res": "1920×3413", "thumb": "https://images.pexels.com/photos/33243730/pexels-photo-33243730.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33243730/pexels-photo-33243730.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 193, "id": "px-14935629", "col": "style", "title": "Şehirde Zamansız Bej Trençkot Stili", "titleEn": "Effortless Beige Trench Coat Street Style", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/14935629/pexels-photo-14935629.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/14935629/pexels-photo-14935629.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 194, "id": "px-28838793", "col": "style", "title": "Kaşmir Triko, Trençkot & Krem Çanta Detayı", "titleEn": "Cashmere Knit, Beige Trench & Cream Bag", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/28838793/pexels-photo-28838793.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28838793/pexels-photo-28838793.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 195, "id": "px-30056441", "col": "style", "title": "Parizyen Kemer Altında Bej Trençkot", "titleEn": "Camel Trench Coat Along Parisian Colonnade", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/30056441/pexels-photo-30056441.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/30056441/pexels-photo-30056441.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 196, "id": "px-18129518", "col": "style", "title": "Deniz Terasında Sade Keten Yaz Stili", "titleEn": "Coastal Terrace White Linen Resort Style", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/18129518/pexels-photo-18129518.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/18129518/pexels-photo-18129518.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 197, "id": "px-22441297", "col": "style", "title": "Minimalist Keten Gömlek & Kapsül Gardırop", "titleEn": "Minimalist Ivory Linen Shirt Capsule Wardrobe", "res": "1920×2878", "thumb": "https://images.pexels.com/photos/22441297/pexels-photo-22441297.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/22441297/pexels-photo-22441297.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 198, "id": "px-10131161", "col": "style", "title": "Siyah Blazer & Beyaz Gömlek — Sade Şıklık", "titleEn": "Black Blazer & Pressed White Shirt Minimal", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/10131161/pexels-photo-10131161.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/10131161/pexels-photo-10131161.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 199, "id": "px-9154686", "col": "style", "title": "Krem Ceket & Modern Erkek Sokak Stili", "titleEn": "Cream Blazer Modern Menswear Street Style", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/9154686/pexels-photo-9154686.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9154686/pexels-photo-9154686.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 200, "id": "px-9736302", "col": "style", "title": "Güneşli Atölyede Seramik & Çömlek Yapımı", "titleEn": "Sunlit Studio Artisan Hands Shaping Pottery", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/9736302/pexels-photo-9736302.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/9736302/pexels-photo-9736302.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 201, "id": "px-4929611", "col": "style", "title": "Bitkilerle Dolu Aydınlık Resim Atölyesi", "titleEn": "Sun-Drenched Botanical Artist Painting Loft", "res": "1920×2876", "thumb": "https://images.pexels.com/photos/4929611/pexels-photo-4929611.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4929611/pexels-photo-4929611.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 202, "id": "px-13730617", "col": "style", "title": "Gün Işığında Tuval & Yağlıboya Resim", "titleEn": "Artist Painting at Easel in Sunlit Window", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/13730617/pexels-photo-13730617.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/13730617/pexels-photo-13730617.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 203, "id": "px-31869539", "col": "style", "title": "Aydınlık Rafta Ahşap Pikap & Plak Koleksiyonu", "titleEn": "Mid-Century Wooden Vinyl Turntable on Shelf", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/31869539/pexels-photo-31869539.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/31869539/pexels-photo-31869539.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 204, "id": "px-15681829", "col": "style", "title": "Akşam Güneşinde Akustik Gitar & Müzik", "titleEn": "Acoustic Guitar in Golden Afternoon Light", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/15681829/pexels-photo-15681829.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/15681829/pexels-photo-15681829.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 205, "id": "px-12187767", "col": "style", "title": "Keten Koltukta Gitar & Sakin Ev Müziği", "titleEn": "Acoustic Guitar on White Linen Armchair", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/12187767/pexels-photo-12187767.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/12187767/pexels-photo-12187767.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 206, "id": "px-33711975", "col": "style", "title": "Sabah Işığında Kristal Parfüm Şişeleri", "titleEn": "Sunlit Crystal Perfume Bottles & Shadows", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/33711975/pexels-photo-33711975.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/33711975/pexels-photo-33711975.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 207, "id": "px-8624588", "col": "style", "title": "Altın Tepsili & Aynalı Sade Bakım Köşesi", "titleEn": "Warm Minimalist Vanity With Gold Perfume Tray", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/8624588/pexels-photo-8624588.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/8624588/pexels-photo-8624588.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 208, "id": "px-4174173", "col": "style", "title": "Harita Üzerinde Klasik Analog Fotoğraf Makinesi", "titleEn": "Vintage Analog Film Camera on Antique Map", "res": "1920×1280", "thumb": "https://images.pexels.com/photos/4174173/pexels-photo-4174173.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/4174173/pexels-photo-4174173.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 209, "id": "px-28905426", "col": "style", "title": "Mavi Seramik Tabakta Akdeniz Öğle Yemeği", "titleEn": "Mediterranean Bruschetta & White Wine Lunch", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/28905426/pexels-photo-28905426.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28905426/pexels-photo-28905426.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 210, "id": "px-21294883", "col": "style", "title": "El Yapımı İtalyan Ravioli & Aperitivo", "titleEn": "Handmade Saffron Italian Ravioli & Spritz", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/21294883/pexels-photo-21294883.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/21294883/pexels-photo-21294883.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 211, "id": "px-39311068", "col": "style", "title": "Gün Batımı Koyunda Kürek Sörfü (SUP)", "titleEn": "Golden Sunset Paddleboarding in Calm Cove", "res": "1920×2560", "thumb": "https://images.pexels.com/photos/39311068/pexels-photo-39311068.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/39311068/pexels-photo-39311068.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 212, "id": "px-6964904", "col": "style", "title": "Zümrüt Koyda Gün Doğumu & Kano Keşfi", "titleEn": "Aerial Sunrise Over Emerald Cove & Kayak", "res": "1920×1440", "thumb": "https://images.pexels.com/photos/6964904/pexels-photo-6964904.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/6964904/pexels-photo-6964904.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 213, "id": "px-5859001", "col": "style", "title": "Hasır Şapka, Hindistan Cevizi & Sahilde Kitap", "titleEn": "Straw Hat, Coconut & Slow Beach Reading", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/5859001/pexels-photo-5859001.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/5859001/pexels-photo-5859001.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 214, "id": "px-20035788", "col": "style", "title": "Keten Üstünde El Yazısı Günlük & Kahve", "titleEn": "Handwritten Morning Journal & Coffee on Linen", "res": "1920×3430", "thumb": "https://images.pexels.com/photos/20035788/pexels-photo-20035788.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/20035788/pexels-photo-20035788.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 215, "id": "px-28699944", "col": "style", "title": "Güneş Gölgeli Sabah Defteri & Latte", "titleEn": "Minimalist Morning Latte & Cream Journal", "res": "1920×2880", "thumb": "https://images.pexels.com/photos/28699944/pexels-photo-28699944.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/28699944/pexels-photo-28699944.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}, {"num": 216, "id": "px-20647014", "col": "style", "title": "Göl Aynasında Samanyolu & Yıldızlı Gece", "titleEn": "Milky Way Starry Sky Over Alpine Lake", "res": "1920×2879", "thumb": "https://images.pexels.com/photos/20647014/pexels-photo-20647014.jpeg?auto=compress&cs=tinysrgb&w=760&q=85", "full": "https://images.pexels.com/photos/20647014/pexels-photo-20647014.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90"}];
+    const COL_LABELS = {
+      cities: 'Şehirler',
+      homes: 'Ev & Yaşam',
+      wealth: 'Para & Özgürlük',
+      career: 'Kariyer & Eğitim',
+      wellness: 'Sağlık & Spor',
+      love: 'Aşk & Sosyal',
+      style: 'Estetik & Hobi',
+    };
+    const STORAGE_KEY = 'mine_curate_wave2_removed_v1';
+
+    function loadRemoved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return new Set(JSON.parse(raw));
+      } catch {}
+      return new Set();
+    }
+
+    let removed = loadRemoved();
+    let statusFilter = 'all';
+    let colFilter = 'all';
+    let query = '';
+    let activeLightboxItem = null;
+
+    function saveRemoved() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...removed]));
+      } catch {}
+    }
+
+    function updateStats() {
+      const remCount = removed.size;
+      const keepCount = ITEMS.length - remCount;
+      const totalCatalog = BASE_APPROVED + keepCount;
+      document.getElementById('stat-keep').textContent = `✓ Yeni Kalsın: ${keepCount}`;
+      document.getElementById('stat-rem').textContent = `✕ Kaldır: ${remCount}`;
+      const totEl = document.getElementById('stat-total');
+      totEl.textContent = `Toplam Katalog: ${BASE_APPROVED} + ${keepCount} = ${totalCatalog} (Hedef: ~300)`;
+      totEl.classList.toggle('on-target', totalCatalog >= 285 && totalCatalog <= 315);
+
+      const sKeep = document.querySelector('#status-pills [data-status="keep"]');
+      const sRem = document.querySelector('#status-pills [data-status="remove"]');
+      if (sKeep) sKeep.textContent = `✓ Kalsın (${keepCount})`;
+      if (sRem) sRem.textContent = `✕ Kaldırılacak (${remCount})`;
+    }
+
+    function toggleItem(id) {
+      if (removed.has(id)) removed.delete(id);
+      else removed.add(id);
+      saveRemoved();
+      updateStats();
+      const card = document.querySelector(`[data-card-id="${id}"]`);
+      if (card) {
+        const isRem = removed.has(id);
+        card.classList.toggle('is-removed', isRem);
+        const cb = card.querySelector('input[type="checkbox"]');
+        if (cb) cb.checked = !isRem;
+        const chip = card.querySelector('.status-chip');
+        if (chip) {
+          chip.className = `status-chip ${isRem ? 'remove' : 'keep'}`;
+          chip.textContent = isRem ? '✕ Kaldır' : '✓ Kalsın';
+        }
+        const lbl = card.querySelector('.toggle-label');
+        if (lbl) lbl.textContent = isRem ? 'Kaldırılacak (tıkla → kalsın)' : 'Kalsın (tıkla → kaldır)';
+      }
+      if (activeLightboxItem && activeLightboxItem.id === id) {
+        syncLightboxButton();
+      }
+    }
+
+    function syncLightboxButton() {
+      if (!activeLightboxItem) return;
+      const isRem = removed.has(activeLightboxItem.id);
+      const btn = document.getElementById('lb-toggle');
+      btn.textContent = isRem ? '✓ Geri Al (Kalsın)' : '✕ Kaldır';
+    }
+
+    function openLightbox(it) {
+      activeLightboxItem = it;
+      document.getElementById('lb-img').src = it.full;
+      document.getElementById('lb-title').textContent = `#${it.num} · ${it.title}`;
+      document.getElementById('lb-sub').textContent = `${COL_LABELS[it.col] || it.col} · ${it.id} · Full HD ${it.res}`;
+      syncLightboxButton();
+      document.getElementById('lightbox-modal').classList.add('open');
+    }
+
+    function render() {
+      updateStats();
+      const q = query.trim().toLowerCase();
+      const filtered = ITEMS.filter((it) => {
+        const isRem = removed.has(it.id);
+        if (statusFilter === 'keep' && isRem) return false;
+        if (statusFilter === 'remove' && !isRem) return false;
+        if (colFilter !== 'all' && it.col !== colFilter) return false;
+        if (q) {
+          const hay = `${it.title} ${it.titleEn} ${it.id} ${COL_LABELS[it.col] || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      for (const it of filtered) {
+        const isRem = removed.has(it.id);
+        const card = document.createElement('article');
+        card.className = `card${isRem ? ' is-removed' : ''}`;
+        card.dataset.cardId = it.id;
+
+        const photoBox = document.createElement('div');
+        photoBox.className = 'photo-box';
+        photoBox.onclick = () => toggleItem(it.id);
+
+        const img = document.createElement('img');
+        img.src = it.thumb;
+        img.alt = it.title;
+        img.loading = 'lazy';
+        photoBox.appendChild(img);
+
+        const num = document.createElement('span');
+        num.className = 'num-badge';
+        num.textContent = `#${it.num}`;
+        photoBox.appendChild(num);
+
+        const chip = document.createElement('span');
+        chip.className = `status-chip ${isRem ? 'remove' : 'keep'}`;
+        chip.textContent = isRem ? '✕ Kaldır' : '✓ Kalsın';
+        photoBox.appendChild(chip);
+
+        const zoom = document.createElement('button');
+        zoom.className = 'zoom-btn';
+        zoom.type = 'button';
+        zoom.title = 'Full HD büyüt';
+        zoom.textContent = '⤢';
+        zoom.onclick = (e) => {
+          e.stopPropagation();
+          openLightbox(it);
+        };
+        photoBox.appendChild(zoom);
+
+        const body = document.createElement('div');
+        body.className = 'card-body';
+
+        const title = document.createElement('div');
+        title.className = 'card-title';
+        title.textContent = it.title;
+        body.appendChild(title);
+
+        const meta = document.createElement('div');
+        meta.className = 'card-meta';
+        meta.innerHTML = `<span>${COL_LABELS[it.col] || it.col} · ${it.id}</span><span class="hd-badge">${it.res}</span>`;
+        body.appendChild(meta);
+
+        const lbl = document.createElement('label');
+        lbl.className = 'toggle-row';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !isRem;
+        cb.onchange = () => toggleItem(it.id);
+        const span = document.createElement('span');
+        span.className = 'toggle-label';
+        span.textContent = isRem ? 'Kaldırılacak (tıkla → kalsın)' : 'Kalsın (tıkla → kaldır)';
+        lbl.appendChild(cb);
+        lbl.appendChild(span);
+        body.appendChild(lbl);
+
+        card.appendChild(photoBox);
+        card.appendChild(body);
+        frag.appendChild(card);
+      }
+      grid.appendChild(frag);
+    }
+
+    document.getElementById('status-pills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-status]');
+      if (!btn) return;
+      statusFilter = btn.dataset.status;
+      document.querySelectorAll('#status-pills .pill').forEach((b) => b.classList.toggle('active', b === btn));
+      render();
+    });
+
+    document.getElementById('col-pills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-col]');
+      if (!btn) return;
+      colFilter = btn.dataset.col;
+      document.querySelectorAll('#col-pills .pill').forEach((b) => b.classList.toggle('active', b === btn));
+      render();
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      query = e.target.value;
+      render();
+    });
+
+    document.getElementById('btn-keep-all').addEventListener('click', () => {
+      removed = new Set();
+      saveRemoved();
+      render();
+    });
+
+    document.getElementById('btn-export').addEventListener('click', async () => {
+      const remIds = ITEMS.filter((it) => removed.has(it.id)).map((it) => it.id);
+      const keepCount = ITEMS.length - remIds.length;
+      const totalCatalog = BASE_APPROVED + keepCount;
+      const summary = remIds.length
+        ? `MINE 2. Dalga Onayı — Yeni Kalsın: ${keepCount} · Kaldır: ${remIds.length} · Toplam Katalog: ${totalCatalog}\nWAVE2_KALDIR: ${remIds.join(', ')}`
+        : `MINE 2. Dalga Onayı — Hepsi kalsın (${keepCount} yeni · Toplam Katalog: ${totalCatalog})`;
+      const ta = document.getElementById('export-text');
+      ta.value = summary;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(summary);
+        copied = true;
+      } catch {}
+      document.getElementById('export-title').textContent = copied
+        ? 'Liste Panoya Kopyalandı ✓'
+        : 'Listeyi Aşağıdan Kopyala';
+      document.getElementById('export-modal').classList.add('open');
+      ta.focus();
+      ta.select();
+    });
+
+    document.getElementById('btn-copy-again').addEventListener('click', async () => {
+      const ta = document.getElementById('export-text');
+      try { await navigator.clipboard.writeText(ta.value); } catch {}
+      ta.select();
+      document.getElementById('export-title').textContent = 'Tekrar Kopyalandı ✓';
+    });
+
+    document.getElementById('btn-close-modal').addEventListener('click', () => {
+      document.getElementById('export-modal').classList.remove('open');
+    });
+
+    document.getElementById('export-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'export-modal') e.target.classList.remove('open');
+    });
+
+    document.getElementById('lb-toggle').addEventListener('click', () => {
+      if (activeLightboxItem) toggleItem(activeLightboxItem.id);
+    });
+
+    document.getElementById('lb-close').addEventListener('click', () => {
+      document.getElementById('lightbox-modal').classList.remove('open');
+    });
+
+    document.getElementById('lightbox-modal').addEventListener('click', () => {
+      document.getElementById('lightbox-modal').classList.remove('open');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.getElementById('lightbox-modal').classList.remove('open');
+        document.getElementById('export-modal').classList.remove('open');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
