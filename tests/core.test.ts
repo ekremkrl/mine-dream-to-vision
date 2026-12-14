@@ -2867,12 +2867,17 @@ test('v3.17.0 TopBar Zero-Shift, Turkish 24h Time Pickers & Astrology First-Entr
   assert.match(respCss, /@media \(min-width: 1720px\)\s*\{\s*\.segmented-nav\.topbar-nav-desktop\s*\{[\s\S]*?left:\s*50%;/);
 });
 
-test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy-First Share, Voice Backup, Worker Ownership & 300-Photo Full HD Catalog', async () => {
-  // 1. Exact 300-photo zero-duplicate Full HD catalog
+test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy-First Share, Voice Backup, Worker Ownership & 324-Photo Full HD Catalog', async () => {
+  // 1. Exact 324-photo zero-duplicate Full HD catalog (300 + 28 approved bonus - 4 removed single-piece jewelry)
   const { INSPIRATION_CATALOG } = await import('../src/data/inspirationCatalog.ts');
-  assert.equal(INSPIRATION_CATALOG.length, 300, `Expected exact 300 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
-  assert.ok(!INSPIRATION_CATALOG.some((p) => p.id === 'px-34705834'), 'Rejected Wave 2 ID must not appear');
-  assert.ok(INSPIRATION_CATALOG.some((p) => p.id === 'px-39110958'), 'Approved Wave 2 Porsche 911 must appear');
+  assert.equal(INSPIRATION_CATALOG.length, 324, `Expected exact 324 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
+  for (const removedId of ['px-34705834', 'px-14655997', 'px-33539240', 'px-33539235', 'px-4166450', 'px-18809857', 'px-15176438', 'px-34372560']) {
+    assert.ok(!INSPIRATION_CATALOG.some((p) => p.id === removedId), `Removed ID ${removedId} must not appear`);
+  }
+  for (const approvedId of ['px-39110958', 'px-11624812', 'px-26791734', 'px-33838219', 'px-6957632', 'px-6796549']) {
+    assert.ok(INSPIRATION_CATALOG.some((p) => p.id === approvedId), `Approved ID ${approvedId} must appear`);
+  }
+  assert.equal(fs.existsSync(path.resolve('public/curate.html')), false, 'Temporary public/curate.html must be deleted before launch');
 
   // 2. Multi-tab metadata merge preserves peer-tab created boards & partial unreadable boards while honoring explicit deletions
   const {
@@ -3016,9 +3021,9 @@ test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy
   assert.match(workerSrc, /upstream\.body\.getReader/);
   assert.match(workerSrc, /request\.headers\.get\('content-length'\)/);
 
-  // 9. SEO robots.txt & sitemap.xml exist and exclude temporary curate.html
+  // 9. SEO robots.txt & sitemap.xml exist cleanly
   const robotsTxt = fs.readFileSync(path.resolve('public/robots.txt'), 'utf8');
-  assert.match(robotsTxt, /Disallow:\s*\/curate\.html/);
+  assert.match(robotsTxt, /Allow:\s*\//);
   assert.match(robotsTxt, /Sitemap:\s*https:\/\/visionbymine\.com\/sitemap\.xml/);
   const sitemapXml = fs.readFileSync(path.resolve('public/sitemap.xml'), 'utf8');
   assert.match(sitemapXml, /https:\/\/visionbymine\.com\/<\/loc>/);

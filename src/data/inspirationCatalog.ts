@@ -69,8 +69,8 @@ function pexels(
 }
 
 /**
- * 300 User-Approved Full HD Editorial Vision Board Visuals (Wave 1 + Wave 2 Curated)
- * (5 bundled offline originals + 295 user-approved Full HD unique Pexels photos — all >= 1920x1080)
+ * 324 User-Approved Full HD Editorial Vision Board Visuals (Wave 1 + Wave 2 + Bonus Curated)
+ * (5 bundled offline originals + 319 user-approved Full HD unique Pexels photos — all >= 1920x1080)
  */
 export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   // === 5 Bundled Editorial Originals (Work 100% Offline Too) ===
@@ -241,7 +241,7 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(32024218, 'Duvar Boyu Aydınlık Ev Kütüphanesi', 'Sunlit Wall-to-Wall Floating Home Library', 'kütüphane kitaplık okuma odası tasarım ev library', 'homes', 'growth', 2, 1.35),
   pexels(40535771, 'Güneşli Minimalist Mimari Merdiven', 'Sculptural Sunlit Travertine Staircase', 'mimari merdiven minimal beton ışık ev architecture', 'homes', 'love', 6, 0.67),
 
-  // === 3. WEALTH, CARS & FREEDOM (45 Unique Pexels + 1 Local = 46) ===
+  // === 3. WEALTH, CARS & FREEDOM (54 Unique Pexels + 1 Local = 55) ===
   pexels(29112745, 'Spor Araba & Özgürlük Hedefi', 'Sports Car & Aviation Freedom', 'spor araba özel jet lüks başarı özgürlük supercar', 'wealth', 'finance', 12),
   pexels(29964445, 'Marbella Yat Limanı & Marina', 'Marbella Marina Yachts & Lifestyle', 'yat tekne liman marbella lüks zenginlik yacht', 'wealth', 'finance', 7),
   pexels(30454754, 'Sahil Yolunda Cabrio Gün Batımı', 'Coastal Convertible Drive at Sunset', 'cabrio üstü açık araba sahil deniz özgürlük convertible', 'wealth', 'travel', 7),
@@ -264,12 +264,8 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(28777908, 'Gün Batımı Sahilinde Motosiklet Özgürlüğü', 'Golden Sunset Beach Motorcycle Freedom', 'motosiklet sahil gün batımı özgürlük macera motorcycle', 'wealth', 'travel', 7, 0.67),
   pexels(20640861, 'Özel Hangarda İkiz Özel Jetler', 'Twin Private Jets in Architectural Hangar', 'özel jet uçak havacılık zenginlik başarı private jet', 'wealth', 'finance', 12, 1.5),
   pexels(36475264, 'Gün Işığında Rose Gold Klasik Saat', 'Rose-Gold Dress Watch in Window Shadow', 'saat kol saati altın lüks aksesuar zaman watch', 'wealth', 'finance', 3, 1.5),
-  pexels(4166450, 'İnce Altın Zincir & Zarif Detaylar', 'Delicate Gold Chain Jewelry & Soft Florals', 'takı kolye altın zarif mücevher lüks gold jewelry', 'wealth', 'finance', 5, 0.8),
-  pexels(18809857, 'Beyaz Keten Üzerinde Minimal Altın Yüzükler', 'Minimalist Gold Rings on Crisp White Linen', 'yüzük altın takı zarif sade lüks jewelry rings', 'wealth', 'finance', 6, 0.56),
-  pexels(15176438, 'İnci & Altın Halka Küpeler', 'Sculptural Gold & Pearl Hoop Earrings', 'küpe inci altın takı mücevher sade lüks earrings', 'wealth', 'finance', 4, 0.75),
   pexels(36609220, 'Katmanlı Doğal İnci Kolye', 'Layered Cream Freshwater Pearl Necklace', 'inci kolye klasik zarafet old money takı pearl', 'wealth', 'finance', 5, 0.8),
   pexels(34444209, 'Sedef & Altın Kolye Küpe Takımı', 'Mother-of-Pearl & Gold Pendant Earrings', 'sedef altın kolye küpe takı zarafet mücevher jewelry', 'wealth', 'finance', 6, 1.0),
-  pexels(34372560, 'Traverten Taş Üzerinde Altın Takılar', 'Gold Necklace & Pearl Earrings on Travertine', 'altın takı traverten mermer kolye küpe jewelry', 'wealth', 'finance', 8, 0.67),
   pexels(23223838, 'Koyu Espresso Sade Deri Lüks Çanta', 'Structured Dark Espresso Leather Tote Bag', 'çanta deri kahverengi sade lüks iş çantası leather bag', 'wealth', 'finance', 9, 0.71),
   pexels(27204288, 'Konyak Rengi Hakiki Deri El Çantası', 'Warm Cognac Pebbled Leather Handbag', 'çanta taba deri lüks kalite aksesuar handbag', 'wealth', 'finance', 10, 1.0),
   pexels(26316180, 'Krem Takım & El Yapımı Deri Tote Çanta', 'Quiet Luxury Cream Outfit & Leather Tote', 'çanta krem kombin sade lüks stil moda quiet luxury', 'wealth', 'finance', 5, 0.67),
@@ -288,6 +284,20 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(21775089, 'Şehir Işıklarına Karşı Terasta Akşam Yemeği', 'Rooftop Candlelit Fine Dining Over City Lights', 'teras restoran gece şehir manzarası akşam yemeği rooftop', 'wealth', 'love', 9, 0.67),
   pexels(40663595, 'St-Tropez Limanında Klasik Yelkenli Güverte', 'St-Tropez Classic Teak Sailboat Deck', 'st tropez fransa yelkenli yat liman yaz sailboat', 'wealth', 'travel', 7, 0.75),
   pexels(30032207, 'Gün Batımını Yansıtan Cam Finans Kulesi', 'Golden Sunset Reflected in Glass Tower', 'finans plaza gökdelen kariyer yatırım başarı skyscraper', 'wealth', 'finance', 1, 0.8),
+
+  pexels(11624812, '$10.000 Deste Deste Dolar Banknotları', 'Banded $10,000 Stacks of Hundred Dollar Bills', 'dolar nakit para deste bolluk zenginlik finans hundred dollar stack', 'wealth', 'finance', 10, 1.5),
+  pexels(40222119, 'Siyah-Gümüş Atmosferde $100 Dolar Desteleri', 'Crisp Hundred Dollar Banknote Stacks', 'dolar 100 dolar para nakit zenginlik finans cash bills', 'wealth', 'finance', 6, 1.76),
+  pexels(3483098, 'Sınırsız Dolar Bolluğu & Finansal Özgürlük', 'Overflowing Hundred Dollar Bills Abundance', 'dolar para bolluk zenginlik gelir nakit cash abundance', 'wealth', 'finance', 8, 1.5),
+  pexels(14820464, 'Altın Işıkta Deste Deste 100 Dolar', 'Golden-Lit Stack of Crisp $100 Banknotes', 'dolar nakit para bolluk yatırım zenginlik dollars money', 'wealth', 'finance', 4, 0.67),
+  pexels(6801644, 'Siyah Zarfta $100 Dolar — Sade Zenginlik', 'Black Envelope Filled With $100 Bills', 'dolar para siyah zarf sade lüks nakit old money cash', 'wealth', 'finance', 3, 1.5),
+  pexels(8442330, 'Dopdolu Altın Külçeler & Altın Paralar', 'Overflowing Pile of Gold Bars & Gold Coins', 'altın külçe çeyrek tam altın birikim zenginlik bolluk gold coins', 'wealth', 'finance', 5, 1.5),
+  pexels(8442332, 'Siyah Zeminde Külçe Altın & Reşat Koleksiyonu', 'Gold Bullion Bars & Coins on Obsidian', 'altın külçe altın para yatırım birikim bolluk gold stack', 'wealth', 'finance', 10, 1.5),
+  pexels(26791734, 'Dopdolu Altın Zincir, Bilezik & Küpe Koleksiyonu', 'Abundant Pile of Chunky Gold Chains & Bangles', 'altın mücevher bilezik kolye zincir takı bolluk lüks gold jewelry stack', 'wealth', 'finance', 7, 0.75),
+  pexels(29638623, 'Kadife Kutuda Ağır Altın Zincir Koleksiyonu', 'Velvet Box Overflowing With Heavy Gold Chains', 'altın zincir kolye mücevher kutusu lüks zenginlik gold chains', 'wealth', 'finance', 11, 0.67),
+  pexels(14882422, 'Dopdolu Deri Mücevher Sandığı — Altın & Yüzükler', 'Open Leather Jewelry Trunk Full of Gold & Rings', 'mücevher kutusu altın kolye yüzük bilezik koleksiyon jewelry box', 'wealth', 'finance', 8, 0.75),
+  pexels(36339463, 'Mum Işığında İnci & Altın Dolu Mücevher Kutusu', 'Candlelit Glass Jewelry Box Filled With Gold & Pearls', 'mücevher altın inci yüzük lüks zarafet kutu jewelry chest', 'wealth', 'love', 12, 0.75),
+  pexels(30541179, 'Gün Işığında Pırlanta & Altın Yüzük Yığını', 'Sunlit Stacked Diamond & Gold Luxury Rings', 'pırlanta elmas yüzük altın mücevher lüks diamond rings', 'wealth', 'love', 6, 0.67),
+  pexels(37401774, 'Sıra Sıra Lüks Altın Bilezik Koleksiyonu', 'Row of Stacked Gold Luxury Bracelets on Stand', 'altın bilezik kelepçe mücevher takı lüks koleksiyon gold bracelets', 'wealth', 'finance', 5, 0.67),
 
   // === 4. CAREER, FOUNDER & EDUCATION (43 Unique Pexels + 1 Local = 44) ===
   pexels(36023875, 'Minimalist Çalışma Masası & Odak', 'Minimalist Desk & Deep Focus', 'çalışma masası laptop kitap kariyer odak workspace desk', 'career', 'career', 1),
@@ -380,7 +390,7 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(14924591, 'Havuz Kenarında Kitap & Zihin Dinlenmesi', 'Poolside Slow Reading & Morning Coffee', 'kitap okuma havuz dinlenme dijital detoks tatil reading', 'wellness', 'growth', 7, 0.67),
   pexels(18537722, 'Havuz Başında İki Fincan Sabah Kahvesi', 'Poolside Morning Turkish Coffees on Travertine', 'kahve türk kahvesi havuz tatil dinlenme sabah coffee', 'wellness', 'love', 8, 0.75),
 
-  // === 6. LOVE, FRIENDS & JOY (36 Unique Pexels) ===
+  // === 6. LOVE, FRIENDS & JOY (51 Unique Pexels) ===
   pexels(33360448, 'Gün Batımında El Ele Sahil Yürüyüşü', 'Holding Hands at Sunset Beach', 'aşk sevgili ilişki sahil gün batımı romantik love couple', 'love', 'love', 6),
   pexels(30072069, 'Gün Batımında Romantik Piknik', 'Romantic Sunset Picnic Together', 'piknik aşk randevu romantik yaz date', 'love', 'love', 6),
   pexels(39926344, 'Çiçeklerle Dolu Zarif Kır Düğünü', 'Romantic Outdoor Wedding Florals', 'düğün evlilik çiçek kutlama aşk wedding', 'love', 'love', 9),
@@ -418,6 +428,22 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(29676920, 'Pastel Sahilde Sakin Golden Retriever', 'Golden Retriever Portrait on Pastel Dusk Beach', 'köpek sahil golden retriever evcil hayvan sevgi dog', 'love', 'love', 5, 0.56),
   pexels(18297474, 'Güneşli Pencere Köşesinde Uyuyan Sarman Kedi', 'Ginger Cat Napping in Sunlit White Window Nook', 'kedi evcil hayvan ev huzur güneş sarman cat', 'love', 'love', 2, 0.67),
   pexels(33243730, 'Uzun Mumlu & Kurdeleli Vintage Doğum Günü Pastası', 'Vintage Ribbon Birthday Cake With Taper Candles', 'doğum günü pasta kutlama mum dilek yeni yaş birthday', 'love', 'love', 9, 0.56),
+
+  pexels(33838219, 'Asil Siyah Doberman — Güç & Sadakat', 'Noble Black Doberman Editorial Portrait', 'doberman köpek siyah köpek evcil hayvan asil sadık dog', 'love', 'love', 9, 0.67),
+  pexels(16266393, 'Zarif Siyah-Taba Doberman Portresi', 'Sleek Black & Tan Doberman Portrait', 'doberman köpek evcil hayvan dost koruyucu dog portrait', 'love', 'love', 4, 0.67),
+  pexels(4171526, 'Pencereden İzleyen Minik Chihuahua Yavrusu', 'Cute Chihuahua Puppy Looking Out Cozy Window', 'chihuahua şivava minik köpek yavru evcil hayvan puppy', 'love', 'love', 5, 0.67),
+  pexels(4588426, 'Tatlı Siyah-Kahve Chihuahua Dostum', 'Adorable Black & Tan Chihuahua Portrait', 'chihuahua şivava küçük köpek evcil hayvan sevimli dog', 'love', 'love', 3, 0.67),
+  pexels(15096715, 'Pofuduk Krem Pomeranian — Tatlı Dost', 'Fluffy Cream Pomeranian on White Linen', 'pomeranian boo köpek pofuduk yavru evcil hayvan dog', 'love', 'love', 4, 0.67),
+  pexels(12802598, 'Gülümseyen Pofuduk Altın Pomeranian', 'Smiling Fluffy Golden Pomeranian Indoors', 'pomeranian köpek sevimli evcil hayvan mutluluk fluff dog', 'love', 'love', 6, 0.75),
+  pexels(30375600, 'Kazaklı Minik Toy Poodle — Kaniş Dostum', 'Adorable Apricot Toy Poodle in Knit Sweater', 'toy poodle kaniş köpek minik evcil hayvan sevimli dog', 'love', 'love', 10, 0.67),
+  pexels(10361779, 'Huzurla Uyuyan Minik Golden Retriever Yavrusu', 'Sleeping Fluffy Golden Retriever Puppy', 'golden retriever yavru köpek tatlı evcil hayvan puppy', 'love', 'love', 2, 1.5),
+  pexels(4297818, 'Evde Yatak & Laptop Yanında Golden Retriever', 'Golden Retriever Relaxing on Sunlit Bed With Laptop', 'golden retriever köpek ev yaşamı huzur dost dog home', 'love', 'love', 5, 1.5),
+  pexels(6957632, 'Örgü Sepette Pofuduk Beyaz Tavşan', 'Fluffy White Bunny Nestled in Knit Basket', 'tavşan beyaz tavşan yavru evcil hayvan sevimli rabbit bunny', 'love', 'love', 4, 0.67),
+  pexels(6845996, 'Yatakta Sarılan İki Sevimli Yavru Tavşan', 'Two Adorable Fluffy Bunnies Cuddled on Bed', 'tavşan yavru tavşanlar evcil hayvan huzur bunnies', 'love', 'love', 3, 0.67),
+  pexels(5114610, 'Güneşli Çayırda Sevimli Tavşan', 'Sunlit Meadow Rabbit in Golden Light', 'tavşan doğa güneş sevimli hayvan rabbit meadow', 'love', 'love', 5, 0.66),
+  pexels(6796549, 'Canlı Mavi & Sarı Ara Papağanı', 'Vibrant Blue-and-Gold Macaw Parrot in Sunlight', 'papağan ara papağanı kuş renkli evcil hayvan parrot macaw', 'love', 'love', 7, 0.67),
+  pexels(28446322, 'Kırmızı & Turkuaz Tropikal Papağan', 'Vibrant Scarlet Macaw Parrot in Greenery', 'papağan kırmızı papağan tropikal kuş renkli parrot', 'love', 'love', 6, 0.75),
+  pexels(19562745, 'Zarif Beyaz Kakadu Papağanı', 'Elegant White Sulphur-Crested Cockatoo Parrot', 'papağan kakadu beyaz papağan kuş evcil hayvan cockatoo', 'love', 'love', 8, 0.77),
 
   // === 7. AESTHETIC, ART, STYLE & HOBBIES (34 Unique Pexels) ===
   pexels(38942994, 'Sakin Okyanus Dalgaları & Huzur', 'Peaceful Ocean Sunset Waves', 'okyanus deniz gün batımı sakinlik doğa ocean', 'style', 'wellness', 8),
