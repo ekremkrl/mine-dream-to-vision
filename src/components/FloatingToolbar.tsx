@@ -24,7 +24,7 @@ import {
   RefreshCw,
   Repeat2,
   RotateCcw,
-  Scissors,
+  Shapes,
   Sparkles,
   Trash2,
   Type,
@@ -627,9 +627,14 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                 className="inspector-btn"
                 onClick={onOpenCutout}
                 disabled={isLocked}
+                title={
+                  lang === 'tr'
+                    ? 'Şekil ver, yırtık kağıt yap, arka plan sil veya kes'
+                    : 'Apply shapes, torn paper, remove background, or cut'
+                }
               >
-                <Scissors size={14} strokeWidth={1.8} />
-                <span>{lang === 'tr' ? 'Kes' : 'Cut'}</span>
+                <Shapes size={14} strokeWidth={1.8} />
+                <span>{t(lang, 'cutoutBtn')}</span>
               </button>
 
               {!selectedItem.isSticker && (onReplaceFromDevice || onReplaceFromGallery) && (

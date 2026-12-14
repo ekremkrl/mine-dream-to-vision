@@ -2307,6 +2307,7 @@ export function App() {
           ...it,
           src: photo.src,
           originalSrc: photo.src,
+          appliedShape: undefined,
           goalTitle: keepExistingGoal ? it.goalTitle : lang === 'tr' ? photo.titleTr : photo.titleEn,
           goalCategory: keepExistingGoal ? it.goalCategory : photo.category,
           targetMonth: keepExistingGoal ? it.targetMonth : photo.targetMonth,
@@ -2340,6 +2341,7 @@ export function App() {
         {
           src: dataUrl,
           originalSrc: dataUrl,
+          appliedShape: undefined,
         },
         true
       );
@@ -2537,18 +2539,67 @@ export function App() {
     aspect: number;
     caption?: string;
     borderStyle?: BoardItem['borderStyle'];
+    appliedShape?: BoardItem['appliedShape'];
+    resetOriginal?: boolean;
   }) => {
     if (!selectedItem || selectedItem.locked) return;
-    const nextW = selectedItem.width;
-    const nextH = Math.max(60, Math.round(nextW / Math.max(0.25, result.aspect)));
+    const preservedOriginalSrc = selectedItem.originalSrc || selectedItem.src;
+    const isReset = Boolean(result.resetOriginal && preservedOriginalSrc);
+    const dims = BOARD_RATIOS[state.ratioId];
+
+    // Area-preserving centered resize so switching Circle <-> Arch <-> Heart <-> Original never shrinks or explodes
+    const oldArea = Math.max(84 * 84, selectedItem.width * selectedItem.height);
+    const safeAspect = Math.max(0.32, Math.min(2.6, result.aspect || 1));
+    const maxW = Math.round(dims.width * 0.78);
+    const maxH = Math.round(dims.height * 0.78);
+    let nextW = Math.round(Math.sqrt(oldArea * safeAspect));
+    let nextH = Math.round(nextW / safeAspect);
+    if (nextW > maxW) {
+      nextW = maxW;
+      nextH = Math.round(nextW / safeAspect);
+    }
+    if (nextH > maxH) {
+      nextH = maxH;
+      nextW = Math.round(nextH * safeAspect);
+    }
+    nextW = Math.max(72, nextW);
+    nextH = Math.max(64, nextH);
+
+    const oldVisualH =
+      selectedItem.borderStyle === 'polaroid' ? selectedItem.height + 40 : selectedItem.height;
+    const cx = selectedItem.x + selectedItem.width / 2;
+    const cy = selectedItem.y + oldVisualH / 2;
+    const nextBorder = result.borderStyle ?? (isReset ? 'minimal' : 'none');
+    const nextVisualH = nextBorder === 'polaroid' ? nextH + 40 : nextH;
+    const rawX = Math.round(cx - nextW / 2);
+    const rawY = Math.round(cy - nextVisualH / 2);
+    const clamped = clampItemToBoardBounds(
+      {
+        ...selectedItem,
+        x: rawX,
+        y: rawY,
+        width: nextW,
+        height: nextH,
+        borderStyle: nextBorder,
+      },
+      dims.width,
+      dims.height
+    );
+
     handleUpdateItem(
       selectedItem.id,
       {
-        src: result.dataUrl,
+        x: clamped.x,
+        y: clamped.y,
+        width: nextW,
         height: nextH,
+        src: isReset ? preservedOriginalSrc : result.dataUrl,
+        originalSrc: preservedOriginalSrc,
         caption: result.caption,
-        borderStyle: result.borderStyle ?? 'none',
-        decoration: 'none',
+        borderStyle: nextBorder,
+        clipShape: undefined,
+        appliedShape: isReset ? undefined : result.appliedShape,
+        decoration: isReset ? selectedItem.decoration : 'none',
         corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
       },
       true

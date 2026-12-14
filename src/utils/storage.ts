@@ -1,6 +1,7 @@
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
+  type AppliedCutoutShape,
   type BoardClipShape,
   type BoardFilterId,
   type BoardItem,
@@ -75,6 +76,14 @@ const VALID_CLIP_SHAPES = new Set<BoardClipShape>([
   'rounded',
   'organic',
   'torn',
+]);
+const VALID_APPLIED_SHAPES = new Set<AppliedCutoutShape>([
+  'arch',
+  'polaroid',
+  'circle',
+  'rounded',
+  'organic',
+  'heart',
 ]);
 const VALID_FONTS = new Set<TextFontFamily>(['serif', 'sans', 'handwriting', 'mono', 'display']);
 const VALID_ZODIAC = new Set<ZodiacSignId>([
@@ -272,6 +281,11 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
       r.clipShape !== 'none' &&
       VALID_CLIP_SHAPES.has(r.clipShape as BoardClipShape)
         ? (r.clipShape as BoardClipShape)
+        : undefined,
+    appliedShape:
+      typeof r.appliedShape === 'string' &&
+      VALID_APPLIED_SHAPES.has(r.appliedShape as AppliedCutoutShape)
+        ? (r.appliedShape as AppliedCutoutShape)
         : undefined,
     shadow: r.shadow !== false,
     opacity:

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   Eraser,
   Maximize2,
   Move,
@@ -12,7 +13,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import type { BoardItem, Language } from '../types/board';
+import type { AppliedCutoutShape, BoardItem, Language } from '../types/board';
 import { t } from '../i18n/translations';
 import {
   DEFAULT_SHAPE_FRAME,
@@ -33,6 +34,7 @@ import { playSnipSound } from '../utils/sound';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
 type CutMode = 'scissors' | 'torn' | 'shape' | 'smart-bg' | 'refine';
+type ModalShapeChoice = 'original' | CutoutShapeId;
 
 interface CutoutModalProps {
   item: BoardItem;
@@ -44,6 +46,8 @@ interface CutoutModalProps {
     aspect: number;
     caption?: string;
     borderStyle?: BoardItem['borderStyle'];
+    appliedShape?: AppliedCutoutShape;
+    resetOriginal?: boolean;
   }) => void;
 }
 
@@ -55,6 +59,16 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   onApply,
 }) => {
   const sourceUrl = item.originalSrc || item.src || '';
+  const initialMode: CutMode = item.clipShape === 'torn' ? 'torn' : 'shape';
+  const initialShape: ModalShapeChoice = item.appliedShape
+    ? item.appliedShape
+    : item.clipShape === 'arch' ||
+        item.clipShape === 'circle' ||
+        item.clipShape === 'rounded' ||
+        item.clipShape === 'organic'
+      ? item.clipShape
+      : 'arch';
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const origImgRef = useRef<HTMLImageElement | null>(null);
   const refineWorkRef = useRef<HTMLCanvasElement | null>(null);
@@ -73,11 +87,12 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     origOffsetY: number;
   } | null>(null);
 
-  const [mode, setMode] = useState<CutMode>('scissors');
+  const [mode, setMode] = useState<CutMode>(initialMode);
   const [imgReady, setImgReady] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>(item.src || sourceUrl);
   const [resultAspect, setResultAspect] = useState<number>(item.width / Math.max(1, item.height));
+  const [restoredOriginal, setRestoredOriginal] = useState(false);
 
   // Scissors & Torn state + live 2.2x Magnifier Loupe cursor position
   const [isDrawing, setIsDrawing] = useState(false);
@@ -87,7 +102,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   const [roughness, setRoughness] = useState(0.55);
 
   // Shape state + interactive Pan/Zoom framing
-  const [selectedShape, setSelectedShape] = useState<CutoutShapeId>('arch');
+  const [selectedShape, setSelectedShape] = useState<ModalShapeChoice>(initialShape);
   const [shapeFrame, setShapeFrame] = useState<ShapeFrameTransform>(DEFAULT_SHAPE_FRAME);
   const [isPanningShape, setIsPanningShape] = useState(false);
   const [polaroidCaption, setPolaroidCaption] = useState(item.caption || '');
@@ -109,6 +124,15 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
           origImgRef.current = img;
           setImgError(false);
           setImgReady(true);
+          if (initialMode === 'torn') {
+            try {
+              const res = applyTornPaperCutout(img, { roughness: 0.55, whiteRim: true });
+              setPreviewUrl(res.dataUrl);
+              setResultAspect(res.width / Math.max(1, res.height));
+            } catch {
+              // Keep base preview
+            }
+          }
         }
       })
       .catch(() => {
@@ -117,7 +141,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sourceUrl]);
+  }, [sourceUrl, initialMode]);
 
   useEffect(() => {
     return () => {
@@ -136,9 +160,9 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   }, []);
 
   const clampShapeFrame = useCallback(
-    (candidate: ShapeFrameTransform, shape = selectedShape): ShapeFrameTransform => {
+    (candidate: ShapeFrameTransform, shape: ModalShapeChoice = selectedShape): ShapeFrameTransform => {
       const orig = origImgRef.current;
-      if (!orig) return candidate;
+      if (!orig || shape === 'original') return DEFAULT_SHAPE_FRAME;
       const iw = orig.naturalWidth || orig.width;
       const ih = orig.naturalHeight || orig.height;
       const geom = getShapeBoxGeometry(shape, iw, ih, 800);
@@ -224,6 +248,28 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
       const iw = orig.naturalWidth || orig.width;
       const ih = orig.naturalHeight || orig.height;
+
+      if (selectedShape === 'original') {
+        const padMargin = 28;
+        const fitScale = Math.min(
+          (stageW - padMargin * 2) / Math.max(1, iw),
+          (stageH - padMargin * 2) / Math.max(1, ih)
+        );
+        const drawW = iw * fitScale;
+        const drawH = ih * fitScale;
+        const drawX = (stageW - drawW) / 2;
+        const drawY = (stageH - drawH) / 2;
+        ctx.save();
+        ctx.shadowColor = 'rgba(20, 18, 14, 0.16)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(drawX - 6, drawY - 6, drawW + 12, drawH + 12);
+        ctx.restore();
+        ctx.drawImage(orig, drawX, drawY, drawW, drawH);
+        return;
+      }
+
       const geom = getShapeBoxGeometry(selectedShape, iw, ih, 800);
       const padMargin = 38;
       const fitScale = Math.min(
@@ -501,6 +547,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (!origImgRef.current) return;
 
     if (mode === 'shape') {
+      if (selectedShape === 'original') return;
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsPanningShape(true);
       shapePanGestureRef.current = {
@@ -517,6 +564,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (mode === 'refine') {
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDrawing(true);
+      setRestoredOriginal(false);
       lastBrushPtRef.current = pt;
       applyBrushAt(pt, pt);
       return;
@@ -534,6 +582,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       });
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
+      setRestoredOriginal(false);
       playSnipSound(soundEnabled);
       return;
     }
@@ -597,6 +646,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       if (refineWorkRef.current) {
         setPreviewUrl(refineWorkRef.current.toDataURL('image/png'));
         setResultAspect(refineWorkRef.current.width / Math.max(1, refineWorkRef.current.height));
+        setRestoredOriginal(false);
       }
       return;
     }
@@ -618,6 +668,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
+      setRestoredOriginal(false);
       setDrawPoints([]);
       playSnipSound(soundEnabled);
     } catch {
@@ -629,7 +680,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   // Non-passive native wheel listener so zooming inside Shape Framing never scrolls the modal or logs passive warnings
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || mode !== 'shape' || imgError || !imgReady) return;
+    if (!canvas || mode !== 'shape' || selectedShape === 'original' || imgError || !imgReady) return;
     const onWheel = (e: WheelEvent) => {
       if (!origImgRef.current) return;
       e.preventDefault();
@@ -640,28 +691,33 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     return () => {
       canvas.removeEventListener('wheel', onWheel);
     };
-  }, [mode, imgError, imgReady, clampShapeFrame]);
+  }, [mode, selectedShape, imgError, imgReady, clampShapeFrame]);
 
   const scheduleDebounced = (fn: () => void, ms = 150) => {
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = window.setTimeout(fn, ms);
   };
 
-  const runAutoTear = () => {
+  const runAutoTear = (nextRoughness = roughness, nextRim = paperRim, silent = false) => {
     if (!origImgRef.current) return;
     try {
-      const res = applyTornPaperCutout(origImgRef.current, { roughness, whiteRim: paperRim });
+      const res = applyTornPaperCutout(origImgRef.current, {
+        roughness: nextRoughness,
+        whiteRim: nextRim,
+      });
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
-      playSnipSound(soundEnabled);
+      setRestoredOriginal(false);
+      if (!silent) playSnipSound(soundEnabled);
     } catch {
       setImgError(true);
     }
   };
 
-  const selectShape = (shape: CutoutShapeId, silent = false) => {
+  const selectShape = (shape: ModalShapeChoice, silent = false) => {
     setSelectedShape(shape);
     setShapeFrame(DEFAULT_SHAPE_FRAME);
+    setRestoredOriginal(shape === 'original');
     if (!silent) playSnipSound(soundEnabled);
   };
 
@@ -693,6 +749,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       if (!mountedRef.current) return;
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
+      setRestoredOriginal(false);
       if (refineWorkRef.current) {
         refineWorkRef.current.width = 0;
         refineWorkRef.current.height = 0;
@@ -725,6 +782,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       });
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
+      setRestoredOriginal(false);
       if (!silent) playSnipSound(soundEnabled);
     } catch {
       setImgError(true);
@@ -737,6 +795,8 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     setDrawPoints([]);
     setExtraSeeds([]);
     setShapeFrame(DEFAULT_SHAPE_FRAME);
+    setSelectedShape('original');
+    setRestoredOriginal(true);
     if (refineWorkRef.current) {
       refineWorkRef.current.width = 0;
       refineWorkRef.current.height = 0;
@@ -749,9 +809,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   };
 
   const shapeMoved =
-    Math.abs(shapeFrame.offsetX) > 0.004 ||
-    Math.abs(shapeFrame.offsetY) > 0.004 ||
-    Math.abs(shapeFrame.zoom - 1) > 0.01;
+    selectedShape !== 'original' &&
+    (Math.abs(shapeFrame.offsetX) > 0.004 ||
+      Math.abs(shapeFrame.offsetY) > 0.004 ||
+      Math.abs(shapeFrame.zoom - 1) > 0.01);
 
   return (
     <div
@@ -777,26 +838,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
         <div className="modal-body">
           <div className="cutout-tabs">
             <button
-              id="cut-tab-scissors"
-              type="button"
-              className={`cutout-tab ${mode === 'scissors' ? 'active' : ''}`}
-              onClick={() => setMode('scissors')}
-            >
-              <Scissors size={14} />
-              <span>{t(lang, 'cutModeScissors')}</span>
-            </button>
-
-            <button
-              id="cut-tab-torn"
-              type="button"
-              className={`cutout-tab ${mode === 'torn' ? 'active' : ''}`}
-              onClick={() => setMode('torn')}
-            >
-              <Sparkles size={14} />
-              <span>{t(lang, 'cutModeTorn')}</span>
-            </button>
-
-            <button
               id="cut-tab-shape"
               type="button"
               className={`cutout-tab ${mode === 'shape' ? 'active' : ''}`}
@@ -807,6 +848,19 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             >
               <Shapes size={14} />
               <span>{t(lang, 'cutModeShape')}</span>
+            </button>
+
+            <button
+              id="cut-tab-torn"
+              type="button"
+              className={`cutout-tab ${mode === 'torn' ? 'active' : ''}`}
+              onClick={() => {
+                setMode('torn');
+                runAutoTear(roughness, paperRim, false);
+              }}
+            >
+              <Sparkles size={14} />
+              <span>{t(lang, 'cutModeTorn')}</span>
             </button>
 
             <button
@@ -823,6 +877,16 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             </button>
 
             <button
+              id="cut-tab-scissors"
+              type="button"
+              className={`cutout-tab ${mode === 'scissors' ? 'active' : ''}`}
+              onClick={() => setMode('scissors')}
+            >
+              <Scissors size={14} />
+              <span>{t(lang, 'cutModeScissors')}</span>
+            </button>
+
+            <button
               id="cut-tab-refine"
               type="button"
               className={`cutout-tab ${mode === 'refine' ? 'active' : ''}`}
@@ -830,15 +894,20 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 try {
                   let bakedUrl: string | undefined;
                   if (mode === 'shape' && origImgRef.current) {
-                    const res = applyShapeCutout(
-                      origImgRef.current,
-                      selectedShape,
-                      polaroidCaption,
-                      shapeFrame
-                    );
-                    bakedUrl = res.dataUrl;
-                    setPreviewUrl(res.dataUrl);
-                    setResultAspect(res.width / Math.max(1, res.height));
+                    if (selectedShape === 'original') {
+                      bakedUrl = sourceUrl;
+                      setPreviewUrl(sourceUrl);
+                    } else {
+                      const res = applyShapeCutout(
+                        origImgRef.current,
+                        selectedShape,
+                        polaroidCaption,
+                        shapeFrame
+                      );
+                      bakedUrl = res.dataUrl;
+                      setPreviewUrl(res.dataUrl);
+                      setResultAspect(res.width / Math.max(1, res.height));
+                    }
                   }
                   await initRefineCanvas(bakedUrl);
                   setMode('refine');
@@ -868,7 +937,9 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   style={{
                     cursor:
                       mode === 'shape'
-                        ? isPanningShape
+                        ? selectedShape === 'original'
+                          ? 'default'
+                          : isPanningShape
                           ? 'grabbing'
                           : 'grab'
                         : mode === 'scissors' || mode === 'torn' || mode === 'refine'
@@ -883,7 +954,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   onPointerCancel={handlePointerUp}
                 />
               )}
-              {mode === 'shape' && !imgError && (
+              {mode === 'shape' && selectedShape !== 'original' && !imgError && (
                 <div className="shape-pan-badge" aria-hidden="true">
                   <Move size={11} />
                   <span>{lang === 'tr' ? 'Sürükle & Yakınlaştır' : 'Drag & Zoom'}</span>
@@ -914,7 +985,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                     type="button"
                     className="btn-primary"
                     disabled={imgError}
-                    onClick={runAutoTear}
+                    onClick={() => runAutoTear(roughness, paperRim, false)}
                   >
                     <Sparkles size={14} />
                     <span>{t(lang, 'autoTearBtn')}</span>
@@ -931,14 +1002,22 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                       max={1}
                       step={0.05}
                       value={roughness}
-                      onChange={(e) => setRoughness(parseFloat(e.target.value))}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        setRoughness(v);
+                        scheduleDebounced(() => runAutoTear(v, paperRim, true), 120);
+                      }}
                     />
                   </div>
                   <label className="checkbox-row">
                     <input
                       type="checkbox"
                       checked={paperRim}
-                      onChange={(e) => setPaperRim(e.target.checked)}
+                      onChange={(e) => {
+                        const nextRim = e.target.checked;
+                        setPaperRim(nextRim);
+                        runAutoTear(roughness, nextRim, true);
+                      }}
                     />
                     <span>{t(lang, 'paperRim')}</span>
                   </label>
@@ -947,16 +1026,32 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
               {mode === 'shape' && (
                 <>
-                  <p className="control-hint">{t(lang, 'shapeFramingHint')}</p>
+                  <p className="control-hint">
+                    {selectedShape === 'original'
+                      ? lang === 'tr'
+                        ? 'Fotoğraf tam orijinal dikdörtgen haline döner. İstediğin zaman başka bir şekle geçebilirsin.'
+                        : 'Restores the full untouched original photo. You can switch to any shape anytime.'
+                      : t(lang, 'shapeFramingHint')}
+                  </p>
                   <div className="shape-grid">
+                    <button
+                      id="shape-opt-original"
+                      type="button"
+                      className={`shape-btn ${selectedShape === 'original' ? 'active' : ''}`}
+                      style={{ gridColumn: '1 / -1' }}
+                      disabled={imgError}
+                      onClick={() => selectShape('original')}
+                    >
+                      {t(lang, 'shapeOriginal')}
+                    </button>
                     {(
                       [
                         ['arch', 'shapeArch'],
-                        ['polaroid', 'shapePolaroid'],
                         ['circle', 'shapeCircle'],
+                        ['heart', 'shapeHeart'],
                         ['rounded', 'shapeRounded'],
                         ['organic', 'shapeOrganic'],
-                        ['heart', 'shapeHeart'],
+                        ['polaroid', 'shapePolaroid'],
                       ] as const
                     ).map(([shapeId, labelKey]) => (
                       <button
@@ -973,39 +1068,41 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   </div>
 
                   {/* Interactive Shape Photo Zoom + Quick Re-Center */}
-                  <div className="shape-frame-controls">
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="shape-zoom-slider">
-                        <span>{t(lang, 'shapeZoomLabel')}</span>
-                        <span id="shape-zoom-value">{Math.round(shapeFrame.zoom * 100)}%</span>
-                      </label>
-                      <input
-                        id="shape-zoom-slider"
-                        type="range"
-                        className="range-slider"
-                        min={1}
-                        max={2.6}
-                        step={0.05}
-                        value={shapeFrame.zoom}
-                        onChange={(e) => {
-                          const nextZ = parseFloat(e.target.value);
-                          setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: nextZ }));
-                        }}
-                      />
-                    </div>
+                  {selectedShape !== 'original' && (
+                    <div className="shape-frame-controls">
+                      <div className="field-group">
+                        <label className="field-label" htmlFor="shape-zoom-slider">
+                          <span>{t(lang, 'shapeZoomLabel')}</span>
+                          <span id="shape-zoom-value">{Math.round(shapeFrame.zoom * 100)}%</span>
+                        </label>
+                        <input
+                          id="shape-zoom-slider"
+                          type="range"
+                          className="range-slider"
+                          min={1}
+                          max={2.6}
+                          step={0.05}
+                          value={shapeFrame.zoom}
+                          onChange={(e) => {
+                            const nextZ = parseFloat(e.target.value);
+                            setShapeFrame((prev) => clampShapeFrame({ ...prev, zoom: nextZ }));
+                          }}
+                        />
+                      </div>
 
-                    <button
-                      id="btn-shape-reset-frame"
-                      type="button"
-                      className="btn-secondary"
-                      style={{ height: 32, fontSize: 12 }}
-                      disabled={!shapeMoved}
-                      onClick={() => setShapeFrame(DEFAULT_SHAPE_FRAME)}
-                    >
-                      <Maximize2 size={12} />
-                      <span>{t(lang, 'shapeResetFrameBtn')}</span>
-                    </button>
-                  </div>
+                      <button
+                        id="btn-shape-reset-frame"
+                        type="button"
+                        className="btn-secondary"
+                        style={{ height: 32, fontSize: 12 }}
+                        disabled={!shapeMoved}
+                        onClick={() => setShapeFrame(DEFAULT_SHAPE_FRAME)}
+                      >
+                        <Maximize2 size={12} />
+                        <span>{t(lang, 'shapeResetFrameBtn')}</span>
+                      </button>
+                    </div>
+                  )}
 
                   {selectedShape === 'polaroid' && (
                     <div className="field-group">
@@ -1189,8 +1286,25 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
               const appliedCaption =
                 mode === 'shape' && selectedShape === 'polaroid' ? polaroidCaption : item.caption;
 
-              // Bake interactive framed shape at crisp full resolution on Apply
-              if (mode === 'shape' && origImgRef.current) {
+              if (restoredOriginal || (mode === 'shape' && selectedShape === 'original')) {
+                const orig = origImgRef.current;
+                const origAspect = orig
+                  ? (orig.naturalWidth || orig.width) /
+                    Math.max(1, orig.naturalHeight || orig.height)
+                  : resultAspect;
+                onApply({
+                  dataUrl: sourceUrl,
+                  aspect: origAspect,
+                  caption: item.caption,
+                  borderStyle: 'minimal',
+                  appliedShape: undefined,
+                  resetOriginal: true,
+                });
+                return;
+              }
+
+              // Bake interactive framed shape at crisp full resolution from untouched original on Apply
+              if (mode === 'shape' && selectedShape !== 'original' && origImgRef.current) {
                 try {
                   const res = applyShapeCutout(
                     origImgRef.current,
@@ -1203,6 +1317,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                     aspect: res.width / Math.max(1, res.height),
                     caption: appliedCaption,
                     borderStyle: 'none',
+                    appliedShape: selectedShape,
                   });
                 } catch {
                   setImgError(true);
@@ -1225,6 +1340,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                     aspect: cropped.width / Math.max(1, cropped.height),
                     caption: appliedCaption,
                     borderStyle: 'none',
+                    appliedShape: undefined,
                   });
                   return;
                 } catch {
@@ -1236,10 +1352,11 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                 aspect: resultAspect,
                 caption: appliedCaption,
                 borderStyle: 'none',
+                appliedShape: undefined,
               });
             }}
           >
-            <Scissors size={14} />
+            <Check size={14} strokeWidth={2.3} />
             <span>{t(lang, 'applyCutoutBtn')}</span>
           </button>
         </div>

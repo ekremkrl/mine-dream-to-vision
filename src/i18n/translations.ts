@@ -68,7 +68,7 @@ export const translations = {
     dropHint: 'Görseli bırakarak panoya ekle',
 
     // Item Inspector
-    cutoutBtn: 'Kes / Şekillendir',
+    cutoutBtn: 'Biçimlendir',
     warpBtn: 'Köşeleri Bük',
     warpDone: 'Bükmeyi Bitir',
     warpReset: 'Köşeleri Sıfırla',
@@ -97,7 +97,7 @@ export const translations = {
     loadFullPreset: 'Tümünü Örnek Pano Olarak Diz',
 
     // Cutout Modal
-    cutTitle: 'Kesme & Şekillendirme Stüdyosu',
+    cutTitle: 'Biçimlendir & Şekillendir',
     cutModeScissors: 'Elle Makas',
     cutModeTorn: 'Yırtık Kağıt',
     cutModeShape: 'Şekiller',
@@ -107,6 +107,7 @@ export const translations = {
     autoTearBtn: 'Kenarları Otomatik Yırt',
     tearRoughness: 'Yırtık Dokusu',
     paperRim: 'Beyaz Kağıt Kenarı',
+    shapeOriginal: 'Orijinal',
     shapeArch: 'Kemer',
     shapePolaroid: 'Polaroid',
     shapeCircle: 'Daire',
@@ -477,7 +478,7 @@ export const translations = {
     dropHint: 'Drop image to add to your board',
 
     // Item Inspector
-    cutoutBtn: 'Cut / Shape',
+    cutoutBtn: 'Shape & Cut',
     warpBtn: 'Warp Corners',
     warpDone: 'Finish Warp',
     warpReset: 'Reset Corners',
@@ -506,7 +507,7 @@ export const translations = {
     loadFullPreset: 'Arrange All as Sample Board',
 
     // Cutout Modal
-    cutTitle: 'Cutout & Shape Studio',
+    cutTitle: 'Shape & Cutout Studio',
     cutModeScissors: 'Freehand Scissors',
     cutModeTorn: 'Torn Paper',
     cutModeShape: 'Shapes',
@@ -516,6 +517,7 @@ export const translations = {
     autoTearBtn: 'Auto-Tear Photo Edges',
     tearRoughness: 'Tear Roughness',
     paperRim: 'White Paper Rim',
+    shapeOriginal: 'Original',
     shapeArch: 'Arch',
     shapePolaroid: 'Polaroid',
     shapeCircle: 'Circle',

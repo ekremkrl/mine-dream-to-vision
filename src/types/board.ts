@@ -34,6 +34,8 @@ export type BorderStyle = 'none' | 'minimal' | 'polaroid' | 'sticker';
 
 export type BoardClipShape = 'none' | 'arch' | 'circle' | 'rounded' | 'organic' | 'torn';
 
+export type AppliedCutoutShape = 'arch' | 'polaroid' | 'circle' | 'rounded' | 'organic' | 'heart';
+
 export type TextFontFamily = 'serif' | 'sans' | 'handwriting' | 'mono' | 'display';
 
 export type BoardFilterId = 'none' | 'portra' | 'editorial-bw' | 'soft-pastel' | 'cinema';
@@ -74,6 +76,8 @@ export interface BoardItem {
   borderStyle: BorderStyle;
   /** Optional non-destructive editorial frame mask (arch, torn, circle, organic, rounded) */
   clipShape?: BoardClipShape;
+  /** Last manually baked CutoutModal shape so reopening Shape Studio highlights it cleanly */
+  appliedShape?: AppliedCutoutShape;
   shadow: boolean;
   /** Optional editorial transparency (0.15..1, defaults to 1) */
   opacity?: number;

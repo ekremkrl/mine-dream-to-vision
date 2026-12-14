@@ -3590,5 +3590,46 @@ test('v3.22.0 Real-Device Polish: Chunk Recovery, Exact Aspects, Cover-Crop, Sha
   assert.match(capsuleSrc, /Ana Ekrana Nasıl Eklenir\?/);
 });
 
+test('v3.22.1 Shape Studio: Biçimlendir discoverability, Shapes-first default, Original restore & non-destructive multi-shape switching', () => {
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  const trSrc = fs.readFileSync(path.resolve('src/i18n/translations.ts'), 'utf8');
+  const cutoutSrc = fs.readFileSync(path.resolve('src/components/CutoutModal.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const storageSrc = fs.readFileSync(path.resolve('src/utils/storage.ts'), 'utf8');
+
+  // 1. Inspector button renamed from "Kes" to "Biçimlendir" / "Shape & Cut" with Shapes icon
+  assert.match(trSrc, /cutoutBtn:\s*'Biçimlendir'/);
+  assert.match(trSrc, /cutoutBtn:\s*'Shape & Cut'/);
+  assert.match(trSrc, /shapeOriginal:\s*'Orijinal'/);
+  assert.match(trSrc, /shapeOriginal:\s*'Original'/);
+  assert.match(toolbarSrc, /id="btn-cutout-item"[\s\S]{0,420}<Shapes\s/);
+  assert.match(toolbarSrc, /t\(lang, 'cutoutBtn'\)/);
+
+  // 2. CutoutModal opens on Shapes tab by default (or Torn if clipShape==='torn'), lists Original shape, and restores original cleanly
+  assert.match(cutoutSrc, /const initialMode: CutMode = item\.clipShape === 'torn' \? 'torn' : 'shape'/);
+  assert.match(cutoutSrc, /id="shape-opt-original"/);
+  assert.ok(
+    cutoutSrc.indexOf('id="cut-tab-shape"') < cutoutSrc.indexOf('id="cut-tab-scissors"'),
+    'Shapes tab must appear before Freehand Scissors tab'
+  );
+  assert.match(cutoutSrc, /resetOriginal:\s*true/);
+  assert.match(cutoutSrc, /appliedShape:\s*selectedShape/);
+
+  // 3. handleApplyCutout ALWAYS preserves originalSrc, clears editorial clipShape, and resizes area-preservingly
+  const applyStart = appSrc.indexOf('const handleApplyCutout =');
+  assert.ok(applyStart > 0);
+  const applySlice = appSrc.slice(applyStart, applyStart + 2400);
+  assert.match(applySlice, /const preservedOriginalSrc = selectedItem\.originalSrc \|\| selectedItem\.src;/);
+  assert.match(applySlice, /originalSrc:\s*preservedOriginalSrc/);
+  assert.match(applySlice, /clipShape:\s*undefined/);
+  assert.match(applySlice, /appliedShape:\s*isReset \? undefined : result\.appliedShape/);
+  assert.match(applySlice, /Math\.sqrt\(oldArea \* safeAspect\)/);
+
+  // 4. Storage sanitizer preserves appliedShape cleanly
+  assert.match(storageSrc, /VALID_APPLIED_SHAPES/);
+  assert.match(storageSrc, /appliedShape:/);
+});
+
+
 
 
