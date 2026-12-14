@@ -41,9 +41,10 @@ import {
   fileToOptimizedDataUrl,
   imageElementToOptimizedDataUrl,
   loadImage,
-  loadWorkspaceFromDB,
-  parseImportedBoardJson,
+  loadWorkspaceWithStatus,
+  parseImportedBoardBackup,
   sanitizeImageSrc,
+  saveVoiceMantraToDB,
   saveWorkspaceToDB,
 } from './utils/storage';
 import {
@@ -688,7 +689,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    trackFunnelEvent('board_started');
+    trackFunnelEvent('app_opened');
 
     const inspectHash = () => {
       const rawHash = window.location.hash || '';
@@ -751,31 +752,52 @@ export function App() {
     return () => window.removeEventListener('hashchange', inspectHash);
   }, []);
 
+  const [storageLoadError, setStorageLoadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const latestWorkspaceRef = useRef<WorkspaceState>(workspace);
   const hydratedRef = useRef<boolean>(false);
+  const storageLockedRef = useRef<boolean>(false);
+  const unreadableBoardIdsRef = useRef<string[]>([]);
+  const deletedBoardIdsRef = useRef<Set<string>>(new Set());
   const quotaWarnedRef = useRef<boolean>(false);
+  const saveErrorWarnedRef = useRef<boolean>(false);
+  const tabIdRef = useRef<string>('');
+  const broadcastChannelRef = useRef<BroadcastChannel | null>(null);
   const langRef = useRef<Language>(lang);
-  const prevBoardItemCountRef = useRef<number | null>(null);
+  const boardStartedTrackedRef = useRef<boolean>(false);
+  const prevBoardMetricsRef = useRef<{ boardId: string; totalCount: number; photoCount: number } | null>(null);
 
   useEffect(() => {
     latestWorkspaceRef.current = workspace;
     hydratedRef.current = hydrated;
+    storageLockedRef.current = Boolean(storageLoadError);
     langRef.current = lang;
-  }, [workspace, hydrated, lang]);
+  }, [workspace, hydrated, storageLoadError, lang]);
 
   const state: BoardState = getActiveBoard(workspace);
   const selectedItem = state.items.find((i) => i.id === selectedId) || null;
   const hasSelfPortrait = state.items.some((i) => i.isSelfPortrait);
 
+  const activePhotoCount = state.items.filter((i) => i.type === 'image' && !i.isSticker).length;
   useEffect(() => {
-    if (!hydrated) return;
-    const count = state.items.length;
-    if (prevBoardItemCountRef.current === 0 && count > 0) {
-      trackFunnelEvent('first_photo_added');
+    if (!hydrated || storageLoadError) return;
+    const prev = prevBoardMetricsRef.current;
+    const totalCount = state.items.length;
+    if (prev && prev.boardId === state.id) {
+      if (prev.totalCount === 0 && totalCount > 0 && !boardStartedTrackedRef.current) {
+        boardStartedTrackedRef.current = true;
+        trackFunnelEvent('board_started');
+      }
+      if (prev.photoCount === 0 && activePhotoCount > 0) {
+        trackFunnelEvent('first_photo_added');
+      }
     }
-    prevBoardItemCountRef.current = count;
-  }, [hydrated, state.items.length]);
+    prevBoardMetricsRef.current = {
+      boardId: state.id,
+      totalCount,
+      photoCount: activePhotoCount,
+    };
+  }, [hydrated, storageLoadError, state.id, state.items.length, activePhotoCount]);
 
   const updateActiveBoard = useCallback(
     (
@@ -788,7 +810,7 @@ export function App() {
     []
   );
 
-  // Lazy-load the 120-photo catalog only when needed so initial bundle stays lean
+  // Lazy-load the 300-photo catalog only when needed so initial bundle stays lean
   const localizeCatalogBoardsAsync = useCallback((targetLang: Language) => {
     import('./data/inspirationCatalog')
       .then(({ INSPIRATION_CATALOG }) => {
@@ -911,47 +933,141 @@ export function App() {
     };
   }, [activeTab]);
 
-  // Load persisted workspace (or auto-migrate V1/V2 -> V3 per-board storage) on startup
-  useEffect(() => {
-    const initialLang = detectInitialLang();
-    loadWorkspaceFromDB()
-      .then((saved) => {
-        if (saved && saved.boards.length > 0) {
-          const upgradedBoards = saved.boards.map((b) =>
-            localizeBoardForLanguage(b, initialLang)
-          );
-          dispatch({ type: 'HYDRATE', workspace: { ...saved, boards: upgradedBoards } });
+  // Load persisted workspace using 4-state hydration (ok / empty / partial / error)
+  // Auto-save stays STRICTLY LOCKED on `error` so existing boards can never be overwritten!
+  const applyHydrationResult = useCallback(
+    (res: Awaited<ReturnType<typeof loadWorkspaceWithStatus>>) => {
+      const initialLang = langRef.current || detectInitialLang();
+      if (res.status === 'error') {
+        storageLockedRef.current = true;
+        setStorageLoadError(res.error || 'IDB_READ_ERROR');
+        setHydrated(false);
+        return;
+      }
 
-          // If any board contains inspiration-gallery items, sync their built-in titles too
-          if (upgradedBoards.some((b) => b.items.some((it) => it.id.startsWith('insp-')))) {
-            localizeCatalogBoardsAsync(initialLang);
-          }
+      storageLockedRef.current = false;
+      setStorageLoadError(null);
+
+      if (res.status === 'ok' || res.status === 'partial') {
+        unreadableBoardIdsRef.current =
+          res.status === 'partial' ? [...res.unreadableBoardIds] : [];
+        const upgradedBoards = res.workspace.boards.map((b) =>
+          localizeBoardForLanguage(b, initialLang)
+        );
+        dispatch({ type: 'HYDRATE', workspace: { ...res.workspace, boards: upgradedBoards } });
+
+        if (upgradedBoards.some((b) => b.items.some((it) => it.id.startsWith('insp-')))) {
+          localizeCatalogBoardsAsync(initialLang);
         }
-      })
-      .finally(() => setHydrated(true));
-  }, [localizeCatalogBoardsAsync]);
+        if (res.status === 'partial') {
+          triggerToast(
+            initialLang === 'tr'
+              ? `${res.unreadableBoardIds.length} pano geçici olarak okunamadı; verini korumak için kaydı saklı tutuldu.`
+              : `${res.unreadableBoardIds.length} board(s) could not be read and were safely preserved in storage.`
+          );
+        }
+      } else {
+        unreadableBoardIdsRef.current = [];
+      }
+      setHydrated(true);
+    },
+    [localizeCatalogBoardsAsync, triggerToast]
+  );
 
-  // Debounced Auto-Save to IndexedDB with explicit QuotaExceeded warning
+  const hydrateFromStorage = useCallback(() => {
+    void loadWorkspaceWithStatus().then(applyHydrationResult);
+  }, [applyHydrationResult]);
+
   useEffect(() => {
-    if (!hydrated) return;
+    let active = true;
+    loadWorkspaceWithStatus()
+      .then((res) => {
+        if (active) applyHydrationResult(res);
+      })
+      .catch(() => {
+        if (active) applyHydrationResult({ status: 'error', error: 'IDB_UNEXPECTED_ERROR' });
+      });
+    return () => {
+      active = false;
+    };
+  }, [applyHydrationResult]);
+
+  // Multi-tab BroadcastChannel listener: keeps peer tabs informed without overwriting new boards
+  useEffect(() => {
+    if (!tabIdRef.current) {
+      tabIdRef.current = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('mine-workspace-sync-v1');
+      broadcastChannelRef.current = channel;
+      channel.onmessage = (ev: MessageEvent) => {
+        const msg = ev.data as { sender?: string; type?: string; deletedBoardId?: string } | null;
+        if (!msg || msg.sender === tabIdRef.current) return;
+        if (msg.type === 'BOARD_DELETED' && typeof msg.deletedBoardId === 'string') {
+          deletedBoardIdsRef.current.add(msg.deletedBoardId);
+        }
+      };
+    } catch {
+      broadcastChannelRef.current = null;
+    }
+    return () => {
+      try {
+        channel?.close();
+      } catch {
+        // Ignore close errors
+      }
+      broadcastChannelRef.current = null;
+    };
+  }, []);
+
+  // Debounced Auto-Save to IndexedDB with write-lock protection + quota & non-quota error surfacing
+  useEffect(() => {
+    if (!hydrated || storageLoadError) return;
     const timer = window.setTimeout(() => {
-      saveWorkspaceToDB(workspace).then((res) => {
-        if (!res.ok && res.quotaExceeded && !quotaWarnedRef.current) {
+      if (storageLockedRef.current) return;
+      const deletedList = Array.from(deletedBoardIdsRef.current);
+      saveWorkspaceToDB(workspace, {
+        preserveBoardIds: unreadableBoardIdsRef.current,
+        deletedBoardIds: deletedList,
+      }).then((res) => {
+        if (res.ok) {
+          quotaWarnedRef.current = false;
+          saveErrorWarnedRef.current = false;
+          for (const id of deletedList) deletedBoardIdsRef.current.delete(id);
+          try {
+            broadcastChannelRef.current?.postMessage({
+              sender: tabIdRef.current,
+              type: 'WORKSPACE_SAVED',
+            });
+          } catch {
+            // Ignore broadcast errors
+          }
+        } else if (res.quotaExceeded && !quotaWarnedRef.current) {
           quotaWarnedRef.current = true;
           triggerToast(t(lang, 'quotaExceededToast'));
-        } else if (res.ok) {
-          quotaWarnedRef.current = false;
+        } else if (!res.quotaExceeded && !saveErrorWarnedRef.current) {
+          saveErrorWarnedRef.current = true;
+          triggerToast(
+            lang === 'tr'
+              ? 'Değişikliklerin cihaz hafızasına yazılamadı (gizli sekme veya tarayıcı engeli olabilir). .mine.json yedeği almanı öneririz.'
+              : 'Changes could not be saved to device storage (private browsing or browser restriction). Export a .mine.json backup to keep your work.'
+          );
         }
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [workspace, hydrated, lang, triggerToast]);
+  }, [workspace, hydrated, storageLoadError, lang, triggerToast]);
 
-  // Flush unsaved edits immediately on visibilitychange (hidden), pagehide & beforeunload (iOS Safari safe!)
+  // Best-effort flush on visibilitychange (hidden), pagehide & beforeunload (blocked if storage read failed!)
   useEffect(() => {
     const flushNow = () => {
-      if (!hydratedRef.current) return;
-      saveWorkspaceToDB(latestWorkspaceRef.current);
+      if (!hydratedRef.current || storageLockedRef.current) return;
+      void saveWorkspaceToDB(latestWorkspaceRef.current, {
+        preserveBoardIds: unreadableBoardIdsRef.current,
+        deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+      });
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -972,7 +1088,7 @@ export function App() {
   const processedExtPinIdsRef = useRef<Set<string>>(new Set());
   const pendingExtToastCountRef = useRef<number>(0);
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || storageLoadError) return;
 
     const requestPendingPins = () => {
       window.postMessage(
@@ -1062,57 +1178,80 @@ export function App() {
 
         if (prepared.length > 0) {
           const activeLang = langRef.current;
-          const soundOn = getActiveBoard(latestWorkspaceRef.current).soundEnabled;
+          const currentWs = latestWorkspaceRef.current;
+          const prevBoard = getActiveBoard(currentWs);
+          const soundOn = prevBoard.soundEnabled;
           const batchTs = Date.now();
           const preGeneratedIds = prepared.map(
             (_, idx) => `pin-ext-${batchTs}-${idx}-${Math.random().toString(36).slice(2, 5)}`
           );
           const lastCreatedId = preGeneratedIds[preGeneratedIds.length - 1] || null;
 
-          updateActiveBoard((prev) => {
-            const dims = BOARD_RATIOS[prev.ratioId];
-            let maxZ = prev.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
-            const topSafe = prev.ratioId === 'phone' ? 226 : 44;
-            const created: BoardItem[] = prepared.map((entry, idx) => {
-              const safeAspect = entry.aspect > 0.25 && entry.aspect < 4 ? entry.aspect : 0.8;
-              const w = Math.min(256, Math.round(dims.width * (prev.ratioId === 'phone' ? 0.4 : 0.24)));
-              const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
-              const maxX = Math.max(24, dims.width - w - 32);
-              const maxY = Math.max(topSafe, dims.height - h - 64);
-              const rawX = Math.round(24 + ((0.22 + idx * 0.17 + Math.random() * 0.35) % 0.85) * (maxX - 24));
-              const rawY = Math.round(topSafe + ((0.18 + idx * 0.14 + Math.random() * 0.35) % 0.82) * (maxY - topSafe));
-              maxZ += 1;
-              const itemId = preGeneratedIds[idx];
-              const inferred = inferGoalFromText(entry.title || '', activeLang);
-              const draft: BoardItem = {
-                id: itemId,
-                type: 'image',
-                x: rawX,
-                y: rawY,
-                width: w,
-                height: h,
-                rotation: +((Math.random() - 0.5) * 6).toFixed(1),
-                zIndex: maxZ,
-                originalSrc: entry.dataUrl,
-                src: entry.dataUrl,
-                corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
-                decoration: 'tape-top',
-                tapeColor: 'cream',
-                borderStyle: 'minimal',
-                shadow: true,
-                ...(inferred
-                  ? {
-                      goalTitle: inferred.goalTitle,
-                      goalCategory: inferred.goalCategory,
-                      targetMonth: inferred.targetMonth,
-                    }
-                  : {}),
-              };
-              const pos = clampItemToBoardBounds(draft, dims.width, dims.height, BOARD_EDGE_PADDING);
-              return { ...draft, x: pos.x, y: pos.y };
-            });
+          const dims = BOARD_RATIOS[prevBoard.ratioId];
+          let maxZ = prevBoard.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
+          const topSafe = prevBoard.ratioId === 'phone' ? 226 : 44;
+          const created: BoardItem[] = prepared.map((entry, idx) => {
+            const safeAspect = entry.aspect > 0.25 && entry.aspect < 4 ? entry.aspect : 0.8;
+            const w = Math.min(256, Math.round(dims.width * (prevBoard.ratioId === 'phone' ? 0.4 : 0.24)));
+            const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
+            const maxX = Math.max(24, dims.width - w - 32);
+            const maxY = Math.max(topSafe, dims.height - h - 64);
+            const rawX = Math.round(24 + ((0.22 + idx * 0.17 + Math.random() * 0.35) % 0.85) * (maxX - 24));
+            const rawY = Math.round(topSafe + ((0.18 + idx * 0.14 + Math.random() * 0.35) % 0.82) * (maxY - topSafe));
+            maxZ += 1;
+            const itemId = preGeneratedIds[idx];
+            const inferred = inferGoalFromText(entry.title || '', activeLang);
+            const draft: BoardItem = {
+              id: itemId,
+              type: 'image',
+              x: rawX,
+              y: rawY,
+              width: w,
+              height: h,
+              rotation: +((Math.random() - 0.5) * 6).toFixed(1),
+              zIndex: maxZ,
+              originalSrc: entry.dataUrl,
+              src: entry.dataUrl,
+              corners: DEFAULT_CORNERS.map((p) => ({ ...p })) as BoardItem['corners'],
+              decoration: 'tape-top',
+              tapeColor: 'cream',
+              borderStyle: 'minimal',
+              shadow: true,
+              ...(inferred
+                ? {
+                    goalTitle: inferred.goalTitle,
+                    goalCategory: inferred.goalCategory,
+                    targetMonth: inferred.targetMonth,
+                  }
+                : {}),
+            };
+            const pos = clampItemToBoardBounds(draft, dims.width, dims.height, BOARD_EDGE_PADDING);
+            return { ...draft, x: pos.x, y: pos.y };
+          });
 
-            const nextItems = [...prev.items, ...created];
+          // Build durable snapshot so we persist to IndexedDB BEFORE sending ACK_PINS to clear extension queue!
+          const nextBoardItems = [...prevBoard.items, ...created];
+          const persistedBoard: BoardState = {
+            ...prevBoard,
+            items: nextBoardItems,
+            monthlySteps: generateMonthlyPlanFromBoard(nextBoardItems, activeLang, prevBoard.monthlySteps),
+            updatedAt: new Date().toISOString(),
+          };
+          const durableWorkspace: WorkspaceState = {
+            ...currentWs,
+            boards: currentWs.boards.map((b) => (b.id === prevBoard.id ? persistedBoard : b)),
+          };
+
+          const saveRes = await saveWorkspaceToDB(durableWorkspace, {
+            preserveBoardIds: unreadableBoardIdsRef.current,
+            deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+          });
+
+          updateActiveBoard((prev) => {
+            const existingIds = new Set(prev.items.map((i) => i.id));
+            const toAppend = created.filter((c) => !existingIds.has(c.id));
+            if (toAppend.length === 0) return prev;
+            const nextItems = [...prev.items, ...toAppend];
             return {
               ...prev,
               items: nextItems,
@@ -1120,17 +1259,32 @@ export function App() {
             };
           }, true);
 
-          for (const entry of prepared) ackIds.push(entry.id);
+          if (saveRes.ok) {
+            for (const entry of prepared) ackIds.push(entry.id);
+          } else {
+            // Keep unpersisted pins safely in extension queue instead of acknowledging them early
+            for (const entry of prepared) processedExtPinIdsRef.current.delete(entry.id);
+            triggerToast(
+              saveRes.quotaExceeded
+                ? t(activeLang, 'quotaExceededToast')
+                : activeLang === 'tr'
+                ? 'Görseller eklendi ancak cihaz hafızasına yazılamadı — eklenti kuyruğunda güvenle tutuldu.'
+                : 'Photos appeared on canvas but could not be saved yet — kept safely in your extension queue.'
+            );
+          }
+
           // Reveal the newly added Pinterest photos immediately even if the user left the Inspiration modal or another tab open
           setActiveTab('studio');
           setShowGallery(false);
           if (lastCreatedId) setSelectedId(lastCreatedId);
           playPasteSound(soundOn);
-          if (document.visibilityState === 'hidden') {
-            pendingExtToastCountRef.current += prepared.length;
-          } else {
-            pendingExtToastCountRef.current = 0;
-            triggerToast(formatExtToast(prepared.length, activeLang));
+          if (saveRes.ok) {
+            if (document.visibilityState === 'hidden') {
+              pendingExtToastCountRef.current += prepared.length;
+            } else {
+              pendingExtToastCountRef.current = 0;
+              triggerToast(formatExtToast(prepared.length, activeLang));
+            }
           }
         }
 
@@ -1160,7 +1314,7 @@ export function App() {
       window.removeEventListener('focus', flushVisibleExtSync);
       document.removeEventListener('visibilitychange', flushVisibleExtSync);
     };
-  }, [hydrated, updateActiveBoard, triggerToast]);
+  }, [hydrated, storageLoadError, updateActiveBoard, triggerToast]);
 
   const commitItems = useCallback(
     (updater: (prev: BoardItem[]) => BoardItem[], recordHistory = true) => {
@@ -2550,11 +2704,40 @@ export function App() {
 
   const handleDeleteBoard = (boardId: string) => {
     if (workspace.boards.length <= 1) return;
+    deletedBoardIdsRef.current.add(boardId);
+    try {
+      broadcastChannelRef.current?.postMessage({
+        sender: tabIdRef.current,
+        type: 'BOARD_DELETED',
+        deletedBoardId: boardId,
+      });
+    } catch {
+      // Ignore broadcast errors
+    }
     dispatch({ type: 'DELETE_BOARD', boardId });
     setSelectedId(null);
     setFlippedId(null);
     setWarpMode(false);
   };
+
+  const handleExportBackup = useCallback(async () => {
+    const res = await exportBoardToJsonFile(state);
+    if (!res.ok && res.reason === 'TOO_LARGE') {
+      triggerToast(
+        lang === 'tr'
+          ? 'Pano boyutu 48 MB yedek sınırını aşıyor — birkaç yüksek boyutlu görseli sadeleştirip tekrar dene.'
+          : 'Board size exceeds the 48 MB portable backup cap — trim a few very large photos and retry.'
+      );
+      return;
+    }
+    if (res.ok && res.includesVoiceMantra) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Pano ve sesli mantra yedeği (.mine.json) indirildi ✓'
+          : 'Board & voice mantra backup (.mine.json) downloaded ✓'
+      );
+    }
+  }, [state, lang, triggerToast]);
 
   const handleImportBackup = async (file: File) => {
     try {
@@ -2563,12 +2746,15 @@ export function App() {
         return;
       }
       const text = await file.text();
-      const imported = parseImportedBoardJson(text);
+      const imported = parseImportedBoardBackup(text);
       if (!imported) {
         triggerToast(t(lang, 'boardImportErrorToast'));
         return;
       }
-      dispatch({ type: 'IMPORT_BOARD', board: imported });
+      if (imported.voiceMantra) {
+        await saveVoiceMantraToDB(imported.board.id, imported.voiceMantra);
+      }
+      dispatch({ type: 'IMPORT_BOARD', board: imported.board });
       setSelectedId(null);
       setFlippedId(null);
       setWarpMode(false);
@@ -2732,6 +2918,42 @@ export function App() {
         }}
         astroEnabled={state.astro.enabled}
       />
+
+      {storageLoadError && (
+        <div
+          id="storage-error-banner"
+          role="alert"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            padding: '10px 16px',
+            background: '#FEF3F2',
+            borderBottom: '1px solid #FECDCA',
+            color: '#912018',
+            fontSize: 13,
+            fontWeight: 500,
+            zIndex: 25,
+          }}
+        >
+          <span>
+            {lang === 'tr'
+              ? 'Kayıtlı panoların geçici olarak okunamadı — verilerini korumak için otomatik kayıt duraklatıldı.'
+              : 'Your saved boards could not be read — auto-save is paused to protect your existing data.'}
+          </span>
+          <button
+            id="btn-retry-storage-load"
+            type="button"
+            className="btn-secondary"
+            style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+            onClick={() => void hydrateFromStorage()}
+          >
+            {lang === 'tr' ? 'Tekrar Dene' : 'Retry'}
+          </button>
+        </div>
+      )}
 
       {/* Hidden File Input for Multi-Image Upload */}
       <input
@@ -2973,7 +3195,7 @@ export function App() {
               updateActiveBoard((prev) => ({ ...prev, timeCapsule: undefined }));
             }}
             onCalendarDownloaded={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
-            onExportBackup={() => exportBoardToJsonFile(state)}
+            onExportBackup={() => void handleExportBackup()}
             onOpenInstall={openInstallModal}
             onOpenNotificationSettings={() => setShowRitual(true)}
             isIosSafariNonStandalone={isIosSafariNonStandalone}
@@ -2981,7 +3203,7 @@ export function App() {
         </Suspense>
       )}
 
-      {/* 180-Photo Zero-Duplicate Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
+      {/* 300-Photo Full HD Zero-Duplicate Inspiration Library + Pinterest Importer + 18 Editorial Stickers Modal */}
       {showGallery && (
         <Suspense fallback={null}>
           <InspirationModal
@@ -3021,7 +3243,7 @@ export function App() {
           onUpdateActivePeriod={handleUpdateActivePeriod}
           onClearActiveBoard={handleClearActiveBoard}
           onDeleteBoard={handleDeleteBoard}
-          onExportBackup={() => exportBoardToJsonFile(state)}
+          onExportBackup={() => void handleExportBackup()}
           onImportBackup={handleImportBackup}
           onOpenLegal={openLegal}
           onOpenProWaitlist={openProWaitlist}

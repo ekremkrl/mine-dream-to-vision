@@ -9,6 +9,7 @@ import { LAUNCH_CONFIG } from '../config/launch.ts';
  * - Never captures photo content, text notes, mantras, birth dates, or personal identifiers.
  */
 export type FunnelEventName =
+  | 'app_opened'
   | 'board_started'
   | 'first_photo_added'
   | 'pinterest_fetched'
@@ -41,6 +42,7 @@ const STORAGE_KEY = 'mine_funnel_v1';
 const SESSION_ID_KEY = 'mine_anon_session_v1';
 
 const EMPTY_COUNTS: Record<FunnelEventName, number> = {
+  app_opened: 0,
   board_started: 0,
   first_photo_added: 0,
   pinterest_fetched: 0,
@@ -195,8 +197,8 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
     );
     sendJsonBeacon(captureUrl, body, 'text/plain');
 
-    // Also emit standard $pageview on initial session start so PostHog Web Analytics works out-of-the-box
-    if (event === 'board_started') {
+    // Also emit standard $pageview on app open so PostHog Web Analytics works accurately without conflating with board_started
+    if (event === 'app_opened') {
       const pvBody = JSON.stringify(
         buildPostHogCapturePayload(LAUNCH_CONFIG.posthogKey, '$pageview', distinctId, cleanUrl, {
           viewport: isMobileViewport ? 'mobile' : 'desktop',

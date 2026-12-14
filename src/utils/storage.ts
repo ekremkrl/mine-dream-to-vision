@@ -616,20 +616,82 @@ interface WorkspaceMetaV3 {
 export interface SaveWorkspaceResult {
   ok: boolean;
   quotaExceeded?: boolean;
+  errorName?: string;
 }
+
+export interface SaveWorkspaceOptions {
+  forceAll?: boolean;
+  /** Board IDs that failed to read during a partial hydration and must NEVER be dropped from metadata. */
+  preserveBoardIds?: string[];
+  /** Board IDs explicitly deleted by the user in this tab. */
+  deletedBoardIds?: string[];
+}
+
+export type WorkspaceLoadResult =
+  | { status: 'ok'; workspace: WorkspaceState }
+  | { status: 'empty' }
+  | { status: 'partial'; workspace: WorkspaceState; unreadableBoardIds: string[] }
+  | { status: 'error'; error: string };
 
 /**
  * Strips redundant `originalSrc` duplicates before persisting and writes each board
  * under its own IDB key (`board_v3_<id>`) alongside a tiny `workspace_meta_v3` index.
  * Avoids rewriting untouched boards and surfaces QuotaExceededError cleanly.
  */
-function compactBoardForStorage(board: BoardState): BoardState {
+function compactBoardForStorage(board: BoardState, stripAllOriginals = false): BoardState {
   return {
     ...board,
     items: board.items.map((it) =>
-      it.originalSrc && it.originalSrc === it.src ? { ...it, originalSrc: undefined } : it
+      it.originalSrc && (stripAllOriginals || it.originalSrc === it.src)
+        ? { ...it, originalSrc: undefined }
+        : it
     ),
   };
+}
+
+/**
+ * Merges workspace metadata board IDs safely across concurrent tabs and partial reads:
+ * - Keeps all IDs in the current tab's workspace.
+ * - Preserves unreadable partial-load board IDs (`preserveBoardIds`).
+ * - Preserves board IDs created by peer tabs (present in `existingMetaIds`, unknown to this tab,
+ *   and NOT explicitly deleted by this tab).
+ */
+export function mergeWorkspaceMetaBoardIds(
+  currentBoardIds: string[],
+  existingMetaIds: string[],
+  knownInTabIds: ReadonlySet<string>,
+  preserveBoardIds: readonly string[] = [],
+  deletedBoardIds: readonly string[] = []
+): string[] {
+  const deletedSet = new Set(deletedBoardIds);
+  const preserveSet = new Set(preserveBoardIds);
+  const merged: string[] = [];
+  const seen = new Set<string>();
+
+  for (const id of currentBoardIds) {
+    if (!deletedSet.has(id) && !seen.has(id)) {
+      seen.add(id);
+      merged.push(id);
+    }
+  }
+
+  for (const id of preserveSet) {
+    if (!deletedSet.has(id) && !seen.has(id)) {
+      seen.add(id);
+      merged.push(id);
+    }
+  }
+
+  for (const id of existingMetaIds) {
+    if (deletedSet.has(id) || seen.has(id)) continue;
+    // If this tab never owned/loaded `id`, another tab created it — preserve its reference!
+    if (!knownInTabIds.has(id)) {
+      seen.add(id);
+      merged.push(id);
+    }
+  }
+
+  return merged;
 }
 
 const lastSavedStampByBoard = new Map<string, string>();
@@ -637,42 +699,68 @@ let legacyKeysPurged = false;
 
 export async function saveWorkspaceToDB(
   workspace: WorkspaceState,
-  options: { forceAll?: boolean } = {}
+  options: SaveWorkspaceOptions = {}
 ): Promise<SaveWorkspaceResult> {
   try {
     const db = await openDB();
-    const meta: WorkspaceMetaV3 = {
-      activeBoardId: workspace.activeBoardId,
-      boardIds: workspace.boards.map((b) => b.id),
-    };
+    const currentIds = workspace.boards.map((b) => b.id);
+    const deletedIds = options.deletedBoardIds ?? [];
+    const preserveIds = options.preserveBoardIds ?? [];
 
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      store.put(meta, WORKSPACE_META_KEY);
+      const existingMetaReq = store.get(WORKSPACE_META_KEY);
 
-      for (const board of workspace.boards) {
-        const prevStamp = lastSavedStampByBoard.get(board.id);
-        if (options.forceAll || prevStamp !== board.updatedAt) {
-          store.put(compactBoardForStorage(board), boardKey(board.id));
+      existingMetaReq.onsuccess = () => {
+        const existingMeta = existingMetaReq.result as WorkspaceMetaV3 | undefined;
+        const existingIds = Array.isArray(existingMeta?.boardIds) ? existingMeta.boardIds : [];
+        const knownInTab = new Set<string>(lastSavedStampByBoard.keys());
+        const mergedBoardIds = mergeWorkspaceMetaBoardIds(
+          currentIds,
+          existingIds,
+          knownInTab,
+          preserveIds,
+          deletedIds
+        );
+
+        const meta: WorkspaceMetaV3 = {
+          activeBoardId: workspace.activeBoardId,
+          boardIds: mergedBoardIds,
+        };
+        store.put(meta, WORKSPACE_META_KEY);
+
+        for (const board of workspace.boards) {
+          const prevStamp = lastSavedStampByBoard.get(board.id);
+          if (options.forceAll || prevStamp !== board.updatedAt) {
+            store.put(compactBoardForStorage(board), boardKey(board.id));
+          }
         }
-      }
 
-      // Remove deleted board entries (and their local voice affirmations) cleanly
-      const activeSet = new Set(meta.boardIds);
-      for (const cachedId of Array.from(lastSavedStampByBoard.keys())) {
-        if (!activeSet.has(cachedId)) {
-          store.delete(boardKey(cachedId));
-          store.delete(`voice_v1_${cachedId}`);
-          lastSavedStampByBoard.delete(cachedId);
+        // Remove ONLY explicitly deleted boards (or boards owned by this tab that are no longer in mergedBoardIds)
+        const mergedSet = new Set(mergedBoardIds);
+        const toDelete = new Set<string>(deletedIds);
+        for (const cachedId of Array.from(lastSavedStampByBoard.keys())) {
+          if (!mergedSet.has(cachedId)) {
+            toDelete.add(cachedId);
+          }
         }
-      }
+        for (const delId of toDelete) {
+          if (!mergedSet.has(delId)) {
+            store.delete(boardKey(delId));
+            store.delete(`voice_v1_${delId}`);
+            lastSavedStampByBoard.delete(delId);
+          }
+        }
 
-      // Purge obsolete V1 / V2 monolithic entries once V3 boards are safely persisted
-      if (!legacyKeysPurged) {
-        store.delete(LEGACY_WORKSPACE_KEY);
-        store.delete(LEGACY_BOARD_KEY);
-      }
+        // Purge obsolete V1 / V2 monolithic entries once V3 boards are safely persisted
+        if (!legacyKeysPurged) {
+          store.delete(LEGACY_WORKSPACE_KEY);
+          store.delete(LEGACY_BOARD_KEY);
+        }
+      };
+
+      existingMetaReq.onerror = () => reject(existingMetaReq.error);
 
       tx.oncomplete = () => {
         legacyKeysPurged = true;
@@ -687,17 +775,25 @@ export async function saveWorkspaceToDB(
 
     return { ok: true };
   } catch (err) {
+    const errName = err instanceof DOMException || err instanceof Error ? err.name : 'UnknownError';
     const isQuota =
       err instanceof DOMException &&
       (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
-    return { ok: false, quotaExceeded: isQuota };
+    return { ok: false, quotaExceeded: isQuota, errorName: errName };
   }
 }
 
-export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
+/**
+ * 4-state IndexedDB workspace loader that cleanly distinguishes:
+ * - `ok`: all stored boards loaded cleanly (safe to enable auto-save)
+ * - `empty`: verified fresh/empty database (safe to initialize default workspace)
+ * - `partial`: some boards loaded while others failed (preserve unreadable IDs in metadata!)
+ * - `error`: IndexedDB read/open error or all listed boards unreadable (MUST lock auto-save!)
+ */
+export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
   try {
     const db = await openDB();
-    return await new Promise<WorkspaceState | null>((resolve, reject) => {
+    return await new Promise<WorkspaceLoadResult>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
 
@@ -706,36 +802,45 @@ export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
         const meta = metaReq.result as WorkspaceMetaV3 | undefined;
         if (meta && Array.isArray(meta.boardIds) && meta.boardIds.length > 0) {
           const loaded: (BoardState | null)[] = new Array(meta.boardIds.length).fill(null);
+          const unreadableIds: string[] = [];
           let remaining = meta.boardIds.length;
+
+          const finishMetaRead = () => {
+            const boards = loaded.filter((b): b is BoardState => b !== null);
+            if (boards.length === 0) {
+              resolve({ status: 'error', error: 'ALL_BOARDS_UNREADABLE' });
+              return;
+            }
+            const activeExists = boards.some((b) => b.id === meta.activeBoardId);
+            const ws: WorkspaceState = {
+              activeBoardId: activeExists ? meta.activeBoardId : boards[0].id,
+              boards,
+            };
+            if (unreadableIds.length > 0) {
+              resolve({ status: 'partial', workspace: ws, unreadableBoardIds: unreadableIds });
+            } else {
+              resolve({ status: 'ok', workspace: ws });
+            }
+          };
+
           meta.boardIds.forEach((id, idx) => {
             const bReq = store.get(boardKey(id));
             bReq.onsuccess = () => {
               const raw = bReq.result as Partial<BoardState> | undefined;
-              if (raw) {
+              if (raw && typeof raw === 'object') {
                 const norm = normalizeBoard(raw, id);
                 loaded[idx] = norm;
                 lastSavedStampByBoard.set(norm.id, norm.updatedAt);
+              } else {
+                unreadableIds.push(id);
               }
               remaining -= 1;
-              if (remaining === 0) {
-                const boards = loaded.filter((b): b is BoardState => b !== null);
-                if (boards.length > 0) {
-                  const activeExists = boards.some((b) => b.id === meta.activeBoardId);
-                  resolve({
-                    activeBoardId: activeExists ? meta.activeBoardId : boards[0].id,
-                    boards,
-                  });
-                } else {
-                  resolve(null);
-                }
-              }
+              if (remaining === 0) finishMetaRead();
             };
             bReq.onerror = () => {
+              unreadableIds.push(id);
               remaining -= 1;
-              if (remaining === 0) {
-                const boards = loaded.filter((b): b is BoardState => b !== null);
-                resolve(boards.length > 0 ? { activeBoardId: boards[0].id, boards } : null);
-              }
+              if (remaining === 0) finishMetaRead();
             };
           });
           return;
@@ -749,8 +854,11 @@ export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
             const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
             const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
             resolve({
-              activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
-              boards: normalizedBoards,
+              status: 'ok',
+              workspace: {
+                activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
+                boards: normalizedBoards,
+              },
             });
             return;
           }
@@ -762,22 +870,43 @@ export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
             if (legacy && Array.isArray(legacy.items)) {
               const migrated = normalizeBoard(legacy, 'board-main-2027');
               resolve({
-                activeBoardId: migrated.id,
-                boards: [migrated],
+                status: 'ok',
+                workspace: {
+                  activeBoardId: migrated.id,
+                  boards: [migrated],
+                },
               });
             } else {
-              resolve(null);
+              resolve({ status: 'empty' });
             }
           };
-          legacyReq.onerror = () => resolve(null);
+          legacyReq.onerror = () =>
+            resolve({ status: 'error', error: legacyReq.error?.message || 'LEGACY_READ_ERROR' });
         };
-        v2Req.onerror = () => resolve(null);
+        v2Req.onerror = () =>
+          resolve({ status: 'error', error: v2Req.error?.message || 'V2_READ_ERROR' });
       };
-      metaReq.onerror = () => reject(metaReq.error);
+      metaReq.onerror = () =>
+        resolve({ status: 'error', error: metaReq.error?.message || 'META_READ_ERROR' });
+      tx.onerror = () =>
+        resolve({ status: 'error', error: tx.error?.message || 'TX_READ_ERROR' });
+      tx.onabort = () =>
+        resolve({ status: 'error', error: tx.error?.message || 'TX_ABORTED' });
     });
-  } catch {
-    return null;
+  } catch (err) {
+    return {
+      status: 'error',
+      error: err instanceof Error ? err.message : 'IDB_OPEN_FAILED',
+    };
   }
+}
+
+export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {
+  const res = await loadWorkspaceWithStatus();
+  if (res.status === 'ok' || res.status === 'partial') {
+    return res.workspace;
+  }
+  return null;
 }
 
 /**
@@ -832,28 +961,136 @@ export async function shareOrDownloadBlob(
   return 'downloaded';
 }
 
-export function exportBoardToJsonFile(board: BoardState): void {
-  const payload = {
-    app: 'MINE — Dream to Vision',
-    schemaVersion: 3,
-    exportedAt: new Date().toISOString(),
-    board: compactBoardForStorage(board),
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+export const MAX_BACKUP_JSON_BYTES = 48_000_000; // Strictly below the 50 MB import cap so every exported backup is guaranteed re-importable
+const MAX_BACKUP_VOICE_BYTES = 4 * 1024 * 1024;
+const SAFE_AUDIO_DATA_URL_RE = /^data:audio\/(?:webm|mp4|mpeg|ogg|wav|aac|x-m4a)(?:;[^,]{0,60})?;base64,[A-Za-z0-9+/=\s]+$/i;
+
+export interface SerializedVoiceBackup {
+  dataUrl: string;
+  mimeType: string;
+  durationSec: number;
+  updatedAt: string;
+}
+
+export interface ExportBackupResult {
+  ok: boolean;
+  reason?: 'TOO_LARGE';
+  includesVoiceMantra: boolean;
+  byteLength: number;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export function dataUrlToAudioBlob(dataUrl: string, fallbackMime = 'audio/webm'): Blob | null {
+  try {
+    if (!SAFE_AUDIO_DATA_URL_RE.test(dataUrl)) return null;
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx < 0) return null;
+    const header = dataUrl.slice(5, commaIdx);
+    const mime = header.split(';')[0]?.trim() || fallbackMime;
+    const b64 = dataUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+    const bin = atob(b64);
+    if (bin.length === 0 || bin.length > MAX_BACKUP_VOICE_BYTES) return null;
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+export function serializeBoardBackupJson(
+  board: BoardState,
+  voiceMantra?: SerializedVoiceBackup | null
+): { json: string; byteLength: number; fitsImportLimit: boolean } {
+  const build = (stripAllOriginals: boolean, includeVoice: boolean) =>
+    JSON.stringify({
+      app: 'MINE — Dream to Vision',
+      schemaVersion: 3,
+      exportedAt: new Date().toISOString(),
+      board: compactBoardForStorage(board, stripAllOriginals),
+      ...(includeVoice && voiceMantra ? { voiceMantra } : {}),
+    });
+
+  let json = build(false, Boolean(voiceMantra));
+  let byteLength = new TextEncoder().encode(json).byteLength;
+  if (byteLength > MAX_BACKUP_JSON_BYTES) {
+    // Strip non-essential originalSrc duplicates so large cutout boards still stay re-importable
+    json = build(true, Boolean(voiceMantra));
+    byteLength = new TextEncoder().encode(json).byteLength;
+  }
+  if (byteLength > MAX_BACKUP_JSON_BYTES && voiceMantra) {
+    json = build(true, false);
+    byteLength = new TextEncoder().encode(json).byteLength;
+  }
+  return { json, byteLength, fitsImportLimit: byteLength <= MAX_BACKUP_JSON_BYTES };
+}
+
+export async function exportBoardToJsonFile(board: BoardState): Promise<ExportBackupResult> {
+  let voiceBackup: SerializedVoiceBackup | null = null;
+  try {
+    const storedVoice = await loadVoiceMantraFromDB(board.id);
+    if (storedVoice && storedVoice.blob.size > 0 && storedVoice.blob.size <= MAX_BACKUP_VOICE_BYTES) {
+      const dataUrl = await blobToDataUrl(storedVoice.blob);
+      if (dataUrl && SAFE_AUDIO_DATA_URL_RE.test(dataUrl)) {
+        voiceBackup = {
+          dataUrl,
+          mimeType: storedVoice.mimeType || storedVoice.blob.type || 'audio/webm',
+          durationSec: storedVoice.durationSec,
+          updatedAt: storedVoice.updatedAt,
+        };
+      }
+    }
+  } catch {
+    // Voice mantra is optional; continue exporting board safely
+  }
+
+  const serialized = serializeBoardBackupJson(board, voiceBackup);
+  if (!serialized.fitsImportLimit) {
+    return {
+      ok: false,
+      reason: 'TOO_LARGE',
+      includesVoiceMantra: false,
+      byteLength: serialized.byteLength,
+    };
+  }
+
+  const blob = new Blob([serialized.json], { type: 'application/json' });
   const safeName = (board.title || 'mine-2027')
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/gi, '-')
     .replace(/^-+|-+$/g, '');
   triggerBlobDownload(blob, `${safeName || 'mine-2027'}.mine.json`);
+  return {
+    ok: true,
+    includesVoiceMantra: Boolean(voiceBackup && serialized.json.includes('"voiceMantra"')),
+    byteLength: serialized.byteLength,
+  };
 }
 
-export function parseImportedBoardJson(text: string): BoardState | null {
+export interface ImportedBoardBackup {
+  board: BoardState;
+  voiceMantra?: StoredVoiceMantra;
+}
+
+export function parseImportedBoardBackup(text: string): ImportedBoardBackup | null {
   try {
     if (!text || text.length > 50_000_000) return null;
     const parsed = JSON.parse(text);
     const candidate = parsed?.board && Array.isArray(parsed.board.items) ? parsed.board : parsed;
     if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.items)) return null;
-    return normalizeBoard(
+    const board = normalizeBoard(
       {
         ...candidate,
         id: `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -861,9 +1098,33 @@ export function parseImportedBoardJson(text: string): BoardState | null {
       },
       `board-${Date.now()}`
     );
+
+    let voiceMantra: StoredVoiceMantra | undefined;
+    const rawVoice = parsed?.voiceMantra as Partial<SerializedVoiceBackup> | undefined;
+    if (rawVoice && typeof rawVoice.dataUrl === 'string' && SAFE_AUDIO_DATA_URL_RE.test(rawVoice.dataUrl)) {
+      const audioBlob = dataUrlToAudioBlob(rawVoice.dataUrl, rawVoice.mimeType);
+      if (audioBlob) {
+        voiceMantra = {
+          blob: audioBlob,
+          mimeType: typeof rawVoice.mimeType === 'string' ? rawVoice.mimeType.slice(0, 48) : audioBlob.type,
+          durationSec:
+            typeof rawVoice.durationSec === 'number' && Number.isFinite(rawVoice.durationSec)
+              ? Math.max(1, Math.min(60, Math.round(rawVoice.durationSec)))
+              : 10,
+          updatedAt:
+            typeof rawVoice.updatedAt === 'string' ? rawVoice.updatedAt.slice(0, 40) : new Date().toISOString(),
+        };
+      }
+    }
+
+    return { board, ...(voiceMantra ? { voiceMantra } : {}) };
   } catch {
     return null;
   }
+}
+
+export function parseImportedBoardJson(text: string): BoardState | null {
+  return parseImportedBoardBackup(text)?.board ?? null;
 }
 
 /** Fast sampled scan to check whether a drawn image canvas actually contains transparent pixels */

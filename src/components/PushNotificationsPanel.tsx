@@ -115,10 +115,18 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
   const handleDisable = async () => {
     setBusy(true);
     setFeedback(null);
-    await disableWebPush();
+    const res = await disableWebPush();
     setBusy(false);
     setIsSubscribed(false);
     setPrefs((p) => ({ ...p, enabled: false }));
+    if (res.serverDeleted === false) {
+      const warnMsg = isTr
+        ? 'Bu cihazda bildirimler kapatıldı; ağ hatası nedeniyle sunucu kaydı bir sonraki kontrolde otomatik temizlenecek.'
+        : 'Notifications turned off on this device; due to a network error, the server record will auto-clean on the next check.';
+      setFeedback({ kind: 'warn', text: warnMsg });
+      onNotify?.(warnMsg);
+      return;
+    }
     const msg = isTr ? 'Otomatik bildirimler kapatıldı.' : 'Automatic notifications turned off.';
     setFeedback({ kind: 'ok', text: msg });
     onNotify?.(msg);

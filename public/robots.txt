@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /curate.html
+
+Sitemap: https://visionbymine.com/sitemap.xml

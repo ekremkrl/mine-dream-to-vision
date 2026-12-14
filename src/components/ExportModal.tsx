@@ -107,6 +107,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     (RenderedImageBlob & { key: string }) | null
   >(null);
   const [includeSignature, setIncludeSignature] = useState(state.showSignature !== false);
+  const [sharePersonalText, setSharePersonalText] = useState(false);
   const [previewRecord, setPreviewRecord] = useState<(RenderedImageBlob & { key: string }) | null>(null);
 
   // Reels / Board Video state (cancellable via AbortController)
@@ -705,9 +706,33 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </strong>
                     <span>
                       {lang === 'tr'
-                        ? 'Özel fotoğrafların linke girmez — arkadaşın tek tıkla aynı tema ve düzende kendi panosunu başlatır.'
-                        : 'Private photos are never included — friends start their own board with your exact theme & layout in 1 click.'}
+                        ? 'Özel fotoğrafların, kişisel notların ve hedeflerin varsayılan olarak gizli kalır — arkadaşın yalnızca aynı tema ve düzende kendi panosunu başlatır.'
+                        : 'Private photos, personal notes & goals stay hidden by default — friends start their own board with your theme & layout in 1 click.'}
                     </span>
+                    <label
+                      className="share-layout-privacy-toggle"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        marginTop: 7,
+                        fontSize: 12,
+                        color: 'var(--ink-secondary)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        id="chk-share-personal-text"
+                        type="checkbox"
+                        checked={sharePersonalText}
+                        onChange={(e) => setSharePersonalText(e.target.checked)}
+                      />
+                      <span>
+                        {lang === 'tr'
+                          ? 'Kişisel notlarımı, mantramı ve hedef başlıklarımı da linke dahil et'
+                          : 'Also include my personal notes, mantra & goal titles in this link'}
+                      </span>
+                    </label>
                   </div>
                   <button
                     id="btn-share-layout-link"
@@ -720,8 +745,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                           import('../config/launch'),
                           import('../utils/telemetry'),
                         ]);
-                      const { url } = await encodeBoardToShareUrl(state, getCanonicalShareBaseUrl());
-                      trackFunnelEvent('layout_link_shared', { items: state.items.length });
+                      const { url } = await encodeBoardToShareUrl(state, getCanonicalShareBaseUrl(), {
+                        includePersonalText: sharePersonalText,
+                      });
+                      trackFunnelEvent('layout_link_shared', {
+                        items: state.items.length,
+                        withText: sharePersonalText ? 1 : 0,
+                      });
 
                       // Use native share sheet on mobile touch devices; direct clipboard copy on desktop
                       const isCoarsePointer =

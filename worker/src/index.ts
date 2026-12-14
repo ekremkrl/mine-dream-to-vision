@@ -245,12 +245,45 @@ async function handlePinImg(reqUrl: URL, origin: string | null): Promise<Respons
     return jsonResponse({ ok: false, error: 'IMAGE_TOO_LARGE' }, 413, origin);
   }
 
-  const buf = await upstream.arrayBuffer();
-  if (buf.byteLength === 0 || buf.byteLength > MAX_IMAGE_BYTES) {
-    return jsonResponse({ ok: false, error: 'INVALID_IMAGE_SIZE' }, 413, origin);
+  let bytes: Uint8Array;
+  if (upstream.body && typeof upstream.body.getReader === 'function') {
+    const reader = upstream.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          total += value.byteLength;
+          if (total > MAX_IMAGE_BYTES) {
+            await reader.cancel().catch(() => {});
+            return jsonResponse({ ok: false, error: 'IMAGE_TOO_LARGE' }, 413, origin);
+          }
+          chunks.push(value);
+        }
+      }
+    } catch {
+      return jsonResponse({ ok: false, error: 'UPSTREAM_STREAM_ERROR' }, 502, origin);
+    }
+    if (total === 0) {
+      return jsonResponse({ ok: false, error: 'INVALID_IMAGE_SIZE' }, 413, origin);
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    const buf = await upstream.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > MAX_IMAGE_BYTES) {
+      return jsonResponse({ ok: false, error: 'INVALID_IMAGE_SIZE' }, 413, origin);
+    }
+    bytes = new Uint8Array(buf);
   }
 
-  return new Response(buf, {
+  return new Response(bytes.buffer as ArrayBuffer, {
     status: 200,
     headers: {
       'Content-Type': contentType,
@@ -410,8 +443,33 @@ function isPushConfigured(env: Env): boolean {
 
 async function readSafeJsonBody(request: Request, maxBytes = 8192): Promise<Record<string, unknown> | null> {
   try {
-    const raw = await request.text();
-    if (!raw || raw.length > maxBytes) return null;
+    const declaredLen = Number(request.headers.get('content-length') || '0');
+    if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+      return null;
+    }
+    let raw = '';
+    if (request.body && typeof request.body.getReader === 'function') {
+      const reader = request.body.getReader();
+      const decoder = new TextDecoder();
+      let total = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            return null;
+          }
+          raw += decoder.decode(value, { stream: true });
+        }
+      }
+      raw += decoder.decode();
+    } else {
+      raw = await request.text();
+      if (raw.length > maxBytes) return null;
+    }
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -419,6 +477,14 @@ async function readSafeJsonBody(request: Request, maxBytes = 8192): Promise<Reco
   } catch {
     return null;
   }
+}
+
+function parseOptionalManageToken(body: Record<string, unknown>): string | null {
+  const raw = typeof body.manageToken === 'string' ? body.manageToken.trim() : '';
+  if (!raw || raw.length < 24 || raw.length > 128 || !/^[A-Za-z0-9_-]+$/.test(raw)) {
+    return null;
+  }
+  return raw;
 }
 
 function parseValidatedPushKeys(body: Record<string, unknown>): {
@@ -462,6 +528,9 @@ async function handlePushSubscribe(request: Request, env: Env, origin: string | 
   const subKeys = parseValidatedPushKeys(body);
   if (!subKeys) return jsonResponse({ ok: false, error: 'INVALID_SUBSCRIPTION' }, 400, origin);
 
+  const manageToken = parseOptionalManageToken(body);
+  const manageTokenHash = manageToken ? await sha256Hex(manageToken) : undefined;
+
   const lang: 'tr' | 'en' = body.lang === 'tr' ? 'tr' : 'en';
   const tz = isValidTimeZone(body.tz) ? body.tz : 'UTC';
   const rawHour = Number(body.preferredHour);
@@ -476,10 +545,21 @@ async function handlePushSubscribe(request: Request, env: Env, origin: string | 
   const keyHash = await sha256Hex(subKeys.endpoint);
   const kvKey = `${SUB_PREFIX}${keyHash}`;
   let existingLastSent: string | undefined;
+  let existingTokenHash: string | undefined;
   try {
     const prev = (await env.PUSH_KV.get(kvKey, 'json')) as Partial<StoredPushSubscription> | null;
-    if (prev && typeof prev.lastSentDate === 'string' && isValidDateYmd(prev.lastSentDate)) {
-      existingLastSent = prev.lastSentDate;
+    if (prev) {
+      if (typeof prev.lastSentDate === 'string' && isValidDateYmd(prev.lastSentDate)) {
+        existingLastSent = prev.lastSentDate;
+      }
+      if (typeof prev.manageTokenHash === 'string' && prev.manageTokenHash.length === 64) {
+        existingTokenHash = prev.manageTokenHash;
+        const keysMatch =
+          prev.keys?.p256dh === subKeys.p256dh && prev.keys?.auth === subKeys.auth;
+        if (!keysMatch && manageTokenHash !== existingTokenHash) {
+          return jsonResponse({ ok: false, error: 'OWNERSHIP_MISMATCH' }, 403, origin);
+        }
+      }
     }
   } catch {
     // Ignore read error on first write
@@ -502,6 +582,9 @@ async function handlePushSubscribe(request: Request, env: Env, origin: string | 
     ...(isValidZodiacSign(body.risingSign) ? { risingSign: body.risingSign } : {}),
     ...(isValidDateYmd(body.capsuleUnlockDate) ? { capsuleUnlockDate: body.capsuleUnlockDate } : {}),
     ...(existingLastSent ? { lastSentDate: existingLastSent } : {}),
+    ...(manageTokenHash || existingTokenHash
+      ? { manageTokenHash: manageTokenHash || existingTokenHash }
+      : {}),
     updatedAt: new Date().toISOString(),
   };
 
@@ -519,6 +602,18 @@ async function handlePushUnsubscribe(request: Request, env: Env, origin: string 
     return jsonResponse({ ok: false, error: 'INVALID_ENDPOINT' }, 400, origin);
   }
   const kvKey = `${SUB_PREFIX}${await sha256Hex(endpoint)}`;
+  try {
+    const existing = (await env.PUSH_KV.get(kvKey, 'json')) as Partial<StoredPushSubscription> | null;
+    if (existing && typeof existing.manageTokenHash === 'string' && existing.manageTokenHash.length === 64) {
+      const token = parseOptionalManageToken(body || {});
+      const tokenHash = token ? await sha256Hex(token) : '';
+      if (tokenHash !== existing.manageTokenHash) {
+        return jsonResponse({ ok: false, error: 'OWNERSHIP_MISMATCH' }, 403, origin);
+      }
+    }
+  } catch {
+    // Proceed to delete if record cannot be parsed
+  }
   await env.PUSH_KV.delete(kvKey);
   return jsonResponse({ ok: true }, 200, origin);
 }

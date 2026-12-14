@@ -30,6 +30,8 @@ export type PushSupportState =
 
 export interface PushActionResult {
   ok: boolean;
+  /** For disableWebPush: true when remote KV record deletion was verified with HTTP 2xx, false if network/server failed. */
+  serverDeleted?: boolean;
   reason?:
     | 'UNCONFIGURED'
     | 'SERVER_NOT_READY'
@@ -41,6 +43,33 @@ export interface PushActionResult {
 }
 
 const PUSH_PREFS_KEY = 'mine_push_prefs_v1';
+const PUSH_MANAGE_TOKEN_KEY = 'mine_push_token_v1';
+
+export function getOrCreatePushManageToken(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const existing = localStorage.getItem(PUSH_MANAGE_TOKEN_KEY);
+      if (existing && existing.length >= 24) return existing;
+    }
+  } catch {
+    // Fall through to ephemeral token generation
+  }
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PUSH_MANAGE_TOKEN_KEY, token);
+    }
+  } catch {
+    // Ignore restricted storage
+  }
+  return token;
+}
 
 export const DEFAULT_PUSH_PREFS: PushPreferences = {
   enabled: false,
@@ -168,7 +197,8 @@ export function buildPushSubscribePayload(
   subscriptionJson: PushSubscriptionJSON,
   prefs: PushPreferences,
   profile: PushProfileContext,
-  tz = getBrowserTimeZone()
+  tz = getBrowserTimeZone(),
+  manageToken?: string
 ): Record<string, unknown> {
   return {
     subscription: {
@@ -188,6 +218,7 @@ export function buildPushSubscribePayload(
     ...(profile.sunSign ? { sunSign: profile.sunSign } : {}),
     ...(profile.risingSign ? { risingSign: profile.risingSign } : {}),
     ...(profile.capsuleUnlockDate ? { capsuleUnlockDate: profile.capsuleUnlockDate } : {}),
+    ...(manageToken ? { manageToken } : {}),
   };
 }
 
@@ -282,7 +313,8 @@ export async function enableWebPush(
       });
     }
     const nextPrefs: PushPreferences = { ...prefs, enabled: true };
-    const payload = buildPushSubscribePayload(sub.toJSON(), nextPrefs, profile);
+    const manageToken = getOrCreatePushManageToken();
+    const payload = buildPushSubscribePayload(sub.toJSON(), nextPrefs, profile, getBrowserTimeZone(), manageToken);
     const res = await fetch(`${LAUNCH_CONFIG.edgeProxyUrl}/push/subscribe`, {
       method: 'POST',
       mode: 'cors',
@@ -319,7 +351,8 @@ export async function syncPushSubscriptionIfActive(
   if (!sub) return false;
 
   try {
-    const payload = buildPushSubscribePayload(sub.toJSON(), prefs, profile);
+    const manageToken = getOrCreatePushManageToken();
+    const payload = buildPushSubscribePayload(sub.toJSON(), prefs, profile, getBrowserTimeZone(), manageToken);
     const res = await fetch(`${edgeBase}/push/subscribe`, {
       method: 'POST',
       mode: 'cors',
@@ -343,28 +376,44 @@ export async function disableWebPush(): Promise<PushActionResult> {
   savePushPreferences(next);
 
   const sub = await getActivePushSubscription();
+  let serverDeleted = true;
   if (sub) {
     const endpoint = sub.endpoint;
+    const manageToken = getOrCreatePushManageToken();
     try {
       await sub.unsubscribe();
     } catch {
       // Continue clearing server record even if browser unsubscribe fails
     }
     if (LAUNCH_CONFIG.edgeProxyUrl && endpoint) {
-      try {
-        await fetch(`${LAUNCH_CONFIG.edgeProxyUrl}/push/unsubscribe`, {
-          method: 'POST',
-          mode: 'cors',
-          credentials: 'omit',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint }),
-        });
-      } catch {
-        // Ignore network errors during unsubscribe
+      serverDeleted = false;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const res = await fetch(`${LAUNCH_CONFIG.edgeProxyUrl}/push/unsubscribe`, {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint, manageToken }),
+          });
+          if (res.ok || res.status === 404) {
+            serverDeleted = true;
+            break;
+          }
+          if (res.status >= 400 && res.status < 500) {
+            // Non-retryable client rejection
+            break;
+          }
+        } catch {
+          // Transient network failure — retry once
+        }
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 600));
+        }
       }
     }
   }
-  return { ok: true };
+  return { ok: true, serverDeleted };
 }
 
 export async function sendTestWebPush(lang: Language): Promise<PushActionResult> {

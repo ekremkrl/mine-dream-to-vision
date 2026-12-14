@@ -2866,3 +2866,162 @@ test('v3.17.0 TopBar Zero-Shift, Turkish 24h Time Pickers & Astrology First-Entr
   assert.match(baseCss, /\.topbar-right\s*\{[\s\S]*?margin-left:\s*auto;/);
   assert.match(respCss, /@media \(min-width: 1720px\)\s*\{\s*\.segmented-nav\.topbar-nav-desktop\s*\{[\s\S]*?left:\s*50%;/);
 });
+
+test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy-First Share, Voice Backup, Worker Ownership & 300-Photo Full HD Catalog', async () => {
+  // 1. Exact 300-photo zero-duplicate Full HD catalog
+  const { INSPIRATION_CATALOG } = await import('../src/data/inspirationCatalog.ts');
+  assert.equal(INSPIRATION_CATALOG.length, 300, `Expected exact 300 Full HD photos, got ${INSPIRATION_CATALOG.length}`);
+  assert.ok(!INSPIRATION_CATALOG.some((p) => p.id === 'px-34705834'), 'Rejected Wave 2 ID must not appear');
+  assert.ok(INSPIRATION_CATALOG.some((p) => p.id === 'px-39110958'), 'Approved Wave 2 Porsche 911 must appear');
+
+  // 2. Multi-tab metadata merge preserves peer-tab created boards & partial unreadable boards while honoring explicit deletions
+  const {
+    mergeWorkspaceMetaBoardIds,
+    serializeBoardBackupJson,
+    parseImportedBoardBackup,
+    MAX_BACKUP_JSON_BYTES,
+  } = await import('../src/utils/storage.ts');
+
+  const merged = mergeWorkspaceMetaBoardIds(
+    ['board-a', 'board-b'],
+    ['board-a', 'board-b', 'board-peer-new', 'board-deleted'],
+    new Set(['board-a', 'board-b', 'board-deleted']),
+    ['board-unreadable'],
+    ['board-deleted']
+  );
+  assert.deepEqual(merged, ['board-a', 'board-b', 'board-unreadable', 'board-peer-new']);
+
+  // 3. Portable .mine.json backup includes voice mantra + roundtrips cleanly under 48MB cap
+  const tinyAudioB64 = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////';
+  const sampleBoard: BoardState = {
+    id: 'board-test',
+    title: '2027 Private Vision',
+    themeId: 'minimalist',
+    ratioId: 'phone',
+    showClockSafeZone: true,
+    showSignature: true,
+    soundEnabled: true,
+    personalMantra: 'My secret personal mantra',
+    updatedAt: new Date().toISOString(),
+    items: [
+      {
+        id: 'img-1',
+        type: 'image',
+        src: 'https://images.pexels.com/photos/39110958/pexels-photo-39110958.jpeg?auto=compress&cs=tinysrgb&w=1920&q=90',
+        x: 40,
+        y: 260,
+        width: 240,
+        height: 300,
+        rotation: 0,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: 'Private Financial Target',
+        caption: 'Private caption note',
+        goalCategory: 'finance',
+        targetMonth: 9,
+      },
+      {
+        id: 'txt-secret',
+        type: 'text',
+        text: 'Super private journal note',
+        fontFamily: 'serif',
+        textBg: 'paper',
+        x: 60,
+        y: 600,
+        width: 260,
+        height: 70,
+        rotation: 0,
+        zIndex: 2,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'none',
+        shadow: false,
+      },
+    ],
+    monthlySteps: [],
+    astro: { enabled: false, birthDate: '', birthTime: '12:00', birthCityId: '' },
+  };
+
+  const backupSer = serializeBoardBackupJson(sampleBoard, {
+    dataUrl: tinyAudioB64,
+    mimeType: 'audio/webm',
+    durationSec: 12,
+    updatedAt: new Date().toISOString(),
+  });
+  assert.equal(backupSer.fitsImportLimit, true);
+  assert.ok(backupSer.byteLength <= MAX_BACKUP_JSON_BYTES);
+  const restored = parseImportedBoardBackup(backupSer.json);
+  assert.ok(restored && restored.board.title === '2027 Private Vision');
+  assert.ok(restored.voiceMantra && restored.voiceMantra.durationSec === 12);
+
+  // 4. Privacy-first #layout= encoding strips personal mantra, title, goal titles, captions & text notes when includePersonalText=false
+  const { buildSharedLayoutPayload, encodeBoardToShareUrl, decodeSharedLayoutFromHash } = await import(
+    '../src/utils/shareLayout.ts'
+  );
+  const privatePayload = buildSharedLayoutPayload(sampleBoard, { includePersonalText: false });
+  assert.equal(privatePayload.t, 'MINE Vision');
+  assert.equal(privatePayload.mn, undefined);
+  assert.equal(privatePayload.it.length, 1, 'Personal text note must be omitted when includePersonalText=false');
+  assert.equal(privatePayload.it[0].gt, undefined, 'Personal goalTitle must be stripped');
+  assert.equal(privatePayload.it[0].cap, undefined, 'Personal caption must be stripped');
+
+  const { url: privateUrl } = await encodeBoardToShareUrl(sampleBoard, 'https://visionbymine.com/', {
+    includePersonalText: false,
+  });
+  const decodedPrivate = await decodeSharedLayoutFromHash(privateUrl.slice(privateUrl.indexOf('#')));
+  assert.ok(decodedPrivate && !decodedPrivate.mn && decodedPrivate.it.length === 1);
+
+  // 5. Service Worker preserves external AI model caches (transformers-cache) across app updates
+  const swSrc = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+  assert.match(swSrc, /k\.startsWith\('mine-v'\)\s*&&\s*k !== CACHE_NAME/);
+  assert.match(swSrc, /transformers-cache/);
+
+  // 6. App.tsx 4-state hydration write-lock, non-quota save warning, BroadcastChannel, durable Extension ACK_PINS & clean telemetry
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /loadWorkspaceWithStatus\(\)/);
+  assert.match(appSrc, /id="storage-error-banner"/);
+  assert.match(appSrc, /id="btn-retry-storage-load"/);
+  assert.match(appSrc, /BroadcastChannel\('mine-workspace-sync-v1'\)/);
+  assert.match(appSrc, /trackFunnelEvent\('app_opened'\)/);
+  assert.match(appSrc, /activePhotoCount/);
+  const durableSaveIdx = appSrc.indexOf('const saveRes = await saveWorkspaceToDB(durableWorkspace');
+  const ackMsgIdx = appSrc.indexOf("type: 'ACK_PINS'");
+  assert.ok(durableSaveIdx > 0 && ackMsgIdx > durableSaveIdx, 'Extension ACK_PINS must occur AFTER durable IndexedDB save');
+
+  // 7. ExportModal privacy toggle defaults to false (privacy-first)
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /useState\(false\)/);
+  assert.match(exportSrc, /id="chk-share-personal-text"/);
+  assert.match(exportSrc, /includePersonalText:\s*sharePersonalText/);
+
+  // 8. Push unsubscribe verification + Worker ownership token & streaming byte cap
+  const pushClientSrc = fs.readFileSync(path.resolve('src/utils/pushNotifications.ts'), 'utf8');
+  assert.match(pushClientSrc, /serverDeleted/);
+  assert.match(pushClientSrc, /getOrCreatePushManageToken/);
+  const workerSrc = fs.readFileSync(path.resolve('worker/src/index.ts'), 'utf8');
+  assert.match(workerSrc, /OWNERSHIP_MISMATCH/);
+  assert.match(workerSrc, /upstream\.body\.getReader/);
+  assert.match(workerSrc, /request\.headers\.get\('content-length'\)/);
+
+  // 9. SEO robots.txt & sitemap.xml exist and exclude temporary curate.html
+  const robotsTxt = fs.readFileSync(path.resolve('public/robots.txt'), 'utf8');
+  assert.match(robotsTxt, /Disallow:\s*\/curate\.html/);
+  assert.match(robotsTxt, /Sitemap:\s*https:\/\/visionbymine\.com\/sitemap\.xml/);
+  const sitemapXml = fs.readFileSync(path.resolve('public/sitemap.xml'), 'utf8');
+  assert.match(sitemapXml, /https:\/\/visionbymine\.com\/<\/loc>/);
+  assert.match(sitemapXml, /https:\/\/visionbymine\.com\/privacy\.html<\/loc>/);
+});
+

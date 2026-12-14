@@ -219,12 +219,24 @@ function cleanStr(raw: unknown, maxLen: number): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export interface ShareLayoutOptions {
+  /**
+   * When false, strips personal mantra, goal titles, photo captions, and personal text notes
+   * so only the visual layout geometry, theme, stickers & public photo slots are shared.
+   */
+  includePersonalText?: boolean;
+}
+
 /**
  * Extracts a privacy-safe compact layout from any BoardState.
  * Private local photos (`data:` uploads / camera selfies) are NEVER included in the URL —
  * they become aesthetic category-matched slots so friends can drop in their own photos.
  */
-export function buildSharedLayoutPayload(board: BoardState): SharedLayoutPayload {
+export function buildSharedLayoutPayload(
+  board: BoardState,
+  options: ShareLayoutOptions = {}
+): SharedLayoutPayload {
+  const includePersonalText = options.includePersonalText ?? true;
   let privateCount = 0;
   const sorted = [...board.items]
     .sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0))
@@ -247,13 +259,16 @@ export function buildSharedLayoutPayload(board: BoardState): SharedLayoutPayload
       ...(it.borderStyle !== 'none' ? { bs: it.borderStyle } : {}),
       ...(it.shadow === false ? { sh: 0 as const } : {}),
       ...(it.flipX ? { fx: 1 as const } : {}),
-      ...(it.goalTitle ? { gt: it.goalTitle.trim().slice(0, 64) } : {}),
-      ...(it.caption ? { cap: it.caption.trim().slice(0, 48) } : {}),
+      ...(includePersonalText && it.goalTitle ? { gt: it.goalTitle.trim().slice(0, 64) } : {}),
+      ...(includePersonalText && it.caption ? { cap: it.caption.trim().slice(0, 48) } : {}),
       ...(it.goalCategory ? { gc: it.goalCategory } : {}),
       ...(it.targetMonth ? { tm: Math.max(1, Math.min(12, Math.round(it.targetMonth))) } : {}),
     };
 
     if (it.type === 'text') {
+      if (!includePersonalText) {
+        continue;
+      }
       items.push({
         ...base,
         k: 'tx',
@@ -292,14 +307,18 @@ export function buildSharedLayoutPayload(board: BoardState): SharedLayoutPayload
 
   return {
     v: 1,
-    t: (board.title || 'MINE Vision').trim().slice(0, 60),
+    t: includePersonalText
+      ? (board.title || 'MINE Vision').trim().slice(0, 60)
+      : 'MINE Vision',
     ...(board.periodLabel?.trim() ? { pl: board.periodLabel.trim().slice(0, 32) } : {}),
     th: VALID_THEMES.has(board.themeId) ? board.themeId : 'minimalist',
     ...(board.boardFilter && board.boardFilter !== 'none' && VALID_FILTERS.has(board.boardFilter)
       ? { bf: board.boardFilter }
       : {}),
     rt: VALID_RATIOS.has(board.ratioId) ? board.ratioId : 'desktop',
-    ...(board.personalMantra?.trim() ? { mn: board.personalMantra.trim().slice(0, 120) } : {}),
+    ...(includePersonalText && board.personalMantra?.trim()
+      ? { mn: board.personalMantra.trim().slice(0, 120) }
+      : {}),
     it: items,
     ...(privateCount > 0 ? { pc: privateCount } : {}),
   };
@@ -307,9 +326,10 @@ export function buildSharedLayoutPayload(board: BoardState): SharedLayoutPayload
 
 export async function encodeBoardToShareUrl(
   board: BoardState,
-  baseUrl: string
+  baseUrl: string,
+  options: ShareLayoutOptions = {}
 ): Promise<{ url: string; privateSlotCount: number; itemCount: number }> {
-  const payload = buildSharedLayoutPayload(board);
+  const payload = buildSharedLayoutPayload(board, options);
   const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
   const deflated = await deflateBytes(rawBytes);
 

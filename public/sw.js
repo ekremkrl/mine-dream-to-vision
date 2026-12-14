@@ -53,6 +53,8 @@ self.addEventListener('activate', (event) => {
       .then((keys) => {
         // Retain 1 previous `mine-v*` cache generation so already-open tabs requesting
         // a prior build's lazy chunk during rollover never hit a sudden offline/stale 404.
+        // Only prune obsolete MINE-owned `mine-v*` caches so external caches like
+        // Hugging Face's `transformers-cache` (on-device AI model weights) are preserved across deploys.
         const previousAppCaches = keys
           .filter((k) => k.startsWith('mine-v') && k !== CACHE_NAME)
           .sort();
@@ -61,9 +63,8 @@ self.addEventListener('activate', (event) => {
           keys
             .filter(
               (k) =>
+                k.startsWith('mine-v') &&
                 k !== CACHE_NAME &&
-                k !== FONT_CACHE &&
-                k !== ORT_WASM_CACHE &&
                 k !== retainedPrev
             )
             .map((k) => caches.delete(k))
