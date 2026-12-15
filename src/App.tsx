@@ -4331,17 +4331,26 @@ export function App() {
         !selectedId &&
         !flippedId &&
         !onboardingDismissed &&
-        !(onboardingArranged && hasSelfPortrait && onboardingGoalFlipped && onboardingExported) &&
+        !(hasSelectedPhotoOnce && onboardingArranged && onboardingGoalFlipped && onboardingExported) &&
         state.items.filter((i) => i.type === 'image').length >= 2 && (
           <StudioNextStepsBar
             lang={lang}
             defaultExpanded={onboardingExpandedOnce}
-            showTouchHint={!hasSelectedPhotoOnce}
             steps={{
+              edited: hasSelectedPhotoOnce,
               arranged: onboardingArranged,
-              selfAdded: hasSelfPortrait,
               goalFlipped: onboardingGoalFlipped,
               exported: onboardingExported,
+              selfAdded: hasSelfPortrait,
+            }}
+            onTriggerTryEdit={() => {
+              const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
+              if (firstPhoto) {
+                setHasSelectedPhotoOnce(true);
+                setSelectedId(firstPhoto.id);
+                setFlippedId(null);
+                setWarpMode(false);
+              }
             }}
             onTriggerArrange={handleShuffleArrange}
             onTriggerSelf={() => setShowSelfFinale(true)}

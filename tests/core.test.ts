@@ -4769,6 +4769,9 @@ test('v3.24.0 First-Time Post-Generation Momentum Bar, 1-Time Touch Hint & Post-
   assert.match(barSrc, /id="btn-next-steps-toggle"/);
   assert.match(barSrc, /id="btn-next-steps-dismiss"/);
   assert.match(barSrc, /id="studio-touch-micro-hint"/);
+  assert.match(barSrc, /id="studio-mini-edit-guide"/);
+  assert.match(barSrc, /id="btn-mini-guide-try-edit"/);
+  assert.match(barSrc, /id="btn-next-step-self-optional"/);
   assert.match(
     barSrc,
     /document\.addEventListener\('pointerdown', onOutside, true\)/,

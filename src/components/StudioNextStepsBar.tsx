@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Hand,
   Shuffle,
   Sparkles,
   Target,
@@ -13,10 +14,11 @@ import {
 import type { Language } from '../types/board';
 
 export interface StudioOnboardingSteps {
+  edited: boolean;
   arranged: boolean;
-  selfAdded: boolean;
   goalFlipped: boolean;
   exported: boolean;
+  selfAdded: boolean;
 }
 
 interface StudioNextStepsBarProps {
@@ -24,11 +26,10 @@ interface StudioNextStepsBarProps {
   steps: StudioOnboardingSteps;
   /** Starts expanded right after Guided Builder completes on desktop */
   defaultExpanded?: boolean;
-  /** Show 1-time touch/double-tap micro-hint until user selects a photo for the first time */
-  showTouchHint: boolean;
+  onTriggerTryEdit: () => void;
   onTriggerArrange: () => void;
-  onTriggerSelf: () => void;
   onTriggerGoal: () => void;
+  onTriggerSelf: () => void;
   onTriggerExport: () => void;
   onDismiss: () => void;
 }
@@ -37,10 +38,10 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
   lang,
   steps,
   defaultExpanded = false,
-  showTouchHint,
+  onTriggerTryEdit,
   onTriggerArrange,
-  onTriggerSelf,
   onTriggerGoal,
+  onTriggerSelf,
   onTriggerExport,
   onDismiss,
 }) => {
@@ -50,18 +51,21 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
     if (typeof window !== 'undefined' && window.innerWidth < 768) return false;
     return true;
   });
+  const [showEditGuide, setShowEditGuide] = useState<boolean>(false);
 
   // Collapse expanded tray when tapping anywhere outside (capture phase)
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded && !showEditGuide) return;
     const onOutside = (ev: PointerEvent) => {
       const target = ev.target as HTMLElement | null;
       if (!target || target.closest('#studio-next-steps-bar')) return;
       setExpanded(false);
+      setShowEditGuide(false);
     };
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         setExpanded(false);
+        setShowEditGuide(false);
         ev.stopPropagation();
       }
     };
@@ -71,28 +75,29 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [expanded]);
+  }, [expanded, showEditGuide]);
 
   const items = [
+    {
+      id: 'edit' as const,
+      done: steps.edited,
+      icon: Hand,
+      label: isTr ? 'Nasıl Düzenlenir?' : 'How to Edit',
+      cta: isTr ? 'Nasıl düzenleyeceğini görmek ister misin?' : 'Want a quick tip on editing?',
+      onClick: () => {
+        setExpanded(true);
+        setShowEditGuide((v) => !v);
+      },
+    },
     {
       id: 'arrange' as const,
       done: steps.arranged,
       icon: Shuffle,
-      label: isTr ? 'Düzeni Karıştır' : 'Try Layouts',
-      cta: isTr ? 'Sırada: Düzeni Karıştır' : 'Next: Shuffle Layout',
+      label: isTr ? 'Düzeni Dene' : 'Try Layouts',
+      cta: isTr ? 'Sırada: Farklı bir yerleşim dene' : 'Next: Try another layout',
       onClick: () => {
+        setShowEditGuide(false);
         onTriggerArrange();
-      },
-    },
-    {
-      id: 'self' as const,
-      done: steps.selfAdded,
-      icon: UserPlus,
-      label: isTr ? 'Kendini Ekle' : 'Add Yourself',
-      cta: isTr ? 'Sırada: Kendini Panoya Ekle' : 'Next: Add Yourself',
-      onClick: () => {
-        setExpanded(false);
-        onTriggerSelf();
       },
     },
     {
@@ -100,9 +105,10 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       done: steps.goalFlipped,
       icon: Target,
       label: isTr ? 'Hedefini Yaz' : 'Write a Goal',
-      cta: isTr ? 'Sırada: Bir Fotoğrafa Hedef Yaz' : 'Next: Write a Goal',
+      cta: isTr ? 'Sırada: Bir fotoğrafa hedefini yaz' : 'Next: Write a goal on a photo',
       onClick: () => {
         setExpanded(false);
+        setShowEditGuide(false);
         onTriggerGoal();
       },
     },
@@ -111,9 +117,10 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       done: steps.exported,
       icon: Download,
       label: isTr ? 'İndir & Kaydet' : 'Save & Export',
-      cta: isTr ? 'Son Adım: Duvar Kâğıdı / Video İndir' : 'Final Step: Save Wallpaper / Video',
+      cta: isTr ? 'Hazır olunca: Duvar Kâğıdı / Video İndir' : 'When ready: Save Wallpaper / Video',
       onClick: () => {
         setExpanded(false);
+        setShowEditGuide(false);
         onTriggerExport();
       },
     },
@@ -127,11 +134,64 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       id="studio-next-steps-bar"
       className={`studio-next-steps-bar ${expanded ? 'is-expanded' : ''}`}
       role="region"
-      aria-label={isTr ? 'Panonu tamamla adımları' : 'Complete your board steps'}
+      aria-label={isTr ? 'Panonu düzenleme rehberi' : 'Board editing guide'}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {expanded && (
         <div className="studio-next-steps-panel" id="studio-next-steps-panel">
+          {showEditGuide && (
+            <div className="studio-mini-edit-guide" id="studio-mini-edit-guide">
+              <div className="studio-mini-edit-head">
+                <strong>
+                  {isTr ? '15 Saniyede Pano Düzenleme' : 'Edit Your Board in 15 Seconds'}
+                </strong>
+                <button
+                  type="button"
+                  className="studio-next-steps-icon-btn"
+                  aria-label={isTr ? 'Kapat' : 'Close'}
+                  onClick={() => setShowEditGuide(false)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <ul className="studio-mini-edit-list">
+                <li>
+                  <strong>{isTr ? 'Taşı & Boyutlandır:' : 'Move & Resize:'}</strong>{' '}
+                  {isTr
+                    ? 'Herhangi bir fotoğrafı sürükle, köşesinden büyüt veya döndür.'
+                    : 'Drag any photo, resize from its corners, or rotate freely.'}
+                </li>
+                <li>
+                  <strong>{isTr ? 'Şekil, Çerçeve & Bant:' : 'Shape, Frame & Tape:'}</strong>{' '}
+                  {isTr
+                    ? 'Fotoğrafa 1 kez dokun — alttaki çubuktan Biçimlendir, Çerçeve veya Değiştir seç.'
+                    : 'Tap a photo once to open Shape, Frame, Tape, or Replace below.'}
+                </li>
+                <li>
+                  <strong>{isTr ? 'Hedef & Aylık Plan:' : 'Goals & Monthly Plan:'}</strong>{' '}
+                  {isTr
+                    ? 'Fotoğrafa çift dokun — arkasına hedefini ve ayını yaz, planın otomatik oluşsun.'
+                    : 'Double-tap any photo to flip it and add a goal & target month.'}
+                </li>
+              </ul>
+              <button
+                id="btn-mini-guide-try-edit"
+                type="button"
+                className="btn-primary studio-mini-edit-try-btn"
+                onClick={() => {
+                  setExpanded(false);
+                  setShowEditGuide(false);
+                  onTriggerTryEdit();
+                }}
+              >
+                <Hand size={13} />
+                <span>
+                  {isTr ? 'İlk Fotoğrafı Seç & Dene' : 'Select First Photo & Try'}
+                </span>
+              </button>
+            </div>
+          )}
+
           <div className="studio-next-steps-grid">
             {items.map((step) => {
               const Icon = step.done ? Check : step.icon;
@@ -152,13 +212,29 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
               );
             })}
           </div>
-          {showTouchHint && (
-            <p className="studio-next-steps-hint" id="studio-touch-micro-hint">
+
+          <div className="studio-next-steps-footer-row">
+            <span className="studio-next-steps-hint" id="studio-touch-micro-hint">
               {isTr
-                ? 'İpucu: Fotoğrafa dokunup düzenle · Hedef yazmak için çift dokun'
-                : 'Tip: Tap any photo to edit · Double-tap to write a goal'}
-            </p>
-          )}
+                ? 'Dokun: düzenle · Çift dokun: hedef yaz'
+                : 'Tap: edit · Double-tap: write goal'}
+            </span>
+            {!steps.selfAdded && (
+              <button
+                id="btn-next-step-self-optional"
+                type="button"
+                className="studio-next-steps-optional-link"
+                onClick={() => {
+                  setExpanded(false);
+                  setShowEditGuide(false);
+                  onTriggerSelf();
+                }}
+              >
+                <UserPlus size={12} />
+                <span>{isTr ? 'İstersen kendini de ekle' : 'Optional: add yourself'}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -190,7 +266,13 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
                 ? 'Tüm adımları gör'
                 : 'Show all steps'
           }
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => {
+            setExpanded((v) => {
+              const next = !v;
+              if (!next) setShowEditGuide(false);
+              return next;
+            });
+          }}
         >
           {expanded ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
         </button>
