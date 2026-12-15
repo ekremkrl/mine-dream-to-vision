@@ -737,6 +737,236 @@ async function runScheduledPushDispatch(env: Env, now = new Date()): Promise<{ c
   return { checked, sent, pruned };
 }
 
+const MAX_TELEMETRY_BYTES = 8192;
+const POSTHOG_EU_CAPTURE_V1_URL = 'https://eu.i.posthog.com/i/v1/analytics/events';
+const POSTHOG_PROJECT_TOKEN_RE = /^phc_[A-Za-z0-9_-]{16,128}$/;
+const UUID_ANY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const ALLOWED_RELAY_UTM_KEYS = new Set(['utm_source', 'utm_medium', 'utm_campaign']);
+
+function generateWorkerUuidV7(nowMs = Date.now()): string {
+  const ts = Math.max(0, Math.floor(nowMs));
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[0] = Math.floor(ts / 0x10000000000) & 0xff;
+  bytes[1] = Math.floor(ts / 0x100000000) & 0xff;
+  bytes[2] = (ts >>> 24) & 0xff;
+  bytes[3] = (ts >>> 16) & 0xff;
+  bytes[4] = (ts >>> 8) & 0xff;
+  bytes[5] = ts & 0xff;
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  let hex = '';
+  for (let i = 0; i < 16; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function stripQueryHashServer(raw: string): string {
+  const withoutHash = raw.split('#')[0] || '';
+  return withoutHash.split('?')[0] || '';
+}
+
+/**
+ * Privacy-preserving PostHog Cloud EU relay (`POST /m/e`).
+ * - Strictly origin-gated (403 for unknown origins) so it cannot be abused as an open proxy.
+ * - Strips client IP/cookies/referer (never forwards CF-Connecting-IP / X-Forwarded-For / User-Agent).
+ * - Server-side re-enforces `$ip: null`, `process_person_profile: false`, clean URL (no query/hash),
+ *   and allowlisted UTM keys only before forwarding to PostHog Cloud EU Capture API v1.
+ */
+async function handleTelemetryRelay(
+  request: Request,
+  origin: string | null
+): Promise<Response> {
+  if (!origin) {
+    return jsonResponse({ ok: false, error: 'FORBIDDEN_ORIGIN' }, 403, null);
+  }
+
+  const declaredLen = Number(request.headers.get('content-length') || '0');
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_TELEMETRY_BYTES) {
+    return jsonResponse({ ok: false, error: 'PAYLOAD_TOO_LARGE' }, 413, origin);
+  }
+
+  let rawText: string;
+  try {
+    rawText = await request.text();
+  } catch {
+    return jsonResponse({ ok: false, error: 'INVALID_BODY' }, 400, origin);
+  }
+  if (!rawText || rawText.length > MAX_TELEMETRY_BYTES) {
+    return jsonResponse(
+      { ok: false, error: !rawText ? 'EMPTY_BODY' : 'PAYLOAD_TOO_LARGE' },
+      !rawText ? 400 : 413,
+      origin
+    );
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const obj = JSON.parse(rawText);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400, origin);
+    }
+    parsed = obj as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ ok: false, error: 'INVALID_JSON' }, 400, origin);
+  }
+
+  const apiKey = typeof parsed.api_key === 'string' ? parsed.api_key.trim() : '';
+  const eventName = typeof parsed.event === 'string' ? parsed.event.trim() : '';
+  const distinctId = typeof parsed.distinct_id === 'string' ? parsed.distinct_id.trim() : '';
+
+  if (!POSTHOG_PROJECT_TOKEN_RE.test(apiKey)) {
+    return jsonResponse({ ok: false, error: 'INVALID_PROJECT_TOKEN' }, 400, origin);
+  }
+  if (!eventName || eventName.length > 100) {
+    return jsonResponse({ ok: false, error: 'INVALID_EVENT' }, 400, origin);
+  }
+  if (!distinctId || distinctId.length > 128) {
+    return jsonResponse({ ok: false, error: 'INVALID_DISTINCT_ID' }, 400, origin);
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const rawProps =
+    parsed.properties && typeof parsed.properties === 'object' && !Array.isArray(parsed.properties)
+      ? (parsed.properties as Record<string, unknown>)
+      : {};
+
+  const sanitizedProps: Record<string, string | number | boolean | null> = {};
+  let keyCount = 0;
+  for (const [k, v] of Object.entries(rawProps)) {
+    if (keyCount >= 40) break;
+    if (!k || k.length > 64) continue;
+    if (k.startsWith('utm_') && !ALLOWED_RELAY_UTM_KEYS.has(k)) continue;
+    if (k === '$ip' || k === '$process_person_profile' || k === '$referrer' || k === '$referring_domain') {
+      continue;
+    }
+    if (typeof v === 'string') {
+      const cleaned = k === '$current_url' ? stripQueryHashServer(v) : v;
+      sanitizedProps[k] = cleaned.slice(0, 256);
+      keyCount++;
+    } else if (typeof v === 'number' && Number.isFinite(v)) {
+      sanitizedProps[k] = v;
+      keyCount++;
+    } else if (typeof v === 'boolean') {
+      sanitizedProps[k] = v;
+      keyCount++;
+    }
+  }
+
+  // Server-side privacy invariants (defense in depth)
+  sanitizedProps.$ip = null;
+  sanitizedProps.$process_person_profile = false;
+  if (typeof sanitizedProps.$current_url === 'string' && sanitizedProps.$current_url) {
+    try {
+      const u = new URL(sanitizedProps.$current_url);
+      if (!sanitizedProps.$host) sanitizedProps.$host = u.host;
+      if (!sanitizedProps.$pathname) sanitizedProps.$pathname = u.pathname || '/';
+    } catch {
+      // Keep sanitized string as-is
+    }
+  }
+
+  const rawSessionId = typeof sanitizedProps.$session_id === 'string' ? sanitizedProps.$session_id.toLowerCase() : '';
+  const validSessionId = UUIDV7_RE.test(rawSessionId) ? rawSessionId : undefined;
+  if (validSessionId) {
+    sanitizedProps.$session_id = validSessionId;
+  } else {
+    delete sanitizedProps.$session_id;
+  }
+
+  const rawUuid = typeof parsed.uuid === 'string' ? parsed.uuid.trim().toLowerCase() : '';
+  const eventUuid = UUID_ANY_RE.test(rawUuid) ? rawUuid : generateWorkerUuidV7(nowMs);
+
+  let eventTsMs = nowMs;
+  if (typeof parsed.timestamp === 'string') {
+    const parsedTs = Date.parse(parsed.timestamp);
+    if (Number.isFinite(parsedTs) && Math.abs(nowMs - parsedTs) < 12 * 60 * 60 * 1000) {
+      eventTsMs = parsedTs;
+    }
+  }
+  if (validSessionId) {
+    const sidTs = Number.parseInt(validSessionId.replace(/-/g, '').slice(0, 12), 16);
+    if (Number.isFinite(sidTs) && eventTsMs < sidTs) {
+      eventTsMs = sidTs;
+    }
+  }
+
+  const captureV1Body = {
+    created_at: nowIso,
+    batch: [
+      {
+        event: eventName,
+        uuid: eventUuid,
+        distinct_id: distinctId,
+        timestamp: new Date(eventTsMs).toISOString(),
+        ...(validSessionId ? { session_id: validSessionId } : {}),
+        options: {
+          process_person_profile: false,
+        },
+        properties: sanitizedProps,
+      },
+    ],
+  };
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(POSTHOG_EU_CAPTURE_V1_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'mine-edge/1.2.0',
+        'PostHog-Sdk-Info': 'mine-web/3.23.4',
+        'PostHog-Request-Id': crypto.randomUUID(),
+        'PostHog-Attempt': '1',
+        'PostHog-Request-Timestamp': nowIso,
+      },
+      body: JSON.stringify(captureV1Body),
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: 'UPSTREAM_UNREACHABLE' }, 502, origin);
+  }
+
+  let upstreamJson: { results?: Record<string, { result?: string; details?: string }> } | null = null;
+  try {
+    upstreamJson = (await upstream.json()) as {
+      results?: Record<string, { result?: string; details?: string }>;
+    };
+  } catch {
+    upstreamJson = null;
+  }
+
+  if (!upstream.ok) {
+    return jsonResponse(
+      { ok: false, error: `UPSTREAM_${upstream.status}` },
+      upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502,
+      origin
+    );
+  }
+
+  const eventStatus = upstreamJson?.results?.[eventUuid];
+  if (eventStatus && eventStatus.result === 'drop') {
+    return jsonResponse(
+      { ok: false, error: 'EVENT_DROPPED', details: eventStatus.details || 'unknown' },
+      422,
+      origin
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      accepted: true,
+      result: eventStatus?.result || 'ok',
+    },
+    200,
+    origin
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const reqUrl = new URL(request.url);
@@ -746,8 +976,11 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
-    // POST endpoints strictly scoped to Web Push management
+    // POST endpoints strictly scoped to Web Push management & anonymous telemetry relay
     if (request.method === 'POST') {
+      if (reqUrl.pathname === '/m/e') {
+        return handleTelemetryRelay(request, origin);
+      }
       if (reqUrl.pathname === '/push/subscribe') {
         return handlePushSubscribe(request, env, origin);
       }
@@ -766,7 +999,7 @@ export default {
 
     if (reqUrl.pathname === '/health' || reqUrl.pathname === '/') {
       return jsonResponse(
-        { ok: true, service: 'mine-edge', version: '1.1.0', pushReady: isPushConfigured(env) },
+        { ok: true, service: 'mine-edge', version: '1.2.0', pushReady: isPushConfigured(env) },
         200,
         origin,
         'public, max-age=60'

@@ -2520,6 +2520,10 @@ export function App() {
     setWarpMode(false);
     setShowGuidedBuilder(false);
     playSealChime(state.soundEnabled);
+    if (!boardStartedTrackedRef.current) {
+      boardStartedTrackedRef.current = true;
+      trackFunnelEvent('board_started');
+    }
     trackFunnelEvent('guided_board_created', {
       count: arranged.length,
       mode: payload.layoutMode,
@@ -3155,6 +3159,10 @@ export function App() {
     setFlippedId(null);
     setWarpMode(false);
     playPasteSound(state.soundEnabled);
+    if (!boardStartedTrackedRef.current) {
+      boardStartedTrackedRef.current = true;
+      trackFunnelEvent('board_started');
+    }
     trackFunnelEvent('template_applied', { templateId });
     triggerToast(
       lang === 'tr'

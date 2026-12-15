@@ -42,7 +42,10 @@ export interface FunnelSnapshot {
 
 const STORAGE_KEY = 'mine_funnel_v1';
 const SESSION_ID_KEY = 'mine_anon_session_v1';
+const SESSION_PH_ID_KEY = 'mine_anon_ph_sid_v1';
 const SESSION_UTM_KEY = 'mine_anon_utm_v1';
+const MAX_POSTHOG_SESSION_AGE_MS = 23 * 60 * 60 * 1000;
+const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export interface UtmAttribution {
   utm_source?: string;
@@ -140,12 +143,69 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
 };
 
 let fallbackSessionId: string | null = null;
+let fallbackPostHogSessionId: string | null = null;
 let fallbackSessionUtm: UtmAttribution = {};
+
+/**
+ * Generates an RFC 9562 UUIDv7 required by PostHog Web Analytics sessions (`$session_id`)
+ * and Capture API v1 (`uuid`). Uses 48-bit Unix millisecond timestamp + CSPRNG entropy.
+ */
+export function generateUuidV7(nowMs = Date.now()): string {
+  const ts = Math.max(0, Math.floor(nowMs));
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[0] = Math.floor(ts / 0x10000000000) & 0xff;
+  bytes[1] = Math.floor(ts / 0x100000000) & 0xff;
+  bytes[2] = (ts >>> 24) & 0xff;
+  bytes[3] = (ts >>> 16) & 0xff;
+  bytes[4] = (ts >>> 8) & 0xff;
+  bytes[5] = ts & 0xff;
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  let hex = '';
+  for (let i = 0; i < 16; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function isValidUuidV7(value: string | null | undefined): value is string {
+  return typeof value === 'string' && UUIDV7_RE.test(value);
+}
+
+export function extractUuidV7TimestampMs(value: string | null | undefined): number | null {
+  if (!isValidUuidV7(value)) return null;
+  const hex12 = value.replace(/-/g, '').slice(0, 12);
+  const parsed = Number.parseInt(hex12, 16);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 
 export function stripUrlQueryAndHash(rawUrl: string): string {
   if (typeof rawUrl !== 'string' || !rawUrl) return '';
   const withoutHash = rawUrl.split('#')[0] || '';
   return withoutHash.split('?')[0] || '';
+}
+
+function parseCleanUrlParts(cleanUrl: string): { url: string; host?: string; pathname?: string } {
+  const url = stripUrlQueryAndHash(cleanUrl);
+  if (!url) return { url: '' };
+  try {
+    const parsed = new URL(url);
+    return {
+      url,
+      host: parsed.host || undefined,
+      pathname: parsed.pathname || '/',
+    };
+  } catch {
+    return { url };
+  }
 }
 
 /**
@@ -262,10 +322,12 @@ export function getOrCaptureSessionUtmAttribution(searchOverride?: string): UtmA
 
 export function resetSessionTelemetryForTests(): void {
   fallbackSessionId = null;
+  fallbackPostHogSessionId = null;
   fallbackSessionUtm = {};
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
       window.sessionStorage.removeItem(SESSION_ID_KEY);
+      window.sessionStorage.removeItem(SESSION_PH_ID_KEY);
       window.sessionStorage.removeItem(SESSION_UTM_KEY);
     }
   } catch {
@@ -290,6 +352,41 @@ function getEphemeralSessionId(): string {
     }
     return fallbackSessionId;
   }
+}
+
+/**
+ * Returns a tab-scoped ephemeral RFC 9562 UUIDv7 `$session_id` (sessionStorage only, zero cookies,
+ * zero localStorage) whose embedded timestamp satisfies PostHog's session aggregation rules
+ * (`sessionTs <= eventTs` and `eventTs - sessionTs < 24h`).
+ */
+export function getEphemeralPostHogSessionId(nowMs = Date.now()): string {
+  const isFreshValid = (candidate: string | null | undefined): candidate is string => {
+    const ts = extractUuidV7TimestampMs(candidate);
+    if (ts === null) return false;
+    return ts <= nowMs && nowMs - ts < MAX_POSTHOG_SESSION_AGE_MS;
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      const existing = window.sessionStorage.getItem(SESSION_PH_ID_KEY);
+      if (isFreshValid(existing)) {
+        fallbackPostHogSessionId = existing;
+        return existing;
+      }
+      const next = generateUuidV7(nowMs);
+      fallbackPostHogSessionId = next;
+      window.sessionStorage.setItem(SESSION_PH_ID_KEY, next);
+      return next;
+    } catch {
+      // Fallback to per-tab in-memory session ID
+    }
+  }
+
+  if (isFreshValid(fallbackPostHogSessionId)) {
+    return fallbackPostHogSessionId;
+  }
+  fallbackPostHogSessionId = generateUuidV7(nowMs);
+  return fallbackPostHogSessionId;
 }
 
 function readSnapshot(): FunnelSnapshot {
@@ -335,6 +432,19 @@ function writeSnapshot(snap: FunnelSnapshot): void {
   }
 }
 
+export function resolvePostHogCaptureEndpoints(posthogHost: string, edgeProxyUrl?: string): string[] {
+  const endpoints: string[] = [];
+  const cleanEdge = (edgeProxyUrl || '').trim().replace(/\/+$/, '');
+  if (cleanEdge) {
+    endpoints.push(`${cleanEdge}/m/e`);
+  }
+  const cleanHost = (posthogHost || 'https://eu.i.posthog.com').trim().replace(/\/+$/, '');
+  if (cleanHost) {
+    endpoints.push(`${cleanHost}/i/v0/e/`);
+  }
+  return endpoints;
+}
+
 function sendJsonBeacon(endpoint: string, payload: string, contentType: string): void {
   try {
     if (typeof fetch === 'function') {
@@ -354,9 +464,47 @@ function sendJsonBeacon(endpoint: string, payload: string, contentType: string):
   }
 }
 
+function sendJsonBeaconWithFallback(endpoints: string[], payload: string, contentType: string): void {
+  if (endpoints.length === 0) return;
+  if (endpoints.length === 1) {
+    sendJsonBeacon(endpoints[0], payload, contentType);
+    return;
+  }
+
+  try {
+    if (typeof fetch === 'function') {
+      const [primary, fallback] = endpoints;
+      void fetch(primary, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: { 'Content-Type': contentType },
+        body: payload,
+        keepalive: true,
+      })
+        .then((res) => {
+          if (!res || !res.ok) {
+            sendJsonBeacon(fallback, payload, contentType);
+          }
+        })
+        .catch(() => {
+          sendJsonBeacon(fallback, payload, contentType);
+        });
+    } else if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const ok = navigator.sendBeacon(endpoints[0], new Blob([payload], { type: contentType }));
+      if (!ok) {
+        navigator.sendBeacon(endpoints[1], new Blob([payload], { type: contentType }));
+      }
+    }
+  } catch {
+    // Never interrupt user UX for telemetry
+  }
+}
+
 /**
  * Pure payload builder for PostHog Cloud EU anonymous capture (unit-testable, zero cookies, zero PII).
- * Enforces stripped clean URL (no query/hash), `$ip: null`, `$process_person_profile: false`, and allowlisted UTM only.
+ * Enforces stripped clean URL (no query/hash), valid RFC 9562 UUIDv7 `$session_id`, `$host`, `$pathname`,
+ * `$ip: null`, `$process_person_profile: false`, and allowlisted UTM fields only.
  */
 export function buildPostHogCapturePayload(
   apiKey: string,
@@ -364,10 +512,22 @@ export function buildPostHogCapturePayload(
   distinctId: string,
   cleanUrl: string,
   props?: Record<string, string | number | boolean>,
-  utm?: UtmAttribution
+  utm?: UtmAttribution,
+  sessionId?: string,
+  eventUuid?: string
 ): Record<string, unknown> {
+  const nowMs = Date.now();
+  const safeSessionId = isValidUuidV7(sessionId) ? sessionId : generateUuidV7(nowMs);
+  const sessionTsMs = extractUuidV7TimestampMs(safeSessionId) ?? nowMs;
+  const eventTsMs = Math.max(nowMs, sessionTsMs);
+  const safeEventUuid =
+    typeof eventUuid === 'string' && UUID_RE.test(eventUuid.toLowerCase())
+      ? eventUuid.toLowerCase()
+      : generateUuidV7(eventTsMs);
+
   const safeUtm = sanitizeUtmObject(utm);
   const safeProps: Record<string, string | number | boolean> = {};
+  const urlParts = parseCleanUrlParts(cleanUrl);
 
   if (props) {
     for (const [key, val] of Object.entries(props)) {
@@ -385,16 +545,21 @@ export function buildPostHogCapturePayload(
   return {
     api_key: apiKey,
     event,
+    uuid: safeEventUuid,
     distinct_id: distinctId,
     properties: {
       ...safeUtm,
       ...safeProps,
-      $current_url: stripUrlQueryAndHash(cleanUrl),
+      $current_url: urlParts.url,
+      ...(urlParts.host ? { $host: urlParts.host } : {}),
+      ...(urlParts.pathname ? { $pathname: urlParts.pathname } : {}),
+      $session_id: safeSessionId,
+      $lib: 'mine-web',
       $ip: null,
       $process_person_profile: false,
       app: 'mine-dream-to-vision',
     },
-    timestamp: new Date().toISOString(),
+    timestamp: new Date(eventTsMs).toISOString(),
   };
 }
 
@@ -406,11 +571,14 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
   const isMobileViewport = window.innerWidth <= 768;
   const langAttr = typeof document !== 'undefined' ? document.documentElement.lang || 'tr' : 'tr';
 
-  // 1. Optional PostHog Cloud EU (zero-cookie anonymous REST capture, 1M free events/mo)
+  // 1. Optional PostHog Cloud EU (zero-cookie anonymous capture via Cloudflare edge relay + direct EU fallback)
   if (LAUNCH_CONFIG.posthogKey) {
-    const baseHost = LAUNCH_CONFIG.posthogHost.replace(/\/+$/, '');
-    const captureUrl = `${baseHost}/i/v0/e/`;
+    const captureEndpoints = resolvePostHogCaptureEndpoints(
+      LAUNCH_CONFIG.posthogHost,
+      LAUNCH_CONFIG.edgeProxyUrl
+    );
     const distinctId = getEphemeralSessionId();
+    const sessionId = getEphemeralPostHogSessionId();
     const sessionUtm = getOrCaptureSessionUtmAttribution();
     const enrichedProps: Record<string, string | number | boolean> = {
       viewport: isMobileViewport ? 'mobile' : 'desktop',
@@ -425,10 +593,11 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
         distinctId,
         cleanUrl,
         enrichedProps,
-        sessionUtm
+        sessionUtm,
+        sessionId
       )
     );
-    sendJsonBeacon(captureUrl, body, 'text/plain');
+    sendJsonBeaconWithFallback(captureEndpoints, body, 'text/plain');
 
     // Also emit standard $pageview on app open so PostHog Web Analytics works accurately without conflating with board_started
     if (event === 'app_opened') {
@@ -442,10 +611,11 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
             viewport: isMobileViewport ? 'mobile' : 'desktop',
             lang: langAttr,
           },
-          sessionUtm
+          sessionUtm,
+          sessionId
         )
       );
-      sendJsonBeacon(captureUrl, pvBody, 'text/plain');
+      sendJsonBeaconWithFallback(captureEndpoints, pvBody, 'text/plain');
     }
   }
 

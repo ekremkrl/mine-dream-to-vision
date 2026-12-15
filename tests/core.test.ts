@@ -4182,6 +4182,278 @@ test('v3.23.3 Privacy-Preserving Controlled UTM Attribution (PostHog EU, Allowli
   assert.match(legalSrc, /utm_source.*utm_medium.*utm_campaign/);
 });
 
+test('v3.23.4 Production PostHog Delivery: RFC 9562 UUIDv7 $session_id, Web Analytics fields, Worker /m/e Capture v1 relay & fallback', async () => {
+  const {
+    buildPostHogCapturePayload,
+    extractUuidV7TimestampMs,
+    generateUuidV7,
+    getEphemeralPostHogSessionId,
+    isValidUuidV7,
+    resetSessionTelemetryForTests,
+    resolvePostHogCaptureEndpoints,
+    trackFunnelEvent,
+  } = await import('../src/utils/telemetry.ts');
+  const { LAUNCH_CONFIG } = await import('../src/config/launch.ts');
+  const workerMod = await import('../worker/src/index.ts');
+  const worker = workerMod.default;
+
+  // 1. RFC 9562 UUIDv7 validity, embedded ms timestamp round-trip, and session <= event invariant
+  const fixedTs = Date.UTC(2026, 11, 15, 6, 30, 0, 123);
+  const sid = generateUuidV7(fixedTs);
+  assert.equal(isValidUuidV7(sid), true, `Expected valid UUIDv7, got ${sid}`);
+  assert.equal(extractUuidV7TimestampMs(sid), fixedTs, 'UUIDv7 must encode exact 48-bit Unix ms timestamp');
+  assert.equal(isValidUuidV7('550e8400-e29b-41d4-a716-446655440000'), false, 'UUIDv4 must not pass UUIDv7 check');
+
+  // 2. Payload includes valid UUIDv7 $session_id, top-level uuid, $host, $pathname, $lib while preserving privacy locks
+  const payload = buildPostHogCapturePayload(
+    'phc_test_key_1234567890abcdef',
+    '$pageview',
+    'anon_session_check',
+    'https://visionbymine.com/?utm_source=instagram&fbclid=SECRET#layout=PRIVATE',
+    { viewport: 'desktop', lang: 'tr' },
+    { utm_source: 'instagram', utm_medium: 'story', utm_campaign: 'launch_dec2026' },
+    sid
+  );
+  const props = payload.properties as Record<string, unknown>;
+  assert.equal(props.$session_id, sid);
+  assert.equal(isValidUuidV7(String(payload.uuid)), true);
+  assert.equal(props.$host, 'visionbymine.com');
+  assert.equal(props.$pathname, '/');
+  assert.equal(props.$lib, 'mine-web');
+  assert.equal(props.$current_url, 'https://visionbymine.com/');
+  assert.equal(props.$ip, null);
+  assert.equal(props.$process_person_profile, false);
+  assert.ok(
+    Date.parse(String(payload.timestamp)) >= fixedTs,
+    'Event timestamp must be >= UUIDv7 $session_id timestamp for PostHog session aggregation'
+  );
+
+  // 3. Endpoint resolution prioritizes Cloudflare edge relay /m/e with automatic EU direct fallback
+  assert.deepEqual(
+    resolvePostHogCaptureEndpoints('https://eu.i.posthog.com/', 'https://mine-edge.ekremkorlu.workers.dev/'),
+    ['https://mine-edge.ekremkorlu.workers.dev/m/e', 'https://eu.i.posthog.com/i/v0/e/']
+  );
+  assert.deepEqual(resolvePostHogCaptureEndpoints('https://eu.i.posthog.com', ''), [
+    'https://eu.i.posthog.com/i/v0/e/',
+  ]);
+
+  // 4. Client session continuity + primary Worker relay + automatic fallback when Worker errors
+  const origWindow = (globalThis as Record<string, unknown>).window;
+  const origDocument = (globalThis as Record<string, unknown>).document;
+  const origLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  const origFetch = globalThis.fetch;
+  const origPosthogKey = LAUNCH_CONFIG.posthogKey;
+  const origEdgeProxy = LAUNCH_CONFIG.edgeProxyUrl;
+
+  const sessionMap = new Map<string, string>();
+  const localMap = new Map<string, string>();
+  const calls: Array<{ url: string; payload: Record<string, unknown> }> = [];
+  let failPrimary = false;
+
+  try {
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = 'phc_test_key_1234567890abcdef';
+    (LAUNCH_CONFIG as { edgeProxyUrl: string }).edgeProxyUrl = 'https://mine-edge.ekremkorlu.workers.dev';
+    const sessionStorageMock = {
+      getItem: (k: string) => sessionMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        sessionMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        sessionMap.delete(k);
+      },
+    };
+    const localStorageMock = {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+    };
+    (globalThis as Record<string, unknown>).window = {
+      location: {
+        origin: 'https://visionbymine.com',
+        pathname: '/',
+        search: '?utm_source=instagram&utm_medium=bio&utm_campaign=launch_test_01',
+        hash: '',
+      },
+      innerWidth: 1280,
+      sessionStorage: sessionStorageMock,
+      localStorage: localStorageMock,
+    };
+    (globalThis as Record<string, unknown>).document = { documentElement: { lang: 'tr' } };
+    (globalThis as Record<string, unknown>).localStorage = localStorageMock;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, payload: JSON.parse(String(init?.body || '{}')) as Record<string, unknown> });
+      if (failPrimary && url.includes('/m/e')) {
+        return new Response('{"ok":false}', { status: 502 });
+      }
+      return new Response('{"ok":true,"accepted":true}', { status: 200 });
+    }) as typeof fetch;
+
+    resetSessionTelemetryForTests();
+    const s1 = getEphemeralPostHogSessionId(Date.now());
+    assert.equal(isValidUuidV7(s1), true);
+    assert.equal(getEphemeralPostHogSessionId(Date.now()), s1, 'Same tab must reuse same UUIDv7 $session_id');
+    // Must rotate after 24h window
+    const sExpired = getEphemeralPostHogSessionId(Date.now() + 24 * 60 * 60 * 1000);
+    assert.notEqual(sExpired, s1, 'Session ID older than 23h must rotate for PostHog 24h rule');
+
+    resetSessionTelemetryForTests();
+    trackFunnelEvent('app_opened');
+    trackFunnelEvent('board_started');
+    trackFunnelEvent('exported_output');
+    await new Promise((r) => setTimeout(r, 15));
+
+    assert.equal(calls.length, 4, 'Primary relay succeeded: must not duplicate to fallback');
+    const sharedSid = (calls[0].payload.properties as Record<string, unknown>).$session_id;
+    assert.equal(isValidUuidV7(String(sharedSid)), true);
+    for (const c of calls) {
+      assert.equal(c.url, 'https://mine-edge.ekremkorlu.workers.dev/m/e');
+      assert.equal((c.payload.properties as Record<string, unknown>).$session_id, sharedSid);
+      assert.equal((c.payload.properties as Record<string, unknown>).$host, 'visionbymine.com');
+      assert.equal((c.payload.properties as Record<string, unknown>).utm_campaign, 'launch_test_01');
+    }
+    // $session_id must NEVER be stored in localStorage
+    assert.equal(localMap.has('mine_anon_ph_sid_v1'), false);
+
+    // Fallback test when Worker returns 502
+    calls.length = 0;
+    failPrimary = true;
+    trackFunnelEvent('exported_output');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(calls.length, 2, 'When Worker fails, client must automatically fall back to direct PostHog EU');
+    assert.equal(calls[0].url, 'https://mine-edge.ekremkorlu.workers.dev/m/e');
+    assert.equal(calls[1].url, 'https://eu.i.posthog.com/i/v0/e/');
+
+    // 5. Cloudflare Worker POST /m/e security, privacy sanitization & Capture v1 forwarding
+    const workerUpstreamCalls: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headersObj: Record<string, string> = {};
+      if (init?.headers && typeof init.headers === 'object') {
+        for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+          headersObj[k.toLowerCase()] = String(v);
+        }
+      }
+      const parsedBody = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      workerUpstreamCalls.push({ url: String(input), headers: headersObj, body: parsedBody });
+      const firstEv = (parsedBody.batch as Array<Record<string, unknown>>)[0];
+      return new Response(JSON.stringify({ results: { [String(firstEv.uuid)]: { result: 'ok' } } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    // 5a. Disallowed origin -> 403
+    const forbiddenRes = await worker.fetch(
+      new Request('https://mine-edge.ekremkorlu.workers.dev/m/e', {
+        method: 'POST',
+        headers: { Origin: 'https://evil.example', 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload),
+      }),
+      {}
+    );
+    assert.equal(forbiddenRes.status, 403);
+    assert.equal(workerUpstreamCalls.length, 0);
+
+    // 5b. Invalid project token (e.g. phx_ personal key) -> 400
+    const badTokenRes = await worker.fetch(
+      new Request('https://mine-edge.ekremkorlu.workers.dev/m/e', {
+        method: 'POST',
+        headers: { Origin: 'https://visionbymine.com', 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ ...payload, api_key: 'phx_personal_secret_not_allowed' }),
+      }),
+      {}
+    );
+    assert.equal(badTokenRes.status, 400);
+    assert.equal(workerUpstreamCalls.length, 0);
+
+    // 5c. Valid origin & payload -> strips query/hash, enforces $ip: null + process_person_profile: false,
+    //     never forwards client IP/cookies/referer, and forwards Capture v1 to eu.i.posthog.com
+    const hostilePayload = {
+      api_key: 'phc_test_key_1234567890abcdef',
+      event: 'exported_output',
+      uuid: generateUuidV7(fixedTs + 500),
+      distinct_id: 'anon_worker_test',
+      timestamp: new Date(fixedTs + 500).toISOString(),
+      properties: {
+        $current_url: 'https://visionbymine.com/?utm_source=instagram&fbclid=LEAK#layout=SECRET',
+        $session_id: sid,
+        $ip: '198.51.100.42',
+        $process_person_profile: true,
+        $referrer: 'https://private.example/secret',
+        utm_source: 'instagram',
+        utm_medium: 'story',
+        utm_campaign: 'launch_dec2026',
+        utm_term: 'DROP_ME',
+      },
+    };
+    const okRes = await worker.fetch(
+      new Request('https://mine-edge.ekremkorlu.workers.dev/m/e', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://visionbymine.com',
+          'Content-Type': 'text/plain',
+          Cookie: 'session=secret_cookie',
+          'CF-Connecting-IP': '198.51.100.99',
+          'X-Forwarded-For': '198.51.100.99',
+          Referer: 'https://visionbymine.com/?fbclid=SECRET',
+        },
+        body: JSON.stringify(hostilePayload),
+      }),
+      {}
+    );
+    assert.equal(okRes.status, 200);
+    const okBody = (await okRes.json()) as { ok: boolean; accepted: boolean; result: string };
+    assert.equal(okBody.ok, true);
+    assert.equal(okBody.accepted, true);
+    assert.equal(okBody.result, 'ok');
+
+    assert.equal(workerUpstreamCalls.length, 1);
+    const up = workerUpstreamCalls[0];
+    assert.equal(up.url, 'https://eu.i.posthog.com/i/v1/analytics/events');
+    assert.equal(up.headers.authorization, 'Bearer phc_test_key_1234567890abcdef');
+    assert.equal(up.headers['content-type'], 'application/json');
+    assert.equal(up.headers['cf-connecting-ip'], undefined);
+    assert.equal(up.headers['x-forwarded-for'], undefined);
+    assert.equal(up.headers.cookie, undefined);
+    assert.equal(up.headers.referer, undefined);
+
+    const upEvent = (up.body.batch as Array<Record<string, unknown>>)[0];
+    assert.equal(upEvent.event, 'exported_output');
+    assert.equal(upEvent.session_id, sid);
+    assert.deepEqual(upEvent.options, { process_person_profile: false });
+    const upProps = upEvent.properties as Record<string, unknown>;
+    assert.equal(upProps.$current_url, 'https://visionbymine.com/');
+    assert.equal(upProps.$host, 'visionbymine.com');
+    assert.equal(upProps.$pathname, '/');
+    assert.equal(upProps.$session_id, sid);
+    assert.equal(upProps.$ip, null);
+    assert.equal(upProps.$process_person_profile, false);
+    assert.equal(upProps.$referrer, undefined);
+    assert.equal(upProps.utm_source, 'instagram');
+    assert.equal(upProps.utm_medium, 'story');
+    assert.equal(upProps.utm_campaign, 'launch_dec2026');
+    assert.equal(upProps.utm_term, undefined);
+    assert.doesNotMatch(JSON.stringify(up.body), /fbclid|LEAK|SECRET|198\.51\.100|DROP_ME|secret_cookie/);
+  } finally {
+    resetSessionTelemetryForTests();
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = origPosthogKey;
+    (LAUNCH_CONFIG as { edgeProxyUrl: string }).edgeProxyUrl = origEdgeProxy;
+    globalThis.fetch = origFetch;
+    if (origWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = origWindow;
+    if (origDocument === undefined) delete (globalThis as Record<string, unknown>).document;
+    else (globalThis as Record<string, unknown>).document = origDocument;
+    if (origLocalStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+    else (globalThis as Record<string, unknown>).localStorage = origLocalStorage;
+  }
+});
+
+
 
 
 
