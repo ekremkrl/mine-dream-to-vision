@@ -147,6 +147,35 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
 
   const closePopover = () => setPopoverState(null);
 
+  // Dismiss any open inspector popover (More, Opacity, Nudge, Replace) when tapping anywhere outside or pressing Escape
+  useEffect(() => {
+    if (!activePopover) return;
+    const onOutsidePointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest('#inspector-popover-card') ||
+        target.closest('#btn-inspector-more') ||
+        target.closest('#btn-replace-photo')
+      ) {
+        return;
+      }
+      setPopoverState(null);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setPopoverState(null);
+        ev.stopPropagation();
+      }
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [activePopover]);
+
   const nextDeco = () => {
     if (!selectedItem || selectedItem.locked) return;
     const idx = DECO_CYCLE.indexOf(selectedItem.decoration);

@@ -166,10 +166,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         setShowThemePopover(false);
       }
     };
-    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('pointerdown', onOutside, true);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('pointerdown', onOutside, true);
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [showMobileSettings, showThemePopover]);

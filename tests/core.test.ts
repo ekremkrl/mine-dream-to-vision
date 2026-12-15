@@ -4516,6 +4516,59 @@ test('v3.23.6 Mobile Readability, Safe Astrology Reset + Undo & Main-Screen Stud
   assert.match(appSrc, /canUndo=\{past\.length > 0\}[\s\S]*?onUndo=\{handleUndo\}/);
 });
 
+test('v3.23.7 Universal Capture-Phase Outside-Click & Escape Dismissal for All Popovers & Drawers', () => {
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(
+    canvasSrc,
+    /target\.closest\('#layers-drawer-panel'\)[\s\S]*?setShowLayers\(false\)/,
+    'Layers drawer MUST close when tapping anywhere outside'
+  );
+  assert.match(
+    canvasSrc,
+    /target\.closest\('#arrange-style-popover'\)[\s\S]*?setShowArrangePicker\(false\)/,
+    'Arrange style popover MUST close when tapping anywhere outside'
+  );
+  assert.match(
+    canvasSrc,
+    /document\.addEventListener\('pointerdown', onOutsidePointerDown, true\)/,
+    'BoardCanvas outside-click listener MUST use capture phase to bypass stopPropagation'
+  );
+
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(
+    toolbarSrc,
+    /target\.closest\('#inspector-popover-card'\)[\s\S]*?setPopoverState\(null\)/,
+    'FloatingToolbar popovers (More, Opacity, Nudge, Replace) MUST close on outside tap'
+  );
+  assert.match(
+    toolbarSrc,
+    /document\.addEventListener\('pointerdown', onOutsidePointerDown, true\)/,
+    'FloatingToolbar outside-click listener MUST use capture phase'
+  );
+
+  const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  assert.match(
+    topBarSrc,
+    /document\.addEventListener\('pointerdown', onOutside, true\)/,
+    'TopBar Theme & Mobile Settings menus MUST use capture-phase outside-click dismissal'
+  );
+
+  const calMenuSrc = fs.readFileSync(path.resolve('src/components/CalendarAddMenu.tsx'), 'utf8');
+  assert.match(
+    calMenuSrc,
+    /window\.addEventListener\('pointerdown', onPointerDown, true\)/,
+    'CalendarAddMenu MUST use capture-phase outside-click dismissal'
+  );
+
+  const movieSrc = fs.readFileSync(path.resolve('src/components/MindMovieModal.tsx'), 'utf8');
+  assert.match(
+    movieSrc,
+    /target\.closest\('#mind-movie-voice-drawer'\)[\s\S]*?setShowVoiceDrawer\(false\)/,
+    'MindMovie voice drawer MUST close on outside tap'
+  );
+});
+
+
 
 
 
