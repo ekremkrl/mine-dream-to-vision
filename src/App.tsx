@@ -669,7 +669,7 @@ export function App() {
     try {
       return (
         typeof window !== 'undefined' &&
-        window.localStorage.getItem('mine_onboarding_strip_dismissed_v1') === '1'
+        window.localStorage.getItem('mine_interactive_tour_v2_done') === '1'
       );
     } catch {
       return false;
@@ -685,7 +685,7 @@ export function App() {
     setTourActive(false);
     setOnboardingDismissed(true);
     try {
-      window.localStorage.setItem('mine_onboarding_strip_dismissed_v1', '1');
+      window.localStorage.setItem('mine_interactive_tour_v2_done', '1');
     } catch {
       // Ignore storage restrictions
     }
@@ -4399,6 +4399,10 @@ export function App() {
                 setFlippedId(firstPhoto.id);
                 setWarpMode(false);
               }
+            }}
+            onCloseFlippedCard={() => {
+              setFlippedId(null);
+              setSelectedId(null);
             }}
             onOpenSelfFinale={() => setShowSelfFinale(true)}
             onOpenExport={() => {

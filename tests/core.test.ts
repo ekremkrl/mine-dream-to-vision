@@ -4770,6 +4770,8 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
   assert.match(barSrc, /id="btn-tour-next"/);
   assert.match(barSrc, /id="btn-tour-prev"/);
   assert.match(barSrc, /id="btn-tour-finish"/);
+  assert.match(barSrc, /id="tour-ghost-pointer"/);
+  assert.match(barSrc, /id="btn-tour-replay-flip"/);
   assert.match(barSrc, /tour-spotlight-target/);
   assert.equal(
     (barSrc.match(/id:\s*'(?:edit|add|arrange|theme|goal|tabs|export)',/g) || []).length,
@@ -4777,11 +4779,14 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
     'Interactive tour MUST contain all 7 guided steps'
   );
 
+  const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /lang === 'tr' \? 'Rehber' : 'Guide'/);
+
   const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
   assert.match(guideSrc, /id="btn-guide-start-tour"/);
 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
-  assert.match(appSrc, /mine_onboarding_strip_dismissed_v1/);
+  assert.match(appSrc, /mine_interactive_tour_v2_done/);
   assert.match(appSrc, /<StudioNextStepsBar/);
   assert.match(appSrc, /mode=\{showTour \? 'tour' : 'invite'\}/);
 

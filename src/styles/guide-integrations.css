@@ -6,12 +6,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  gap: 5px;
   height: 30px;
-  border-radius: 50%;
+  padding: 0 10px;
+  border-radius: 999px;
   border: 1px solid var(--border-hairline);
   background: var(--bg-app);
   color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
   flex-shrink: 0;
   transition: all var(--transition-fast);
 }
@@ -1131,8 +1135,10 @@ body.studio-scroll-lock {
   }
 
   .guide-chip-btn {
-    width: 38px;
-    height: 38px;
+    width: auto;
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.5px;
   }
 
   .mobile-settings-trigger {
@@ -6978,6 +6984,149 @@ body.studio-scroll-lock {
     font-size: 11.8px;
   }
 }
+
+/* Live SVG Touch-Pointer Ghost Overlay (pointer-events: none — never blocks clicks) */
+.tour-ghost-pointer {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  transform: translate(-10px, -6px);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  color: #211e19;
+  filter: drop-shadow(0 6px 14px rgba(33, 30, 25, 0.28));
+  transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tour-ghost-hand-svg {
+  fill: #fcfbf8;
+  stroke: #211e19;
+}
+
+.tour-ghost-label {
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #211e19;
+  color: #fcfbf8;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tour-ghost-ripple {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #817260;
+  background: rgba(129, 114, 96, 0.22);
+  transform: translate(-50%, -50%) scale(0.4);
+  opacity: 0;
+}
+
+@keyframes tourRippleBurst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes tourHandTap {
+  0%,
+  100% {
+    transform: translate(-10px, -6px) scale(1);
+  }
+  35% {
+    transform: translate(-10px, -2px) scale(0.88);
+  }
+  60% {
+    transform: translate(-10px, -6px) scale(1);
+  }
+}
+
+@keyframes tourHandDoubleTap {
+  0% {
+    transform: translate(-10px, -6px) scale(1);
+  }
+  20% {
+    transform: translate(-10px, -2px) scale(0.86);
+  }
+  40% {
+    transform: translate(-10px, -6px) scale(1);
+  }
+  62% {
+    transform: translate(-10px, -2px) scale(0.86);
+  }
+  85%,
+  100% {
+    transform: translate(-10px, -6px) scale(1);
+  }
+}
+
+@keyframes tourHandDrag {
+  0% {
+    transform: translate(-18px, -6px) scale(1);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-18px, -2px) scale(0.92);
+    opacity: 1;
+  }
+  65% {
+    transform: translate(18px, -14px) scale(0.92);
+    opacity: 1;
+  }
+  85% {
+    transform: translate(18px, -14px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(18px, -14px) scale(1);
+    opacity: 0;
+  }
+}
+
+.tour-ghost-pointer.is-tap {
+  animation: tourHandTap 0.75s ease-in-out 2;
+}
+
+.tour-ghost-pointer.is-tap .tour-ghost-ripple {
+  animation: tourRippleBurst 0.75s ease-out 2;
+}
+
+.tour-ghost-pointer.is-double-tap {
+  animation: tourHandDoubleTap 0.85s ease-in-out 1;
+}
+
+.tour-ghost-pointer.is-double-tap .tour-ghost-ripple {
+  animation: tourRippleBurst 0.45s ease-out 0.14s 1;
+}
+
+.tour-ghost-pointer.is-double-tap .tour-ghost-ripple.is-second {
+  animation: tourRippleBurst 0.45s ease-out 0.48s 1;
+}
+
+.tour-ghost-pointer.is-drag {
+  animation: tourHandDrag 2.6s ease-in-out 1 forwards;
+}
+
+.tour-ghost-pointer.is-drag .tour-ghost-ripple {
+  animation: tourRippleBurst 0.8s ease-out 0.35s 1;
+}
+
+.tour-ghost-pointer.is-glide .tour-ghost-ripple {
+  animation: tourRippleBurst 0.65s ease-out 0.1s 1;
+}
+
 
 
 
