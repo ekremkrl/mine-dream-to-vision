@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import type { AstroProfile, BoardItem, Language, MonthlyActionStep } from '../types/board';
+import type { AstroProfile, BoardItem, Language, MonthlyActionStep, ZodiacSignId } from '../types/board';
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
   ASTRO_COUNTRIES,
@@ -128,10 +128,23 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const [draftCity, setDraftCity] = useState(initialCityObj.id);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [lastResetProfile, setLastResetProfile] = useState<{
+    birthDate: string;
+    birthTime: string;
+    birthCityId: string;
+    zodiacSign: ZodiacSignId;
+  } | null>(null);
   const [completedFeedback, setCompletedFeedback] = useState<{
     stepId: string;
     stepTitle: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!confirmingReset) return;
+    const timer = window.setTimeout(() => setConfirmingReset(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmingReset]);
 
   const sortedCountries = useMemo(() => {
     const locale = lang === 'tr' ? 'tr-TR' : 'en-US';
@@ -187,6 +200,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     setDraftCountry(curCity.countryCode);
     setDraftCity(curCity.id);
     setFormError(null);
+    setConfirmingReset(false);
     setIsEditingProfile(true);
   };
 
@@ -198,18 +212,52 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     }
   };
 
-  const handleResetProfile = () => {
+  const handleRequestResetProfile = () => {
+    setConfirmingReset(true);
+  };
+
+  const handleConfirmResetProfile = () => {
+    if (astro.birthDate) {
+      setLastResetProfile({
+        birthDate: astro.birthDate,
+        birthTime: astro.birthTime || '',
+        birthCityId: astro.birthCityId || resolvedSavedCityId,
+        zodiacSign: astro.zodiacSign,
+      });
+    }
     const defCity = getCityById(detectDefaultCityId(lang));
     setDraftDate('');
     setDraftTime('');
     setDraftCountry(defCity.countryCode);
     setDraftCity(defCity.id);
     setFormError(null);
+    setConfirmingReset(false);
     setIsEditingProfile(false);
     onChangeAstro({
       birthDate: '',
       birthTime: '',
       birthCityId: '',
+    });
+  };
+
+  const handleUndoResetProfile = () => {
+    if (!lastResetProfile) return;
+    const restored = lastResetProfile;
+    const restoredCity = getCityById(restored.birthCityId || detectDefaultCityId(lang));
+    setDraftDate(restored.birthDate);
+    setDraftTime(restored.birthTime);
+    setDraftCountry(restoredCity.countryCode);
+    setDraftCity(restoredCity.id);
+    setLastResetProfile(null);
+    setConfirmingReset(false);
+    setFormError(null);
+    setIsEditingProfile(false);
+    onChangeAstro({
+      enabled: true,
+      birthDate: restored.birthDate,
+      birthTime: restored.birthTime,
+      birthCityId: restored.birthCityId,
+      zodiacSign: restored.zodiacSign,
     });
   };
 
@@ -234,6 +282,8 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
       return;
     }
     setFormError(null);
+    setConfirmingReset(false);
+    setLastResetProfile(null);
     const detected = getZodiacFromBirthDate(cleanDate, draftTime || undefined, draftCity);
     onChangeAstro({
       enabled: true,
@@ -317,6 +367,31 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
         ) : showSetupStage ? (
           /* CLEAN SETUP-FIRST ONBOARDING: Global Country -> City separation, zero pre-filled signs */
           <section className="astro-setup-stage">
+            {lastResetProfile && !isEditingProfile && (
+              <div id="astro-reset-undo-banner" className="astro-reset-undo-banner" role="status">
+                <div className="astro-reset-undo-copy">
+                  <strong>
+                    {lang === 'tr'
+                      ? 'Doğum haritan sıfırlandı.'
+                      : 'Your birth chart was reset.'}
+                  </strong>
+                  <small>
+                    {lang === 'tr'
+                      ? 'Yanlışlıkla dokunduysan tek tıkla geri getirebilirsin.'
+                      : 'Tap undo to restore your chart immediately.'}
+                  </small>
+                </div>
+                <button
+                  id="btn-astro-undo-reset"
+                  type="button"
+                  className="astro-reset-undo-btn"
+                  onClick={handleUndoResetProfile}
+                >
+                  <RotateCcw size={14} />
+                  <span>{t(lang, 'undo')}</span>
+                </button>
+              </div>
+            )}
             <form
               id="astro-setup-card"
               className="astro-setup-card"
@@ -425,20 +500,43 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                       className="btn-secondary"
                       onClick={() => {
                         setFormError(null);
+                        setConfirmingReset(false);
                         setIsEditingProfile(false);
                       }}
                     >
                       {t(lang, 'cancelBtn')}
                     </button>
-                    <button
-                      id="btn-astro-reset-profile"
-                      type="button"
-                      className="btn-ghost-danger"
-                      onClick={handleResetProfile}
-                    >
-                      <RotateCcw size={13} />
-                      <span>{t(lang, 'astroResetProfileBtn')}</span>
-                    </button>
+                    {confirmingReset ? (
+                      <>
+                        <button
+                          id="btn-astro-reset-confirm"
+                          type="button"
+                          className="btn-ghost-danger confirm-danger"
+                          onClick={handleConfirmResetProfile}
+                        >
+                          <RotateCcw size={13} />
+                          <span>{lang === 'tr' ? 'Emin misin? Sıfırla' : 'Confirm Reset'}</span>
+                        </button>
+                        <button
+                          id="btn-astro-reset-cancel"
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => setConfirmingReset(false)}
+                        >
+                          {t(lang, 'cancelBtn')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        id="btn-astro-reset-profile"
+                        type="button"
+                        className="btn-ghost-danger"
+                        onClick={handleRequestResetProfile}
+                      >
+                        <RotateCcw size={13} />
+                        <span>{t(lang, 'astroResetProfileBtn')}</span>
+                      </button>
+                    )}
                   </>
                 )}
 
@@ -472,24 +570,48 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     {t(lang, 'astroAutoProfileTitle')}
                   </span>
                   <div className="astro-profile-actions">
-                    <button
-                      id="btn-astro-edit-profile"
-                      type="button"
-                      className="astro-inline-btn"
-                      onClick={openEditor}
-                    >
-                      <Pencil size={12} />
-                      <span>{t(lang, 'astroEditProfileBtn')}</span>
-                    </button>
-                    <button
-                      id="btn-astro-reset-profile"
-                      type="button"
-                      className="astro-inline-btn danger"
-                      onClick={handleResetProfile}
-                    >
-                      <RotateCcw size={12} />
-                      <span>{t(lang, 'astroResetProfileBtn')}</span>
-                    </button>
+                    {confirmingReset ? (
+                      <>
+                        <button
+                          id="btn-astro-reset-confirm"
+                          type="button"
+                          className="astro-inline-btn confirm-danger"
+                          onClick={handleConfirmResetProfile}
+                        >
+                          <RotateCcw size={12} />
+                          <span>{lang === 'tr' ? 'Emin misin? Sıfırla' : 'Confirm Reset'}</span>
+                        </button>
+                        <button
+                          id="btn-astro-reset-cancel"
+                          type="button"
+                          className="astro-inline-btn"
+                          onClick={() => setConfirmingReset(false)}
+                        >
+                          <span>{t(lang, 'cancelBtn')}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          id="btn-astro-edit-profile"
+                          type="button"
+                          className="astro-inline-btn"
+                          onClick={openEditor}
+                        >
+                          <Pencil size={12} />
+                          <span>{t(lang, 'astroEditProfileBtn')}</span>
+                        </button>
+                        <button
+                          id="btn-astro-reset-profile"
+                          type="button"
+                          className="astro-inline-btn danger"
+                          onClick={handleRequestResetProfile}
+                        >
+                          <RotateCcw size={12} />
+                          <span>{t(lang, 'astroResetProfileBtn')}</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 

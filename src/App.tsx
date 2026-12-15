@@ -3584,6 +3584,10 @@ export function App() {
             focusMode={focusMode}
             isHydrating={isHydrating}
             expectStudioControls={hadSavedBoardHint}
+            canUndo={past.length > 0}
+            canRedo={future.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
             captionFocusId={captionFocusId}
             onCaptionFocusHandled={() => setCaptionFocusId(null)}
             onToggleFocusMode={() => setFocusMode((v) => !v)}

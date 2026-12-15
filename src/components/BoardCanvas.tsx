@@ -15,10 +15,12 @@ import {
   Minus,
   Pencil,
   Plus,
+  Redo2,
   RotateCw,
   Shuffle,
   Sparkles,
   Type,
+  Undo2,
   Upload,
   X,
 } from 'lucide-react';
@@ -274,6 +276,10 @@ interface BoardCanvasProps {
   focusMode?: boolean;
   isHydrating?: boolean;
   expectStudioControls?: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onToggleFocusMode?: () => void;
   onMoveItemLayer?: (id: string, dir: 'up' | 'down') => void;
 }
@@ -308,6 +314,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   focusMode = false,
   isHydrating = false,
   expectStudioControls = false,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   onToggleFocusMode,
   onMoveItemLayer,
 }) => {
@@ -865,7 +875,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     onCaptionFocusHandled?.();
   }, [captionFocusId, onCaptionFocusHandled]);
 
-  const hasStudioControls = state.items.length > 0 || (isHydrating && expectStudioControls);
+  const hasStudioControls =
+    state.items.length > 0 || Boolean(canUndo && onUndo) || (isHydrating && expectStudioControls);
   const currentStageKey = `${dims.width}x${dims.height}:${hasStudioControls ? 1 : 0}`;
   const isStageReady = !isHydrating && measuredStageKey === currentStageKey;
 
@@ -2881,18 +2892,53 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         );
       })()}
 
-      {/* Canva-style Floating Viewport Controls: Auto-Arrange, Layers, Zoom (- / 100% / +) & Focus Expand */}
-      {state.items.length > 0 && (() => {
+      {/* Canva-style Floating Viewport Controls: Undo/Redo, Auto-Arrange, Layers, Zoom (- / 100% / +) & Focus Expand */}
+      {(state.items.length > 0 || (canUndo && onUndo)) && (() => {
         const arrangeablePhotoCount = state.items.filter(
           (it) => it.type === 'image' && !it.locked && !it.isSticker
         ).length;
+        const isEmptyUndoOnly = state.items.length === 0;
         return (
           <div
             id="canvas-studio-controls"
             className="canvas-studio-controls"
             onPointerDown={(e) => e.stopPropagation()}
           >
-            {(onSelectAutoLayout || onAutoArrange || onShuffleArrange) && arrangeablePhotoCount >= 2 && (
+            {onUndo && (
+              <>
+                <button
+                  id="btn-canvas-undo"
+                  type="button"
+                  className={`canvas-ctrl-btn ${
+                    isEmptyUndoOnly
+                      ? 'canvas-undo-empty-btn'
+                      : `canvas-undo-btn ${canUndo ? 'is-available' : ''}`
+                  }`}
+                  disabled={!canUndo}
+                  onClick={onUndo}
+                  title={lang === 'tr' ? 'Geri Al (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                  aria-label={t(lang, 'undo')}
+                >
+                  <Undo2 size={14} strokeWidth={2} />
+                  {isEmptyUndoOnly && <span>{t(lang, 'undo')}</span>}
+                </button>
+                {onRedo && canRedo && (
+                  <button
+                    id="btn-canvas-redo"
+                    type="button"
+                    className="canvas-ctrl-btn canvas-undo-btn is-available"
+                    onClick={onRedo}
+                    title={lang === 'tr' ? 'İleri Al (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
+                    aria-label={t(lang, 'redo')}
+                  >
+                    <Redo2 size={14} strokeWidth={2} />
+                  </button>
+                )}
+                {!isEmptyUndoOnly && <span className="canvas-ctrl-sep" aria-hidden="true" />}
+              </>
+            )}
+
+            {!isEmptyUndoOnly && (onSelectAutoLayout || onAutoArrange || onShuffleArrange) && arrangeablePhotoCount >= 2 && (
               <>
                 {(onSelectAutoLayout || onAutoArrange) && (
                   <button
@@ -2946,6 +2992,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 <span className="canvas-ctrl-sep" aria-hidden="true" />
               </>
             )}
+
+            {!isEmptyUndoOnly && (
+              <>
 
             <button
               id="btn-layers-toggle"
@@ -3018,6 +3067,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               </button>
             </>
           )}
+              </>
+            )}
           </div>
         );
       })()}

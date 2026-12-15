@@ -195,7 +195,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       {selectedItem && activePopover && (
         <div
           id="inspector-popover-card"
-          className={`inspector-popover-card ${activePopover === 'more' ? 'inspector-more-card' : ''}`}
+          className={`inspector-popover-card ${activePopover === 'more' || activePopover === 'replace' ? 'inspector-more-card' : ''}`}
           onPointerDown={(e) => e.stopPropagation()}
         >
           {activePopover === 'more' && (

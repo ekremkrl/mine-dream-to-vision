@@ -4488,6 +4488,35 @@ test('v3.23.5 Mobile Card Backside iOS Keyboard Safety: touch-safe focus trap, v
   assert.match(respCss, /\.mobile-flip-sheet\s+\.flip-back-why-input\s*\{[\s\S]*?font-size:\s*16px;/);
 });
 
+test('v3.23.6 Mobile Readability, Safe Astrology Reset + Undo & Main-Screen Studio Undo', () => {
+  const toolbarSrc = fs.readFileSync(path.resolve('src/components/FloatingToolbar.tsx'), 'utf8');
+  assert.match(
+    toolbarSrc,
+    /activePopover === 'more' \|\| activePopover === 'replace' \? 'inspector-more-card'/,
+    'Replace Photo popover must use full inspector-more-card width so labels never truncate'
+  );
+
+  const guideCss = fs.readFileSync(path.resolve('src/styles/guide-integrations.css'), 'utf8');
+  assert.match(guideCss, /\.inspector-replace-actions\s+\.inspector-more-item\s+span\s*\{[\s\S]*?white-space:\s*normal;/);
+  assert.match(guideCss, /\.astro-reset-undo-banner\s*\{/);
+
+  const astroSrc = fs.readFileSync(path.resolve('src/components/AstrologyView.tsx'), 'utf8');
+  assert.match(astroSrc, /confirmingReset/, 'Astrology reset must require 2-step confirmation');
+  assert.match(astroSrc, /id="btn-astro-reset-confirm"/);
+  assert.match(astroSrc, /id="btn-astro-reset-cancel"/);
+  assert.match(astroSrc, /id="astro-reset-undo-banner"/, 'Astrology reset must offer 1-tap Undo recovery');
+  assert.match(astroSrc, /id="btn-astro-undo-reset"/);
+  assert.match(astroSrc, /handleUndoResetProfile/);
+
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /id="btn-canvas-undo"/, 'Main studio screen must expose 1-tap Undo button');
+  assert.match(canvasSrc, /id="btn-canvas-redo"/);
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /canUndo=\{past\.length > 0\}[\s\S]*?onUndo=\{handleUndo\}/);
+});
+
+
 
 
 
