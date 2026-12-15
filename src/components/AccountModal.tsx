@@ -382,16 +382,36 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                         onChange={(e) => setUsername(normalizeUsername(e.target.value))}
                       />
                     </div>
-                    {usernameAvail === 'available' && (
-                      <small className="account-hint ok">
-                        {isTr ? 'Kullanıcı adı müsait' : 'Username is available'}
-                      </small>
-                    )}
-                    {usernameAvail === 'taken' && (
-                      <small className="account-hint err">
-                        {isTr ? 'Bu kullanıcı adı alınmış' : 'Username is already taken'}
-                      </small>
-                    )}
+                    {(() => {
+                      if (!username) return null;
+                      const check = validateUsername(username);
+                      if (!check.ok) {
+                        const code =
+                          check.reason === 'too_short'
+                            ? 'USERNAME_TOO_SHORT'
+                            : check.reason === 'too_long'
+                              ? 'USERNAME_TOO_LONG'
+                              : check.reason === 'reserved'
+                                ? 'USERNAME_RESERVED'
+                                : 'USERNAME_INVALID_CHARS';
+                        return <small className="account-hint err">{formatUsernameError(code)}</small>;
+                      }
+                      if (usernameAvail === 'available') {
+                        return (
+                          <small className="account-hint ok">
+                            {isTr ? 'Kullanıcı adı müsait' : 'Username is available'}
+                          </small>
+                        );
+                      }
+                      if (usernameAvail === 'taken') {
+                        return (
+                          <small className="account-hint err">
+                            {isTr ? 'Bu kullanıcı adı alınmış' : 'Username is already taken'}
+                          </small>
+                        );
+                      }
+                      return null;
+                    })()}
                   </label>
                 )}
 
@@ -454,14 +474,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <span>
                   {isTr ? (
                     <>
-                      Veriler AB (Frankfurt) sunucularında saklanır; mühürlü Zaman Kapsülü mektubun cihazında şifrelenir.{' '}
+                      Veriler AB (İrlanda) sunucularında saklanır; mühürlü Zaman Kapsülü mektubun cihazında şifrelenir.{' '}
                       <button type="button" className="account-link-btn" onClick={onOpenPrivacy}>
                         Gizlilik Politikası
                       </button>
                     </>
                   ) : (
                     <>
-                      Stored in EU (Frankfurt); sealed Time Capsule letters stay encrypted on-device.{' '}
+                      Stored in EU (Ireland); sealed Time Capsule letters stay encrypted on-device.{' '}
                       <button type="button" className="account-link-btn" onClick={onOpenPrivacy}>
                         Privacy Policy
                       </button>

@@ -158,7 +158,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     : 'Used strictly if you opt into automatic lock-screen reminders. Stores only your anonymous browser push key, language, time zone, notification toggles, and optional Sun/Rising sign codes or capsule unlock date — never photos, birth dates, or letters. Turning notifications off in-app deletes your record immediately; revoking permission only in browser settings clears it automatically on the first failed delivery (HTTP 404/410) or after at most 365 days.'}
                 </li>
                 <li>
-                  <strong>{isTr ? 'İsteğe Bağlı Bulut Hesabı (Supabase AB — Frankfurt)' : 'Optional Cloud Account (Supabase EU — Frankfurt)'}:</strong>{' '}
+                  <strong>{isTr ? 'İsteğe Bağlı Bulut Hesabı (Supabase AB — İrlanda)' : 'Optional Cloud Account (Supabase EU — Ireland)'}:</strong>{' '}
                   {isTr
                     ? 'Yalnızca kendi isteğinle Bulut Hesabı oluşturduğunda devreye girer. Seçtiğin @kullaniciadi, e-posta adresin ve eşitlediğin panolar/görseller yalnızca senin oturumuna özel RLS korumalı AB sunucularında tutulur; mühürlü Zaman Kapsülü mektubun buluta giderken de cihazında şifreli kalır. Hesap penceresinden tek tıkla hesabını ve tüm bulut verilerini kalıcı olarak silebilirsin.'
                     : 'Active strictly if you choose to create an optional Cloud Account. Stores your @username, email, and synced boards/media in RLS-isolated EU storage accessible only to your signed-in session; sealed Time Capsule letters remain encrypted on-device before syncing. Delete your account and all cloud data permanently in one click anytime.'}
