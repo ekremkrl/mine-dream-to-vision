@@ -46,15 +46,44 @@ export const LAUNCH_CONFIG = {
   edgeProxyUrl: (env.VITE_EDGE_PROXY_URL || '').trim().replace(/\/+$/, ''),
 
   /**
-   * Optional Supabase EU (Frankfurt) project for v4.0 hybrid Cloud Accounts & Cross-Device Sync.
-   * Left empty by default -> 100% local-first guest studio with zero Supabase requests or bundle load.
+   * Optional Supabase EU (Ireland, eu-west-1) project for v4.0 hybrid Cloud Accounts & Cross-Device Sync.
+   * Both URL and Publishable key are client-safe public identifiers (all access is enforced by Postgres RLS).
+   * Gated behind the opt-in `?cloud=1` preview flag until public v4.0 launch so regular visitors load 0 bytes
+   * of Supabase and experience the exact local-first guest studio.
    */
-  supabaseUrl: (env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, ''),
-  supabaseAnonKey: (env.VITE_SUPABASE_ANON_KEY || '').trim(),
+  supabaseUrl:
+    (env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '') ||
+    'https://lsxgxgguwvwdgdbassus.supabase.co',
+  supabaseAnonKey:
+    (env.VITE_SUPABASE_ANON_KEY || '').trim() ||
+    'sb_publishable_yAzXglrs07X2kKoCsP3frQ_-q8guI--',
 } as const;
 
+const CLOUD_PREVIEW_STORAGE_KEY = 'mine_cloud_preview_v1';
+
+export function isCloudPreviewEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const flag = params.get('cloud');
+    if (flag === '1' || flag === 'true') {
+      window.localStorage.setItem(CLOUD_PREVIEW_STORAGE_KEY, '1');
+      return true;
+    }
+    if (flag === '0' || flag === 'false') {
+      window.localStorage.removeItem(CLOUD_PREVIEW_STORAGE_KEY);
+      return false;
+    }
+    return window.localStorage.getItem(CLOUD_PREVIEW_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function isCloudAuthConfigured(): boolean {
-  return Boolean(LAUNCH_CONFIG.supabaseUrl && LAUNCH_CONFIG.supabaseAnonKey);
+  return Boolean(
+    LAUNCH_CONFIG.supabaseUrl && LAUNCH_CONFIG.supabaseAnonKey && isCloudPreviewEnabled()
+  );
 }
 
 export function getCanonicalShareBaseUrl(): string {
