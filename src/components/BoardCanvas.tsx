@@ -272,6 +272,7 @@ interface BoardCanvasProps {
   autoLayoutMode?: AutoLayoutMode | null;
   autoLayoutLabel?: string;
   focusMode?: boolean;
+  isHydrating?: boolean;
   onToggleFocusMode?: () => void;
   onMoveItemLayer?: (id: string, dir: 'up' | 'down') => void;
 }
@@ -304,6 +305,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   autoLayoutMode = null,
   autoLayoutLabel,
   focusMode = false,
+  isHydrating = false,
   onToggleFocusMode,
   onMoveItemLayer,
 }) => {
@@ -1798,6 +1800,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               transformOrigin: 'top left',
               color: theme.inkColor,
               backgroundColor: state.customBgColor || undefined,
+              opacity: isHydrating ? 0 : 1,
+              transition: 'opacity 140ms ease',
               '--board-scale': scale * viewZoom,
             } as React.CSSProperties
           }
@@ -2516,7 +2520,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       </div>
 
       {/* Viewport-Level Native 1:1 Calm Minimalist Empty Canvas Onboarding */}
-      {state.items.length === 0 && (
+      {!isHydrating && state.items.length === 0 && (
         <div
           className="empty-board-prompt"
           onPointerDown={(e) => e.stopPropagation()}

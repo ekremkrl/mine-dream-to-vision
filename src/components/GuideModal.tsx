@@ -207,8 +207,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Dışa Aktar & Geleceğe Mühürle' : 'Export & Seal for the Future'}</strong>
                   <p>
                     {isTr
-                      ? 'Duvar kağıdı, 9:16 Story Özet Kartı veya dikey MP4 yapım videosu oluştur. İleride açmak üzere kendine balmumu mühürlü bir zaman kapsülü bırak.'
-                      : 'Render crisp 2× wallpapers, 9:16 Summary Story Cards, or vertical H.264 MP4 videos — then seal a wax-locked Time Capsule letter for your future self.'}
+                      ? 'Duvar kâğıdı, 9:16 Story Özet Kartı veya yapım videosu oluştur. İleride açmak üzere kendine balmumu mühürlü bir mektup bırak.'
+                      : 'Save crisp wallpapers, 9:16 Summary Story Cards, or creation videos — then seal a wax-locked Time Capsule letter for your future self.'}
                   </p>
                 </div>
               </div>
@@ -232,8 +232,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '1. Stüdyo' : '1. Studio'}</h3>
                   <p>
                     {isTr
-                      ? '12 editoryal tema, özel arka plan rengi ve fotoğrafı, 5 analog film tonu ve canlı Renk Paleti. Çoklu pano oluşturabilir, tüm ekran oranlarına (16:10, 9:16, 1:1, 4:5, 4:3) akıllı hizalamayla geçebilirsin.'
-                      : '12 editorial themes, custom backgrounds, 5 analog film tones, and a live Color Palette. Manage multiple boards and switch seamlessly across 5 aspect ratios.'}
+                      ? 'Fotoğraflarını seç, tek tıkla kolajla ve 12 editoryal tema ile kendi estetiğini kur. Masaüstü, telefon kilit ekranı ve poster oranları arasında düzenini bozmadan geçiş yapabilirsin.'
+                      : 'Pick your photos, auto-arrange in one click, and style your board with 12 editorial themes. Switch smoothly between desktop, phone lock screen, and poster layouts.'}
                   </p>
                   <button
                     id="guide-jump-studio"
@@ -253,8 +253,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '2. Aylık Plan' : '2. Monthly Plan'}</h3>
                   <p>
                     {isTr
-                      ? 'Panondaki hedefleri hazırlık, uygulama ve değerlendirme adımlarına dönüştürür. Eylemleri ve hedef rozetlerini aylar arasında sürükle-bırak ile düzenle, tamamlananları panonla anlık eşitle ve Google, Apple veya Outlook takvimine ekle.'
-                      : 'Turns board goals into structured prep, action, and review steps. Drag and drop milestones across months, sync “ACHIEVED” stamps with your board, and add directly to Google, Apple, or Outlook Calendar.'}
+                      ? 'Panondaki hayalleri 12 aya yayılmış küçük adımlara çevirir. Hedeflerini aylar arasında taşı, tamamladıklarını işaretle ve tek tıkla takvimine ekle.'
+                      : 'Turns your board dreams into simple monthly steps across the year. Move goals between months, check off progress, and add reminders to your calendar.'}
                   </p>
                   <button
                     id="guide-jump-plan"
@@ -274,8 +274,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '3. Astroloji' : '3. Astrology'}</h3>
                   <p>
                     {isTr
-                      ? '39 ülke ve tarihsel saat dilimi (DST) hassasiyetiyle cihazında gerçek astronomik efemeris hesabı yapar. Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu çıkarır; güncel Ay fazı ve ev geçişlerini hedeflerinle ilişkilendirir.'
-                      : 'Runs real astronomical ephemeris locally across 39 countries with historical IANA DST accuracy. Calculates your Sun, Moon & Rising chart and aligns daily lunar transits with your board.'}
+                      ? 'Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu hesaplar; güncel Ay fazı ve günlük gökyüzü notlarını panondaki hedeflerinle buluşturur.'
+                      : 'Calculates your Sun, Moon, and Rising signs from your birth details and pairs daily sky notes and lunar phases with the goals on your board.'}
                   </p>
                   <button
                     id="guide-jump-astrology"
@@ -295,8 +295,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '4. Mektup (Zaman Kapsülü)' : '4. Letter (Time Capsule)'}</h3>
                   <p>
                     {isTr
-                      ? 'Mektubunu AES-256-GCM ve League of Entropy (drand) BLS12-381 zaman kilidiyle cihazında gerçekten şifrele; ne tarayıcıda ne .mine.json yedeğinde düz metin kalmaz. Açılış gününde şifresiz tek tıkla çözülür; erken kırmak için opsiyonel PBKDF2 parolası belirleyebilirsin.'
-                      : 'Encrypt your letter locally with AES-256-GCM and League of Entropy (drand) BLS12-381 timelock cryptography — zero plaintext in storage or .mine.json backups. Opens in one click with zero passcode on unlock day, or optionally via PBKDF2 early-break passcode.'}
+                      ? 'Gelecekteki kendine bir mektup yaz, açılış tarihini seç ve balmumuyla mühürle. Günü gelene kadar kilitli kalır; açılış gününde hiçbir şifre hatırlamadan tek tıkla açılır.'
+                      : 'Write a letter to your future self, pick an unlock date, and seal it in wax. It stays privately locked until the day arrives — then opens in one click, no passcode needed.'}
                   </p>
                   <button
                     id="guide-jump-capsule"
@@ -319,32 +319,32 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-feature-card">
                   <div className="guide-feature-head">
                     <Scissors size={16} />
-                    <strong>{isTr ? 'Kes & Şekillendir Stüdyosu' : 'Cut & Shape Studio'}</strong>
+                    <strong>{isTr ? 'Biçimlendir & Şekillendir' : 'Shape & Cut Studio'}</strong>
                   </div>
                   <ul className="guide-bullet-list">
                     <li>
-                      <strong>{isTr ? 'Serbest Makas:' : 'Freehand Scissors:'}</strong>{' '}
+                      <strong>{isTr ? 'Şekiller & Canlı Kadraj:' : 'Shapes & Live Reframe:'}</strong>{' '}
                       {isTr
-                        ? 'Çizim sırasında açılan 2.2× büyüteç merceği ile yüksek hassasiyetli kesim.'
-                        : 'Precision freehand tracing assisted by a live 2.2× magnifier loupe.'}
+                        ? 'Kemer, Polaroid, Daire, Kalp, Yuvarlak veya Organik çerçeve içinde fotoğrafı sürükleyip yakınlaştır.'
+                        : 'Drag and zoom directly inside Arch, Polaroid, Circle, Heart, Rounded, or Organic frames.'}
                     </li>
                     <li>
                       <strong>{isTr ? 'Yırtık Kağıt:' : 'Torn Paper:'}</strong>{' '}
                       {isTr
-                        ? 'Ayarlanabilir doku pürüzlülüğü ile organik dergi kağıdı kenarı.'
-                        : 'Organic fibrous magazine edges with adjustable tear roughness.'}
+                        ? 'Doğal dergi kağıdı kenarı ve ayarlanabilir yırtık dokusu.'
+                        : 'Organic magazine-cut paper edges with adjustable roughness.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Şekiller & Canlı Kadraj:' : 'Shapes & Live Reframe:'}</strong>{' '}
+                      <strong>{isTr ? 'Serbest Makas:' : 'Freehand Scissors:'}</strong>{' '}
                       {isTr
-                        ? 'Kemer, Polaroid, Daire, Kalp, Yuvarlak veya Organik maske içinde fotoğrafı sürükleyip gezdir, %100–%260 yakınlaştır.'
-                        : 'Drag and zoom (100%–260%) directly inside Arch, Polaroid, Circle, Heart, Rounded, or Organic masks.'}
+                        ? 'Çizim sırasında açılan büyüteç merceği ile hassas kesim.'
+                        : 'Precision freehand tracing assisted by a live magnifier loupe.'}
                     </li>
                     <li>
-                      <strong>{isTr ? 'Arka Plan Sil & İnce Fırça:' : 'Smart BG & Refine Brush:'}</strong>{' '}
+                      <strong>{isTr ? 'Arka Plan Sil & İnce Fırça:' : 'Background Removal & Brush:'}</strong>{' '}
                       {isTr
-                        ? 'Cihaz içi otomatik arka plan temizliği, iç boşluk seçimi ve Sil / Geri Getir rötuşu.'
-                        : 'On-device background removal, interior tap-to-clear, and Erase/Restore brush refinement.'}
+                        ? 'Cihazında tek dokunuşla arka plan temizliği ve Sil / Geri Getir rötuşu.'
+                        : 'On-device background removal with quick Erase/Restore touch-ups.'}
                     </li>
                   </ul>
                 </div>
@@ -422,11 +422,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Download size={16} />
                   <div>
-                    <strong>{isTr ? '2× Yüksek Çözünürlük PNG' : '2× Retina PNG Wallpaper'}</strong>
+                    <strong>{isTr ? 'Yüksek Çözünürlüklü PNG' : 'High-Resolution PNG Wallpaper'}</strong>
                     <p>
                       {isTr
-                        ? 'Masaüstü (16:10), Telefon Kilit Ekranı (9:16 — 09:41 saat güvenlik alanlı), Kare (1:1), Poster (4:5) ve Tablet (4:3).'
-                        : 'Desktop (16:10), Phone Lock Screen (9:16 with 09:41 safe zone), Square (1:1), Poster (4:5), and Tablet (4:3).'}
+                        ? 'Masaüstü (16:10), Telefon Kilit Ekranı (9:16 — 09:41 saat alanlı) ve Poster (4:5) formatlarında tek tıkla kaydet.'
+                        : 'Save in crisp Desktop (16:10), Phone Lock Screen (9:16 with 09:41 clock area), or Poster (4:5) format.'}
                     </p>
                   </div>
                 </div>
@@ -470,11 +470,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Film size={16} />
                   <div>
-                    <strong>{isTr ? '9:16 Dikey MP4 Video (H.264)' : '9:16 Vertical MP4 Video (H.264)'}</strong>
+                    <strong>{isTr ? 'Yapım Videosu (MP4)' : 'Creation Video (MP4)'}</strong>
                     <p>
                       {isTr
-                        ? 'Dikey sosyal medya paylaşımları ve telefon galerisiyle uyumlu, 2 tempo seçenekli (Hızlı / Sinematik) 9:16 MP4.'
-                        : 'Vertical 9:16 H.264 MP4 video compatible with phone galleries and vertical feeds, with Fast & Cinematic pacing.'}
+                        ? 'Panonun adım adım oluşumunu 9:16 dikey veya orijinal oranda, Hızlı ya da Sinematik tempoda video olarak kaydet.'
+                        : 'Save your board coming together step by step in 9:16 vertical or native aspect ratio, with Fast or Cinematic pacing.'}
                     </p>
                   </div>
                 </div>
@@ -627,8 +627,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Fotoğraflarım veya mektubum bir sunucuya gönderiliyor mu?' : 'Are my photos or letters uploaded anywhere?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Görsel kesimi, arka plan temizleme, astronomi hesabı, MP4 video üretimi ve Zaman Kapsülü şifrelemesi (AES-256-GCM + League of Entropy drand BLS12-381 zaman kilidi) tamamen kendi cihazında çalışır. Mühürlü mektubun mühürlü kaldığı sürece ne tarayıcı hafızasında ne de .mine.json yedeğinde düz metin olarak tutulmaz.'
-                      : 'Never. Cutouts, background removal, ephemeris calculations, MP4 rendering, and Time Capsule encryption (AES-256-GCM + League of Entropy drand BLS12-381 timelock) run 100% locally. Sealed letters are never stored as plaintext in IndexedDB or .mine.json backups while sealed.'}
+                      ? 'Hayır. Fotoğrafların, arka plan silme, video üretimi ve zaman kapsülü şifrelemesi tamamen kendi cihazında çalışır. Mühürlü mektubun açılış gününe kadar cihazında şifreli olarak saklanır.'
+                      : 'Never. Your photos, background removal, video rendering, and Time Capsule encryption all run locally on your device. Sealed letters remain encrypted on your device until unlock day.'}
                   </p>
                 </details>
 
@@ -636,8 +636,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'iPhone Safari’de 7 gün girmezsem verilerim silinir mi?' : 'Can iOS Safari clear site data after 7 days?'}</summary>
                   <p>
                     {isTr
-                      ? 'iOS Safari, Ana Ekrana eklenmemiş web sitelerinde 7 gün boyunca ziyaret edilmezse yerel depolamayı temizleyebilir. MINE’ı Ana Ekrana eklemek bu 7 gün kuralını aşmana yardımcı olur; yine de cihaz kaybı veya tarayıcı sıfırlamasına karşı düzenli .mine.json yedeği almanı öneririz.'
-                      : 'Adding MINE to your Home Screen avoids Safari’s 7-day automatic cleanup; still export periodic .mine.json backups in case of device loss or browser resets.'}
+                      ? 'iOS Safari, Ana Ekrana eklenmemiş web sitelerinde 7 gün boyunca ziyaret edilmezse yerel depolamayı temizleyebilir. MINE’ı Ana Ekrana eklemek bu 7 gün kuralını aşmana yardımcı olur; yine de cihaz kaybı veya tarayıcı sıfırlamasına karşı düzenli yedek almanı öneririz.'
+                      : 'Adding MINE to your Home Screen avoids Safari’s 7-day automatic cleanup; still export periodic backups in case of device loss or browser resets.'}
                   </p>
                 </details>
 
@@ -645,8 +645,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Tüm özellikler ücretsiz ve sınırsız mı?' : 'Are all features free and unlimited?'}</summary>
                   <p>
                     {isTr
-                      ? 'Evet. Tüm kesim araçları, ilham galerisi, Pinterest & Chrome eklentisi, 9:16 dikey MP4 video, gerçek astroloji haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden sağ alt köşe imzasını da kapatabilirsin.'
-                      : 'Yes — every studio tool, the inspiration gallery, Pinterest & Chrome extension, 9:16 MP4 video export, live ephemeris, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
+                      ? 'Evet. Tüm biçimlendirme araçları, ilham galerisi, Pinterest & Chrome eklentisi, yapım videosu, astroloji haritası ve çoklu pano yönetimi ücretsizdir. İstersen Tema menüsünden sağ alt köşe imzasını da kapatabilirsin.'
+                      : 'Yes — every studio tool, the inspiration gallery, Pinterest & Chrome extension, creation video export, astrology chart, and multi-board workspace are completely free. You can even toggle off the corner signature in the Theme menu.'}
                   </p>
                 </details>
 
@@ -654,8 +654,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <summary>{isTr ? 'Zaman Kapsülü şifremi unutursam mektubum kilitli mi kalır?' : 'What if I forget my Time Capsule early-break passcode?'}</summary>
                   <p>
                     {isTr
-                      ? 'Hayır. Şifre yalnızca seçtiğin açılış tarihinden önce mührü erken kırmak istediğinde gereklidir (PBKDF2 210.000 tur). Açılış günü geldiğinde League of Entropy (drand Quicknet) zaman kilidi turu yayımlandığı için mektubun hiçbir şifre hatırlamana gerek kalmadan tek tıkla çözülür ve cihaz saatini ileri alarak erken kırılamaz.'
-                      : 'No. Your PBKDF2 (210,000-iteration) passcode is only used if you break the seal early. Once unlock day arrives, the League of Entropy (drand Quicknet) timelock beacon round is live — your letter decrypts in one click without a passcode, while remaining immune to local clock tampering.'}
+                      ? 'Hayır. Şifre yalnızca açılış tarihinden önce mührü erken açmak istersen gerekir. Seçtiğin gün geldiğinde mektubun hiçbir şifre hatırlamana gerek kalmadan tek tıkla açılır ve cihaz saatini ileri alarak önceden açılamaz.'
+                      : 'No. A passcode is only needed if you choose to break the seal early. Once your chosen unlock day arrives, your letter opens in one click without needing a passcode — and advancing the device clock cannot bypass the wait.'}
                   </p>
                 </details>
               </div>

@@ -529,6 +529,16 @@ export function App() {
   );
   const { workspace, past, future } = editor;
   const [hydrated, setHydrated] = useState(false);
+  const [hadSavedBoardHint] = useState<boolean>(() => {
+    try {
+      return (
+        typeof localStorage !== 'undefined' &&
+        localStorage.getItem('mine_has_saved_items_v1') === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     if (typeof window === 'undefined') return 'studio';
@@ -3277,8 +3287,32 @@ export function App() {
     </div>
   );
 
+  const isHydrating = !hydrated && !storageLoadError;
   const isBoardEmpty = state.items.length === 0;
-  const isCalmEmptyStudio = activeTab === 'studio' && isBoardEmpty;
+  const isCalmEmptyStudio = activeTab === 'studio' && (isHydrating ? !hadSavedBoardHint : isBoardEmpty);
+
+  useEffect(() => {
+    if (!hydrated || storageLoadError) return;
+    try {
+      const hasSaved =
+        state.items.length > 0 ||
+        workspace.boards.length > 1 ||
+        Boolean(state.timeCapsule && !state.timeCapsule.openedAt) ||
+        state.astro.enabled ||
+        state.monthlySteps.length > 0;
+      localStorage.setItem('mine_has_saved_items_v1', hasSaved ? '1' : '0');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [
+    hydrated,
+    storageLoadError,
+    state.items.length,
+    workspace.boards.length,
+    state.timeCapsule,
+    state.astro.enabled,
+    state.monthlySteps.length,
+  ]);
 
   return (
     <div className={`app-shell ${focusMode && activeTab === 'studio' ? 'studio-focus-mode' : ''}`}>
@@ -3360,6 +3394,7 @@ export function App() {
         items={state.items}
         hasSealedCapsule={Boolean(state.timeCapsule && !state.timeCapsule.openedAt)}
         hasPlanSteps={state.monthlySteps.length > 0}
+        suppressMinimalWhileHydrating={isHydrating && hadSavedBoardHint}
         ritualNeedsCheckIn={
           state.items.length > 0 && !(state.ritual?.checkedInDates || []).includes(getLocalTodayIso())
         }
@@ -3477,6 +3512,7 @@ export function App() {
             flippedId={flippedId}
             warpMode={warpMode}
             focusMode={focusMode}
+            isHydrating={isHydrating}
             captionFocusId={captionFocusId}
             onCaptionFocusHandled={() => setCaptionFocusId(null)}
             onToggleFocusMode={() => setFocusMode((v) => !v)}
@@ -3536,7 +3572,7 @@ export function App() {
 
           <FloatingToolbar
             lang={lang}
-            isBoardEmpty={isBoardEmpty}
+            isBoardEmpty={isHydrating ? !hadSavedBoardHint : isBoardEmpty}
             selectedItem={selectedItem}
             flippedId={flippedId}
             warpMode={warpMode}

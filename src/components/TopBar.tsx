@@ -48,6 +48,7 @@ interface TopBarProps {
   items: BoardItem[];
   hasSealedCapsule: boolean;
   hasPlanSteps?: boolean;
+  suppressMinimalWhileHydrating?: boolean;
   ritualNeedsCheckIn?: boolean;
   onOpenBoards: () => void;
   onOpenGuide: () => void;
@@ -90,6 +91,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   items,
   hasSealedCapsule,
   hasPlanSteps = false,
+  suppressMinimalWhileHydrating = false,
   ritualNeedsCheckIn = false,
   onOpenBoards,
   onOpenGuide,
@@ -245,7 +247,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const hasCompanionWorkspaceData = hasSealedCapsule || astroEnabled || hasPlanSteps;
   const isMinimalEmptyStudio =
-    activeTab === 'studio' && items.length === 0 && !hasCompanionWorkspaceData;
+    activeTab === 'studio' &&
+    items.length === 0 &&
+    !hasCompanionWorkspaceData &&
+    !suppressMinimalWhileHydrating;
 
   return (
     <header className={`topbar ${isMinimalEmptyStudio ? 'topbar--minimal' : ''}`} id="mine-topbar">

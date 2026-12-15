@@ -273,8 +273,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
       if (err instanceof CapsuleUnlockError && err.code === 'TOO_EARLY_NETWORK_TIME') {
         setTimelockNotice(
           isTr
-            ? 'Kriptografik zaman kilidi ağı (League of Entropy) henüz açılış gününün gelmediğini doğruladı. Cihaz saati ileri alınsa bile zaman kilidi yalnızca gerçek açılış gününde çözülür.'
-            : 'The League of Entropy cryptographic timelock network verified that the unlock date has not arrived yet — advancing the device clock cannot bypass the mathematical seal.'
+            ? 'Zaman kilidi henüz açılış gününün gelmediğini doğruladı. Cihaz saati ileri alınsa bile mektubun yalnızca gerçek açılış gününde açılır.'
+            : 'The time lock confirmed that unlock day has not arrived yet — advancing the device clock cannot open your letter early.'
         );
         setEnvelopeShake(true);
         window.setTimeout(() => setEnvelopeShake(false), 520);
@@ -282,11 +282,11 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
         setTimelockNotice(
           hasPasscodeLock
             ? isTr
-              ? 'Şifresiz açılış anahtarını çekmek için kısa bir internet bağlantısı gerekiyor — veya çevrimdışıysan aşağıdan erken açma şifrenle hemen açabilirsin.'
-              : 'A brief internet connection is needed for zero-passcode timelock opening — or enter your early-break passcode below to open offline right now.'
+              ? 'Şifresiz açılış için kısa bir internet bağlantısı gerekiyor — ya da çevrimdışıysan aşağıdan erken açma şifrenle hemen açabilirsin.'
+              : 'A brief internet connection is needed to open without a passcode — or enter your early-break passcode below to open offline.'
             : isTr
-            ? 'Şifresiz kriptografik mührü çözmek için lütfen internete bağlanıp tekrar dokun.'
-            : 'Please connect to the internet and tap again to fetch the public unlock-day timelock key.'
+            ? 'Mühürlü mektubunu açmak için lütfen internete bağlanıp tekrar dokun.'
+            : 'Please connect to the internet and tap again to unlock your sealed letter.'
         );
         if (hasPasscodeLock) {
           setShowUnlockPrompt(true);
@@ -588,8 +588,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                           {isStrictLocked
                             ? t(lang, 'capsuleStrictLockedNote')
                             : isTr
-                            ? 'AES-256-GCM + Timelock ile şifrelendi — açılış gününde şifresiz tek tıkla açılır.'
-                            : 'AES-256-GCM + Timelock encrypted — opens in 1 click on unlock day with zero passcode.'}
+                            ? 'Cihazında şifreli ve zaman kilitli — açılış gününde şifresiz tek tıkla açılır.'
+                            : 'Encrypted & time-locked on your device — opens in 1 click on unlock day.'}
                         </span>
                       </div>
                     )}
@@ -955,8 +955,8 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
 
                 <p className="control-hint" style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
                   {isTr
-                    ? '✦ Mektubun mühürlü kaldığı sürece cihazında AES-256-GCM + kriptografik zaman kilidiyle şifreli tutulur (düz metin saklanmaz). Açılış gününde kilidi açtığında okunabilir metin yalnızca kendi cihazındaki yerel hafızada (ve sonraki .mine.json yedeklerinde) saklanır.'
-                    : '✦ Encrypted on-device with AES-256-GCM + cryptographic timelock while sealed (zero plaintext stored). Once unlocked on or after unlock day, the readable text is kept locally on your device (and in subsequent .mine.json backups).'}
+                    ? '✦ Mektubun mühürlü kaldığı sürece cihazında şifreli olarak saklanır. Açılış gününde kilidi açtığında yalnızca kendi cihazında görünür ve bundan sonra alacağın yedeklere dahil olur.'
+                    : '✦ Your letter stays encrypted on your device while sealed. Once unlocked on unlock day, it is kept privately on your device and included in future backups.'}
                 </p>
 
                 {/* Early-Break Protection Mode Switcher */}

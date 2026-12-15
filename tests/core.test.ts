@@ -3879,6 +3879,26 @@ test('v3.23.0 Final Release-Lock: #layout clipShape, poster 4:5 video, capsule c
   assert.equal(res429.status, 429);
 });
 
+test('v3.23.1 Zero Refresh Flicker & Human-Friendly Guide/Capsule Copy', () => {
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
+  const capsuleSrc = fs.readFileSync(path.resolve('src/components/TimeCapsuleView.tsx'), 'utf8');
+
+  // 1. Hydration flicker protection across App, BoardCanvas, and TopBar
+  assert.match(appSrc, /mine_has_saved_items_v1/);
+  assert.match(appSrc, /isHydrating=\{isHydrating\}/);
+  assert.match(appSrc, /suppressMinimalWhileHydrating=\{isHydrating && hadSavedBoardHint\}/);
+  assert.match(canvasSrc, /\{!isHydrating && state\.items\.length === 0 && \(/);
+  assert.match(topBarSrc, /!suppressMinimalWhileHydrating/);
+
+  // 2. GuideModal & TimeCapsuleView stay warm and human-friendly (no crypto/astronomy jargon)
+  assert.doesNotMatch(guideSrc, /League of Entropy|BLS12-381|PBKDF2|AES-256-GCM|efemeris|ephemeris|1:1, 4:5, 4:3/i);
+  assert.doesNotMatch(capsuleSrc, /League of Entropy.*doğruladı|AES-256-GCM \+ Timelock/i);
+});
+
+
 
 
 
