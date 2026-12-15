@@ -3519,6 +3519,13 @@ export function App() {
     setActiveTab('studio');
     setFocusMode(false);
     setShowBoardsModal(false);
+    setTourActive(false);
+    setOnboardingDismissed(false);
+    setOnboardingArranged(false);
+    setOnboardingGoalFlipped(false);
+    setOnboardingVisitedTabs(false);
+    setOnboardingExported(false);
+    setHasSelectedPhotoOnce(false);
     triggerToast(
       lang === 'tr'
         ? 'Bu cihazdaki tüm panoların ve verilerin silindi.'
