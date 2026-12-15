@@ -40,6 +40,7 @@ interface BoardsModalProps {
   onDeleteBoard: (boardId: string) => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
+  onResetAllData?: () => void;
   onOpenLegal: (tab: 'privacy' | 'terms') => void;
   onOpenProWaitlist?: (source: string) => void;
 }
@@ -60,12 +61,14 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
   onDeleteBoard,
   onExportBackup,
   onImportBackup,
+  onResetAllData,
   onOpenLegal,
   onOpenProWaitlist,
 }) => {
   const activeBoard = boards.find((b) => b.id === activeBoardId) || boards[0];
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
   const importRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
@@ -391,6 +394,83 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
               <span>{t(lang, 'boardBackupImport')}</span>
             </button>
           </div>
+
+          {onResetAllData && (
+            <div className="boards-reset-all-strip" id="boards-reset-all-strip">
+              {!confirmResetAll ? (
+                <button
+                  id="btn-reset-all-data"
+                  type="button"
+                  className="btn-secondary"
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    fontSize: 12.5,
+                    color: '#991B1B',
+                    borderColor: 'rgba(185, 28, 28, 0.25)',
+                    background: 'rgba(254, 242, 242, 0.65)',
+                  }}
+                  onClick={() => setConfirmResetAll(true)}
+                >
+                  <Trash2 size={13} />
+                  <span>
+                    {isTr
+                      ? 'Bu Cihazdaki Tüm Yaptıklarımı Sil'
+                      : 'Delete All My Data on This Device'}
+                  </span>
+                </button>
+              ) : (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    border: '1px solid rgba(185, 28, 28, 0.28)',
+                    background: '#FEF2F2',
+                  }}
+                >
+                  <p style={{ margin: 0, fontSize: 12, lineHeight: 1.45, color: '#7F1D1D' }}>
+                    {isTr
+                      ? 'Bu cihazdaki tüm panoların, fotoğrafların, aylık planların, astroloji profilin, ses kayıtların ve mektupların kalıcı olarak silinecek. Emin misin?'
+                      : 'All boards, photos, monthly plans, astrology profile, voice recordings, and letters on this device will be permanently deleted. Are you sure?'}
+                  </p>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      id="btn-reset-all-data-cancel"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ flex: 1, height: 34, fontSize: 12 }}
+                      onClick={() => setConfirmResetAll(false)}
+                    >
+                      {isTr ? 'Vazgeç' : 'Cancel'}
+                    </button>
+                    <button
+                      id="btn-reset-all-data-confirm"
+                      type="button"
+                      className="btn-primary"
+                      style={{
+                        flex: 1,
+                        height: 34,
+                        fontSize: 12,
+                        background: '#B91C1C',
+                        borderColor: '#B91C1C',
+                        color: '#FFF',
+                      }}
+                      onClick={() => {
+                        setConfirmResetAll(false);
+                        onResetAllData();
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>{isTr ? 'Evet, Hepsini Sil' : 'Yes, Delete Everything'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {onOpenProWaitlist && (
             <div className="boards-pro-sync-card" id="boards-pro-sync-card">

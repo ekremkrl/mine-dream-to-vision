@@ -1330,3 +1330,32 @@ export async function deleteVoiceMantraFromDB(boardId: string): Promise<void> {
   }
 }
 
+/**
+ * Permanently wipes all locally stored boards, photos, monthly plans, astrology charts,
+ * Time Capsule letters, and voice mantras from IndexedDB on this device.
+ */
+export async function clearAllLocalDataFromDB(): Promise<void> {
+  lastSavedStampByBoard.clear();
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore storage cleanup error
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('mine_has_saved_board_v1');
+      window.localStorage.removeItem('mine_has_saved_items_v1');
+      window.sessionStorage.removeItem('mine_last_nav_tab_v1');
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+

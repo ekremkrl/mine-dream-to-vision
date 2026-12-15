@@ -4744,6 +4744,25 @@ test('v3.23.7 Universal Capture-Phase Outside-Click & Escape Dismissal for All P
   );
 });
 
+test('v3.23.10 Full Local Data Wipe (2-Step Confirmed) & Cloud Account Delete RLS Fallback', () => {
+  const storageSrc = fs.readFileSync(path.resolve('src/utils/storage.ts'), 'utf8');
+  assert.match(storageSrc, /export async function clearAllLocalDataFromDB/);
+  assert.match(storageSrc, /objectStore\(STORE_NAME\)\.clear\(\)/);
+
+  const boardsModalSrc = fs.readFileSync(path.resolve('src/components/BoardsModal.tsx'), 'utf8');
+  assert.match(boardsModalSrc, /id="btn-reset-all-data"/);
+  assert.match(boardsModalSrc, /id="btn-reset-all-data-confirm"/);
+  assert.match(boardsModalSrc, /id="btn-reset-all-data-cancel"/);
+
+  const cloudSyncSrc = fs.readFileSync(path.resolve('src/utils/cloudSync.ts'), 'utf8');
+  assert.match(
+    cloudSyncSrc,
+    /sb\.from\('user_workspaces'\)\.delete\(\)\.eq\('user_id', userId\)/,
+    'deleteCloudAccount MUST include RLS fallback to delete cloud workspaces & profile even before Edge Function deploy'
+  );
+});
+
+
 
 
 

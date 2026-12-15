@@ -38,6 +38,7 @@ import {
 } from './data/stickers';
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
+  clearAllLocalDataFromDB,
   exportBoardToJsonFile,
   fileToOptimizedDataUrl,
   imageElementToOptimizedDataUrl,
@@ -3477,6 +3478,25 @@ export function App() {
     }
   };
 
+  const handleResetAllLocalData = async () => {
+    await clearAllLocalDataFromDB();
+    deletedBoardIdsRef.current.clear();
+    unreadableBoardIdsRef.current = [];
+    const freshWorkspace = createInitialEditorState(lang).workspace;
+    dispatch({ type: 'HYDRATE', workspace: freshWorkspace });
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+    setActiveTab('studio');
+    setFocusMode(false);
+    setShowBoardsModal(false);
+    triggerToast(
+      lang === 'tr'
+        ? 'Bu cihazdaki tüm panoların ve verilerin silindi.'
+        : 'All boards and data on this device have been deleted.'
+    );
+  };
+
   const handleShareApp = async () => {
     const shareUrl = window.location.origin + window.location.pathname;
     const shareTitle = 'MINE — Dream to Vision';
@@ -4073,6 +4093,7 @@ export function App() {
           onDeleteBoard={handleDeleteBoard}
           onExportBackup={() => void handleExportBackup()}
           onImportBackup={handleImportBackup}
+          onResetAllData={() => void handleResetAllLocalData()}
           onOpenLegal={openLegal}
           onOpenProWaitlist={openProWaitlist}
         />

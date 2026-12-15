@@ -364,16 +364,36 @@ export async function deleteCloudAccount(): Promise<{ ok: true } | { ok: false; 
   if (!sb) return { ok: false, error: 'CLOUD_NOT_CONFIGURED' };
 
   const { data: sessionData } = await sb.auth.getSession();
-  const token = sessionData.session?.access_token;
-  if (!token) return { ok: false, error: 'NOT_SIGNED_IN' };
+  const session = sessionData.session;
+  const token = session?.access_token;
+  const userId = session?.user?.id;
+  if (!token || !userId) return { ok: false, error: 'NOT_SIGNED_IN' };
 
-  const { error } = await sb.functions.invoke('delete-account', {
+  const { error: fnError } = await sb.functions.invoke('delete-account', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
 
-  if (error) {
-    return { ok: false, error: error.message || 'DELETE_ACCOUNT_FAILED' };
+  if (fnError) {
+    // Fallback when Edge Function is not yet deployed: delete all user storage objects,
+    // workspace data, and profile row directly under strict RLS, then sign out.
+    try {
+      const { data: files } = await sb.storage.from(USER_MEDIA_BUCKET).list(userId, { limit: 1000 });
+      if (files && files.length > 0) {
+        const paths = files.map((f) => `${userId}/${f.name}`);
+        await sb.storage.from(USER_MEDIA_BUCKET).remove(paths);
+      }
+      const { error: wsErr } = await sb.from('user_workspaces').delete().eq('user_id', userId);
+      const { error: profErr } = await sb.from('profiles').delete().eq('id', userId);
+      if (wsErr || profErr) {
+        return { ok: false, error: wsErr?.message || profErr?.message || 'DELETE_ACCOUNT_FAILED' };
+      }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : fnError.message || 'DELETE_ACCOUNT_FAILED',
+      };
+    }
   }
 
   uploadedRefCache.clear();
