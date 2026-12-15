@@ -569,6 +569,42 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return () => vp.removeEventListener('wheel', onWheel);
   }, [applyViewZoom]);
 
+  // Dismiss Layers drawer & Arrange Style popover on ANY tap/click outside (capture phase bypasses stopPropagation!) or Escape
+  useEffect(() => {
+    if (!showLayers && !showArrangePicker) return;
+    const onOutsidePointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        showLayers &&
+        !target.closest('#layers-drawer-panel') &&
+        !target.closest('#btn-layers-toggle')
+      ) {
+        setShowLayers(false);
+      }
+      if (
+        showArrangePicker &&
+        !target.closest('#arrange-style-popover') &&
+        !target.closest('#btn-auto-arrange')
+      ) {
+        setShowArrangePicker(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setShowLayers(false);
+        setShowArrangePicker(false);
+        ev.stopPropagation();
+      }
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [showLayers, showArrangePicker]);
+
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (
@@ -585,6 +621,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     }
 
     setShowArrangePicker(false);
+    setShowLayers(false);
     vpPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (vpPointersRef.current.size === 2) {
@@ -2947,6 +2984,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     className={`canvas-ctrl-btn canvas-arrange-btn ${showArrangePicker ? 'active' : ''}`}
                     aria-expanded={onSelectAutoLayout ? showArrangePicker : undefined}
                     onClick={() => {
+                      setShowLayers(false);
                       if (onSelectAutoLayout) {
                         setShowArrangePicker((v) => !v);
                       } else if (onAutoArrange) {
@@ -2974,6 +3012,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     className="canvas-ctrl-btn canvas-shuffle-btn"
                     onClick={() => {
                       setShowArrangePicker(false);
+                      setShowLayers(false);
                       onShuffleArrange();
                     }}
                     title={
@@ -3000,7 +3039,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               id="btn-layers-toggle"
               type="button"
               className={`canvas-ctrl-btn ${showLayers ? 'active' : ''}`}
-              onClick={() => setShowLayers((v) => !v)}
+              aria-expanded={showLayers}
+              onClick={() => {
+                setShowArrangePicker(false);
+                setShowLayers((v) => !v);
+              }}
               title={lang === 'tr' ? 'Katmanlar (Alttaki öğeyi seç)' : 'Layers (Select any item)'}
               aria-label={lang === 'tr' ? 'Katmanlar' : 'Layers'}
             >

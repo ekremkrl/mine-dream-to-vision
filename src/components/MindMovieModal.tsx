@@ -221,10 +221,33 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
     stopAmbientOnly();
   };
 
+  // Dismiss voice drawer on outside tap/click
+  useEffect(() => {
+    if (!showVoiceDrawer) return;
+    const onOutsidePointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      if (
+        target.closest('#mind-movie-voice-drawer') ||
+        target.closest('#btn-movie-voice') ||
+        target.closest('#btn-movie-voice-manage')
+      ) {
+        return;
+      }
+      setShowVoiceDrawer(false);
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+  }, [showVoiceDrawer]);
+
   // Escape & Arrow keys
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (showVoiceDrawer) {
+          setShowVoiceDrawer(false);
+          return;
+        }
         stopAudio();
         onClose();
       }
@@ -241,7 +264,7 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, slides.length]);
+  }, [onClose, slides.length, showVoiceDrawer]);
 
   useEffect(() => {
     return () => stopAudio();
