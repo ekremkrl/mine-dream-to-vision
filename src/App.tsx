@@ -103,6 +103,7 @@ import type { SharedLayoutPayload } from './utils/shareLayout';
 import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
 import { FloatingToolbar } from './components/FloatingToolbar';
+import { StudioNextStepsBar } from './components/StudioNextStepsBar';
 import { BoardsModal } from './components/BoardsModal';
 import { SelfFinaleModal } from './components/SelfFinaleModal';
 import { GoalNoteModal } from './components/GoalNoteModal';
@@ -664,6 +665,29 @@ export function App() {
     setShowGallery(true);
   }, []);
   const [showGuidedBuilder, setShowGuidedBuilder] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('mine_onboarding_strip_dismissed_v1') === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
+  const [onboardingExpandedOnce, setOnboardingExpandedOnce] = useState(false);
+  const [onboardingArranged, setOnboardingArranged] = useState(false);
+  const [onboardingGoalFlipped, setOnboardingGoalFlipped] = useState(false);
+  const [onboardingExported, setOnboardingExported] = useState(false);
+  const [hasSelectedPhotoOnce, setHasSelectedPhotoOnce] = useState(false);
+  const dismissOnboardingStrip = useCallback(() => {
+    setOnboardingDismissed(true);
+    try {
+      window.localStorage.setItem('mine_onboarding_strip_dismissed_v1', '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
@@ -1936,6 +1960,7 @@ export function App() {
         }),
       true
     );
+    setOnboardingArranged(true);
     setWarpMode(false);
     setFlippedId(null);
     playPasteSound(state.soundEnabled);
@@ -2683,6 +2708,7 @@ export function App() {
     }), true);
 
     setAutoLayoutMode(payload.layoutMode);
+    setOnboardingExpandedOnce(true);
     setSelectedId(null);
     setFlippedId(null);
     setWarpMode(false);
@@ -3783,6 +3809,7 @@ export function App() {
             onToggleFocusMode={() => setFocusMode((v) => !v)}
             onMoveItemLayer={handleMoveItemLayer}
             onSelect={(id) => {
+              if (id) setHasSelectedPhotoOnce(true);
               setSelectedId(id);
               if (id !== selectedId) {
                 setWarpMode(false);
@@ -3793,6 +3820,7 @@ export function App() {
               if (id) {
                 const target = state.items.find((i) => i.id === id);
                 if (target?.locked) return;
+                setOnboardingGoalFlipped(true);
               }
               setFlippedId(id);
               setWarpMode(false);
@@ -4167,6 +4195,7 @@ export function App() {
             onOpenProWaitlist={openProWaitlist}
             onClose={() => setShowExport(false)}
             onDownloaded={(customMsg) => {
+              setOnboardingExported(true);
               trackFunnelEvent('exported_output');
               triggerToast(customMsg || t(lang, 'exportSuccessToast'));
             }}
@@ -4295,6 +4324,44 @@ export function App() {
           />
         </Suspense>
       )}
+
+      {activeTab === 'studio' &&
+        !focusMode &&
+        !anyModalOpen &&
+        !selectedId &&
+        !flippedId &&
+        !onboardingDismissed &&
+        !(onboardingArranged && hasSelfPortrait && onboardingGoalFlipped && onboardingExported) &&
+        state.items.filter((i) => i.type === 'image').length >= 2 && (
+          <StudioNextStepsBar
+            lang={lang}
+            defaultExpanded={onboardingExpandedOnce}
+            showTouchHint={!hasSelectedPhotoOnce}
+            steps={{
+              arranged: onboardingArranged,
+              selfAdded: hasSelfPortrait,
+              goalFlipped: onboardingGoalFlipped,
+              exported: onboardingExported,
+            }}
+            onTriggerArrange={handleShuffleArrange}
+            onTriggerSelf={() => setShowSelfFinale(true)}
+            onTriggerGoal={() => {
+              const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
+              if (firstPhoto) {
+                setHasSelectedPhotoOnce(true);
+                setOnboardingGoalFlipped(true);
+                setSelectedId(firstPhoto.id);
+                setFlippedId(firstPhoto.id);
+                setWarpMode(false);
+              }
+            }}
+            onTriggerExport={() => {
+              setExportInitialTab('png');
+              setShowExport(true);
+            }}
+            onDismiss={dismissOnboardingStrip}
+          />
+        )}
 
       {activeTab === 'studio' && !focusMode && !anyModalOpen && !isCalmEmptyStudio && (
         <div className="studio-corner-pills">

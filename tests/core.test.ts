@@ -4762,6 +4762,31 @@ test('v3.23.10 Full Local Data Wipe (2-Step Confirmed) & Cloud Account Delete RL
   );
 });
 
+test('v3.24.0 First-Time Post-Generation Momentum Bar, 1-Time Touch Hint & Post-Export Retention Bridge', () => {
+  const barSrc = fs.readFileSync(path.resolve('src/components/StudioNextStepsBar.tsx'), 'utf8');
+  assert.match(barSrc, /id="studio-next-steps-bar"/);
+  assert.match(barSrc, /id="btn-next-step-primary"/);
+  assert.match(barSrc, /id="btn-next-steps-toggle"/);
+  assert.match(barSrc, /id="btn-next-steps-dismiss"/);
+  assert.match(barSrc, /id="studio-touch-micro-hint"/);
+  assert.match(
+    barSrc,
+    /document\.addEventListener\('pointerdown', onOutside, true\)/,
+    'Expanded next-steps tray MUST collapse on capture-phase outside tap'
+  );
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /mine_onboarding_strip_dismissed_v1/);
+  assert.match(appSrc, /<StudioNextStepsBar/);
+  assert.match(appSrc, /setOnboardingExpandedOnce\(true\)/);
+
+  const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
+  assert.match(exportSrc, /id="btn-export-next-plan"/);
+  assert.match(exportSrc, /id="btn-export-next-capsule"/);
+  assert.match(exportSrc, /id="btn-export-next-ritual"/);
+});
+
+
 
 
 

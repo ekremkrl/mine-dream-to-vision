@@ -1582,14 +1582,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {hasSavedOutput && (onOpenMonthlyPlan || onOpenTimeCapsule) && (
+          {hasSavedOutput && (onOpenMonthlyPlan || onOpenTimeCapsule || onOpenRitual) && (
             <div className="export-next-steps-card" id="export-next-steps-card">
               <span className="export-next-steps-copy">
                 <Check size={14} strokeWidth={2.4} />
                 <span>
                   {lang === 'tr'
-                    ? 'Kaydedildi ✓ İstersen sıradaki adımlarla panonu canlı tut:'
-                    : 'Saved ✓ Keep your board alive with an optional next step:'}
+                    ? 'Panon hazır! Şimdi yıl boyu canlı tut:'
+                    : 'Your board is ready! Keep it alive all year:'}
                 </span>
               </span>
               <div className="export-next-steps-actions">
@@ -1616,7 +1616,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       onOpenTimeCapsule();
                     }}
                   >
-                    <span>{lang === 'tr' ? 'Geleceğe Mektup Yaz' : 'Write Future Letter'}</span>
+                    <span>{lang === 'tr' ? 'Geleceğe Mektup Mühürle' : 'Seal Future Letter'}</span>
+                  </button>
+                )}
+                {onOpenRitual && (
+                  <button
+                    id="btn-export-next-ritual"
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      handleClose();
+                      onOpenRitual();
+                    }}
+                  >
+                    <span>{lang === 'tr' ? 'Günlük Hatırlatıcı Kur' : 'Set Daily Reminder'}</span>
                   </button>
                 )}
               </div>
