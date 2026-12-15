@@ -4762,26 +4762,28 @@ test('v3.23.10 Full Local Data Wipe (2-Step Confirmed) & Cloud Account Delete RL
   );
 });
 
-test('v3.24.0 First-Time Post-Generation Momentum Bar, 1-Time Touch Hint & Post-Export Retention Bridge', () => {
+test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-Export Retention Bridge', () => {
   const barSrc = fs.readFileSync(path.resolve('src/components/StudioNextStepsBar.tsx'), 'utf8');
-  assert.match(barSrc, /id="studio-next-steps-bar"/);
-  assert.match(barSrc, /id="btn-next-step-primary"/);
-  assert.match(barSrc, /id="btn-next-steps-toggle"/);
-  assert.match(barSrc, /id="btn-next-steps-dismiss"/);
-  assert.match(barSrc, /id="studio-touch-micro-hint"/);
-  assert.match(barSrc, /id="studio-mini-edit-guide"/);
-  assert.match(barSrc, /id="btn-mini-guide-try-edit"/);
-  assert.match(barSrc, /id="btn-next-step-self-optional"/);
-  assert.match(
-    barSrc,
-    /document\.addEventListener\('pointerdown', onOutside, true\)/,
-    'Expanded next-steps tray MUST collapse on capture-phase outside tap'
+  assert.match(barSrc, /id="studio-tour-invite"/);
+  assert.match(barSrc, /id="btn-tour-start"/);
+  assert.match(barSrc, /id="studio-tour-card"/);
+  assert.match(barSrc, /id="btn-tour-next"/);
+  assert.match(barSrc, /id="btn-tour-prev"/);
+  assert.match(barSrc, /id="btn-tour-finish"/);
+  assert.match(barSrc, /tour-spotlight-target/);
+  assert.equal(
+    (barSrc.match(/id:\s*'(?:edit|add|arrange|theme|goal|tabs|export)',/g) || []).length,
+    7,
+    'Interactive tour MUST contain all 7 guided steps'
   );
+
+  const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
+  assert.match(guideSrc, /id="btn-guide-start-tour"/);
 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
   assert.match(appSrc, /mine_onboarding_strip_dismissed_v1/);
   assert.match(appSrc, /<StudioNextStepsBar/);
-  assert.match(appSrc, /setOnboardingExpandedOnce\(true\)/);
+  assert.match(appSrc, /mode=\{showTour \? 'tour' : 'invite'\}/);
 
   const exportSrc = fs.readFileSync(path.resolve('src/components/ExportModal.tsx'), 'utf8');
   assert.match(exportSrc, /id="btn-export-next-plan"/);

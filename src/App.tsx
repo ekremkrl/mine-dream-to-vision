@@ -675,12 +675,14 @@ export function App() {
       return false;
     }
   });
-  const [onboardingExpandedOnce, setOnboardingExpandedOnce] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
   const [onboardingArranged, setOnboardingArranged] = useState(false);
   const [onboardingGoalFlipped, setOnboardingGoalFlipped] = useState(false);
+  const [onboardingVisitedTabs, setOnboardingVisitedTabs] = useState(false);
   const [onboardingExported, setOnboardingExported] = useState(false);
   const [hasSelectedPhotoOnce, setHasSelectedPhotoOnce] = useState(false);
   const dismissOnboardingStrip = useCallback(() => {
+    setTourActive(false);
     setOnboardingDismissed(true);
     try {
       window.localStorage.setItem('mine_onboarding_strip_dismissed_v1', '1');
@@ -2708,7 +2710,6 @@ export function App() {
     }), true);
 
     setAutoLayoutMode(payload.layoutMode);
-    setOnboardingExpandedOnce(true);
     setSelectedId(null);
     setFlippedId(null);
     setWarpMode(false);
@@ -3668,7 +3669,10 @@ export function App() {
           }
           preloadTabChunk(tab);
           setActiveTab(tab);
-          if (tab !== 'studio') setFocusMode(false);
+          if (tab !== 'studio') {
+            setFocusMode(false);
+            setOnboardingVisitedTabs(true);
+          }
           setWarpMode(false);
           setFlippedId(null);
         }}
@@ -4237,6 +4241,11 @@ export function App() {
             onOpenLegal={openLegal}
             onOpenFeedback={openFeedback}
             onOpenInstallApp={!isAppInstalled ? openInstallModal : undefined}
+            onStartInteractiveTour={() => {
+              setActiveTab('studio');
+              setFocusMode(false);
+              setTourActive(true);
+            }}
           />
         </Suspense>
       )}
@@ -4325,25 +4334,44 @@ export function App() {
         </Suspense>
       )}
 
-      {activeTab === 'studio' &&
-        !focusMode &&
-        !anyModalOpen &&
-        !selectedId &&
-        !flippedId &&
-        !onboardingDismissed &&
-        !(hasSelectedPhotoOnce && onboardingArranged && onboardingGoalFlipped && onboardingExported) &&
-        state.items.filter((i) => i.type === 'image').length >= 2 && (
+      {(() => {
+        const hasEnoughPhotos = state.items.filter((i) => i.type === 'image').length >= 2;
+        const showTour = tourActive && !anyModalOpen && !focusMode && hasEnoughPhotos;
+        const showInvite =
+          !tourActive &&
+          !onboardingDismissed &&
+          activeTab === 'studio' &&
+          !focusMode &&
+          !anyModalOpen &&
+          !selectedId &&
+          !flippedId &&
+          hasEnoughPhotos;
+        if (!showTour && !showInvite) return null;
+        return (
           <StudioNextStepsBar
             lang={lang}
-            defaultExpanded={onboardingExpandedOnce}
-            steps={{
-              edited: hasSelectedPhotoOnce,
+            mode={showTour ? 'tour' : 'invite'}
+            activeTab={activeTab}
+            hasSelectedItem={Boolean(selectedId)}
+            hasFlippedItem={Boolean(flippedId)}
+            flags={{
+              selectedPhoto: hasSelectedPhotoOnce,
               arranged: onboardingArranged,
-              goalFlipped: onboardingGoalFlipped,
+              flippedGoal: onboardingGoalFlipped,
+              visitedTabs: onboardingVisitedTabs,
               exported: onboardingExported,
-              selfAdded: hasSelfPortrait,
             }}
-            onTriggerTryEdit={() => {
+            onStartTour={() => setTourActive(true)}
+            onDismiss={dismissOnboardingStrip}
+            onCompleteTour={() => {
+              dismissOnboardingStrip();
+              triggerToast(
+                lang === 'tr'
+                  ? 'Harikasın! Artık stüdyon tamamen senin.'
+                  : 'You’re all set! The studio is all yours.'
+              );
+            }}
+            onSelectFirstPhoto={() => {
               const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
               if (firstPhoto) {
                 setHasSelectedPhotoOnce(true);
@@ -4352,9 +4380,17 @@ export function App() {
                 setWarpMode(false);
               }
             }}
-            onTriggerArrange={handleShuffleArrange}
-            onTriggerSelf={() => setShowSelfFinale(true)}
-            onTriggerGoal={() => {
+            onDeselectItem={() => {
+              setSelectedId(null);
+              setFlippedId(null);
+              setWarpMode(false);
+            }}
+            onEnsureStudioTab={() => {
+              setActiveTab('studio');
+              setFocusMode(false);
+            }}
+            onTriggerShuffle={handleShuffleArrange}
+            onFlipFirstPhoto={() => {
               const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
               if (firstPhoto) {
                 setHasSelectedPhotoOnce(true);
@@ -4364,13 +4400,14 @@ export function App() {
                 setWarpMode(false);
               }
             }}
-            onTriggerExport={() => {
+            onOpenSelfFinale={() => setShowSelfFinale(true)}
+            onOpenExport={() => {
               setExportInitialTab('png');
               setShowExport(true);
             }}
-            onDismiss={dismissOnboardingStrip}
           />
-        )}
+        );
+      })()}
 
       {activeTab === 'studio' && !focusMode && !anyModalOpen && !isCalmEmptyStudio && (
         <div className="studio-corner-pills">

@@ -41,6 +41,7 @@ interface GuideModalProps {
   onOpenLegal?: (tab: 'privacy' | 'terms') => void;
   onOpenFeedback?: () => void;
   onOpenInstallApp?: () => void;
+  onStartInteractiveTour?: () => void;
 }
 
 const SECTION_TABS: { id: GuideSectionId; tr: string; en: string }[] = [
@@ -62,6 +63,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   onOpenLegal,
   onOpenFeedback,
   onOpenInstallApp,
+  onStartInteractiveTour,
 }) => {
   const [section, setSection] = useState<GuideSectionId>('overview');
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -761,6 +763,20 @@ export const GuideModal: React.FC<GuideModalProps> = ({
           </div>
 
           <div className="guide-footer-right">
+            {onStartInteractiveTour && hasItems && (
+              <button
+                id="btn-guide-start-tour"
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  onClose();
+                  onStartInteractiveTour();
+                }}
+              >
+                <Sparkles size={14} />
+                <span>{isTr ? '7 Adımlı Canlı Tur' : '7-Step Live Tour'}</span>
+              </button>
+            )}
             {!hasItems && (
               <button
                 id="btn-guide-try-sample"
