@@ -4773,11 +4773,12 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
   assert.match(barSrc, /id="tour-ghost-pointer"/);
   assert.match(barSrc, /id="tour-card-arrow"/);
   assert.match(barSrc, /id="btn-tour-replay-flip"/);
+  assert.match(barSrc, /id="btn-tour-open-feedback"/);
   assert.match(barSrc, /tour-spotlight-target/);
   assert.equal(
-    (barSrc.match(/id:\s*'(?:edit|add|arrange|theme|goal|tabs|export)',/g) || []).length,
-    7,
-    'Interactive tour MUST contain all 7 guided steps'
+    (barSrc.match(/id:\s*'(?:edit|add|arrange|theme|goal|tabs|export|feedback)',/g) || []).length,
+    8,
+    'Interactive tour MUST contain all 8 guided steps including feedback'
   );
 
   const cutoutSrc = fs.readFileSync(path.resolve('src/components/CutoutModal.tsx'), 'utf8');
@@ -4789,7 +4790,8 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
   assert.match(cutoutSrc, /id="btn-scissors-redraw"/);
 
   const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
-  assert.match(topBarSrc, /lang === 'tr' \? 'Rehber' : 'Guide'/);
+  assert.match(topBarSrc, /id="btn-open-guide"[\s\S]*?<span>\{lang === 'tr' \? 'Rehber' : 'Guide'\}<\/span>/);
+  assert.doesNotMatch(topBarSrc, /id="btn-open-guide"[\s\S]{0,220}HelpCircle/);
 
   const guideSrc = fs.readFileSync(path.resolve('src/components/GuideModal.tsx'), 'utf8');
   assert.match(guideSrc, /id="btn-guide-start-tour"/);

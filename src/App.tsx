@@ -4418,6 +4418,7 @@ export function App() {
               setExportInitialTab('png');
               setShowExport(true);
             }}
+            onOpenFeedback={openFeedback}
           />
         );
       })()}

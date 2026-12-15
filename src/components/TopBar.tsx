@@ -317,7 +317,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               title={t(lang, 'guideBtnTitle')}
               aria-label={t(lang, 'guideBtnTitle')}
             >
-              <HelpCircle size={14} strokeWidth={1.9} />
               <span>{lang === 'tr' ? 'Rehber' : 'Guide'}</span>
             </button>
           )}

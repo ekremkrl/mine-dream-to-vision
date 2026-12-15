@@ -774,7 +774,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 }}
               >
                 <Sparkles size={14} />
-                <span>{isTr ? '7 Adımlı Canlı Tur' : '7-Step Live Tour'}</span>
+                <span>{isTr ? '8 Adımlı Canlı Tur' : '8-Step Live Tour'}</span>
               </button>
             )}
             {!hasItems && (

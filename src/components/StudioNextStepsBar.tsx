@@ -7,6 +7,7 @@ import {
   Download,
   Hand,
   ImagePlus,
+  MessageSquarePlus,
   Palette,
   RotateCcw,
   Shuffle,
@@ -27,7 +28,7 @@ export interface TourCompletionFlags {
 
 interface StudioNextStepsBarProps {
   lang: Language;
-  /** 'invite' shows the gentle opt-in card; 'tour' runs the live 7-step spotlight walkthrough */
+  /** 'invite' shows the gentle opt-in card; 'tour' runs the live 8-step spotlight walkthrough */
   mode: 'invite' | 'tour';
   activeTab: ActiveTab;
   hasSelectedItem: boolean;
@@ -44,10 +45,11 @@ interface StudioNextStepsBarProps {
   onCloseFlippedCard: () => void;
   onOpenSelfFinale: () => void;
   onOpenExport: () => void;
+  onOpenFeedback: () => void;
 }
 
 interface TourStepDef {
-  id: 'edit' | 'add' | 'arrange' | 'theme' | 'goal' | 'tabs' | 'export';
+  id: 'edit' | 'add' | 'arrange' | 'theme' | 'goal' | 'tabs' | 'export' | 'feedback';
   icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
   titleTr: string;
   titleEn: string;
@@ -189,6 +191,20 @@ const TOUR_STEPS: TourStepDef[] = [
     spotlightSelectors: () => ['#btn-export-open', '#dock-self-finale-btn'],
     anchorSelectors: () => ['#btn-export-open'],
   },
+  {
+    id: 'feedback',
+    icon: MessageSquarePlus,
+    titleTr: 'Bir Önerin veya Yorumun Var mı?',
+    titleEn: 'Have a Suggestion or Feedback?',
+    bodyTr:
+      'MINE seninle büyüyor. Aklına gelen bir fikir, eksik gördüğün bir detay ya da yorumun olursa istediğin an Öneri Bırak’tan bize doğrudan iletebilirsin.',
+    bodyEn:
+      'MINE grows with you. If you spot a detail to improve or have an idea in mind, you can send it straight to us anytime via Feedback.',
+    spotlightSelectors: () =>
+      getUnionRect(['#btn-studio-feedback']) ? ['#btn-studio-feedback'] : ['#btn-open-guide'],
+    anchorSelectors: () =>
+      getUnionRect(['#btn-studio-feedback']) ? ['#btn-studio-feedback'] : ['#btn-open-guide'],
+  },
 ];
 
 function getVisibleRects(selectors: string[]): DOMRect[] {
@@ -263,6 +279,7 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
   onCloseFlippedCard,
   onOpenSelfFinale,
   onOpenExport,
+  onOpenFeedback,
 }) => {
   const isTr = lang === 'tr';
   const [stepIdx, setStepIdx] = useState(0);
@@ -600,7 +617,7 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
               onStartTour();
             }}
           >
-            <span>{isTr ? 'Evet, Göster (7 Adım)' : 'Yes, Show Me (7 Steps)'}</span>
+            <span>{isTr ? 'Evet, Göster (8 Adım)' : 'Yes, Show Me (8 Steps)'}</span>
             <ArrowRight size={13} />
           </button>
           <button
@@ -845,6 +862,22 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
                   <span>{isTr ? 'Kendini Ekle' : 'Add Yourself'}</span>
                 </button>
               </>
+            )}
+            {currentStep.id === 'feedback' && (
+              <button
+                id="btn-tour-open-feedback"
+                type="button"
+                className="studio-tour-try-btn"
+                onClick={() => {
+                  clearDemoTimers();
+                  setGhost(null);
+                  onCompleteTour();
+                  onOpenFeedback();
+                }}
+              >
+                <MessageSquarePlus size={12} />
+                <span>{isTr ? 'Öneri Bırak' : 'Send Feedback'}</span>
+              </button>
             )}
           </div>
 
