@@ -1750,3 +1750,71 @@ body:has(.studio-tour-card) .toast-pill {
     min-width: 0;
   }
 }
+
+/* Mobile Cutout / Biçimlendir Modal: keep preview + ALL 7 shapes immediately visible above the fold */
+@media (max-width: 768px) {
+  #cutout-studio-modal .modal-header {
+    padding: 12px 14px;
+  }
+
+  #cutout-studio-modal .modal-title {
+    font-size: 20px;
+  }
+
+  #cutout-studio-modal .modal-body {
+    padding: 10px 12px 14px;
+  }
+
+  #cutout-studio-modal .modal-footer {
+    padding: 10px 12px;
+  }
+
+  #cutout-studio-modal .cutout-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    margin-bottom: 10px;
+    padding-bottom: 2px;
+  }
+
+  #cutout-studio-modal .cutout-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  #cutout-studio-modal .cutout-tab {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  #cutout-studio-modal .cutout-workspace {
+    gap: 10px;
+  }
+
+  #cutout-studio-modal .cutout-canvas-wrap {
+    min-height: 170px;
+    max-height: 215px;
+  }
+
+  #cutout-studio-modal .cutout-stage-canvas {
+    max-height: 200px;
+  }
+
+  #cutout-studio-modal .cutout-controls {
+    gap: 8px;
+  }
+
+  #cutout-studio-modal .shape-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  #cutout-studio-modal .shape-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+    min-height: 36px;
+  }
+}
+

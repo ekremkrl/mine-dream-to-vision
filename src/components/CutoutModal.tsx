@@ -965,6 +965,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   id="cutout-interactive-canvas"
                   className="cutout-stage-canvas"
                   style={{
+                    touchAction: mode === 'shape' && selectedShape === 'original' ? 'pan-y' : 'none',
                     cursor:
                       mode === 'shape'
                         ? selectedShape === 'original'
@@ -1095,13 +1096,6 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
               {mode === 'shape' && (
                 <>
-                  <p className="control-hint">
-                    {selectedShape === 'original'
-                      ? lang === 'tr'
-                        ? 'Fotoğraf tam orijinal dikdörtgen haline döner. İstediğin zaman başka bir şekle geçebilirsin.'
-                        : 'Restores the full untouched original photo. You can switch to any shape anytime.'
-                      : t(lang, 'shapeFramingHint')}
-                  </p>
                   <div className="shape-grid">
                     <button
                       id="shape-opt-original"
@@ -1135,6 +1129,13 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                       </button>
                     ))}
                   </div>
+                  <p className="control-hint">
+                    {selectedShape === 'original'
+                      ? lang === 'tr'
+                        ? 'Fotoğraf tam orijinal dikdörtgen haline döner. İstediğin zaman başka bir şekle geçebilirsin.'
+                        : 'Restores the full untouched original photo. You can switch to any shape anytime.'
+                      : t(lang, 'shapeFramingHint')}
+                  </p>
 
                   {/* Interactive Shape Photo Zoom + Quick Re-Center */}
                   {selectedShape !== 'original' && (
