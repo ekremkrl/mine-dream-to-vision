@@ -3960,6 +3960,228 @@ test('v3.23.2 Instant Static Biçimlendir, Chunk-Rollover Shield & Zero-Jump Pre
   assert.match(topBarSrc, /items\.length === 0 && suppressMinimalWhileHydrating/);
 });
 
+test('v3.23.3 Privacy-Preserving Controlled UTM Attribution (PostHog EU, Allowlisted Keys, Zero PII & Same-Session Funnel Propagation)', async () => {
+  const {
+    buildPostHogCapturePayload,
+    extractControlledUtmAttribution,
+    resetSessionTelemetryForTests,
+    sanitizeUtmCampaign,
+    stripUrlQueryAndHash,
+    trackFunnelEvent,
+  } = await import('../src/utils/telemetry.ts');
+  const { LAUNCH_CONFIG } = await import('../src/config/launch.ts');
+
+  // 1. Strict allowlist extraction: only utm_source, utm_medium, utm_campaign survive; junk & PII dropped
+  const extracted = extractControlledUtmAttribution(
+    '?utm_source=Instagram&utm_medium=Story&utm_campaign=Post01_Launch&fbclid=IwAR_SECRET&igshid=TRACK123&utm_term=private_kw&utm_content=ad_v2&email=test@example.com#layout=u.PRIVATE_BOARD'
+  );
+  assert.deepEqual(extracted, {
+    utm_source: 'instagram',
+    utm_medium: 'story',
+    utm_campaign: 'post01_launch',
+  });
+
+  // 2. Reject uncontrolled / arbitrary / PII-like values across all 3 parameters
+  assert.deepEqual(
+    extractControlledUtmAttribution(
+      '?utm_source=john.doe@gmail.com&utm_medium=custom_secret&utm_campaign=05321234567'
+    ),
+    {}
+  );
+  assert.equal(sanitizeUtmCampaign('post01'), 'post01');
+  assert.equal(sanitizeUtmCampaign('ig_story_20261215'), 'ig_story_20261215');
+  assert.equal(sanitizeUtmCampaign('launch-2027-reel-01'), 'launch-2027-reel-01');
+  assert.equal(sanitizeUtmCampaign('a'), undefined, 'Too short campaign must be rejected');
+  assert.equal(sanitizeUtmCampaign('x'.repeat(49)), undefined, 'Overlong campaign must be rejected');
+  assert.equal(sanitizeUtmCampaign('john.doe@gmail.com'), undefined, 'Email must be rejected');
+  assert.equal(sanitizeUtmCampaign('user_gmail'), undefined, 'Blocked PII provider segment must be rejected');
+  assert.equal(sanitizeUtmCampaign('https://evil.com'), undefined, 'URL must be rejected');
+  assert.equal(sanitizeUtmCampaign('05321234567'), undefined, 'Phone-like 9+ digit number must be rejected');
+  assert.equal(
+    sanitizeUtmCampaign('550e8400-e29b-41d4-a716-446655440000'),
+    undefined,
+    'UUID token must be rejected'
+  );
+  assert.equal(
+    sanitizeUtmCampaign('deadbeef0123456789abcdef'),
+    undefined,
+    'Hex hash token must be rejected'
+  );
+  assert.equal(sanitizeUtmCampaign('a_b_c_d_e_f'), undefined, '>5 segments must be rejected');
+  assert.equal(sanitizeUtmCampaign('hello world'), undefined, 'Spaces must be rejected');
+
+  // 3. Payload builder strips raw URL query/hash and blocks privacy-invariant or non-allowlisted overrides
+  assert.equal(
+    stripUrlQueryAndHash('https://visionbymine.com/?utm_source=instagram&fbclid=SECRET#layout=PRIVATE'),
+    'https://visionbymine.com/'
+  );
+  const hardened = buildPostHogCapturePayload(
+    'phc_test_key',
+    'exported_output',
+    'anon_test_1',
+    'https://visionbymine.com/?utm_source=instagram&fbclid=SECRET#layout=PRIVATE',
+    {
+      viewport: 'mobile',
+      utm_term: 'should_drop',
+      utm_content: 'should_drop',
+      $ip: '203.0.113.5' as unknown as string,
+      $process_person_profile: true,
+      $referrer: 'https://instagram.com/private',
+    },
+    {
+      utm_source: 'instagram',
+      utm_medium: 'bio',
+      utm_campaign: 'ig_launch_2027',
+    }
+  );
+  const hProps = hardened.properties as Record<string, unknown>;
+  assert.equal(hProps.$current_url, 'https://visionbymine.com/');
+  assert.equal(hProps.$ip, null);
+  assert.equal(hProps.$process_person_profile, false);
+  assert.equal(hProps.$referrer, undefined);
+  assert.equal(hProps.utm_source, 'instagram');
+  assert.equal(hProps.utm_medium, 'bio');
+  assert.equal(hProps.utm_campaign, 'ig_launch_2027');
+  assert.equal(hProps.utm_term, undefined);
+  assert.equal(hProps.utm_content, undefined);
+  const serializedHardened = JSON.stringify(hardened);
+  assert.doesNotMatch(serializedHardened, /fbclid|SECRET|PRIVATE|should_drop|203\.0\.113\.5/);
+
+  // 4. End-to-end anonymous session funnel propagation: Instagram landing -> board_started -> exported_output
+  const origWindow = (globalThis as Record<string, unknown>).window;
+  const origDocument = (globalThis as Record<string, unknown>).document;
+  const origLocalStorage = (globalThis as Record<string, unknown>).localStorage;
+  const origFetch = globalThis.fetch;
+  const origPosthogKey = LAUNCH_CONFIG.posthogKey;
+
+  const sessionMap = new Map<string, string>();
+  const localMap = new Map<string, string>();
+  const capturedRequests: Array<{ url: string; init: RequestInit | undefined; payload: Record<string, unknown> }> = [];
+  const mockLocation = {
+    origin: 'https://visionbymine.com',
+    pathname: '/',
+    search: '?utm_source=instagram&utm_medium=story&utm_campaign=ig_launch_01&fbclid=DROP_ME',
+    hash: '#layout=u.DROP_HASH',
+  };
+
+  try {
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = 'phc_unit_test_eu';
+    const sessionStorageMock = {
+      getItem: (k: string) => sessionMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        sessionMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        sessionMap.delete(k);
+      },
+    };
+    const localStorageMock = {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+    };
+    (globalThis as Record<string, unknown>).window = {
+      location: mockLocation,
+      innerWidth: 390,
+      sessionStorage: sessionStorageMock,
+      localStorage: localStorageMock,
+    };
+    (globalThis as Record<string, unknown>).document = {
+      documentElement: { lang: 'tr' },
+    };
+    (globalThis as Record<string, unknown>).localStorage = localStorageMock;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      capturedRequests.push({
+        url: String(input),
+        init,
+        payload: JSON.parse(String(init?.body || '{}')) as Record<string, unknown>,
+      });
+      return new Response('', { status: 200 });
+    }) as typeof fetch;
+
+    resetSessionTelemetryForTests();
+
+    // Landing on Instagram Story campaign link
+    trackFunnelEvent('app_opened');
+
+    // Simulate query/hash cleared inside the same anonymous tab session before board creation & export
+    mockLocation.search = '';
+    mockLocation.hash = '';
+    trackFunnelEvent('board_started');
+    trackFunnelEvent('first_photo_added');
+    trackFunnelEvent('exported_output');
+
+    assert.equal(
+      capturedRequests.length,
+      5,
+      'Must send app_opened, $pageview, board_started, first_photo_added, and exported_output'
+    );
+    const events = capturedRequests.map((r) => r.payload.event);
+    assert.deepEqual(events, [
+      'app_opened',
+      '$pageview',
+      'board_started',
+      'first_photo_added',
+      'exported_output',
+    ]);
+
+    const firstDistinctId = capturedRequests[0].payload.distinct_id;
+    assert.match(String(firstDistinctId), /^anon_/);
+
+    for (const req of capturedRequests) {
+      assert.equal(req.url, 'https://eu.i.posthog.com/i/v0/e/');
+      assert.equal(req.init?.credentials, 'omit', 'All PostHog requests MUST omit cookies');
+      assert.equal(req.payload.distinct_id, firstDistinctId, 'All funnel events in session must share anonymous distinct_id');
+      const props = req.payload.properties as Record<string, unknown>;
+      assert.equal(props.$current_url, 'https://visionbymine.com/');
+      assert.equal(props.$ip, null);
+      assert.equal(props.$process_person_profile, false);
+      assert.equal(props.utm_source, 'instagram');
+      assert.equal(props.utm_medium, 'story');
+      assert.equal(props.utm_campaign, 'ig_launch_01');
+      const rawJson = JSON.stringify(req.payload);
+      assert.doesNotMatch(rawJson, /fbclid|DROP_ME|DROP_HASH|\?utm_|#layout=/);
+    }
+
+    // UTM must NEVER be persisted into localStorage (cross-session tracking forbidden)
+    const allLocalValues = Array.from(localMap.entries()).map(([k, v]) => `${k}=${v}`).join(';');
+    assert.doesNotMatch(allLocalValues, /mine_anon_utm_v1|ig_launch_01|utm_source/);
+
+    // New anonymous session without UTM emits ZERO utm_* fields and gets a fresh distinct_id
+    capturedRequests.length = 0;
+    resetSessionTelemetryForTests();
+    trackFunnelEvent('app_opened');
+    assert.equal(capturedRequests.length, 2);
+    assert.notEqual(capturedRequests[0].payload.distinct_id, firstDistinctId);
+    for (const req of capturedRequests) {
+      const props = req.payload.properties as Record<string, unknown>;
+      assert.equal(props.utm_source, undefined);
+      assert.equal(props.utm_medium, undefined);
+      assert.equal(props.utm_campaign, undefined);
+    }
+  } finally {
+    resetSessionTelemetryForTests();
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = origPosthogKey;
+    globalThis.fetch = origFetch;
+    if (origWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = origWindow;
+    if (origDocument === undefined) delete (globalThis as Record<string, unknown>).document;
+    else (globalThis as Record<string, unknown>).document = origDocument;
+    if (origLocalStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+    else (globalThis as Record<string, unknown>).localStorage = origLocalStorage;
+  }
+
+  // 5. Privacy disclosures stay synchronized with allowlisted UTM behavior
+  const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
+  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(privacyHtml, /utm_source.*utm_medium.*utm_campaign/);
+  assert.match(legalSrc, /utm_source.*utm_medium.*utm_campaign/);
+});
+
 
 
 

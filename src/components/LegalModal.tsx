@@ -81,8 +81,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             <article className="legal-doc" id="legal-doc-privacy">
               <p className="legal-updated">
                 {isTr
-                  ? 'Son Güncelleme: 14 Aralık 2026 · Veri Sorumlusu: MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye) · İletişim: '
-                  : 'Last Updated: December 14, 2026 · Data Controller: MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye) · Contact: '}
+                  ? 'Son Güncelleme: 15 Aralık 2026 · Veri Sorumlusu: MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye) · İletişim: '
+                  : 'Last Updated: December 15, 2026 · Data Controller: MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye) · Contact: '}
                 <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>
                 {' · '}
                 <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
@@ -148,8 +148,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 <li>
                   <strong>PostHog Cloud EU (eu.i.posthog.com — {isTr ? 'Çerezsiz, IP Gizli Anonim Ölçüm' : 'Cookieless, Zero-IP Anonymous Analytics'}):</strong>{' '}
                   {isTr
-                    ? 'Yalnızca çerezsiz, oturum bazlı rastgele kimlikli ve IP adresi atılan ($ip: null) anonim özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) AB/Frankfurt sunucularında toplar. Fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
-                    : 'Records strictly anonymous, cookieless, ephemeral-session feature usage counts with server-side IP stripping ($ip: null) hosted in EU/Frankfurt. Your photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
+                    ? 'Yalnızca çerezsiz, oturum bazlı rastgele kimlikli ve IP adresi atılan ($ip: null) anonim özellik kullanım sayılarını (ör. pano açılışı, dışa aktarma sayısı) ve aynı sekme oturumunda izinli, kişisel veri içermeyen kampanya etiketlerini (utm_source, utm_medium, utm_campaign) AB/Frankfurt sunucularında toplar. Ham URL/sorgu/hash, fotoğrafların, notların, doğum tarihin veya Zaman Kapsülü mektubun kesinlikle gönderilmez.'
+                    : 'Records strictly anonymous, cookieless, ephemeral-session feature usage counts with server-side IP stripping ($ip: null) and allowlisted non-personal campaign tags (utm_source, utm_medium, utm_campaign) within the same tab session on EU/Frankfurt servers. Raw URLs/queries/hashes, photos, text notes, birth dates, and Time Capsule letters are never transmitted.'}
                 </li>
                 <li>
                   <strong>{isTr ? 'Opsiyonel Otomatik Web Push (Cloudflare Workers & KV)' : 'Optional Automatic Web Push (Cloudflare Workers & KV)'}:</strong>{' '}

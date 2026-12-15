@@ -116,7 +116,7 @@
       </nav>
 
       <h1>Privacy Policy</h1>
-      <p class="meta">Effective &amp; Last Updated: December 14, 2026 · Applies to visionbymine.com, PWA, and the MINE Chrome Extension</p>
+      <p class="meta">Effective &amp; Last Updated: December 15, 2026 · Applies to visionbymine.com, PWA, and the MINE Chrome Extension</p>
 
       <div class="controller-box">
         <strong>Data Controller / Operator:</strong> MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye)<br />
@@ -149,7 +149,7 @@
         <li><strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh, and optional Cloudflare edge fallback):</strong> Queried only on unlock day to fetch and verify the public beacon signature so your device can decrypt your sealed capsule locally. Your letter is never transmitted.</li>
         <li><strong>Hugging Face (huggingface.co, *.huggingface.co, *.hf.co):</strong> Contacted only if you explicitly invoke optional On-Device AI Portrait Cutout to download the open-source Apache-2.0 <code>Xenova/modnet</code> model into your browser cache. Your photos never leave your device.</li>
         <li><strong>Web3Forms (api.web3forms.com):</strong> Contacted only if you voluntarily submit the optional Feedback form (transmitting your message, selected category, app language, viewport size, and optional contact handle) or join the optional Cloud Sync Early-Access Waitlist (transmitting your email address, selected plan interest, app language, and entry source). Your boards and photos are never attached.</li>
-        <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Cookieless, anonymous aggregate product metrics hosted in Frankfurt, Germany (EU). Sent with <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code>, and <code>$ip: null</code> (no cookies, no IP storage, no cross-site tracking, and zero personal content such as photos, notes, birth dates, or letters).</li>
+        <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Cookieless, anonymous aggregate product metrics hosted in Frankfurt, Germany (EU). Sent with <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code>, and <code>$ip: null</code> (no cookies, no IP storage, no cross-site tracking, no raw URLs/query strings/hashes, and zero personal content such as photos, notes, birth dates, or letters). Within the same ephemeral tab session, allowlisted non-personal campaign tags (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>) may be attached as separate sanitized event fields to measure aggregate campaign performance.</li>
         <li><strong>Optional Automatic Web Push (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com — Cloudflare Workers &amp; KV):</strong> Contacted only if you explicitly enable automatic lock-screen notifications. Stores strictly your browser’s anonymous Web Push endpoint/encryption key, language, time zone, chosen notification toggles, and optional zodiac sign codes (Sun/Rising) or Time Capsule unlock date — never your photos, notes, birth date, or letter text. Turning notifications off inside MINE deletes your record immediately; if you revoke permission only in browser settings or clear site data, the record is automatically deleted on the first failed delivery (HTTP 404/410) or after at most 365 days (KV TTL).</li>
       </ul>
 
@@ -175,7 +175,7 @@
       <hr id="tr" />
 
       <h1>Gizlilik Politikası (TR)</h1>
-      <p class="meta">Yürürlük ve Son Güncelleme: 14 Aralık 2026 · visionbymine.com, PWA ve MINE Chrome Eklentisi için geçerlidir</p>
+      <p class="meta">Yürürlük ve Son Güncelleme: 15 Aralık 2026 · visionbymine.com, PWA ve MINE Chrome Eklentisi için geçerlidir</p>
 
       <div class="controller-box">
         <strong>Veri Sorumlusu:</strong> MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye)<br />
@@ -209,7 +209,7 @@
         <li><strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh ve opsiyonel Cloudflare kenar yedeği):</strong> Yalnızca açılış günü geldiğinde herkese açık zaman turu imzasını çekip mektubunu cihazında çözmek için sorgulanır. Mektubun hiçbir sunucuya gönderilmez.</li>
         <li><strong>Hugging Face (huggingface.co, *.huggingface.co, *.hf.co):</strong> Yalnızca kendi isteğinle isteğe bağlı “Akıllı Portre Kesimi” özelliğini başlattığında açık kaynaklı Apache-2.0 <code>Xenova/modnet</code> modelini tarayıcı önbelleğine indirmek için bağlanır. Fotoğrafların cihazından dışarı çıkmaz.</li>
         <li><strong>Web3Forms (api.web3forms.com):</strong> Yalnızca kendi isteğinle “Öneri Bırak” formunu gönderdiğinde (yazdığın mesaj, kategori seçimi, uygulama dili, ekran ölçüsü ve yazdıysan iletişim bilgisi) veya isteğe bağlı Bulut Senkron erken erişim listesine katıldığında (e-posta adresin, seçtiğin plan tercihi, uygulama dili ve giriş kaynağı) iletim için kullanılır. Panoların ve fotoğrafların asla gönderilmez.</li>
-        <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Frankfurt/Almanya (AB) merkezli çerezsiz, anonim özellik kullanım istatistikleri. İstekler <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code> ve <code>$ip: null</code> parametreleriyle gönderilir; çerez, IP adresi, siteler arası takip veya fotoğraf/not/doğum tarihi/mektup içeriği toplanmaz.</li>
+        <li><strong>PostHog Cloud EU (eu.i.posthog.com):</strong> Frankfurt/Almanya (AB) merkezli çerezsiz, anonim özellik kullanım istatistikleri. İstekler <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code> ve <code>$ip: null</code> parametreleriyle gönderilir; çerez, IP adresi, ham URL/sorgu/hash, siteler arası takip veya fotoğraf/not/doğum tarihi/mektup içeriği toplanmaz. Aynı geçici sekme oturumunda, toplu kampanya performansını ölçmek için yalnızca izinli ve kişisel veri içermeyen kampanya etiketleri (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>) ayrı olay alanları olarak eklenebilir.</li>
         <li><strong>Opsiyonel Otomatik Web Push (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com — Cloudflare Workers &amp; KV):</strong> Yalnızca kilit ekranı bildirimlerini kendin açtığında çalışır. Yalnızca tarayıcının anonim bildirim anahtarı, dil tercihi, saat dilimi, seçtiğin bildirim türleri ve (varsa) Güneş/Yükselen burç kodu ile kapsül açılış tarihi saklanır — fotoğrafların, notların, doğum tarihin veya mektubun asla gönderilmez. Uygulama içinden kapattığında kaydın anında silinir; bildirimi uygulama yerine tarayıcı ayarlarından kapatır veya site verilerini silersen kayıt ilk başarısız gönderimde (HTTP 404/410) veya en fazla 365 gün sonunda otomatik silinir.</li>
       </ul>
 
