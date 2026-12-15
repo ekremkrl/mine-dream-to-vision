@@ -1,21 +1,23 @@
 import React from 'react';
+import { isChunkLoadError } from '../utils/chunkRecovery';
 
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  autoReloading: boolean;
 }
 
 const CHUNK_RELOAD_KEY = 'mine_chunk_reload_at';
 
-function isChunkLoadError(error: Error | null | undefined): boolean {
-  const msg = String(error?.message || error?.name || '').toLowerCase();
-  return (
-    msg.includes('chunkloaderror') ||
-    msg.includes('failed to fetch dynamically imported module') ||
-    msg.includes('importing a module script failed') ||
-    msg.includes('loading chunk') ||
-    msg.includes('error loading dynamically imported module')
-  );
+function canAutoReloadChunk(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+    const now = Date.now();
+    return !Number.isFinite(lastReload) || now - lastReload > 20_000;
+  } catch {
+    return false;
+  }
 }
 
 export class ErrorBoundary extends React.Component<
@@ -24,26 +26,25 @@ export class ErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, errorMessage: '' };
+    this.state = { hasError: false, errorMessage: '', autoReloading: false };
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    const autoReloading = isChunkLoadError(error) && canAutoReloadChunk();
     return {
       hasError: true,
       errorMessage: error?.message || 'Unexpected rendering error',
+      autoReloading,
     };
   }
 
   componentDidCatch(error: Error): void {
     // Auto-recover silently once if a fresh deployment invalidated an older lazy JS chunk hash
-    if (isChunkLoadError(error) && typeof window !== 'undefined') {
+    if (isChunkLoadError(error) && typeof window !== 'undefined' && canAutoReloadChunk()) {
       try {
-        const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
-        const now = Date.now();
-        if (!Number.isFinite(lastReload) || now - lastReload > 20_000) {
-          window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
-          window.location.reload();
-        }
+        window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+        window.sessionStorage.setItem('mine_restore_tab_once_v1', '1');
+        window.location.reload();
       } catch {
         // Fallback to manual reload UI if sessionStorage is unavailable
       }
@@ -59,6 +60,39 @@ export class ErrorBoundary extends React.Component<
       const isTr = (document.documentElement.lang || navigator.language || 'tr')
         .toLowerCase()
         .startsWith('tr');
+
+      if (this.state.autoReloading) {
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              minHeight: '100dvh',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 24,
+              background: '#FAF9F6',
+              color: '#18181B',
+              fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+            }}
+          >
+            <div
+              style={{
+                padding: '14px 22px',
+                borderRadius: 999,
+                background: '#FFFFFF',
+                border: '1px solid #E5E1D8',
+                boxShadow: '0 8px 24px rgba(24, 22, 18, 0.06)',
+                fontSize: 13.5,
+                color: '#57534E',
+              }}
+            >
+              {isTr ? 'Stüdyo güncelleniyor…' : 'Updating studio…'}
+            </div>
+          </div>
+        );
+      }
 
       return (
         <div

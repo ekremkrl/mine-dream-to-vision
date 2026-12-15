@@ -29,7 +29,7 @@ import {
   getBoardTemplateById,
   type BoardTemplateId,
 } from './data/templates';
-import { resolveBoardTheme } from './data/themes';
+import { BOARD_THEMES, resolveBoardTheme } from './data/themes';
 import type { InspirationPhoto } from './data/inspirationCatalog';
 import {
   EDITORIAL_STICKERS,
@@ -103,6 +103,7 @@ import { BoardsModal } from './components/BoardsModal';
 import { SelfFinaleModal } from './components/SelfFinaleModal';
 import { GoalNoteModal } from './components/GoalNoteModal';
 import { AddTextModal } from './components/AddTextModal';
+import { CutoutModal } from './components/CutoutModal';
 import type { ExportTab } from './components/ExportModal';
 import type { LegalTab } from './components/LegalModal';
 
@@ -139,17 +140,16 @@ const loadTimeCapsuleView = () =>
   import('./components/TimeCapsuleView').then((m) => ({ default: m.TimeCapsuleView }));
 const loadInspirationModal = () =>
   import('./components/InspirationModal').then((m) => ({ default: m.InspirationModal }));
+const loadExportModal = () =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }));
+const loadGuidedBoardModal = () =>
+  import('./components/GuidedBoardModal').then((m) => ({ default: m.GuidedBoardModal }));
 
 const MonthlyPlanView = lazyWithRetry(loadMonthlyPlanView);
 const AstrologyView = lazyWithRetry(loadAstrologyView);
 const TimeCapsuleView = lazyWithRetry(loadTimeCapsuleView);
 const InspirationModal = lazyWithRetry(loadInspirationModal);
-const CutoutModal = lazyWithRetry(() =>
-  import('./components/CutoutModal').then((m) => ({ default: m.CutoutModal }))
-);
-const ExportModal = lazyWithRetry(() =>
-  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
-);
+const ExportModal = lazyWithRetry(loadExportModal);
 const MindMovieModal = lazyWithRetry(() =>
   import('./components/MindMovieModal').then((m) => ({ default: m.MindMovieModal }))
 );
@@ -174,9 +174,7 @@ const InstallAppModal = lazyWithRetry(() =>
 const ProWaitlistModal = lazyWithRetry(() =>
   import('./components/ProWaitlistModal').then((m) => ({ default: m.ProWaitlistModal }))
 );
-const GuidedBoardModal = lazyWithRetry(() =>
-  import('./components/GuidedBoardModal').then((m) => ({ default: m.GuidedBoardModal }))
-);
+const GuidedBoardModal = lazyWithRetry(loadGuidedBoardModal);
 
 const MAX_HISTORY_STEPS = 30;
 const TEMPLATE_BILINGUAL_PAIRS = getAllTemplateBilingualPairs();
@@ -510,8 +508,54 @@ function createBoard(
   };
 }
 
+interface BoardBootMeta {
+  ratioId?: BoardRatioId;
+  themeId?: BoardThemeId;
+  title?: string;
+  customBgColor?: string;
+}
+
+const VALID_THEME_IDS = new Set<string>(BOARD_THEMES.map((t) => t.id));
+
+function readBoardBootMeta(): BoardBootMeta | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    if (localStorage.getItem('mine_has_saved_items_v1') !== '1') return null;
+    const raw = localStorage.getItem('mine_board_boot_meta_v1');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const ratioId =
+      typeof parsed.ratioId === 'string' && parsed.ratioId in BOARD_RATIOS
+        ? (parsed.ratioId as BoardRatioId)
+        : undefined;
+    const themeId =
+      typeof parsed.themeId === 'string' && VALID_THEME_IDS.has(parsed.themeId)
+        ? (parsed.themeId as BoardThemeId)
+        : undefined;
+    const title =
+      typeof parsed.title === 'string' && parsed.title.trim()
+        ? parsed.title.trim().slice(0, 60)
+        : undefined;
+    const customBgColor =
+      typeof parsed.customBgColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.customBgColor)
+        ? parsed.customBgColor
+        : undefined;
+    return { ratioId, themeId, title, customBgColor };
+  } catch {
+    return null;
+  }
+}
+
 function createInitialEditorState(lang: Language): EditorState {
-  const first = createBoard(lang, { id: 'board-main-2027', title: 'MINE 2027' });
+  const boot = readBoardBootMeta();
+  const first = createBoard(lang, {
+    id: 'board-main-2027',
+    title: boot?.title || 'MINE 2027',
+    ratioId: boot?.ratioId,
+  });
+  if (boot?.themeId) first.themeId = boot.themeId;
+  if (boot?.customBgColor) first.customBgColor = boot.customBgColor;
   return {
     workspace: {
       activeBoardId: first.id,
@@ -574,10 +618,12 @@ export function App() {
     else if (tab === 'capsule') void loadTimeCapsuleView().catch(() => {});
   }, []);
 
-  // Quietly warm secondary tab & gallery chunks during idle time so first tap is instant
+  // Quietly warm secondary tab, gallery & export chunks during idle time so first tap is instant
   useEffect(() => {
     const warm = () => {
       void loadInspirationModal().catch(() => {});
+      void loadExportModal().catch(() => {});
+      void loadGuidedBoardModal().catch(() => {});
       void loadAstrologyView().catch(() => {});
       void loadMonthlyPlanView().catch(() => {});
       void loadTimeCapsuleView().catch(() => {});
@@ -3298,9 +3344,20 @@ export function App() {
         state.items.length > 0 ||
         workspace.boards.length > 1 ||
         Boolean(state.timeCapsule && !state.timeCapsule.openedAt) ||
-        state.astro.enabled ||
+        Boolean(state.astro.enabled && state.astro.birthDate) ||
         state.monthlySteps.length > 0;
       localStorage.setItem('mine_has_saved_items_v1', hasSaved ? '1' : '0');
+      if (hasSaved) {
+        const bootMeta: BoardBootMeta = {
+          ratioId: state.ratioId,
+          themeId: state.themeId,
+          title: state.title,
+          customBgColor: state.customBgColor,
+        };
+        localStorage.setItem('mine_board_boot_meta_v1', JSON.stringify(bootMeta));
+      } else {
+        localStorage.removeItem('mine_board_boot_meta_v1');
+      }
     } catch {
       // Ignore storage restrictions
     }
@@ -3311,7 +3368,12 @@ export function App() {
     workspace.boards.length,
     state.timeCapsule,
     state.astro.enabled,
+    state.astro.birthDate,
     state.monthlySteps.length,
+    state.ratioId,
+    state.themeId,
+    state.title,
+    state.customBgColor,
   ]);
 
   return (
@@ -3513,6 +3575,7 @@ export function App() {
             warpMode={warpMode}
             focusMode={focusMode}
             isHydrating={isHydrating}
+            expectStudioControls={hadSavedBoardHint}
             captionFocusId={captionFocusId}
             onCaptionFocusHandled={() => setCaptionFocusId(null)}
             onToggleFocusMode={() => setFocusMode((v) => !v)}
@@ -3845,15 +3908,13 @@ export function App() {
       )}
 
       {showCutout && selectedItem && selectedItem.type === 'image' && (
-        <Suspense fallback={null}>
-          <CutoutModal
-            item={selectedItem}
-            lang={lang}
-            soundEnabled={state.soundEnabled}
-            onClose={() => setShowCutout(false)}
-            onApply={handleApplyCutout}
-          />
-        </Suspense>
+        <CutoutModal
+          item={selectedItem}
+          lang={lang}
+          soundEnabled={state.soundEnabled}
+          onClose={() => setShowCutout(false)}
+          onApply={handleApplyCutout}
+        />
       )}
 
       {showSelfFinale && (

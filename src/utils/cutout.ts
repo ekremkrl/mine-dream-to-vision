@@ -387,6 +387,35 @@ export const EDITORIAL_HEART_CONTOUR = {
   ],
 } as const;
 
+export function traceRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const safeR = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (safeR <= 0) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, safeR);
+    return;
+  }
+  ctx.moveTo(x + safeR, y);
+  ctx.lineTo(x + w - safeR, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + safeR);
+  ctx.lineTo(x + w, y + h - safeR);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - safeR, y + h);
+  ctx.lineTo(x + safeR, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - safeR);
+  ctx.lineTo(x, y + safeR);
+  ctx.quadraticCurveTo(x, y, x + safeR, y);
+  ctx.closePath();
+}
+
 export function buildShapeMaskPath(
   ctx: CanvasRenderingContext2D,
   shape: CutoutShapeId,
@@ -402,8 +431,7 @@ export function buildShapeMaskPath(
     ctx.arc(x + w / 2, y + h / 2, r, 0, Math.PI * 2);
   } else if (shape === 'rounded' || shape === 'polaroid') {
     const r = shape === 'polaroid' ? 0 : Math.min(w, h) * 0.14;
-    if (r > 0) ctx.roundRect(x, y, w, h, r);
-    else ctx.rect(x, y, w, h);
+    traceRoundedRect(ctx, x, y, w, h, r);
   } else if (shape === 'arch') {
     const archR = w / 2;
     const archTopY = y + Math.min(archR, h * 0.55);
@@ -469,7 +497,7 @@ export function applyShapeCutout(
   if (shape === 'polaroid') {
     ctx.fillStyle = '#FAF8F4';
     ctx.beginPath();
-    ctx.roundRect(0, 0, geom.outW, geom.outH, Math.round(geom.winW * 0.015));
+    traceRoundedRect(ctx, 0, 0, geom.outW, geom.outH, Math.round(geom.winW * 0.015));
     ctx.fill();
 
     ctx.save();

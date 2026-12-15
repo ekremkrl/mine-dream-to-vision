@@ -273,6 +273,7 @@ interface BoardCanvasProps {
   autoLayoutLabel?: string;
   focusMode?: boolean;
   isHydrating?: boolean;
+  expectStudioControls?: boolean;
   onToggleFocusMode?: () => void;
   onMoveItemLayer?: (id: string, dir: 'up' | 'down') => void;
 }
@@ -306,6 +307,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   autoLayoutLabel,
   focusMode = false,
   isHydrating = false,
+  expectStudioControls = false,
   onToggleFocusMode,
   onMoveItemLayer,
 }) => {
@@ -315,6 +317,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   const itemElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const activeTouchLocksRef = useRef<Set<() => void>>(new Set());
   const [scale, setScale] = useState(1);
+  const [measuredStageKey, setMeasuredStageKey] = useState<string | null>(null);
   const scaleRef = useRef(1);
   // Canva-style Canvas Pinch-to-Zoom & Pan (1.0x .. 2.6x) + Layers Mini-Drawer
   const [viewTransform, setViewTransform] = useState<{
@@ -862,9 +865,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     onCaptionFocusHandled?.();
   }, [captionFocusId, onCaptionFocusHandled]);
 
-  const hasStudioControls = state.items.length > 0;
+  const hasStudioControls = state.items.length > 0 || (isHydrating && expectStudioControls);
+  const currentStageKey = `${dims.width}x${dims.height}:${hasStudioControls ? 1 : 0}`;
+  const isStageReady = !isHydrating && measuredStageKey === currentStageKey;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
 
@@ -877,14 +882,15 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const availH = Math.max(240, rect.height - padY);
       const nextScale = Math.min(availW / dims.width, availH / dims.height, 1.05);
       scaleRef.current = nextScale;
-      setScale(nextScale);
+      setScale((prev) => (Math.abs(prev - nextScale) < 0.0005 ? prev : nextScale));
+      setMeasuredStageKey((prev) => (prev === currentStageKey ? prev : currentStageKey));
     };
 
     recalc();
     const ro = new ResizeObserver(recalc);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [dims.width, dims.height, hasStudioControls]);
+  }, [dims.width, dims.height, hasStudioControls, currentStageKey]);
 
   const toBoardDelta = (dxScreen: number, dyScreen: number) => {
     const s = Math.max(0.1, scaleRef.current * viewZoomRef.current);
@@ -1800,8 +1806,11 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               transformOrigin: 'top left',
               color: theme.inkColor,
               backgroundColor: state.customBgColor || undefined,
-              opacity: isHydrating ? 0 : 1,
-              transition: 'opacity 140ms ease',
+              opacity: isStageReady ? 1 : 0,
+              visibility: isStageReady ? 'visible' : 'hidden',
+              transition: isStageReady
+                ? 'opacity 110ms ease, background-color var(--transition-smooth), box-shadow var(--transition-smooth)'
+                : 'none',
               '--board-scale': scale * viewZoom,
             } as React.CSSProperties
           }

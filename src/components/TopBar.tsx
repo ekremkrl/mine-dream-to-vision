@@ -873,6 +873,20 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span className="label-short">{t(lang, 'exportShort')}</span>
             </button>
           )}
+          {activeTab === 'studio' && items.length === 0 && suppressMinimalWhileHydrating && (
+            <button
+              type="button"
+              className="btn-primary topbar-export-btn"
+              disabled
+              aria-hidden="true"
+              tabIndex={-1}
+              style={{ visibility: 'hidden', pointerEvents: 'none' }}
+            >
+              <Download size={14} strokeWidth={2} />
+              <span className="label-full">{t(lang, 'exportBtn')}</span>
+              <span className="label-short">{t(lang, 'exportShort')}</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -3898,6 +3898,68 @@ test('v3.23.1 Zero Refresh Flicker & Human-Friendly Guide/Capsule Copy', () => {
   assert.doesNotMatch(capsuleSrc, /League of Entropy.*doğruladı|AES-256-GCM \+ Timelock/i);
 });
 
+test('v3.23.2 Instant Static Biçimlendir, Chunk-Rollover Shield & Zero-Jump Pre-Paint Board Boot', async () => {
+  const { isChunkLoadError } = await import('../src/utils/chunkRecovery.ts');
+  const { traceRoundedRect } = await import('../src/utils/cutout.ts');
+
+  // 1. Broadened chunk-rollover detection catches all Chrome/Safari/WebView stale-deploy errors
+  assert.equal(
+    isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://visionbymine.com/assets/CutoutModal-abc.js')),
+    true
+  );
+  assert.equal(
+    isChunkLoadError(new Error('Failed to load module script: Expected a JavaScript module script but the server responded with a MIME type of "text/html".')),
+    true
+  );
+  assert.equal(isChunkLoadError(new Error('Importing a module script failed.')), true);
+  assert.equal(isChunkLoadError(new Error('Cannot read properties of null (reading foo)')), false);
+
+  // 1b. traceRoundedRect works cleanly even on older WebView contexts lacking ctx.roundRect
+  const calls: string[] = [];
+  const fakeLegacyCtx = {
+    rect: () => calls.push('rect'),
+    moveTo: () => calls.push('moveTo'),
+    lineTo: () => calls.push('lineTo'),
+    quadraticCurveTo: () => calls.push('quad'),
+    closePath: () => calls.push('close'),
+  } as unknown as CanvasRenderingContext2D;
+  traceRoundedRect(fakeLegacyCtx, 0, 0, 100, 120, 14);
+  assert.ok(calls.includes('quad') && calls.includes('close'), 'Legacy fallback must trace rounded rect with quadraticCurveTo');
+
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
+  const ebSrc = fs.readFileSync(path.resolve('src/components/ErrorBoundary.tsx'), 'utf8');
+  const cutoutSrc = fs.readFileSync(path.resolve('src/components/CutoutModal.tsx'), 'utf8');
+  const cutoutUtilSrc = fs.readFileSync(path.resolve('src/utils/cutout.ts'), 'utf8');
+  const swSrc = fs.readFileSync(path.resolve('public/sw.js'), 'utf8');
+
+  // 2. CutoutModal is statically imported (zero dynamic chunk fetch when clicking Biçimlendir)
+  assert.match(appSrc, /import \{ CutoutModal \} from '\.\/components\/CutoutModal';/);
+  assert.doesNotMatch(appSrc, /import\('\.\/components\/CutoutModal'\)/);
+  assert.match(appSrc, /void loadExportModal\(\)\.catch/);
+  assert.match(appSrc, /void loadGuidedBoardModal\(\)\.catch/);
+
+  // 3. Safe rounded-rect canvas fallback & paintStage error containment
+  assert.match(cutoutUtilSrc, /export function traceRoundedRect\(/);
+  assert.match(cutoutSrc, /traceRoundedRect\(/);
+  assert.match(cutoutSrc, /if \(iw <= 0 \|\| ih <= 0\)/);
+
+  // 4. ErrorBoundary calm autoReloading shield & SW never caches HTML under JS URLs
+  assert.match(ebSrc, /autoReloading:\s*boolean/);
+  assert.match(ebSrc, /Stüdyo güncelleniyor/);
+  assert.match(swSrc, /!contentType\.includes\('text\/html'\)/);
+
+  // 5. Synchronous pre-paint scale lock & zero-shift boot metadata
+  assert.match(appSrc, /mine_board_boot_meta_v1/);
+  assert.match(appSrc, /expectStudioControls=\{hadSavedBoardHint\}/);
+  assert.match(canvasSrc, /const \[measuredStageKey, setMeasuredStageKey\] = useState/);
+  assert.match(canvasSrc, /const isStageReady = !isHydrating && measuredStageKey === currentStageKey;/);
+  assert.match(canvasSrc, /useLayoutEffect\(\(\) => \{\s*const el = viewportRef\.current;/);
+  assert.match(canvasSrc, /visibility:\s*isStageReady \? 'visible' : 'hidden'/);
+  assert.match(topBarSrc, /items\.length === 0 && suppressMinimalWhileHydrating/);
+});
+
 
 
 

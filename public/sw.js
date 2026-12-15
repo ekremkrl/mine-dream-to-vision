@@ -146,7 +146,9 @@ self.addEventListener('fetch', (event) => {
           if (anyCached) return anyCached;
           try {
             const res = await fetch(req);
-            if (res && res.status === 200) {
+            const contentType = (res && res.headers ? res.headers.get('content-type') || '' : '').toLowerCase();
+            const isJsRequest = /\.(?:m?js)$/i.test(url.pathname);
+            if (res && res.status === 200 && (!isJsRequest || !contentType.includes('text/html'))) {
               currentCache.put(req, res.clone()).catch(() => {});
             }
             return res;

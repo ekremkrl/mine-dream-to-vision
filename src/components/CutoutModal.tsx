@@ -28,6 +28,7 @@ import {
   computeShapeImageRect,
   cropToOpaqueBounds,
   getShapeBoxGeometry,
+  traceRoundedRect,
 } from '../utils/cutout';
 import { loadImage } from '../utils/storage';
 import { playSnipSound } from '../utils/sound';
@@ -228,272 +229,284 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     const orig = origImgRef.current;
     if (!canvas || !orig) return;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    try {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
 
-    // LIVE 60FPS INTERACTIVE SHAPE FRAMING VIEWPORT
-    if (mode === 'shape') {
-      const stageW = 460;
-      const stageH = 390;
-      const targetW = Math.round(stageW * dpr);
-      const targetH = Math.round(stageH * dpr);
+      // LIVE 60FPS INTERACTIVE SHAPE FRAMING VIEWPORT
+      if (mode === 'shape') {
+        const stageW = 460;
+        const stageH = 390;
+        const targetW = Math.round(stageW * dpr);
+        const targetH = Math.round(stageH * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          canvas.style.width = `${stageW}px`;
+          canvas.style.height = `${stageH}px`;
+        }
+
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, stageW, stageH);
+
+        const iw = orig.naturalWidth || orig.width;
+        const ih = orig.naturalHeight || orig.height;
+        if (iw <= 0 || ih <= 0) {
+          setImgError(true);
+          return;
+        }
+
+        if (selectedShape === 'original') {
+          const padMargin = 28;
+          const fitScale = Math.min(
+            (stageW - padMargin * 2) / Math.max(1, iw),
+            (stageH - padMargin * 2) / Math.max(1, ih)
+          );
+          const drawW = iw * fitScale;
+          const drawH = ih * fitScale;
+          const drawX = (stageW - drawW) / 2;
+          const drawY = (stageH - drawH) / 2;
+          ctx.save();
+          ctx.shadowColor = 'rgba(20, 18, 14, 0.16)';
+          ctx.shadowBlur = 16;
+          ctx.shadowOffsetY = 5;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(drawX - 6, drawY - 6, drawW + 12, drawH + 12);
+          ctx.restore();
+          ctx.drawImage(orig, drawX, drawY, drawW, drawH);
+          return;
+        }
+
+        const geom = getShapeBoxGeometry(selectedShape, iw, ih, 800);
+        const padMargin = 38;
+        const fitScale = Math.min(
+          (stageW - padMargin * 2) / geom.outW,
+          (stageH - padMargin * 2) / geom.outH
+        );
+
+        const boxW = geom.outW * fitScale;
+        const boxH = geom.outH * fitScale;
+        const boxX = (stageW - boxW) / 2;
+        const boxY = (stageH - boxH) / 2;
+
+        const winX = boxX + geom.winX * fitScale;
+        const winY = boxY + geom.winY * fitScale;
+        const winW = geom.winW * fitScale;
+        const winH = geom.winH * fitScale;
+        shapeStageRef.current = { winW, winH };
+
+        const imgRect = computeShapeImageRect(iw, ih, winX, winY, winW, winH, shapeFrame);
+
+        // 1) Faint overflow preview of the full photo behind the shape mask so user sees where they pan
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+        ctx.restore();
+
+        // 2) Render crisp full-opacity photo inside the shape mask (or Polaroid card)
+        if (selectedShape === 'polaroid') {
+          ctx.save();
+          ctx.shadowColor = 'rgba(20, 18, 14, 0.2)';
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 6;
+          ctx.fillStyle = '#FAF8F4';
+          ctx.beginPath();
+          traceRoundedRect(ctx, boxX, boxY, boxW, boxH, Math.max(4, winW * 0.015));
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(winX, winY, winW, winH);
+          ctx.clip();
+          ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+          ctx.restore();
+
+          if (polaroidCaption.trim()) {
+            ctx.save();
+            ctx.fillStyle = '#2A2622';
+            ctx.font = `500 ${Math.round(winW * 0.095)}px "Caveat", cursive`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+              polaroidCaption.trim(),
+              boxX + boxW / 2,
+              winY + winH + geom.bottomPad * fitScale * 0.52,
+              boxW - geom.pad * fitScale * 2
+            );
+            ctx.restore();
+          }
+        } else {
+          ctx.save();
+          buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
+          ctx.clip();
+          ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
+          ctx.restore();
+        }
+
+        // 3) Crisp editorial framing outline so cut edge is crystal clear while dragging
+        ctx.save();
+        if (selectedShape === 'polaroid') {
+          ctx.beginPath();
+          ctx.rect(winX, winY, winW, winH);
+        } else {
+          buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
+        }
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(28, 27, 24, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      let displaySource: HTMLImageElement | HTMLCanvasElement = orig;
+      if (mode === 'refine' && refineWorkRef.current) {
+        displaySource = refineWorkRef.current;
+      } else {
+        const showSrc =
+          mode === 'scissors' || (mode === 'torn' && isDrawing)
+            ? sourceUrl
+            : previewUrl;
+        if (showSrc !== sourceUrl) {
+          try {
+            displaySource = await loadImage(showSrc);
+          } catch {
+            displaySource = orig;
+          }
+        }
+      }
+
+      const maxW = 500;
+      const maxH = 420;
+      const iw =
+        displaySource instanceof HTMLImageElement
+          ? displaySource.naturalWidth || displaySource.width
+          : displaySource.width;
+      const ih =
+        displaySource instanceof HTMLImageElement
+          ? displaySource.naturalHeight || displaySource.height
+          : displaySource.height;
+      if (iw <= 0 || ih <= 0) {
+        setImgError(true);
+        return;
+      }
+      const fit = Math.min(maxW / iw, maxH / ih, 1);
+      const cw = Math.max(120, Math.round(iw * fit));
+      const ch = Math.max(120, Math.round(ih * fit));
+
+      const targetW = Math.round(cw * dpr);
+      const targetH = Math.round(ch * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
-        canvas.style.width = `${stageW}px`;
-        canvas.style.height = `${stageH}px`;
+        canvas.style.width = `${cw}px`;
+        canvas.style.height = `${ch}px`;
       }
 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, stageW, stageH);
-
-      const iw = orig.naturalWidth || orig.width;
-      const ih = orig.naturalHeight || orig.height;
-
-      if (selectedShape === 'original') {
-        const padMargin = 28;
-        const fitScale = Math.min(
-          (stageW - padMargin * 2) / Math.max(1, iw),
-          (stageH - padMargin * 2) / Math.max(1, ih)
-        );
-        const drawW = iw * fitScale;
-        const drawH = ih * fitScale;
-        const drawX = (stageW - drawW) / 2;
-        const drawY = (stageH - drawH) / 2;
-        ctx.save();
-        ctx.shadowColor = 'rgba(20, 18, 14, 0.16)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetY = 5;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(drawX - 6, drawY - 6, drawW + 12, drawH + 12);
-        ctx.restore();
-        ctx.drawImage(orig, drawX, drawY, drawW, drawH);
-        return;
-      }
-
-      const geom = getShapeBoxGeometry(selectedShape, iw, ih, 800);
-      const padMargin = 38;
-      const fitScale = Math.min(
-        (stageW - padMargin * 2) / geom.outW,
-        (stageH - padMargin * 2) / geom.outH
-      );
-
-      const boxW = geom.outW * fitScale;
-      const boxH = geom.outH * fitScale;
-      const boxX = (stageW - boxW) / 2;
-      const boxY = (stageH - boxH) / 2;
-
-      const winX = boxX + geom.winX * fitScale;
-      const winY = boxY + geom.winY * fitScale;
-      const winW = geom.winW * fitScale;
-      const winH = geom.winH * fitScale;
-      shapeStageRef.current = { winW, winH };
-
-      const imgRect = computeShapeImageRect(iw, ih, winX, winY, winW, winH, shapeFrame);
-
-      // 1) Faint overflow preview of the full photo behind the shape mask so user sees where they pan
-      ctx.save();
-      ctx.globalAlpha = 0.22;
-      ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
-      ctx.restore();
-
-      // 2) Render crisp full-opacity photo inside the shape mask (or Polaroid card)
-      if (selectedShape === 'polaroid') {
-        ctx.save();
-        ctx.shadowColor = 'rgba(20, 18, 14, 0.2)';
-        ctx.shadowBlur = 18;
-        ctx.shadowOffsetY = 6;
-        ctx.fillStyle = '#FAF8F4';
-        ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, boxH, Math.max(4, winW * 0.015));
-        ctx.fill();
-        ctx.restore();
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(winX, winY, winW, winH);
-        ctx.clip();
-        ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
-        ctx.restore();
-
-        if (polaroidCaption.trim()) {
-          ctx.save();
-          ctx.fillStyle = '#2A2622';
-          ctx.font = `500 ${Math.round(winW * 0.095)}px "Caveat", cursive`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(
-            polaroidCaption.trim(),
-            boxX + boxW / 2,
-            winY + winH + geom.bottomPad * fitScale * 0.52,
-            boxW - geom.pad * fitScale * 2
-          );
-          ctx.restore();
-        }
-      } else {
-        ctx.save();
-        buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
-        ctx.clip();
-        ctx.drawImage(orig, imgRect.drawX, imgRect.drawY, imgRect.drawW, imgRect.drawH);
-        ctx.restore();
-      }
-
-      // 3) Crisp editorial framing outline so cut edge is crystal clear while dragging
-      ctx.save();
-      if (selectedShape === 'polaroid') {
-        ctx.beginPath();
-        ctx.rect(winX, winY, winW, winH);
-      } else {
-        buildShapeMaskPath(ctx, selectedShape, boxX, boxY, boxW, boxH);
-      }
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(28, 27, 24, 0.55)';
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.restore();
-      return;
-    }
-
-    let displaySource: HTMLImageElement | HTMLCanvasElement = orig;
-    if (mode === 'refine' && refineWorkRef.current) {
-      displaySource = refineWorkRef.current;
-    } else {
-      const showSrc =
-        mode === 'scissors' || (mode === 'torn' && isDrawing)
-          ? sourceUrl
-          : previewUrl;
-      if (showSrc !== sourceUrl) {
-        try {
-          displaySource = await loadImage(showSrc);
-        } catch {
-          displaySource = orig;
-        }
-      }
-    }
-
-    const maxW = 500;
-    const maxH = 420;
-    const iw =
-      displaySource instanceof HTMLImageElement
-        ? displaySource.naturalWidth || displaySource.width
-        : displaySource.width;
-    const ih =
-      displaySource instanceof HTMLImageElement
-        ? displaySource.naturalHeight || displaySource.height
-        : displaySource.height;
-    const fit = Math.min(maxW / iw, maxH / ih, 1);
-    const cw = Math.max(120, Math.round(iw * fit));
-    const ch = Math.max(120, Math.round(ih * fit));
-
-    const targetW = Math.round(cw * dpr);
-    const targetH = Math.round(ch * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-      canvas.style.width = `${cw}px`;
-      canvas.style.height = `${ch}px`;
-    }
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(displaySource, 0, 0, cw, ch);
-
-    // Draw live freehand scissor/torn path overlay
-    if ((mode === 'scissors' || mode === 'torn') && drawPoints.length > 1) {
-      ctx.save();
-      ctx.beginPath();
-      drawPoints.forEach((pt, idx) => {
-        const px = pt.x * cw;
-        const py = pt.y * ch;
-        if (idx === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      if (!isDrawing) ctx.closePath();
-
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-
-      ctx.strokeStyle = '#18181B';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 5]);
-      ctx.stroke();
-
-      const p0 = drawPoints[0];
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#7D674C';
-      ctx.beginPath();
-      ctx.arc(p0.x * cw, p0.y * ch, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Live 2.2x Precision Magnifier Loupe while drawing with Scissors / Torn Paper
-    if ((mode === 'scissors' || mode === 'torn') && isDrawing && loupePt) {
-      const loupeR = 46;
-      const lx = loupePt.x < 0.5 ? cw - loupeR - 12 : loupeR + 12;
-      const ly = loupeR + 12;
-      const zoom = 2.2;
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.32)';
-      ctx.shadowBlur = 14;
-      ctx.shadowOffsetY = 4;
-      ctx.beginPath();
-      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
-      ctx.fillStyle = '#FAF8F4';
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
-      ctx.clip();
-
-      const srcX = loupePt.x * cw;
-      const srcY = loupePt.y * ch;
-      ctx.translate(lx, ly);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-srcX, -srcY);
+      ctx.clearRect(0, 0, cw, ch);
       ctx.drawImage(displaySource, 0, 0, cw, ch);
 
-      if (drawPoints.length > 1) {
+      // Draw live freehand scissor/torn path overlay
+      if ((mode === 'scissors' || mode === 'torn') && drawPoints.length > 1) {
+        ctx.save();
         ctx.beginPath();
         drawPoints.forEach((pt, idx) => {
-          if (idx === 0) ctx.moveTo(pt.x * cw, pt.y * ch);
-          else ctx.lineTo(pt.x * cw, pt.y * ch);
+          const px = pt.x * cw;
+          const py = pt.y * ch;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
         });
-        ctx.strokeStyle = '#18181B';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-      }
-      ctx.restore();
+        if (!isDrawing) ctx.closePath();
 
-      ctx.save();
-      ctx.strokeStyle = '#18181B';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(158, 56, 50, 0.85)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(lx - 7, ly);
-      ctx.lineTo(lx + 7, ly);
-      ctx.moveTo(lx, ly - 7);
-      ctx.lineTo(lx, ly + 7);
-      ctx.stroke();
-      ctx.restore();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#18181B';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.stroke();
+
+        const p0 = drawPoints[0];
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#7D674C';
+        ctx.beginPath();
+        ctx.arc(p0.x * cw, p0.y * ch, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Live 2.2x Precision Magnifier Loupe while drawing with Scissors / Torn Paper
+      if ((mode === 'scissors' || mode === 'torn') && isDrawing && loupePt) {
+        const loupeR = 46;
+        const lx = loupePt.x < 0.5 ? cw - loupeR - 12 : loupeR + 12;
+        const ly = loupeR + 12;
+        const zoom = 2.2;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.32)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.fillStyle = '#FAF8F4';
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.clip();
+
+        const srcX = loupePt.x * cw;
+        const srcY = loupePt.y * ch;
+        ctx.translate(lx, ly);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-srcX, -srcY);
+        ctx.drawImage(displaySource, 0, 0, cw, ch);
+
+        if (drawPoints.length > 1) {
+          ctx.beginPath();
+          drawPoints.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt.x * cw, pt.y * ch);
+            else ctx.lineTo(pt.x * cw, pt.y * ch);
+          });
+          ctx.strokeStyle = '#18181B';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = '#18181B';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(158, 56, 50, 0.85)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(lx - 7, ly);
+        ctx.lineTo(lx + 7, ly);
+        ctx.moveTo(lx, ly - 7);
+        ctx.lineTo(lx, ly + 7);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } catch {
+      setImgError(true);
     }
   }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints, loupePt, selectedShape, shapeFrame, polaroidCaption]);
 
   useEffect(() => {
     if (imgReady) {
-      paintStage();
+      void paintStage();
     }
   }, [imgReady, paintStage]);
 
