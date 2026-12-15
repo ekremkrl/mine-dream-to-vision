@@ -4516,6 +4516,182 @@ test('v3.23.6 Mobile Readability, Safe Astrology Reset + Undo & Main-Screen Stud
   assert.match(appSrc, /canUndo=\{past\.length > 0\}[\s\S]*?onUndo=\{handleUndo\}/);
 });
 
+test('v4.0.0 Optional Cloud Accounts, Conflict-Safe Sync, E2EE Guard & Zero-Regression Guest Mode', async () => {
+  const { isCloudAuthConfigured } = await import('../src/config/launch.ts');
+  assert.equal(
+    isCloudAuthConfigured(),
+    false,
+    'Cloud auth MUST stay disabled by default when VITE_SUPABASE_URL / ANON_KEY are unset'
+  );
+
+  // 1. Username normalization & validation
+  const { normalizeUsername, validateUsername, deriveFallbackUsername } = await import(
+    '../src/utils/supabaseClient.ts'
+  );
+  assert.equal(normalizeUsername(' @Ekrem_Korlu! '), 'ekrem_korlu');
+  assert.deepEqual(validateUsername('ekrem_2027'), { ok: true, username: 'ekrem_2027' });
+  assert.equal(validateUsername('ab').ok, false);
+  assert.equal(validateUsername('a'.repeat(25)).ok, false);
+  assert.equal(validateUsername('admin').ok, false);
+  assert.equal(validateUsername('support').ok, false);
+  const fallback = deriveFallbackUsername('Mine.User+test@example.com', '550e8400-e29b-41d4-a716-446655440000');
+  assert.equal(validateUsername(fallback).ok, true);
+
+  // 2. Conflict-safe multi-device workspace merge
+  const {
+    mergeCloudAndLocalWorkspaces,
+    verifySealedCapsulesStayEncrypted,
+    collectDataUrlsFromWorkspace,
+    collectMediaRefsFromWorkspace,
+    replaceMediaUrlsInWorkspace,
+    SB_MEDIA_PREFIX,
+  } = await import('../src/utils/cloudSync.ts');
+
+  const baseBoard = (id: string, title: string, updatedAt: string, itemCount: number): BoardState => ({
+    id,
+    title,
+    themeId: 'linen',
+    ratioId: 'desktop',
+    items: Array.from({ length: itemCount }, (_, idx) => ({
+      id: `${id}-it-${idx}`,
+      type: 'photo',
+      src: `https://images.pexels.com/photos/${idx + 1}.jpeg`,
+      x: 100 + idx * 20,
+      y: 100,
+      width: 240,
+      height: 180,
+      rotation: 0,
+      zIndex: idx + 1,
+    })),
+    monthlySteps: [],
+    soundEnabled: true,
+    showClockSafeZone: false,
+    updatedAt,
+  });
+
+  // 2a. Guest board preserved alongside remote board + newer updatedAt wins on shared ID
+  const localWs: WorkspaceState = {
+    activeBoardId: 'b-shared',
+    boards: [
+      baseBoard('b-shared', 'Shared Newer Local', '2026-12-15T12:00:00.000Z', 2),
+      baseBoard('b-guest-only', 'Guest Board', '2026-12-15T10:00:00.000Z', 1),
+    ],
+  };
+  const remoteWs: WorkspaceState = {
+    activeBoardId: 'b-remote-only',
+    boards: [
+      baseBoard('b-shared', 'Shared Older Remote', '2026-12-15T09:00:00.000Z', 1),
+      baseBoard('b-remote-only', 'Remote Phone Board', '2026-12-15T11:00:00.000Z', 3),
+    ],
+  };
+  const merged = mergeCloudAndLocalWorkspaces(localWs, remoteWs);
+  assert.equal(merged.boards.length, 3, 'Merge must keep all distinct boards from local and cloud');
+  const sharedMerged = merged.boards.find((b) => b.id === 'b-shared');
+  assert.equal(sharedMerged?.title, 'Shared Newer Local', 'Newer updatedAt must win per board');
+  assert.ok(merged.boards.some((b) => b.id === 'b-guest-only'), 'Guest-only board must never be dropped on sign-in');
+  assert.ok(merged.boards.some((b) => b.id === 'b-remote-only'), 'Remote-only board must be pulled on sign-in');
+
+  // 2b. Pristine empty local starter board is NOT duplicated when remote already has real boards
+  const emptyLocalWs: WorkspaceState = {
+    activeBoardId: 'b-empty-starter',
+    boards: [baseBoard('b-empty-starter', 'My 2027 Vision', '2026-12-15T12:30:00.000Z', 0)],
+  };
+  const mergedOnFreshDevice = mergeCloudAndLocalWorkspaces(emptyLocalWs, remoteWs);
+  assert.equal(
+    mergedOnFreshDevice.boards.some((b) => b.id === 'b-empty-starter'),
+    false,
+    'Pristine empty starter board should not clutter a returning user signing in on a fresh device'
+  );
+  assert.equal(mergedOnFreshDevice.activeBoardId, 'b-remote-only');
+
+  // 3. E2EE Sealed Time Capsule guard: plaintext on a sealed capsule MUST be blocked before cloud push
+  const dataUrlSample = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const mediaWs: WorkspaceState = {
+    activeBoardId: 'b-media',
+    boards: [
+      {
+        ...baseBoard('b-media', 'Media Board', '2026-12-15T12:00:00.000Z', 0),
+        customBgImage: dataUrlSample,
+        items: [
+          {
+            id: 'it-1',
+            type: 'photo',
+            src: dataUrlSample,
+            x: 10,
+            y: 10,
+            width: 200,
+            height: 200,
+            rotation: 0,
+            zIndex: 1,
+          },
+        ],
+        timeCapsule: {
+          message: '',
+          unlockDate: '2028-01-01',
+          sealedAt: '2026-12-15T12:00:00.000Z',
+          encryptedPayload: 'ciphertext-base64',
+          payloadIv: 'iv-base64',
+          cryptoVersion: 2,
+          lockMode: 'strict',
+        },
+      },
+    ],
+  };
+  assert.equal(verifySealedCapsulesStayEncrypted(mediaWs), true);
+
+  const leakedPlaintextWs: WorkspaceState = {
+    ...mediaWs,
+    boards: [
+      {
+        ...mediaWs.boards[0],
+        timeCapsule: {
+          ...mediaWs.boards[0].timeCapsule!,
+          message: 'SECRET PLAINTEXT THAT MUST NEVER LEAVE DEVICE',
+        },
+      },
+    ],
+  };
+  assert.equal(
+    verifySealedCapsulesStayEncrypted(leakedPlaintextWs),
+    false,
+    'Sealed capsule with plaintext message MUST be rejected before cloud push'
+  );
+
+  // 4. Media data-URL extraction & sb-media:// pointer round-trip
+  const extracted = collectDataUrlsFromWorkspace(mediaWs);
+  assert.deepEqual(extracted, [dataUrlSample], 'Duplicate data URLs must be deduplicated');
+  const sbRef = `${SB_MEDIA_PREFIX}user-1/deadbeef.webp`;
+  const pushedWs = replaceMediaUrlsInWorkspace(mediaWs, new Map([[dataUrlSample, sbRef]]));
+  assert.deepEqual(collectMediaRefsFromWorkspace(pushedWs), [sbRef]);
+  assert.equal(pushedWs.boards[0].customBgImage, sbRef);
+  assert.equal(pushedWs.boards[0].items[0].src, sbRef);
+
+  // 5. Structural RLS, Edge Function, CSP & Privacy disclosures
+  const migrationSql = fs.readFileSync(
+    path.resolve('supabase/migrations/001_v4_cloud_accounts.sql'),
+    'utf8'
+  );
+  assert.match(migrationSql, /alter table public\.profiles enable row level security/i);
+  assert.match(migrationSql, /alter table public\.user_workspaces enable row level security/i);
+  assert.match(migrationSql, /storage\.objects/i);
+  assert.match(migrationSql, /is_username_available/i);
+
+  const deleteFnSrc = fs.readFileSync(
+    path.resolve('supabase/functions/delete-account/index.ts'),
+    'utf8'
+  );
+  assert.match(deleteFnSrc, /deleteUser\(/);
+  assert.match(deleteFnSrc, /user-media/);
+
+  const indexHtml = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(indexHtml, /https:\/\/\*\.supabase\.co/);
+
+  const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
+  assert.match(privacyHtml, /Supabase.*Ireland/i);
+  const legalModalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  assert.match(legalModalSrc, /Supabase.*Ireland/i);
+});
+
 test('v3.23.7 Universal Capture-Phase Outside-Click & Escape Dismissal for All Popovers & Drawers', () => {
   const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
   assert.match(

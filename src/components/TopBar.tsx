@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CalendarCheck2,
+  Cloud,
   Download,
   Feather,
   FolderKanban,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  User,
   Volume2,
   VolumeX,
   X,
@@ -36,6 +38,8 @@ import { t } from '../i18n/translations';
 import { BOARD_FILTERS, extractBoardColorDna, type BoardColorDna } from '../utils/colorDna';
 import { fileToOptimizedDataUrl, toSafeCssUrl } from '../utils/storage';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import type { CloudUserProfile } from '../utils/supabaseClient';
+import type { CloudSyncState } from '../utils/cloudSync';
 
 interface TopBarProps {
   lang: Language;
@@ -78,6 +82,9 @@ interface TopBarProps {
   onRedo: () => void;
   onOpenExport: () => void;
   astroEnabled: boolean;
+  cloudUser?: CloudUserProfile | null;
+  cloudSyncState?: CloudSyncState;
+  onOpenAccount?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -121,6 +128,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onRedo,
   onOpenExport,
   astroEnabled,
+  cloudUser = null,
+  cloudSyncState = 'idle',
+  onOpenAccount,
 }) => {
   const [showMobileSettings, setShowMobileSettings] = useState(false);
   const [showThemePopover, setShowThemePopover] = useState(false);
@@ -834,6 +844,35 @@ export const TopBar: React.FC<TopBarProps> = ({
                 )}
               </div>
             </>
+          )}
+
+          {onOpenAccount && (
+            <button
+              id="btn-topbar-account"
+              type="button"
+              className={`topbar-account-btn ${cloudUser ? 'is-signed-in' : ''}`}
+              onClick={onOpenAccount}
+              title={
+                cloudUser
+                  ? `@${cloudUser.username}`
+                  : lang === 'tr'
+                    ? 'Bulut Hesabı (İsteğe Bağlı)'
+                    : 'Cloud Account (Optional)'
+              }
+            >
+              {cloudUser ? (
+                <>
+                  <span className={`topbar-account-dot is-${cloudSyncState}`} aria-hidden="true" />
+                  <span className="topbar-account-handle">@{cloudUser.username}</span>
+                </>
+              ) : (
+                <>
+                  <Cloud size={13} strokeWidth={2} />
+                  <User size={13} strokeWidth={2} style={{ display: 'none' }} />
+                  <span>{lang === 'tr' ? 'Bulut' : 'Cloud'}</span>
+                </>
+              )}
+            </button>
           )}
 
           <div
