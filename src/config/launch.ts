@@ -57,6 +57,8 @@ export const LAUNCH_CONFIG = {
   supabaseAnonKey:
     (env.VITE_SUPABASE_ANON_KEY || '').trim() ||
     'sb_publishable_yAzXglrs07X2kKoCsP3frQ_-q8guI--',
+  /** Enable Google OAuth button once Google Cloud Client ID/Secret are added in Supabase Auth */
+  enableGoogleOAuth: (env.VITE_ENABLE_GOOGLE_OAUTH || '').trim() === 'true',
 } as const;
 
 const CLOUD_PREVIEW_STORAGE_KEY = 'mine_cloud_preview_v1';

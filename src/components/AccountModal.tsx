@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Language } from '../types/board';
-import { isCloudAuthConfigured } from '../config/launch';
+import { LAUNCH_CONFIG, isCloudAuthConfigured } from '../config/launch';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import type { CloudSyncState } from '../utils/cloudSync';
 import {
@@ -348,7 +348,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </button>
               </div>
 
-              {configured && (
+              {configured && LAUNCH_CONFIG.enableGoogleOAuth && (
                 <>
                   <button
                     id="btn-account-google"
