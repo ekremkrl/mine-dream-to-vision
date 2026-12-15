@@ -89,6 +89,15 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     origOffsetX: number;
     origOffsetY: number;
   } | null>(null);
+  const shapePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const shapePinchGestureRef = useRef<{
+    startDist: number;
+    startMidX: number;
+    startMidY: number;
+    origZoom: number;
+    origOffsetX: number;
+    origOffsetY: number;
+  } | null>(null);
 
   const [mode, setMode] = useState<CutMode>(initialMode);
   const [imgReady, setImgReady] = useState(false);
@@ -109,6 +118,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   // Shape state + interactive Pan/Zoom framing
   const [selectedShape, setSelectedShape] = useState<ModalShapeChoice>(initialShape);
   const [shapeFrame, setShapeFrame] = useState<ShapeFrameTransform>(DEFAULT_SHAPE_FRAME);
+  const shapeFrameRef = useRef<ShapeFrameTransform>(DEFAULT_SHAPE_FRAME);
+  useEffect(() => {
+    shapeFrameRef.current = shapeFrame;
+  }, [shapeFrame]);
   const [isPanningShape, setIsPanningShape] = useState(false);
   const [polaroidCaption, setPolaroidCaption] = useState(item.caption || '');
 
@@ -565,14 +578,35 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
 
     if (mode === 'shape') {
       if (selectedShape === 'original') return;
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer capture errors
+      }
+      shapePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       setIsPanningShape(true);
-      shapePanGestureRef.current = {
-        startClientX: e.clientX,
-        startClientY: e.clientY,
-        origOffsetX: shapeFrame.offsetX,
-        origOffsetY: shapeFrame.offsetY,
-      };
+      const cur = shapeFrameRef.current;
+
+      if (shapePointersRef.current.size >= 2) {
+        const pts = Array.from(shapePointersRef.current.values());
+        shapePanGestureRef.current = null;
+        shapePinchGestureRef.current = {
+          startDist: Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+          startMidX: (pts[0].x + pts[1].x) / 2,
+          startMidY: (pts[0].y + pts[1].y) / 2,
+          origZoom: cur.zoom,
+          origOffsetX: cur.offsetX,
+          origOffsetY: cur.offsetY,
+        };
+      } else {
+        shapePinchGestureRef.current = null;
+        shapePanGestureRef.current = {
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          origOffsetX: cur.offsetX,
+          origOffsetY: cur.offsetY,
+        };
+      }
       return;
     }
 
@@ -620,20 +654,46 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (mode === 'shape' && shapePanGestureRef.current) {
-      const g = shapePanGestureRef.current;
-      const canvasRect = e.currentTarget.getBoundingClientRect();
-      const cssToLogicalX = 460 / Math.max(1, canvasRect.width);
-      const cssToLogicalY = 390 / Math.max(1, canvasRect.height);
-      const dxLogical = (e.clientX - g.startClientX) * cssToLogicalX;
-      const dyLogical = (e.clientY - g.startClientY) * cssToLogicalY;
+    if (mode === 'shape') {
+      if (shapePointersRef.current.has(e.pointerId)) {
+        shapePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (shapePointersRef.current.size >= 2 && shapePinchGestureRef.current) {
+        const g = shapePinchGestureRef.current;
+        const pts = Array.from(shapePointersRef.current.values());
+        const curDist = Math.max(12, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const curMidX = (pts[0].x + pts[1].x) / 2;
+        const curMidY = (pts[0].y + pts[1].y) / 2;
+        const canvasRect = e.currentTarget.getBoundingClientRect();
+        const cssToLogicalX = 460 / Math.max(1, canvasRect.width);
+        const cssToLogicalY = 390 / Math.max(1, canvasRect.height);
+        const { winW, winH } = shapeStageRef.current;
+        const nextZoom = g.origZoom * (curDist / g.startDist);
+        const nextOffsetX = g.origOffsetX + ((curMidX - g.startMidX) * cssToLogicalX) / Math.max(40, winW);
+        const nextOffsetY = g.origOffsetY + ((curMidY - g.startMidY) * cssToLogicalY) / Math.max(40, winH);
+        const clamped = clampShapeFrame({ zoom: nextZoom, offsetX: nextOffsetX, offsetY: nextOffsetY });
+        shapeFrameRef.current = clamped;
+        setShapeFrame(clamped);
+        return;
+      }
+      if (shapePanGestureRef.current) {
+        const g = shapePanGestureRef.current;
+        const canvasRect = e.currentTarget.getBoundingClientRect();
+        const cssToLogicalX = 460 / Math.max(1, canvasRect.width);
+        const cssToLogicalY = 390 / Math.max(1, canvasRect.height);
+        const dxLogical = (e.clientX - g.startClientX) * cssToLogicalX;
+        const dyLogical = (e.clientY - g.startClientY) * cssToLogicalY;
 
-      const { winW, winH } = shapeStageRef.current;
-      const nextOffsetX = g.origOffsetX + dxLogical / Math.max(40, winW);
-      const nextOffsetY = g.origOffsetY + dyLogical / Math.max(40, winH);
-      setShapeFrame((prev) =>
-        clampShapeFrame({ ...prev, offsetX: nextOffsetX, offsetY: nextOffsetY })
-      );
+        const { winW, winH } = shapeStageRef.current;
+        const nextOffsetX = g.origOffsetX + dxLogical / Math.max(40, winW);
+        const nextOffsetY = g.origOffsetY + dyLogical / Math.max(40, winH);
+        setShapeFrame((prev) => {
+          const clamped = clampShapeFrame({ ...prev, offsetX: nextOffsetX, offsetY: nextOffsetY });
+          shapeFrameRef.current = clamped;
+          return clamped;
+        });
+        return;
+      }
       return;
     }
 
@@ -654,8 +714,23 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     });
   };
 
-  const handlePointerUp = () => {
-    if (mode === 'shape' && shapePanGestureRef.current) {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (mode === 'shape') {
+      shapePointersRef.current.delete(e.pointerId);
+      if (shapePointersRef.current.size < 2) {
+        shapePinchGestureRef.current = null;
+      }
+      if (shapePointersRef.current.size === 1) {
+        const remaining = Array.from(shapePointersRef.current.values())[0];
+        const cur = shapeFrameRef.current;
+        shapePanGestureRef.current = {
+          startClientX: remaining.x,
+          startClientY: remaining.y,
+          origOffsetX: cur.offsetX,
+          origOffsetY: cur.offsetY,
+        };
+        return;
+      }
       shapePanGestureRef.current = null;
       setIsPanningShape(false);
       return;

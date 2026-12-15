@@ -402,6 +402,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
   // Active pointers per item for mobile Two-Finger Pinch-to-Zoom & Rotate
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const activeTouchItemRef = useRef<BoardItem | null>(null);
   const pinchGestureRef = useRef<{
     itemId: string;
     startDist: number;
@@ -607,7 +608,58 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     };
   }, [showLayers, showArrangePicker]);
 
+  const adoptSecondTouchForPinch = (e: React.PointerEvent): boolean => {
+    if (e.pointerType !== 'touch') return false;
+    const activeItem = activeTouchItemRef.current;
+    if (!activeItem || activeItem.locked) return false;
+    if (activeTouchesRef.current.size !== 1 || activeTouchesRef.current.has(e.pointerId)) {
+      return false;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    const secondId = e.pointerId;
+    activeTouchesRef.current.set(secondId, { x: e.clientX, y: e.clientY });
+    pinchCompletedRef.current = null;
+    const pts = Array.from(activeTouchesRef.current.values());
+    const startDist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+    const startAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+    const live = liveTransformRef.current?.id === activeItem.id ? liveTransformRef.current : null;
+    const curX = live?.x ?? activeItem.x;
+    const curY = live?.y ?? activeItem.y;
+    const curW = live?.width ?? activeItem.width;
+    const curH = live?.height ?? activeItem.height;
+    const curRot = live?.rotation ?? activeItem.rotation;
+    pinchGestureRef.current = {
+      itemId: activeItem.id,
+      startDist,
+      startAngle,
+      origW: curW,
+      origH: curH,
+      origRot: curRot,
+      lastX: curX,
+      lastY: curY,
+      lastW: curW,
+      lastH: curH,
+      lastRot: curRot,
+    };
+    const cleanupSecond = (ev: PointerEvent) => {
+      if (ev.pointerId !== secondId) return;
+      activeTouchesRef.current.delete(secondId);
+      if (activeTouchesRef.current.size === 0) {
+        activeTouchItemRef.current = null;
+        pinchCompletedRef.current = null;
+      }
+      window.removeEventListener('pointerup', cleanupSecond);
+      window.removeEventListener('pointercancel', cleanupSecond);
+    };
+    window.addEventListener('pointerup', cleanupSecond);
+    window.addEventListener('pointercancel', cleanupSecond);
+    return true;
+  };
+
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (adoptSecondTouchForPinch(e)) return;
+
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -991,6 +1043,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
   // Zero-re-render 60fps Drag Item + Mobile Two-Finger Pinch & Rotate (commits ONCE on pointerup for exact Undo!)
   const startMove = (e: React.PointerEvent, item: BoardItem) => {
+    if (adoptSecondTouchForPinch(e)) return;
+
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -1038,6 +1092,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     if (e.pointerType === 'touch') {
       activeTouchesRef.current.set(primaryPointerId, { x: e.clientX, y: e.clientY });
       if (activeTouchesRef.current.size === 1) {
+        activeTouchItemRef.current = item;
         pinchCompletedRef.current = null;
       } else if (activeTouchesRef.current.size === 2) {
         pinchCompletedRef.current = null;
@@ -1255,6 +1310,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
       const wasPinched = pinchCompletedRef.current === item.id;
       if (activeTouchesRef.current.size === 0) {
+        activeTouchItemRef.current = null;
         pinchCompletedRef.current = null;
       }
 
