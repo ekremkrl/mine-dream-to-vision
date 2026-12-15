@@ -100,6 +100,8 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
   // Scissors & Torn state + live 2.2x Magnifier Loupe cursor position
   const [isDrawing, setIsDrawing] = useState(false);
   const [drawPoints, setDrawPoints] = useState<Point2D[]>([]);
+  const [scissorsCutReady, setScissorsCutReady] = useState(false);
+  const lastScissorsPointsRef = useRef<Point2D[] | null>(null);
   const [loupePt, setLoupePt] = useState<Point2D | null>(null);
   const [paperRim, setPaperRim] = useState(true);
   const [roughness, setRoughness] = useState(0.55);
@@ -369,7 +371,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
         displaySource = refineWorkRef.current;
       } else {
         const showSrc =
-          mode === 'scissors' || (mode === 'torn' && isDrawing)
+          (mode === 'scissors' && (isDrawing || !scissorsCutReady)) || (mode === 'torn' && isDrawing)
             ? sourceUrl
             : previewUrl;
         if (showSrc !== sourceUrl) {
@@ -502,7 +504,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     } catch {
       setImgError(true);
     }
-  }, [mode, isDrawing, sourceUrl, previewUrl, drawPoints, loupePt, selectedShape, shapeFrame, polaroidCaption]);
+  }, [mode, isDrawing, scissorsCutReady, sourceUrl, previewUrl, drawPoints, loupePt, selectedShape, shapeFrame, polaroidCaption]);
 
   useEffect(() => {
     if (imgReady) {
@@ -602,6 +604,13 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
       return;
     }
 
+    if (mode === 'scissors' && scissorsCutReady) {
+      setScissorsCutReady(false);
+      setPreviewUrl(sourceUrl);
+      setDrawPoints([]);
+      return;
+    }
+
     if (mode === 'scissors' || mode === 'torn') {
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsDrawing(true);
@@ -681,6 +690,10 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             })
           : applyFreehandScissorsCutout(origImgRef.current, drawPoints, paperRim);
 
+      if (mode === 'scissors') {
+        lastScissorsPointsRef.current = drawPoints;
+        setScissorsCutReady(true);
+      }
       setPreviewUrl(res.dataUrl);
       setResultAspect(res.width / Math.max(1, res.height));
       setRestoredOriginal(false);
@@ -808,6 +821,8 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
     if (!origImgRef.current) return;
     setPreviewUrl(sourceUrl);
     setDrawPoints([]);
+    setScissorsCutReady(false);
+    lastScissorsPointsRef.current = null;
     setExtraSeeds([]);
     setShapeFrame(DEFAULT_SHAPE_FRAME);
     setSelectedShape('original');
@@ -980,12 +995,51 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
             <div className="cutout-controls">
               {mode === 'scissors' && (
                 <>
-                  <p className="control-hint">{t(lang, 'scissorsInstruction')}</p>
+                  <p className="control-hint">
+                    {scissorsCutReady
+                      ? lang === 'tr'
+                        ? 'Kesim hazır ✓ Beğendiysen “Panoya Uygula”ya bas, baştan çizmek için “Tekrar Çiz”e dokun.'
+                        : 'Cutout ready ✓ Click “Apply to Board” below, or tap “Redraw Cut” to trace again.'
+                      : t(lang, 'scissorsInstruction')}
+                  </p>
+                  {scissorsCutReady && (
+                    <button
+                      id="btn-scissors-redraw"
+                      type="button"
+                      className="btn-secondary"
+                      style={{ height: 34, fontSize: 12.5, width: '100%', justifyContent: 'center' }}
+                      onClick={() => {
+                        setScissorsCutReady(false);
+                        setPreviewUrl(sourceUrl);
+                        setDrawPoints([]);
+                        lastScissorsPointsRef.current = null;
+                      }}
+                    >
+                      <RotateCcw size={13} />
+                      <span>{lang === 'tr' ? 'Tekrar Çiz' : 'Redraw Cut'}</span>
+                    </button>
+                  )}
                   <label className="checkbox-row">
                     <input
                       type="checkbox"
                       checked={paperRim}
-                      onChange={(e) => setPaperRim(e.target.checked)}
+                      onChange={(e) => {
+                        const nextRim = e.target.checked;
+                        setPaperRim(nextRim);
+                        if (scissorsCutReady && lastScissorsPointsRef.current && origImgRef.current) {
+                          try {
+                            const res = applyFreehandScissorsCutout(
+                              origImgRef.current,
+                              lastScissorsPointsRef.current,
+                              nextRim
+                            );
+                            setPreviewUrl(res.dataUrl);
+                            setResultAspect(res.width / Math.max(1, res.height));
+                          } catch {
+                            // Keep existing preview
+                          }
+                        }
+                      }}
                     />
                     <span>{t(lang, 'paperRim')}</span>
                   </label>

@@ -1657,7 +1657,7 @@ body:has(.modal-backdrop) .toast-pill {
   border: 1px solid var(--border-hairline);
 }
 
-@media (min-width: 1720px) {
+@media (min-width: 2150px) {
   .segmented-nav.topbar-nav-desktop {
     position: absolute;
     left: 50%;

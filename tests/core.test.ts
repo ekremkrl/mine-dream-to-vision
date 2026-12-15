@@ -2864,7 +2864,7 @@ test('v3.17.0 TopBar Zero-Shift, Turkish 24h Time Pickers & Astrology First-Entr
   // 4. TopBar 4-tab nav anchored with zero horizontal jump across tabs on desktop
   assert.match(baseCss, /\.topbar-row-primary\s*\{[\s\S]*?justify-content:\s*flex-start;/);
   assert.match(baseCss, /\.topbar-right\s*\{[\s\S]*?margin-left:\s*auto;/);
-  assert.match(respCss, /@media \(min-width: 1720px\)\s*\{\s*\.segmented-nav\.topbar-nav-desktop\s*\{[\s\S]*?left:\s*50%;/);
+  assert.match(respCss, /@media \(min-width: 2150px\)\s*\{\s*\.segmented-nav\.topbar-nav-desktop\s*\{[\s\S]*?left:\s*50%;/);
 });
 
 test('v3.19.0 Launch-Lock Data Durability, Multi-Tab Merge, SW AI Cache, Privacy-First Share, Voice Backup, Worker Ownership & 324-Photo Full HD Catalog', async () => {
@@ -4771,6 +4771,7 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
   assert.match(barSrc, /id="btn-tour-prev"/);
   assert.match(barSrc, /id="btn-tour-finish"/);
   assert.match(barSrc, /id="tour-ghost-pointer"/);
+  assert.match(barSrc, /id="tour-card-arrow"/);
   assert.match(barSrc, /id="btn-tour-replay-flip"/);
   assert.match(barSrc, /tour-spotlight-target/);
   assert.equal(
@@ -4778,6 +4779,14 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
     7,
     'Interactive tour MUST contain all 7 guided steps'
   );
+
+  const cutoutSrc = fs.readFileSync(path.resolve('src/components/CutoutModal.tsx'), 'utf8');
+  assert.match(
+    cutoutSrc,
+    /\(mode === 'scissors' && \(isDrawing \|\| !scissorsCutReady\)\)/,
+    'Freehand scissors MUST render live cutout previewUrl immediately upon pointerUp'
+  );
+  assert.match(cutoutSrc, /id="btn-scissors-redraw"/);
 
   const topBarSrc = fs.readFileSync(path.resolve('src/components/TopBar.tsx'), 'utf8');
   assert.match(topBarSrc, /lang === 'tr' \? 'Rehber' : 'Guide'/);
