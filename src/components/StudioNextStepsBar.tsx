@@ -411,6 +411,11 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
     };
   }, [mode, stepIdx, currentStep, hasSelectedItem, activeTab]);
 
+  const hasSelectedItemRef = useRef(hasSelectedItem);
+  useEffect(() => {
+    hasSelectedItemRef.current = hasSelectedItem;
+  }, [hasSelectedItem]);
+
   // Live SVG Touch-Pointer micro-animations for Steps 1, 3, 5 (real double-tap flip demo!), 6, and 7
   useEffect(() => {
     clearDemoTimers();
@@ -439,10 +444,11 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       }
     };
     document.addEventListener('pointerdown', onUserInteract, true);
-    document.addEventListener('focusin', onUserInteract, true);
+    document.addEventListener('keydown', onUserInteract, true);
 
-    if (currentStep.id === 'edit' && !hasSelectedItem) {
+    if (currentStep.id === 'edit' && !hasSelectedItemRef.current) {
       schedule(() => {
+        if (hasSelectedItemRef.current) return;
         const pt = getVisibleCenter(['.board-item']);
         if (pt) {
           setGhost({
@@ -551,9 +557,9 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
     return () => {
       clearDemoTimers();
       document.removeEventListener('pointerdown', onUserInteract, true);
-      document.removeEventListener('focusin', onUserInteract, true);
+      document.removeEventListener('keydown', onUserInteract, true);
     };
-  }, [mode, stepIdx, currentStep.id, hasSelectedItem, flipDemoNonce, isTr, clearDemoTimers]);
+  }, [mode, stepIdx, currentStep.id, flipDemoNonce, isTr, clearDemoTimers]);
 
   // Escape exits tour cleanly
   useEffect(() => {
