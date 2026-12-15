@@ -649,6 +649,7 @@ export function App() {
   }, []);
   const [focusMode, setFocusMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [peekRealDepthId, setPeekRealDepthId] = useState<string | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [warpMode, setWarpMode] = useState(false);
   const [captionFocusId, setCaptionFocusId] = useState<string | null>(null);
@@ -2970,6 +2971,7 @@ export function App() {
     (targetId: string, dir: 'up' | 'down') => {
       const target = state.items.find((i) => i.id === targetId);
       if (!target || target.locked) return;
+      setPeekRealDepthId(targetId);
       commitItems((prev) => {
         const ordered = [...prev].sort((a, b) => (a.zIndex || 0) - (b.zIndex || 0));
         const idx = ordered.findIndex((i) => i.id === targetId);
@@ -3808,6 +3810,7 @@ export function App() {
             state={state}
             lang={lang}
             selectedId={selectedId}
+            peekRealDepthId={peekRealDepthId}
             flippedId={flippedId}
             warpMode={warpMode}
             focusMode={focusMode}
@@ -3824,6 +3827,7 @@ export function App() {
             onSelect={(id) => {
               if (id) setHasSelectedPhotoOnce(true);
               setSelectedId(id);
+              setPeekRealDepthId(null);
               if (id !== selectedId) {
                 setWarpMode(false);
                 setFlippedId(null);

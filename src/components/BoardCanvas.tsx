@@ -250,6 +250,7 @@ interface BoardCanvasProps {
   state: BoardState;
   lang: Language;
   selectedId: string | null;
+  peekRealDepthId?: string | null;
   flippedId: string | null;
   warpMode: boolean;
   captionFocusId?: string | null;
@@ -288,6 +289,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   state,
   lang,
   selectedId,
+  peekRealDepthId = null,
   flippedId,
   warpMode,
   captionFocusId,
@@ -1629,6 +1631,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     () => [...state.items].sort((a, b) => a.zIndex - b.zIndex),
     [state.items]
   );
+  const maxItemZ = useMemo(
+    () => sortedItems.reduce((m, it) => Math.max(m, it.zIndex || 1), 1),
+    [sortedItems]
+  );
 
   // Sample exact pixels behind the bottom-right MINE signature so it stays crisp over dark, light, or busy photos
   const sigBox = useMemo(() => getSignatureBox(dims.width, dims.height), [dims.width, dims.height]);
@@ -2115,6 +2121,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 : 17.5;
             const activeBack = getActiveBackValues(item);
             const isBrokenImg = Boolean(item.src && brokenImgSrcs[item.id] === item.src);
+            const isTemporarilyElevated =
+              isSelected && !item.locked && !isFlipped && peekRealDepthId !== item.id;
+            const renderZIndex = isFlipped
+              ? Math.min(950, Math.max(500, maxItemZ + 20))
+              : isTemporarilyElevated
+              ? Math.min(900, Math.max(490, maxItemZ + 10))
+              : (item.zIndex || 1) + 4;
 
             return (
               <div
@@ -2125,6 +2138,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 }}
                 id={`board-item-${item.id}`}
                 data-clip-shape={item.clipShape || 'none'}
+                data-elevated={isTemporarilyElevated ? 'true' : undefined}
                 className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''} ${isFlipped ? 'is-flipped-item' : ''}`}
                 style={{
                   left: renderLeft,
@@ -2132,7 +2146,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   width: item.width,
                   height: visualHeight,
                   transform: `rotate(${isFlipped ? 0 : item.rotation}deg)`,
-                  zIndex: isFlipped ? 500 : (item.zIndex || 1) + 4,
+                  zIndex: renderZIndex,
                 }}
                 onPointerDown={(e) => startMove(e, item)}
                 onContextMenu={(e) => {

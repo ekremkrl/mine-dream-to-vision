@@ -4807,15 +4807,21 @@ test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-E
   assert.match(exportSrc, /id="btn-export-next-ritual"/);
 });
 
+test('v3.25.8 Temporary Selection Elevation: buried photos + handles float above overlapping layers while editing and auto-restore on deselect or explicit layer reorder', () => {
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
 
+  assert.match(canvasSrc, /peekRealDepthId\?: string \| null/);
+  assert.match(
+    canvasSrc,
+    /const isTemporarilyElevated =\s*isSelected && !item\.locked && !isFlipped && peekRealDepthId !== item\.id;/
+  );
+  assert.match(canvasSrc, /data-elevated=\{isTemporarilyElevated \? 'true' : undefined\}/);
+  assert.match(canvasSrc, /Math\.min\(900, Math\.max\(490, maxItemZ \+ 10\)\)/);
+  assert.match(canvasSrc, /zIndex: renderZIndex/);
 
-
-
-
-
-
-
-
-
-
-
+  assert.match(appSrc, /const \[peekRealDepthId, setPeekRealDepthId\] = useState<string \| null>\(null\)/);
+  assert.match(appSrc, /setPeekRealDepthId\(targetId\)/);
+  assert.match(appSrc, /peekRealDepthId=\{peekRealDepthId\}/);
+  assert.match(appSrc, /setSelectedId\(id\);\s*setPeekRealDepthId\(null\);/);
+});
