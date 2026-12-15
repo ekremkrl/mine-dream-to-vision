@@ -2723,11 +2723,13 @@ export function App() {
       count: arranged.length,
       mode: payload.layoutMode,
     });
-    triggerToast(
-      lang === 'tr'
-        ? `Panon ${arranged.length} fotoğrafla hazır ✨ İstediğini değiştirebilir veya sürükleyebilirsin.`
-        : `Your board is ready with ${arranged.length} visuals ✨ Drag, swap, or export anytime.`
-    );
+    if (onboardingDismissed) {
+      triggerToast(
+        lang === 'tr'
+          ? `Panon ${arranged.length} fotoğrafla hazır ✨ İstediğini değiştirebilir veya sürükleyebilirsin.`
+          : `Your board is ready with ${arranged.length} visuals ✨ Drag, swap, or export anytime.`
+      );
+    }
   };
 
   // Add from 18 Minimalist Editorial Stickers

@@ -144,6 +144,15 @@ body:has(.modal-backdrop) .toast-pill {
   top: calc(14px + env(safe-area-inset-top, 0px));
 }
 
+body:has(.studio-tour-invite) .toast-pill,
+body:has(.studio-tour-card) .toast-pill {
+  bottom: auto;
+  top: calc(66px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  transform: none;
+  pointer-events: none;
+}
+
 @media (max-width: 640px) {
   .segmented-nav.topbar-nav-mobile .segmented-btn {
     padding: 0 4px;
