@@ -37,6 +37,8 @@ jobs:
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST }}
           VITE_EDGE_PROXY_URL: ${{ vars.VITE_EDGE_PROXY_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: npx vite build --base=/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

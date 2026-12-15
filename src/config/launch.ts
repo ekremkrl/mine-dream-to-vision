@@ -44,7 +44,18 @@ export const LAUNCH_CONFIG = {
    * keeping direct endpoints as automatic fallback when unset.
    */
   edgeProxyUrl: (env.VITE_EDGE_PROXY_URL || '').trim().replace(/\/+$/, ''),
+
+  /**
+   * Optional Supabase EU (Frankfurt) project for v4.0 hybrid Cloud Accounts & Cross-Device Sync.
+   * Left empty by default -> 100% local-first guest studio with zero Supabase requests or bundle load.
+   */
+  supabaseUrl: (env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+  supabaseAnonKey: (env.VITE_SUPABASE_ANON_KEY || '').trim(),
 } as const;
+
+export function isCloudAuthConfigured(): boolean {
+  return Boolean(LAUNCH_CONFIG.supabaseUrl && LAUNCH_CONFIG.supabaseAnonKey);
+}
 
 export function getCanonicalShareBaseUrl(): string {
   if (typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.href)) {

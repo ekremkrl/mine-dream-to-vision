@@ -95,6 +95,9 @@ import {
   type BeforeInstallPromptEvent,
   type InstallPlatformInfo,
 } from './utils/pwaInstall';
+import { isCloudAuthConfigured } from './config/launch';
+import type { CloudUserProfile } from './utils/supabaseClient';
+import type { CloudSyncState } from './utils/cloudSync';
 import type { SharedLayoutPayload } from './utils/shareLayout';
 import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
@@ -173,6 +176,9 @@ const InstallAppModal = lazyWithRetry(() =>
 );
 const ProWaitlistModal = lazyWithRetry(() =>
   import('./components/ProWaitlistModal').then((m) => ({ default: m.ProWaitlistModal }))
+);
+const AccountModal = lazyWithRetry(() =>
+  import('./components/AccountModal').then((m) => ({ default: m.AccountModal }))
 );
 const GuidedBoardModal = lazyWithRetry(loadGuidedBoardModal);
 
@@ -658,6 +664,13 @@ export function App() {
   }, []);
   const [showGuidedBuilder, setShowGuidedBuilder] = useState(false);
   const [showBoardsModal, setShowBoardsModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<string | null>(null);
+  const cloudRevisionRef = useRef<number>(0);
+  const cloudSyncedUserRef = useRef<string | null>(null);
+  const skipNextCloudPushRef = useRef<boolean>(false);
   const [showMindMovie, setShowMindMovie] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [showRitual, setShowRitual] = useState(false);
@@ -788,6 +801,7 @@ export function App() {
       setReplacingItemId(null);
       setShowGuidedBuilder(false);
       setShowBoardsModal(false);
+      setShowAccountModal(false);
       setShowMindMovie(false);
       setShowGuide(false);
       setShowRitual(false);
@@ -1222,6 +1236,158 @@ export function App() {
       window.removeEventListener('beforeunload', flushNow);
     };
   }, []);
+
+  // Optional v4.0 Cloud Account & Cross-Device Sync (zero runtime/bundle impact when unconfigured)
+  useEffect(() => {
+    if (!isCloudAuthConfigured()) return;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+
+    void import('./utils/supabaseClient')
+      .then(async ({ getCurrentCloudUser, subscribeCloudAuth }) => {
+        if (!active) return;
+        const initialUser = await getCurrentCloudUser();
+        if (!active) return;
+        setCloudUser(initialUser);
+        if (!initialUser) {
+          cloudSyncedUserRef.current = null;
+          cloudRevisionRef.current = 0;
+          setCloudSyncState('idle');
+          setCloudLastSyncedAt(null);
+        }
+        unsubscribe = await subscribeCloudAuth((nextUser) => {
+          if (!active) return;
+          setCloudUser(nextUser);
+          if (!nextUser) {
+            cloudSyncedUserRef.current = null;
+            cloudRevisionRef.current = 0;
+            setCloudSyncState('idle');
+            setCloudLastSyncedAt(null);
+          }
+        });
+      })
+      .catch(() => {
+        if (active) setCloudSyncState('error');
+      });
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  // Initial pull & conflict-safe merge whenever a cloud user signs in (after IndexedDB hydration)
+  useEffect(() => {
+    if (!isCloudAuthConfigured() || !cloudUser || !hydrated || storageLoadError) return;
+    if (cloudSyncedUserRef.current === cloudUser.id) return;
+
+    let cancelled = false;
+    cloudSyncedUserRef.current = cloudUser.id;
+    setCloudSyncState('syncing');
+
+    void import('./utils/cloudSync')
+      .then(({ pullAndMergeCloudWorkspace }) =>
+        pullAndMergeCloudWorkspace(cloudUser.id, latestWorkspaceRef.current)
+      )
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setCloudSyncState(navigator.onLine ? 'error' : 'offline');
+          return;
+        }
+        if (typeof res.revision === 'number') {
+          cloudRevisionRef.current = res.revision;
+        }
+        if (res.workspace) {
+          skipNextCloudPushRef.current = true;
+          dispatch({ type: 'HYDRATE', workspace: res.workspace });
+        }
+        setCloudSyncState('synced');
+        setCloudLastSyncedAt(res.syncedAt || new Date().toISOString());
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCloudSyncState(navigator.onLine ? 'error' : 'offline');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUser, hydrated, storageLoadError]);
+
+  // Debounced cloud push on workspace edits for signed-in users
+  useEffect(() => {
+    if (!isCloudAuthConfigured() || !cloudUser || !hydrated || storageLoadError) return;
+    if (cloudSyncedUserRef.current !== cloudUser.id) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setCloudSyncState('offline');
+        return;
+      }
+      setCloudSyncState('syncing');
+      void import('./utils/cloudSync')
+        .then(({ pushCloudWorkspace }) =>
+          pushCloudWorkspace(cloudUser.id, latestWorkspaceRef.current, cloudRevisionRef.current)
+        )
+        .then((res) => {
+          if (!res.ok) {
+            setCloudSyncState(navigator.onLine ? 'error' : 'offline');
+            return;
+          }
+          if (typeof res.revision === 'number') {
+            cloudRevisionRef.current = res.revision;
+          }
+          setCloudSyncState('synced');
+          setCloudLastSyncedAt(res.syncedAt || new Date().toISOString());
+        })
+        .catch(() => {
+          setCloudSyncState(navigator.onLine ? 'error' : 'offline');
+        });
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [workspace, cloudUser, hydrated, storageLoadError]);
+
+  const handleCloudSyncNow = useCallback(async () => {
+    if (!isCloudAuthConfigured() || !cloudUser || !hydrated || storageLoadError) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setCloudSyncState('offline');
+      return;
+    }
+    setCloudSyncState('syncing');
+    try {
+      const { pullAndMergeCloudWorkspace, pushCloudWorkspace } = await import('./utils/cloudSync');
+      const pulled = await pullAndMergeCloudWorkspace(cloudUser.id, latestWorkspaceRef.current);
+      if (!pulled.ok) {
+        setCloudSyncState('error');
+        return;
+      }
+      const nextWs = pulled.workspace || latestWorkspaceRef.current;
+      if (pulled.workspace) {
+        skipNextCloudPushRef.current = true;
+        dispatch({ type: 'HYDRATE', workspace: pulled.workspace });
+      }
+      const baseRev = typeof pulled.revision === 'number' ? pulled.revision : cloudRevisionRef.current;
+      const pushed = await pushCloudWorkspace(cloudUser.id, nextWs, baseRev);
+      if (!pushed.ok) {
+        setCloudSyncState('error');
+        return;
+      }
+      if (typeof pushed.revision === 'number') {
+        cloudRevisionRef.current = pushed.revision;
+      }
+      setCloudSyncState('synced');
+      setCloudLastSyncedAt(pushed.syncedAt || new Date().toISOString());
+    } catch {
+      setCloudSyncState(navigator.onLine ? 'error' : 'offline');
+    }
+  }, [cloudUser, hydrated, storageLoadError]);
 
   // Bidirectional same-origin bridge for the MINE Chrome Extension ("+ MINE'a Ekle" on Pinterest)
   const processedExtPinIdsRef = useRef<Set<string>>(new Set());
@@ -2050,6 +2216,7 @@ export function App() {
     showGallery ||
     showGuidedBuilder ||
     showBoardsModal ||
+    showAccountModal ||
     showMindMovie ||
     showGuide ||
     showRitual ||
@@ -3469,6 +3636,9 @@ export function App() {
           state.items.length > 0 && !(state.ritual?.checkedInDates || []).includes(getLocalTodayIso())
         }
         onOpenBoards={() => setShowBoardsModal(true)}
+        cloudUser={cloudUser}
+        cloudSyncState={cloudSyncState}
+        onOpenAccount={isCloudAuthConfigured() ? () => setShowAccountModal(true) : undefined}
         onOpenGuide={() => setShowGuide(true)}
         onOpenFeedback={openFeedback}
         onOpenInstallApp={!isAppInstalled ? openInstallModal : undefined}
@@ -4074,6 +4244,33 @@ export function App() {
             lang={lang}
             onAccept={() => void handleAcceptSharedLayout()}
             onClose={closeSharedLayout}
+          />
+        </Suspense>
+      )}
+
+      {showAccountModal && (
+        <Suspense fallback={null}>
+          <AccountModal
+            lang={lang}
+            user={cloudUser}
+            syncState={cloudSyncState}
+            lastSyncedAt={cloudLastSyncedAt}
+            boardCount={workspace.boards.length}
+            onUserChange={(nextUser) => {
+              setCloudUser(nextUser);
+              if (!nextUser) {
+                cloudSyncedUserRef.current = null;
+                cloudRevisionRef.current = 0;
+                setCloudSyncState('idle');
+                setCloudLastSyncedAt(null);
+              }
+            }}
+            onSyncNow={handleCloudSyncNow}
+            onOpenPrivacy={() => {
+              setShowAccountModal(false);
+              openLegal('privacy');
+            }}
+            onClose={() => setShowAccountModal(false)}
           />
         </Suspense>
       )}

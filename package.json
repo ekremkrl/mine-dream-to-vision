@@ -16,6 +16,7 @@
     "@huggingface/transformers": "^4.3.2",
     "@noble/curves": "^1.9.7",
     "@noble/hashes": "^1.8.2",
+    "@supabase/supabase-js": "^2.120.0",
     "astronomy-engine": "^2.1.19",
     "lucide-react": "^1.89.0",
     "mediabunny": "^1.66.7",
