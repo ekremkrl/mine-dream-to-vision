@@ -26,7 +26,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
-  const [tier, setTier] = useState<ProWaitlistTier>('founder-lifetime');
+  const [tier, setTier] = useState<ProWaitlistTier>('annual');
   const [email, setEmail] = useState('');
   const [botcheck, setBotcheck] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,15 +41,15 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
 
   const tiers: { id: ProWaitlistTier; title: string; price: string; badge?: string }[] = [
     {
-      id: 'founder-lifetime',
-      title: isTr ? 'Ömür Boyu Plan (Tahmini)' : 'Planned Lifetime',
-      price: isTr ? '$9.99 (USD · vergiler hariç, tek seferlik)' : '$9.99 USD (excl. taxes, one-time est.)',
+      id: 'annual',
+      title: isTr ? 'Yıllık Plan (Tahmini)' : 'Planned Annual',
+      price: isTr ? '$49.99 / yıl (USD · vergiler hariç)' : '$49.99 USD / yr (excl. taxes, est.)',
       badge: isTr ? 'Planlanan' : 'Planned',
     },
     {
-      id: 'annual',
-      title: isTr ? 'Yıllık Plan (Tahmini)' : 'Planned Annual',
-      price: isTr ? '$19.99 / yıl (USD · vergiler hariç)' : '$19.99 USD / yr (excl. taxes, est.)',
+      id: 'founder-lifetime',
+      title: isTr ? 'Ömür Boyu Plan (Tahmini)' : 'Planned Lifetime',
+      price: isTr ? '$349 (USD · vergiler hariç, tek seferlik)' : '$349 USD (excl. taxes, one-time est.)',
     },
     {
       id: 'notify-only',
