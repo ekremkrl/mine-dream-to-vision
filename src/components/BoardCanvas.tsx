@@ -1769,6 +1769,63 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     isCompactScale && flippedId
       ? state.items.find((i) => i.id === flippedId && i.type === 'image') || null
       : null;
+  const mobileFlippedItemId = mobileFlippedItem?.id ?? null;
+  const [mobileFlipViewport, setMobileFlipViewport] = useState<{
+    top: number;
+    height: number;
+    keyboardOpen: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!mobileFlippedItemId) {
+      setMobileFlipViewport(null);
+      return;
+    }
+    const timers: number[] = [];
+    const syncViewport = () => {
+      if (typeof window === 'undefined') return;
+      const vv = window.visualViewport;
+      if (!vv) {
+        setMobileFlipViewport(null);
+        return;
+      }
+      const nextTop = Math.max(0, Math.round(vv.offsetTop));
+      const nextHeight = Math.max(220, Math.round(vv.height));
+      const keyboardOpen = window.innerHeight - vv.height > 120;
+      setMobileFlipViewport((prev) =>
+        prev &&
+        prev.top === nextTop &&
+        prev.height === nextHeight &&
+        prev.keyboardOpen === keyboardOpen
+          ? prev
+          : { top: nextTop, height: nextHeight, keyboardOpen }
+      );
+    };
+    const scheduleSettleSync = () => {
+      syncViewport();
+      timers.push(window.setTimeout(syncViewport, 120));
+      timers.push(window.setTimeout(syncViewport, 320));
+    };
+
+    syncViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    const sheetEl = mobileFlipSheetRef.current;
+    sheetEl?.addEventListener('focusin', scheduleSettleSync);
+    sheetEl?.addEventListener('focusout', scheduleSettleSync);
+
+    return () => {
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      sheetEl?.removeEventListener('focusin', scheduleSettleSync);
+      sheetEl?.removeEventListener('focusout', scheduleSettleSync);
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [mobileFlippedItemId]);
+
   useFocusTrap(mobileFlipSheetRef, Boolean(mobileFlippedItem));
 
   return (
@@ -2659,9 +2716,27 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       {/* Mobile Native 1:1 Cream-Paper Backside Sheet (when canvas scale < 0.72) */}
       {mobileFlippedItem && (() => {
         const activeMobileBack = getActiveBackValues(mobileFlippedItem);
+        const scrollFieldIntoView = (el: HTMLElement) => {
+          window.setTimeout(() => {
+            try {
+              el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            } catch {
+              // Ignore unsupported scrollIntoView options
+            }
+          }, 120);
+        };
         return (
         <div
-          className="mobile-flip-sheet-backdrop"
+          className={`mobile-flip-sheet-backdrop ${mobileFlipViewport?.keyboardOpen ? 'keyboard-open' : ''}`}
+          style={
+            mobileFlipViewport
+              ? {
+                  top: `${mobileFlipViewport.top}px`,
+                  height: `${mobileFlipViewport.height}px`,
+                  bottom: 'auto',
+                }
+              : undefined
+          }
           role="dialog"
           aria-modal="true"
           aria-label={t(lang, 'flipCardBtn')}
@@ -2675,6 +2750,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         >
           <div
             ref={mobileFlipSheetRef}
+            tabIndex={-1}
             className="mobile-flip-sheet"
             id={`flip-back-${mobileFlippedItem.id}`}
             onPointerDown={(e) => e.stopPropagation()}
@@ -2705,6 +2781,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               className="flip-back-title-input"
               placeholder={t(lang, 'goalTitlePlaceholder')}
               value={activeMobileBack.title}
+              onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
               onChange={(e) => handleBackTitleChange(mobileFlippedItem, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -2753,6 +2830,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               className="flip-back-why-input"
               placeholder={t(lang, 'flipWhyPlaceholder')}
               value={activeMobileBack.why}
+              onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
               onChange={(e) => handleBackWhyChange(mobileFlippedItem, e.target.value)}
               onBlur={() => commitBackDraft(mobileFlippedItem)}
             />

@@ -4453,6 +4453,42 @@ test('v3.23.4 Production PostHog Delivery: RFC 9562 UUIDv7 $session_id, Web Anal
   }
 });
 
+test('v3.23.5 Mobile Card Backside iOS Keyboard Safety: touch-safe focus trap, visualViewport sheet pinning & 16px anti-zoom', () => {
+  const focusTrapSrc = fs.readFileSync(path.resolve('src/hooks/useFocusTrap.ts'), 'utf8');
+  assert.match(
+    focusTrapSrc,
+    /\(pointer:\s*coarse\)/,
+    'useFocusTrap must detect coarse touch pointers so software keyboard never jumps open on modal mount'
+  );
+  assert.match(focusTrapSrc, /container\.focus\(\{\s*preventScroll:\s*true\s*\}\)/);
+
+  const canvasSrc = fs.readFileSync(path.resolve('src/components/BoardCanvas.tsx'), 'utf8');
+  assert.match(canvasSrc, /window\.visualViewport/, 'Mobile flip sheet must track window.visualViewport for iOS keyboard');
+  assert.match(canvasSrc, /mobileFlipViewport\?\.keyboardOpen/);
+  assert.match(canvasSrc, /bottom:\s*'auto'/);
+  assert.match(canvasSrc, /scrollFieldIntoView/);
+
+  const respCss = fs.readFileSync(path.resolve('src/styles/responsive-polish.css'), 'utf8');
+  assert.match(
+    respCss,
+    /\.mobile-flip-sheet-backdrop\s*\{[\s\S]*?align-items:\s*center;/,
+    'Mobile flip sheet backdrop must center card instead of pinning behind bottom keyboard'
+  );
+  assert.match(
+    respCss,
+    /\.mobile-flip-sheet-backdrop\.keyboard-open\s*\{[\s\S]*?align-items:\s*flex-start;/,
+    'Keyboard-open state must anchor card to top of visible viewport above keyboard'
+  );
+  assert.match(
+    respCss,
+    /\.mobile-flip-sheet\s*\{[\s\S]*?max-height:\s*100%;[\s\S]*?overflow-y:\s*auto;/,
+    'Mobile flip sheet must fit inside shrunk visualViewport and stay scrollable'
+  );
+  assert.match(respCss, /\.mobile-flip-sheet\s+\.flip-back-select\s*\{[\s\S]*?font-size:\s*16px;/);
+  assert.match(respCss, /\.mobile-flip-sheet\s+\.flip-back-why-input\s*\{[\s\S]*?font-size:\s*16px;/);
+});
+
+
 
 
 

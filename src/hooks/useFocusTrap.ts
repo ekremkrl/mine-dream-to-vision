@@ -27,13 +27,27 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
         (el) => el.offsetParent !== null || el.getClientRects().length > 0
       );
 
-    // Move initial focus inside dialog if focus is not already inside
+    // Move initial focus inside dialog if focus is not already inside.
+    // On touch devices (pointer: coarse), avoid auto-focusing text inputs on mount so
+    // the iOS/Android software keyboard does not immediately jump up and obscure the sheet.
     if (!container.contains(document.activeElement)) {
-      const focusables = getFocusable();
-      const firstPreferred =
-        focusables.find((el) => el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') || focusables[0];
-      if (firstPreferred) {
-        firstPreferred.focus({ preventScroll: true });
+      const isCoarsePointer =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches;
+
+      if (isCoarsePointer) {
+        if (!container.hasAttribute('tabindex')) {
+          container.setAttribute('tabindex', '-1');
+        }
+        container.focus({ preventScroll: true });
+      } else {
+        const focusables = getFocusable();
+        const firstPreferred =
+          focusables.find((el) => el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') || focusables[0];
+        if (firstPreferred) {
+          firstPreferred.focus({ preventScroll: true });
+        }
       }
     }
 
