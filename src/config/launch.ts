@@ -9,8 +9,15 @@ const env =
     ? (import.meta.env as Record<string, string | undefined>)
     : {};
 
+declare const __MINE_APP_VERSION__: string | undefined;
+
+export const APP_VERSION =
+  typeof __MINE_APP_VERSION__ === 'string' && __MINE_APP_VERSION__.trim()
+    ? __MINE_APP_VERSION__.trim()
+    : '3.25.10';
+
 const PREVIEW_MODE_TAG = (env.VITE_PREVIEW_MODE || '').trim();
-const PREVIEW_BUILD_STAMP = (env.VITE_PREVIEW_STAMP || '').trim() || 'v3.25.10-mpv2';
+const PREVIEW_BUILD_STAMP = (env.VITE_PREVIEW_STAMP || '').trim() || `v${APP_VERSION}-mpv2`;
 
 export function isIsolatedPreviewMode(): boolean {
   return PREVIEW_MODE_TAG === 'monthly-plan-v2';

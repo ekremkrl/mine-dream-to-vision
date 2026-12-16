@@ -1,4 +1,4 @@
-import { LAUNCH_CONFIG } from '../config/launch.ts';
+import { APP_VERSION, LAUNCH_CONFIG } from '../config/launch.ts';
 
 /**
  * Cookie-free, zero-PII, GDPR/KVKK-compliant product telemetry for MINE — Dream to Vision.
@@ -8,6 +8,12 @@ import { LAUNCH_CONFIG } from '../config/launch.ts';
  *   and an ephemeral per-tab session ID (zero cookies, zero cross-site tracking, zero IP storage).
  * - Never captures photo content, text notes, mantras, birth dates, or personal identifiers.
  */
+export type StorageDiagnosticEventName =
+  | 'storage_load_failed'
+  | 'storage_retry_succeeded'
+  | 'storage_retry_failed'
+  | 'storage_save_failed';
+
 export type FunnelEventName =
   | 'app_opened'
   | 'board_started'
@@ -31,7 +37,8 @@ export type FunnelEventName =
   | 'feedback_submitted'
   | 'pro_interest_clicked'
   | 'pro_waitlist_submitted'
-  | 'push_enabled';
+  | 'push_enabled'
+  | StorageDiagnosticEventName;
 
 export interface FunnelSnapshot {
   version: 1;
@@ -140,11 +147,19 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   pro_interest_clicked: 0,
   pro_waitlist_submitted: 0,
   push_enabled: 0,
+  storage_load_failed: 0,
+  storage_retry_succeeded: 0,
+  storage_retry_failed: 0,
+  storage_save_failed: 0,
 };
 
 let fallbackSessionId: string | null = null;
 let fallbackPostHogSessionId: string | null = null;
 let fallbackSessionUtm: UtmAttribution = {};
+const storageDiagLastSentAt = new Map<string, number>();
+let storageDiagSessionCount = 0;
+const STORAGE_DIAG_COOLDOWN_MS = 60_000;
+const STORAGE_DIAG_SESSION_CAP = 10;
 
 /**
  * Generates an RFC 9562 UUIDv7 required by PostHog Web Analytics sessions (`$session_id`)
@@ -324,6 +339,8 @@ export function resetSessionTelemetryForTests(): void {
   fallbackSessionId = null;
   fallbackPostHogSessionId = null;
   fallbackSessionUtm = {};
+  storageDiagLastSentAt.clear();
+  storageDiagSessionCount = 0;
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
       window.sessionStorage.removeItem(SESSION_ID_KEY);
@@ -646,6 +663,197 @@ export function trackFunnelEvent(
   writeSnapshot(snap);
   forwardCookieFreeBeacon(event, props);
   return snap;
+}
+
+export interface AnonymousClientContext {
+  browser_family:
+    | 'safari'
+    | 'chrome'
+    | 'firefox'
+    | 'edge'
+    | 'samsung'
+    | 'opera'
+    | 'webview'
+    | 'unknown';
+  os_family: 'ios' | 'android' | 'macos' | 'windows' | 'linux' | 'unknown';
+  in_app_browser:
+    | 'instagram'
+    | 'tiktok'
+    | 'facebook'
+    | 'pinterest'
+    | 'whatsapp'
+    | 'line'
+    | 'snapchat'
+    | 'x'
+    | 'other_webview'
+    | 'none';
+}
+
+const ALLOWED_STORAGE_ERROR_CODES = new Set<string>([
+  'IDB_UNAVAILABLE',
+  'IDB_SECURITY_ERROR',
+  'IDB_OPEN_BLOCKED',
+  'IDB_OPEN_TIMEOUT',
+  'IDB_OPEN_FAILED',
+  'IDB_STORE_MISSING',
+  'IDB_INVALID_STATE',
+  'IDB_QUOTA_EXCEEDED',
+  'META_READ_ERROR',
+  'LEGACY_READ_ERROR',
+  'V2_READ_ERROR',
+  'TX_READ_ERROR',
+  'TX_ABORTED',
+  'ALL_BOARDS_UNREADABLE',
+  'SCHEMA_CONFLICT',
+  'INCOMPATIBLE_SCHEMA',
+  'TX_WRITE_ERROR',
+  'UNKNOWN_ERROR',
+]);
+
+const ALLOWED_STORAGE_STAGES = new Set<string>([
+  'open',
+  'meta_read',
+  'board_read',
+  'legacy_read',
+  'tx_read',
+  'tx_write',
+  'schema_check',
+]);
+
+const ALLOWED_STORAGE_TRIGGERS = new Set<string>([
+  'initial_load',
+  'manual_retry',
+  'auto_save',
+  'peer_sync',
+]);
+
+/**
+ * Classifies coarse anonymous browser/OS/in-app-browser family from UA tokens only.
+ * Never transmits raw User-Agent strings, versions, device models, or personal identifiers.
+ */
+export function detectAnonymousClientContext(uaOverride?: string): AnonymousClientContext {
+  const ua =
+    typeof uaOverride === 'string'
+      ? uaOverride
+      : typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string'
+        ? navigator.userAgent
+        : '';
+
+  if (!ua) {
+    return { browser_family: 'unknown', os_family: 'unknown', in_app_browser: 'none' };
+  }
+
+  let os_family: AnonymousClientContext['os_family'] = 'unknown';
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile\//i.test(ua))) {
+    os_family = 'ios';
+  } else if (/Android/i.test(ua)) {
+    os_family = 'android';
+  } else if (/Macintosh|Mac OS X/i.test(ua)) {
+    os_family = 'macos';
+  } else if (/Windows/i.test(ua)) {
+    os_family = 'windows';
+  } else if (/Linux|X11/i.test(ua)) {
+    os_family = 'linux';
+  }
+
+  let in_app_browser: AnonymousClientContext['in_app_browser'] = 'none';
+  if (/Instagram/i.test(ua)) {
+    in_app_browser = 'instagram';
+  } else if (/Musical_ly|TikTok|BytedanceWebview|ByteLocale|TTWebView/i.test(ua)) {
+    in_app_browser = 'tiktok';
+  } else if (/FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(ua)) {
+    in_app_browser = 'facebook';
+  } else if (/Pinterest/i.test(ua)) {
+    in_app_browser = 'pinterest';
+  } else if (/WhatsApp/i.test(ua)) {
+    in_app_browser = 'whatsapp';
+  } else if (/\bLine\//i.test(ua)) {
+    in_app_browser = 'line';
+  } else if (/Snapchat/i.test(ua)) {
+    in_app_browser = 'snapchat';
+  } else if (/Twitter|X-Client/i.test(ua)) {
+    in_app_browser = 'x';
+  } else if (
+    (os_family === 'android' && /\bwv\b|; wv\)/i.test(ua)) ||
+    (os_family === 'ios' && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua))
+  ) {
+    in_app_browser = 'other_webview';
+  }
+
+  let browser_family: AnonymousClientContext['browser_family'] = 'unknown';
+  if (in_app_browser !== 'none') {
+    browser_family = 'webview';
+  } else if (/SamsungBrowser/i.test(ua)) {
+    browser_family = 'samsung';
+  } else if (/Edg|EdgiOS|EdgA/i.test(ua)) {
+    browser_family = 'edge';
+  } else if (/OPR|Opera|OPiOS/i.test(ua)) {
+    browser_family = 'opera';
+  } else if (/Firefox|FxiOS/i.test(ua)) {
+    browser_family = 'firefox';
+  } else if (/Chrome|CriOS/i.test(ua)) {
+    browser_family = 'chrome';
+  } else if (/Safari/i.test(ua)) {
+    browser_family = 'safari';
+  }
+
+  return { browser_family, os_family, in_app_browser };
+}
+
+export interface StorageDiagnosticInput {
+  errorCode: string;
+  stage: string;
+  retryCount: number;
+  trigger?: 'initial_load' | 'manual_retry' | 'auto_save' | 'peer_sync';
+  uaOverride?: string;
+  nowMs?: number;
+}
+
+/**
+ * Emits a strictly allowlisted, rate-limited, zero-PII storage diagnostic event.
+ * Never transmits raw error messages, board data, photos, goals, or raw UA strings.
+ * Returns `false` when throttled or session-capped to prevent PostHog event spam.
+ */
+export function trackStorageDiagnosticEvent(
+  event: StorageDiagnosticEventName,
+  input: StorageDiagnosticInput
+): { sent: boolean; props: Record<string, string | number> } {
+  const error_code = ALLOWED_STORAGE_ERROR_CODES.has(input.errorCode)
+    ? input.errorCode
+    : 'UNKNOWN_ERROR';
+  const stage = ALLOWED_STORAGE_STAGES.has(input.stage) ? input.stage : 'open';
+  const retry_count = Math.max(0, Math.min(20, Math.floor(Number(input.retryCount) || 0)));
+  const trigger =
+    input.trigger && ALLOWED_STORAGE_TRIGGERS.has(input.trigger)
+      ? input.trigger
+      : 'initial_load';
+  const ctx = detectAnonymousClientContext(input.uaOverride);
+
+  const props: Record<string, string | number> = {
+    error_code,
+    stage,
+    retry_count,
+    trigger,
+    browser_family: ctx.browser_family,
+    os_family: ctx.os_family,
+    in_app_browser: ctx.in_app_browser,
+    app_version: APP_VERSION,
+  };
+
+  const nowMs = typeof input.nowMs === 'number' ? input.nowMs : Date.now();
+  const dedupKey = `${event}:${error_code}:${stage}:${trigger}`;
+  const lastSent = storageDiagLastSentAt.get(dedupKey);
+  if (
+    storageDiagSessionCount >= STORAGE_DIAG_SESSION_CAP ||
+    (typeof lastSent === 'number' && nowMs - lastSent < STORAGE_DIAG_COOLDOWN_MS)
+  ) {
+    return { sent: false, props };
+  }
+
+  storageDiagLastSentAt.set(dedupKey, nowMs);
+  storageDiagSessionCount += 1;
+  trackFunnelEvent(event, props);
+  return { sent: true, props };
 }
 
 export function getFunnelSummary(): FunnelSnapshot {

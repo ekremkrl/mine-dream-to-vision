@@ -124,8 +124,22 @@ function copyOnnxWasmAssets(): Plugin {
   };
 }
 
+const APP_PACKAGE_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      version?: string;
+    };
+    return typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '3.25.10';
+  } catch {
+    return '3.25.10';
+  }
+})();
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __MINE_APP_VERSION__: JSON.stringify(APP_PACKAGE_VERSION),
+  },
   plugins: [react(), copyOnnxWasmAssets(), injectSwPrecacheManifest()],
   worker: {
     format: 'es',

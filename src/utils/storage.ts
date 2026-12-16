@@ -867,36 +867,251 @@ export function rehydrateStrippedV2BoardFromSidecar(
   };
 }
 
+export type StorageErrorCode =
+  | 'IDB_UNAVAILABLE'
+  | 'IDB_SECURITY_ERROR'
+  | 'IDB_OPEN_BLOCKED'
+  | 'IDB_OPEN_TIMEOUT'
+  | 'IDB_OPEN_FAILED'
+  | 'IDB_STORE_MISSING'
+  | 'IDB_INVALID_STATE'
+  | 'IDB_QUOTA_EXCEEDED'
+  | 'META_READ_ERROR'
+  | 'LEGACY_READ_ERROR'
+  | 'V2_READ_ERROR'
+  | 'TX_READ_ERROR'
+  | 'TX_ABORTED'
+  | 'ALL_BOARDS_UNREADABLE'
+  | 'SCHEMA_CONFLICT'
+  | 'INCOMPATIBLE_SCHEMA'
+  | 'TX_WRITE_ERROR'
+  | 'UNKNOWN_ERROR';
+
+export type StorageOperationStage =
+  | 'open'
+  | 'meta_read'
+  | 'board_read'
+  | 'legacy_read'
+  | 'tx_read'
+  | 'tx_write'
+  | 'schema_check';
+
+class StorageCodedError extends Error {
+  readonly code: StorageErrorCode;
+  readonly stage: StorageOperationStage;
+
+  constructor(code: StorageErrorCode, stage: StorageOperationStage, message?: string) {
+    super(message || code);
+    this.name = code;
+    this.code = code;
+    this.stage = stage;
+  }
+}
+
+const TRANSIENT_STORAGE_ERROR_CODES = new Set<StorageErrorCode>([
+  'IDB_OPEN_FAILED',
+  'IDB_OPEN_BLOCKED',
+  'IDB_OPEN_TIMEOUT',
+  'IDB_INVALID_STATE',
+  'META_READ_ERROR',
+  'LEGACY_READ_ERROR',
+  'V2_READ_ERROR',
+  'TX_READ_ERROR',
+  'TX_ABORTED',
+  'TX_WRITE_ERROR',
+  'UNKNOWN_ERROR',
+]);
+
+export function isTransientStorageError(code: StorageErrorCode): boolean {
+  return TRANSIENT_STORAGE_ERROR_CODES.has(code);
+}
+
+export function classifyStorageError(
+  err: unknown,
+  fallbackCode: StorageErrorCode = 'UNKNOWN_ERROR'
+): StorageErrorCode {
+  if (err instanceof StorageCodedError) {
+    return err.code;
+  }
+  const name =
+    err && typeof err === 'object' && 'name' in err && typeof (err as { name: unknown }).name === 'string'
+      ? (err as { name: string }).name
+      : '';
+  const msg =
+    err && typeof err === 'object' && 'message' in err && typeof (err as { message: unknown }).message === 'string'
+      ? (err as { message: string }).message
+      : '';
+
+  if (name === 'SecurityError' || /securityerror|denied|not allowed|private/i.test(msg)) {
+    return 'IDB_SECURITY_ERROR';
+  }
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+    return 'IDB_QUOTA_EXCEEDED';
+  }
+  if (name === 'InvalidStateError' || name === 'TransactionInactiveError' || /closing|closed/i.test(msg)) {
+    return 'IDB_INVALID_STATE';
+  }
+  if (name === 'AbortError') {
+    return 'TX_ABORTED';
+  }
+  if (name === 'NotFoundError') {
+    return 'IDB_STORE_MISSING';
+  }
+  if (name === 'UnknownError') {
+    return fallbackCode;
+  }
+  return fallbackCode;
+}
+
+function waitMs(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 /** Singleton cached IndexedDB connection — avoids leaking connections on every auto-save */
 let dbPromise: Promise<IDBDatabase> | null = null;
+let activeDbInstance: IDBDatabase | null = null;
 
-function openDB(): Promise<IDBDatabase> {
+/**
+ * Safely closes any cached IndexedDB connection and clears the singleton promise so the next
+ * operation opens a fresh handle (crucial after iOS/WebView background suspension or InvalidStateError).
+ * Never deletes or modifies stored data.
+ */
+export function resetDBConnection(): void {
+  const existing = activeDbInstance;
+  activeDbInstance = null;
+  dbPromise = null;
+  if (existing) {
+    try {
+      existing.close();
+    } catch {
+      // Ignore close errors on already-terminated connections
+    }
+  }
+}
+
+function openDB(timeoutMs = 6000): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+  let settledSyncReject = false;
+  let pendingRef: Promise<IDBDatabase> | null = null;
+  const clearIfCurrent = () => {
+    if (pendingRef && dbPromise === pendingRef) {
+      dbPromise = null;
+    }
+  };
+
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+      settledSyncReject = true;
+      clearIfCurrent();
+      reject(new StorageCodedError('IDB_UNAVAILABLE', 'open'));
+      return;
+    }
+
+    let settled = false;
+    let blockedTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimers = () => {
+      if (timeoutTimer !== null) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+      if (blockedTimer !== null) {
+        clearTimeout(blockedTimer);
+        blockedTimer = null;
+      }
+    };
+    const settleResolve = (db: IDBDatabase) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      resolve(db);
+    };
+    const settleReject = (err: unknown, fallbackCode: StorageErrorCode) => {
+      if (settled) return;
+      settled = true;
+      settledSyncReject = true;
+      clearTimers();
+      clearIfCurrent();
+      activeDbInstance = null;
+      const code = classifyStorageError(err, fallbackCode);
+      reject(new StorageCodedError(code, 'open', err instanceof Error ? err.message : code));
+    };
+
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      settleReject(new StorageCodedError('IDB_OPEN_TIMEOUT', 'open'), 'IDB_OPEN_TIMEOUT');
+    }, Math.max(150, timeoutMs));
+
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(DB_NAME, 1);
+    } catch (syncErr) {
+      settleReject(syncErr, 'IDB_OPEN_FAILED');
+      return;
+    }
+
     req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
+      try {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME);
+        }
+      } catch (upgradeErr) {
+        settleReject(upgradeErr, 'IDB_OPEN_FAILED');
+      }
+    };
+    req.onblocked = () => {
+      if (blockedTimer === null) {
+        blockedTimer = setTimeout(() => {
+          settleReject(new StorageCodedError('IDB_OPEN_BLOCKED', 'open'), 'IDB_OPEN_BLOCKED');
+        }, Math.min(1200, Math.max(100, timeoutMs)));
       }
     };
     req.onsuccess = () => {
       const db = req.result;
+      if (settled) {
+        try {
+          db.close();
+        } catch {
+          // Ignore late close
+        }
+        return;
+      }
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        try {
+          db.close();
+        } catch {
+          // Ignore close error
+        }
+        settleReject(new StorageCodedError('IDB_STORE_MISSING', 'open'), 'IDB_STORE_MISSING');
+        return;
+      }
+      activeDbInstance = db;
       db.onclose = () => {
-        dbPromise = null;
+        if (activeDbInstance === db) activeDbInstance = null;
+        clearIfCurrent();
       };
       db.onversionchange = () => {
-        db.close();
-        dbPromise = null;
+        try {
+          db.close();
+        } catch {
+          // Ignore close error
+        }
+        if (activeDbInstance === db) activeDbInstance = null;
+        clearIfCurrent();
       };
-      resolve(db);
+      settleResolve(db);
     };
     req.onerror = () => {
-      dbPromise = null;
-      reject(req.error);
+      settleReject(req.error, 'IDB_OPEN_FAILED');
     };
   });
-  return dbPromise;
+  pendingRef = pending;
+  if (!settledSyncReject) {
+    dbPromise = pending;
+  }
+  return pending;
 }
 
 interface WorkspaceMetaV3 {
@@ -910,6 +1125,9 @@ export interface SaveWorkspaceResult {
   quotaExceeded?: boolean;
   schemaConflict?: boolean;
   errorName?: string;
+  errorCode?: StorageErrorCode;
+  stage?: StorageOperationStage;
+  retryCount?: number;
 }
 
 export interface SaveWorkspaceOptions {
@@ -918,14 +1136,61 @@ export interface SaveWorkspaceOptions {
   preserveBoardIds?: string[];
   /** Board IDs explicitly deleted by the user in this tab. */
   deletedBoardIds?: string[];
+  /** Bounded automatic retries on transient IndexedDB write/connection errors (defaults to 1). */
+  maxRetries?: number;
+  /** Delay before transient write retry in milliseconds (defaults to 200). */
+  retryDelayMs?: number;
+  /** Open timeout in milliseconds (defaults to 6000). */
+  openTimeoutMs?: number;
+}
+
+export interface LoadWorkspaceOptions {
+  /** Bounded automatic retries on transient IndexedDB read/open errors (defaults to 2). */
+  maxRetries?: number;
+  /** Backoff delays per retry attempt in milliseconds (defaults to [180, 450]). */
+  retryDelaysMs?: number[];
+  /** Force a fresh IndexedDB connection before the first attempt (used on manual Retry). */
+  forceResetBeforeFirstAttempt?: boolean;
+  /** Open timeout in milliseconds (defaults to 6000). */
+  openTimeoutMs?: number;
 }
 
 export type WorkspaceLoadResult =
-  | { status: 'ok'; workspace: WorkspaceState }
-  | { status: 'empty' }
-  | { status: 'partial'; workspace: WorkspaceState; unreadableBoardIds: string[] }
-  | { status: 'incompatible_schema'; detectedSchemaVersion: number }
-  | { status: 'error'; error: string };
+  | {
+      status: 'ok';
+      workspace: WorkspaceState;
+      recoveredAfterRetries?: number;
+      recoveredFromErrorCode?: StorageErrorCode;
+      recoveredFromStage?: StorageOperationStage;
+    }
+  | {
+      status: 'empty';
+      recoveredAfterRetries?: number;
+      recoveredFromErrorCode?: StorageErrorCode;
+      recoveredFromStage?: StorageOperationStage;
+    }
+  | {
+      status: 'partial';
+      workspace: WorkspaceState;
+      unreadableBoardIds: string[];
+      recoveredAfterRetries?: number;
+      recoveredFromErrorCode?: StorageErrorCode;
+      recoveredFromStage?: StorageOperationStage;
+    }
+  | {
+      status: 'incompatible_schema';
+      detectedSchemaVersion: number;
+      errorCode: 'INCOMPATIBLE_SCHEMA';
+      stage: 'schema_check';
+    }
+  | {
+      status: 'error';
+      error: string;
+      errorCode: StorageErrorCode;
+      stage: StorageOperationStage;
+      retryCount: number;
+      transient: boolean;
+    };
 
 /**
  * Strips redundant `originalSrc` duplicates before persisting and writes each board
@@ -992,18 +1257,42 @@ export function mergeWorkspaceMetaBoardIds(
 const lastSavedStampByBoard = new Map<string, string>();
 let legacyKeysPurged = false;
 
-export async function saveWorkspaceToDB(
+/**
+ * Resets ONLY in-memory connection and stamp caches (never deletes IndexedDB data).
+ * Used for clean test isolation and recovery routines.
+ */
+export function resetStorageRuntimeStateForTests(): void {
+  resetDBConnection();
+  lastSavedStampByBoard.clear();
+  legacyKeysPurged = false;
+}
+
+async function saveWorkspaceOnce(
   workspace: WorkspaceState,
-  options: SaveWorkspaceOptions = {}
+  options: SaveWorkspaceOptions
 ): Promise<SaveWorkspaceResult> {
   let schemaConflict = false;
+  let stage: StorageOperationStage = 'open';
   try {
-    const db = await openDB();
+    const db = await openDB(options.openTimeoutMs ?? 6000);
+    stage = 'tx_write';
     const currentIds = workspace.boards.map((b) => b.id);
     const deletedIds = options.deletedBoardIds ?? [];
     const preserveIds = options.preserveBoardIds ?? [];
 
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const doneResolve = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const doneReject = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      };
+
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const existingMetaReq = store.get(WORKSPACE_META_KEY);
@@ -1016,6 +1305,7 @@ export async function saveWorkspaceToDB(
           existingMeta.schemaVersion > CURRENT_SCHEMA_VERSION
         ) {
           schemaConflict = true;
+          stage = 'schema_check';
           tx.abort();
           return;
         }
@@ -1082,47 +1372,324 @@ export async function saveWorkspaceToDB(
         }
       };
 
-      existingMetaReq.onerror = () => reject(existingMetaReq.error);
+      existingMetaReq.onerror = () => doneReject(existingMetaReq.error);
 
       tx.oncomplete = () => {
         legacyKeysPurged = true;
         for (const board of workspace.boards) {
           lastSavedStampByBoard.set(board.id, board.updatedAt);
         }
-        resolve();
+        doneResolve();
       };
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
+      tx.onerror = () => doneReject(tx.error);
+      tx.onabort = () => doneReject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
     });
 
-    return { ok: true };
+    return { ok: true, retryCount: 0 };
   } catch (err) {
     if (schemaConflict) {
-      return { ok: false, schemaConflict: true, errorName: 'SCHEMA_CONFLICT' };
+      return {
+        ok: false,
+        schemaConflict: true,
+        errorName: 'SCHEMA_CONFLICT',
+        errorCode: 'SCHEMA_CONFLICT',
+        stage: 'schema_check',
+        retryCount: 0,
+      };
     }
+    const errStage = err instanceof StorageCodedError ? err.stage : stage;
+    const fallbackCode: StorageErrorCode = errStage === 'open' ? 'IDB_OPEN_FAILED' : 'TX_WRITE_ERROR';
+    const errorCode = classifyStorageError(err, fallbackCode);
     const errName = err instanceof DOMException || err instanceof Error ? err.name : 'UnknownError';
-    const isQuota =
-      err instanceof DOMException &&
-      (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
-    return { ok: false, quotaExceeded: isQuota, errorName: errName };
+    const isQuota = errorCode === 'IDB_QUOTA_EXCEEDED';
+    return {
+      ok: false,
+      quotaExceeded: isQuota,
+      errorName: errName,
+      errorCode,
+      stage: errStage,
+      retryCount: 0,
+    };
   }
 }
 
+export async function saveWorkspaceToDB(
+  workspace: WorkspaceState,
+  options: SaveWorkspaceOptions = {}
+): Promise<SaveWorkspaceResult> {
+  const maxRetries = Math.max(0, Math.min(2, options.maxRetries ?? 1));
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? 200);
+
+  let lastRes: SaveWorkspaceResult = { ok: false, errorCode: 'UNKNOWN_ERROR', stage: 'tx_write', retryCount: 0 };
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await saveWorkspaceOnce(workspace, options);
+    if (res.ok) {
+      return { ...res, retryCount: attempt };
+    }
+    lastRes = { ...res, retryCount: attempt };
+    const code = res.errorCode ?? 'UNKNOWN_ERROR';
+    if (res.schemaConflict || res.quotaExceeded || !isTransientStorageError(code) || attempt >= maxRetries) {
+      return lastRes;
+    }
+    resetDBConnection();
+    await waitMs(retryDelayMs);
+  }
+  return lastRes;
+}
+
 /**
- * 5-state IndexedDB workspace loader that cleanly distinguishes:
- * - `ok`: all stored boards loaded cleanly (safe to enable auto-save)
- * - `empty`: verified fresh/empty database (safe to initialize default workspace)
- * - `partial`: some boards loaded while others failed (preserve unreadable IDs in metadata!)
- * - `incompatible_schema`: stored schemaVersion exceeds this client's supported version (MUST lock auto-save!)
- * - `error`: IndexedDB read/open error or all listed boards unreadable (MUST lock auto-save!)
+ * Single-attempt 5-state IndexedDB workspace loader with per-key abort isolation and
+ * read-only orphan/legacy fallback when `workspace_meta_v3` points to missing keys.
+ * NEVER interprets failed or mismatched reads as an empty database.
  */
-export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
+async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadResult> {
+  let stage: StorageOperationStage = 'open';
   try {
-    const db = await openDB();
+    const db = await openDB(openTimeoutMs);
+    stage = 'tx_read';
     return await new Promise<WorkspaceLoadResult>((resolve) => {
+      let settled = false;
+      const resolveOnce = (result: WorkspaceLoadResult) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
 
+      const readLegacyFallbacks = (
+        preserveUnreadableIds: string[] | null
+      ) => {
+        stage = 'legacy_read';
+        const v2Req = store.get(LEGACY_WORKSPACE_KEY);
+        v2Req.onsuccess = () => {
+          const ws = v2Req.result as WorkspaceState | undefined;
+          if (ws && Array.isArray(ws.boards) && ws.boards.length > 0) {
+            const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
+            const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
+            const recoveredWs: WorkspaceState = {
+              activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
+              boards: normalizedBoards,
+            };
+            if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
+              resolveOnce({
+                status: 'partial',
+                workspace: recoveredWs,
+                unreadableBoardIds: preserveUnreadableIds,
+              });
+            } else {
+              resolveOnce({ status: 'ok', workspace: recoveredWs });
+            }
+            return;
+          }
+
+          // Seamless migration from V1 single-board persistence
+          const legacyReq = store.get(LEGACY_BOARD_KEY);
+          legacyReq.onsuccess = () => {
+            const legacy = legacyReq.result as BoardState | undefined;
+            if (legacy && Array.isArray(legacy.items)) {
+              const migrated = normalizeBoard(legacy, 'board-main-2027');
+              const recoveredWs: WorkspaceState = {
+                activeBoardId: migrated.id,
+                boards: [migrated],
+              };
+              if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
+                resolveOnce({
+                  status: 'partial',
+                  workspace: recoveredWs,
+                  unreadableBoardIds: preserveUnreadableIds,
+                });
+              } else {
+                resolveOnce({ status: 'ok', workspace: recoveredWs });
+              }
+            } else if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
+              resolveOnce({
+                status: 'error',
+                error: 'ALL_BOARDS_UNREADABLE',
+                errorCode: 'ALL_BOARDS_UNREADABLE',
+                stage: 'board_read',
+                retryCount: 0,
+                transient: false,
+              });
+            } else {
+              resolveOnce({ status: 'empty' });
+            }
+          };
+          legacyReq.onerror = (ev) => {
+            ev?.preventDefault?.();
+            ev?.stopPropagation?.();
+            if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
+              resolveOnce({
+                status: 'error',
+                error: 'ALL_BOARDS_UNREADABLE',
+                errorCode: 'ALL_BOARDS_UNREADABLE',
+                stage: 'board_read',
+                retryCount: 0,
+                transient: false,
+              });
+              return;
+            }
+            const code = classifyStorageError(legacyReq.error, 'LEGACY_READ_ERROR');
+            resolveOnce({
+              status: 'error',
+              error: legacyReq.error?.message || code,
+              errorCode: code,
+              stage: 'legacy_read',
+              retryCount: 0,
+              transient: isTransientStorageError(code),
+            });
+          };
+        };
+        v2Req.onerror = (ev) => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
+            resolveOnce({
+              status: 'error',
+              error: 'ALL_BOARDS_UNREADABLE',
+              errorCode: 'ALL_BOARDS_UNREADABLE',
+              stage: 'board_read',
+              retryCount: 0,
+              transient: false,
+            });
+            return;
+          }
+          const code = classifyStorageError(v2Req.error, 'V2_READ_ERROR');
+          resolveOnce({
+            status: 'error',
+            error: v2Req.error?.message || code,
+            errorCode: code,
+            stage: 'legacy_read',
+            retryCount: 0,
+            transient: isTransientStorageError(code),
+          });
+        };
+      };
+
+      const attemptOrphanBoardRecovery = (
+        triedIds: Set<string>,
+        unreadableIds: string[],
+        preferredActiveId: string
+      ) => {
+        // Read-only fallback: if workspace_meta_v3 pointed to missing/stale IDs, check if any
+        // readable `board_v3_*` records exist in the store before declaring ALL_BOARDS_UNREADABLE.
+        if (typeof store.getAllKeys !== 'function') {
+          readLegacyFallbacks(unreadableIds);
+          return;
+        }
+        try {
+          const keysReq = store.getAllKeys();
+          keysReq.onsuccess = () => {
+            const allKeys = Array.isArray(keysReq.result) ? keysReq.result : [];
+            const orphanIds = allKeys
+              .filter(
+                (k): k is string =>
+                  typeof k === 'string' &&
+                  k.startsWith('board_v3_') &&
+                  k.length > 'board_v3_'.length
+              )
+              .map((k) => k.slice('board_v3_'.length))
+              .filter((id) => !triedIds.has(id));
+
+            if (orphanIds.length === 0) {
+              readLegacyFallbacks(unreadableIds);
+              return;
+            }
+
+            const recovered: (BoardState | null)[] = new Array(orphanIds.length).fill(null);
+            let detectedFuture = 0;
+            let left = orphanIds.length;
+
+            const finalizeOrphans = () => {
+              if (detectedFuture > CURRENT_SCHEMA_VERSION) {
+                resolveOnce({
+                  status: 'incompatible_schema',
+                  detectedSchemaVersion: detectedFuture,
+                  errorCode: 'INCOMPATIBLE_SCHEMA',
+                  stage: 'schema_check',
+                });
+                return;
+              }
+              const boards = recovered.filter((b): b is BoardState => b !== null);
+              if (boards.length === 0) {
+                readLegacyFallbacks(unreadableIds);
+                return;
+              }
+              const activeExists = boards.some((b) => b.id === preferredActiveId);
+              resolveOnce({
+                status: 'partial',
+                workspace: {
+                  activeBoardId: activeExists ? preferredActiveId : boards[0].id,
+                  boards,
+                },
+                unreadableBoardIds: unreadableIds,
+              });
+            };
+
+            orphanIds.forEach((oid, idx) => {
+              const bReq = store.get(boardKey(oid));
+              const sReq = store.get(boardV2MetaKey(oid));
+              let bDone = false;
+              let sDone = false;
+              let rawB: Partial<BoardState> | undefined;
+              let rawS: BoardV2MetaSidecar | undefined;
+              let bErr = false;
+
+              const doneOne = () => {
+                if (!bDone || !sDone) return;
+                if (!bErr && rawB && typeof rawB === 'object') {
+                  const rawSv = typeof rawB.schemaVersion === 'number' ? rawB.schemaVersion : 1;
+                  const scSv = typeof rawS?.schemaVersion === 'number' ? rawS.schemaVersion : 1;
+                  if (Math.max(rawSv, scSv) > CURRENT_SCHEMA_VERSION) {
+                    detectedFuture = Math.max(detectedFuture, rawSv, scSv);
+                  } else {
+                    const norm = normalizeBoard(rawB, oid);
+                    const healed = rehydrateStrippedV2BoardFromSidecar(norm, rawS);
+                    recovered[idx] = healed;
+                    lastSavedStampByBoard.set(healed.id, healed.updatedAt);
+                  }
+                }
+                left -= 1;
+                if (left === 0) finalizeOrphans();
+              };
+
+              bReq.onsuccess = () => {
+                rawB = bReq.result as Partial<BoardState> | undefined;
+                bDone = true;
+                doneOne();
+              };
+              bReq.onerror = (ev) => {
+                ev?.preventDefault?.();
+                ev?.stopPropagation?.();
+                bErr = true;
+                bDone = true;
+                doneOne();
+              };
+              sReq.onsuccess = () => {
+                rawS = sReq.result as BoardV2MetaSidecar | undefined;
+                sDone = true;
+                doneOne();
+              };
+              sReq.onerror = (ev) => {
+                ev?.preventDefault?.();
+                ev?.stopPropagation?.();
+                sDone = true;
+                doneOne();
+              };
+            });
+          };
+          keysReq.onerror = (ev) => {
+            ev?.preventDefault?.();
+            ev?.stopPropagation?.();
+            readLegacyFallbacks(unreadableIds);
+          };
+        } catch {
+          readLegacyFallbacks(unreadableIds);
+        }
+      };
+
+      stage = 'meta_read';
       const metaReq = store.get(WORKSPACE_META_KEY);
       metaReq.onsuccess = () => {
         const meta = metaReq.result as WorkspaceMetaV3 | undefined;
@@ -1130,30 +1697,36 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
           typeof meta?.schemaVersion === 'number' &&
           meta.schemaVersion > CURRENT_SCHEMA_VERSION
         ) {
-          resolve({
+          resolveOnce({
             status: 'incompatible_schema',
             detectedSchemaVersion: meta.schemaVersion,
+            errorCode: 'INCOMPATIBLE_SCHEMA',
+            stage: 'schema_check',
           });
           return;
         }
 
         if (meta && Array.isArray(meta.boardIds) && meta.boardIds.length > 0) {
+          stage = 'board_read';
           const loaded: (BoardState | null)[] = new Array(meta.boardIds.length).fill(null);
           const unreadableIds: string[] = [];
+          const triedIds = new Set<string>(meta.boardIds);
           let detectedFutureSchema = 0;
           let remaining = meta.boardIds.length;
 
           const finishMetaRead = () => {
             if (detectedFutureSchema > CURRENT_SCHEMA_VERSION) {
-              resolve({
+              resolveOnce({
                 status: 'incompatible_schema',
                 detectedSchemaVersion: detectedFutureSchema,
+                errorCode: 'INCOMPATIBLE_SCHEMA',
+                stage: 'schema_check',
               });
               return;
             }
             const boards = loaded.filter((b): b is BoardState => b !== null);
             if (boards.length === 0) {
-              resolve({ status: 'error', error: 'ALL_BOARDS_UNREADABLE' });
+              attemptOrphanBoardRecovery(triedIds, unreadableIds, meta.activeBoardId);
               return;
             }
             const activeExists = boards.some((b) => b.id === meta.activeBoardId);
@@ -1162,9 +1735,9 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
               boards,
             };
             if (unreadableIds.length > 0) {
-              resolve({ status: 'partial', workspace: ws, unreadableBoardIds: unreadableIds });
+              resolveOnce({ status: 'partial', workspace: ws, unreadableBoardIds: unreadableIds });
             } else {
-              resolve({ status: 'ok', workspace: ws });
+              resolveOnce({ status: 'ok', workspace: ws });
             }
           };
 
@@ -1204,7 +1777,10 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
               boardDone = true;
               tryFinishItem();
             };
-            bReq.onerror = () => {
+            bReq.onerror = (ev) => {
+              // Prevent per-key read errors from bubbling and aborting the entire readonly transaction
+              ev?.preventDefault?.();
+              ev?.stopPropagation?.();
               boardErr = true;
               boardDone = true;
               tryFinishItem();
@@ -1214,7 +1790,10 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
               sidecarDone = true;
               tryFinishItem();
             };
-            sReq.onerror = () => {
+            sReq.onerror = (ev) => {
+              // Sidecar read failure must never abort the main board read transaction
+              ev?.preventDefault?.();
+              ev?.stopPropagation?.();
               sidecarDone = true;
               tryFinishItem();
             };
@@ -1222,59 +1801,221 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
           return;
         }
 
-        // Seamless migration from V2 monolithic workspace_v2 key
-        const v2Req = store.get(LEGACY_WORKSPACE_KEY);
-        v2Req.onsuccess = () => {
-          const ws = v2Req.result as WorkspaceState | undefined;
-          if (ws && Array.isArray(ws.boards) && ws.boards.length > 0) {
-            const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
-            const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
-            resolve({
-              status: 'ok',
-              workspace: {
-                activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
-                boards: normalizedBoards,
-              },
-            });
-            return;
-          }
-
-          // Seamless migration from V1 single-board persistence
-          const legacyReq = store.get(LEGACY_BOARD_KEY);
-          legacyReq.onsuccess = () => {
-            const legacy = legacyReq.result as BoardState | undefined;
-            if (legacy && Array.isArray(legacy.items)) {
-              const migrated = normalizeBoard(legacy, 'board-main-2027');
-              resolve({
-                status: 'ok',
-                workspace: {
-                  activeBoardId: migrated.id,
-                  boards: [migrated],
-                },
-              });
-            } else {
-              resolve({ status: 'empty' });
-            }
-          };
-          legacyReq.onerror = () =>
-            resolve({ status: 'error', error: legacyReq.error?.message || 'LEGACY_READ_ERROR' });
-        };
-        v2Req.onerror = () =>
-          resolve({ status: 'error', error: v2Req.error?.message || 'V2_READ_ERROR' });
+        // No V3 metadata (or empty list): check V2/V1 legacy entries cleanly
+        readLegacyFallbacks(null);
       };
-      metaReq.onerror = () =>
-        resolve({ status: 'error', error: metaReq.error?.message || 'META_READ_ERROR' });
-      tx.onerror = () =>
-        resolve({ status: 'error', error: tx.error?.message || 'TX_READ_ERROR' });
-      tx.onabort = () =>
-        resolve({ status: 'error', error: tx.error?.message || 'TX_ABORTED' });
+      metaReq.onerror = (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        const code = classifyStorageError(metaReq.error, 'META_READ_ERROR');
+        resolveOnce({
+          status: 'error',
+          error: metaReq.error?.message || code,
+          errorCode: code,
+          stage: 'meta_read',
+          retryCount: 0,
+          transient: isTransientStorageError(code),
+        });
+      };
+      tx.onerror = () => {
+        const code = classifyStorageError(tx.error, 'TX_READ_ERROR');
+        resolveOnce({
+          status: 'error',
+          error: tx.error?.message || code,
+          errorCode: code,
+          stage: 'tx_read',
+          retryCount: 0,
+          transient: isTransientStorageError(code),
+        });
+      };
+      tx.onabort = () => {
+        const code = classifyStorageError(tx.error, 'TX_ABORTED');
+        resolveOnce({
+          status: 'error',
+          error: tx.error?.message || code,
+          errorCode: code,
+          stage: 'tx_read',
+          retryCount: 0,
+          transient: isTransientStorageError(code),
+        });
+      };
     });
   } catch (err) {
+    const errStage = err instanceof StorageCodedError ? err.stage : stage;
+    const fallbackCode: StorageErrorCode = errStage === 'open' ? 'IDB_OPEN_FAILED' : 'TX_READ_ERROR';
+    const errorCode = classifyStorageError(err, fallbackCode);
     return {
       status: 'error',
-      error: err instanceof Error ? err.message : 'IDB_OPEN_FAILED',
+      error: err instanceof Error ? err.message : errorCode,
+      errorCode,
+      stage: errStage,
+      retryCount: 0,
+      transient: isTransientStorageError(errorCode),
     };
   }
+}
+
+/**
+ * 5-state IndexedDB workspace loader with bounded automatic retry & connection refresh on
+ * transient failures. Never treats an error or unreadable store as an empty database.
+ * - `ok`: all stored boards loaded cleanly (safe to enable auto-save)
+ * - `empty`: verified fresh/empty database (safe to initialize default workspace)
+ * - `partial`: some boards loaded while others failed (preserve unreadable IDs in metadata!)
+ * - `incompatible_schema`: stored schemaVersion exceeds this client's supported version (MUST lock auto-save!)
+ * - `error`: IndexedDB read/open error or all listed boards unreadable (MUST lock auto-save!)
+ */
+export async function loadWorkspaceWithStatus(
+  options: LoadWorkspaceOptions = {}
+): Promise<WorkspaceLoadResult> {
+  const maxRetries = Math.max(0, Math.min(3, options.maxRetries ?? 2));
+  const retryDelaysMs = options.retryDelaysMs ?? [180, 450];
+  const openTimeoutMs = options.openTimeoutMs ?? 6000;
+
+  if (options.forceResetBeforeFirstAttempt) {
+    resetDBConnection();
+  }
+
+  let firstErrorCode: StorageErrorCode | undefined;
+  let firstErrorStage: StorageOperationStage | undefined;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await loadWorkspaceOnce(openTimeoutMs);
+    if (res.status !== 'error') {
+      if (attempt > 0 && res.status !== 'incompatible_schema') {
+        return {
+          ...res,
+          recoveredAfterRetries: attempt,
+          recoveredFromErrorCode: firstErrorCode,
+          recoveredFromStage: firstErrorStage,
+        };
+      }
+      return res;
+    }
+
+    if (!firstErrorCode) {
+      firstErrorCode = res.errorCode;
+      firstErrorStage = res.stage;
+    }
+
+    if (!res.transient || attempt >= maxRetries) {
+      return {
+        ...res,
+        retryCount: attempt,
+      };
+    }
+
+    // Transient IndexedDB hiccup (stale WebKit/WebView handle, aborted tx, brief lock):
+    // reset singleton handle and retry with short bounded backoff.
+    resetDBConnection();
+    const delay = retryDelaysMs[attempt] ?? retryDelaysMs[retryDelaysMs.length - 1] ?? 250;
+    await waitMs(delay);
+  }
+
+  return {
+    status: 'error',
+    error: firstErrorCode || 'IDB_OPEN_FAILED',
+    errorCode: firstErrorCode || 'IDB_OPEN_FAILED',
+    stage: firstErrorStage || 'open',
+    retryCount: maxRetries,
+    transient: true,
+  };
+}
+
+/**
+ * Lightweight structural signature used to detect whether the user made real edits
+ * while auto-save was paused (so recovery NEVER silently overwrites unsaved edits).
+ */
+export function computeWorkspaceEditSignature(ws: WorkspaceState): string {
+  return ws.boards
+    .map((b) =>
+      [
+        b.id,
+        b.title,
+        b.personalMantra || '',
+        b.themeId,
+        b.ratioId,
+        b.year,
+        b.items.length,
+        b.items
+          .map(
+            (it) =>
+              `${it.id}:${Math.round(it.x)},${Math.round(it.y)},${it.goalTitle || ''},${it.achieved ? 1 : 0}`
+          )
+          .join(','),
+        b.monthlySteps.length,
+        b.monthlySteps
+          .map((s) => `${s.id}:${s.title}:${s.month}:${s.completed ? 1 : 0}`)
+          .join(','),
+        b.astro?.birthDate || '',
+        b.astro?.birthTime || '',
+        b.astro?.birthCityId || '',
+        b.astro?.zodiacSign || '',
+        b.timeCapsule
+          ? `${b.timeCapsule.unlockDate}:${b.timeCapsule.sealedAt}:${b.timeCapsule.openedAt || ''}:${b.timeCapsule.message?.length || 0}:${b.timeCapsule.encryptedPayload?.length || 0}`
+          : '',
+      ].join('|')
+    )
+    .join('||');
+}
+
+function boardHasUserContent(board: BoardState): boolean {
+  return (
+    board.items.length > 0 ||
+    board.monthlySteps.length > 0 ||
+    Boolean(board.timeCapsule) ||
+    Boolean(board.astro?.birthDate) ||
+    Boolean(board.astro?.zodiacSign)
+  );
+}
+
+/**
+ * Safely merges any edits made while auto-save was paused into a recovered IndexedDB workspace:
+ * - Preserves 100% of recovered stored boards (never overwrites or drops them).
+ * - Appends each edited paused board as a distinct recovered draft board with rescoped V2 keys
+ *   so neither stored history nor recent paused edits are lost.
+ */
+export function mergePausedEditsIntoRecoveredWorkspace(
+  recovered: WorkspaceState,
+  pausedWorkspace: WorkspaceState,
+  lang: 'tr' | 'en'
+): { workspace: WorkspaceState; preservedDraftCount: number } {
+  const draftBoards = pausedWorkspace.boards.filter(boardHasUserContent);
+  if (draftBoards.length === 0) {
+    return { workspace: recovered, preservedDraftCount: 0 };
+  }
+
+  const existingIds = new Set(recovered.boards.map((b) => b.id));
+  const suffix = lang === 'tr' ? '(Kurtarılan Taslak)' : '(Recovered Draft)';
+  const nowIso = new Date().toISOString();
+  const stamp = Date.now().toString(36);
+
+  const clonedDrafts: BoardState[] = draftBoards.map((draft, idx) => {
+    let nextId = `board-draft-${stamp}-${idx + 1}`;
+    while (existingIds.has(nextId)) {
+      nextId = `${nextId}-x`;
+    }
+    existingIds.add(nextId);
+    const rescoped = rescopeBoardV2Keys(
+      {
+        ...draft,
+        id: nextId,
+        title: draft.title.includes(suffix) ? draft.title : `${draft.title} ${suffix}`.slice(0, 64),
+        updatedAt: nowIso,
+      },
+      draft.id,
+      nextId
+    );
+    return rescoped;
+  });
+
+  const mergedBoards = [...recovered.boards, ...clonedDrafts];
+  return {
+    workspace: {
+      activeBoardId: clonedDrafts[0].id,
+      boards: mergedBoards,
+    },
+    preservedDraftCount: clonedDrafts.length,
+  };
 }
 
 export async function loadWorkspaceFromDB(): Promise<WorkspaceState | null> {

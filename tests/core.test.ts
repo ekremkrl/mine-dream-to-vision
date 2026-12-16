@@ -6688,6 +6688,766 @@ test('MINE Astrology Experience: 12 signs, 12 houses, 8 lunar phases, sign+house
   }
 });
 
+test('P0 Storage Reliability: empty DB, saved boards, transient recovery, permanent errors, partial read abort-isolation, metadata mismatch, tx abort, multi-tab, legacy upgrade, paused-edit merge & privacy-safe telemetry', async () => {
+  const storageMod = await import('../src/utils/storage.ts');
+  const telemetryMod = await import('../src/utils/telemetry.ts');
+  const {
+    loadWorkspaceWithStatus,
+    saveWorkspaceToDB,
+    resetStorageRuntimeStateForTests,
+    computeWorkspaceEditSignature,
+    mergePausedEditsIntoRecoveredWorkspace,
+  } = storageMod;
+  const {
+    detectAnonymousClientContext,
+    trackStorageDiagnosticEvent,
+    buildPostHogCapturePayload,
+    resetSessionTelemetryForTests,
+  } = telemetryMod;
+
+  interface MockIdbBehavior {
+    openErrorSequence?: (Error | null)[];
+    syncOpenThrow?: Error | null;
+    txSyncThrowSequence?: (Error | null)[];
+    txAbortSequence?: (Error | null)[];
+    keyReadErrors?: Set<string>;
+    missingStore?: boolean;
+    failWriteCount?: number;
+  }
+
+  function installProgrammableIdb(
+    backingStore: Map<string, unknown>,
+    behavior: MockIdbBehavior = {}
+  ) {
+    let openCalls = 0;
+    let txCalls = 0;
+    let writeFailsLeft = behavior.failWriteCount ?? 0;
+
+    const fakeIndexedDB = {
+      open: (_name: string, _version?: number) => {
+        openCalls += 1;
+        if (behavior.syncOpenThrow) {
+          throw behavior.syncOpenThrow;
+        }
+        const openIdx = openCalls - 1;
+        const req: Record<string, unknown> = {
+          result: null,
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+
+        queueMicrotask(() => {
+          const openErr = behavior.openErrorSequence?.[openIdx] ?? null;
+          if (openErr) {
+            req.error = openErr;
+            (req.onerror as (() => void) | null)?.();
+            return;
+          }
+
+          let closed = false;
+          const dbObj = {
+            objectStoreNames: {
+              contains: (storeName: string) => !behavior.missingStore && storeName === 'boards',
+            },
+            createObjectStore: () => ({}),
+            onclose: null as (() => void) | null,
+            onversionchange: null as (() => void) | null,
+            close: () => {
+              closed = true;
+            },
+            transaction: (_storeName: string, mode: 'readonly' | 'readwrite') => {
+              txCalls += 1;
+              const txIdx = txCalls - 1;
+              if (closed) {
+                throw new DOMException('Database connection is closing', 'InvalidStateError');
+              }
+              const syncThrow = behavior.txSyncThrowSequence?.[txIdx] ?? null;
+              if (syncThrow) {
+                throw syncThrow;
+              }
+
+              const tx: Record<string, unknown> = {
+                error: null,
+                oncomplete: null,
+                onerror: null,
+                onabort: null,
+                aborted: false,
+                abort: () => {
+                  if (tx.aborted) return;
+                  tx.aborted = true;
+                  queueMicrotask(() => {
+                    (tx.onabort as (() => void) | null)?.();
+                  });
+                },
+                objectStore: () => storeApi,
+              };
+
+              let pendingOps = 0;
+              const stagedWrites: Array<{ op: 'put' | 'delete' | 'clear'; key?: string; value?: unknown }> = [];
+              const maybeComplete = () => {
+                if (pendingOps > 0 || tx.aborted) return;
+                const forcedAbort = behavior.txAbortSequence?.[txIdx] ?? null;
+                if (forcedAbort) {
+                  tx.aborted = true;
+                  tx.error = forcedAbort;
+                  (tx.onabort as (() => void) | null)?.();
+                  return;
+                }
+                if (mode === 'readwrite' && writeFailsLeft > 0) {
+                  writeFailsLeft -= 1;
+                  tx.aborted = true;
+                  tx.error = new DOMException('Transient write abort', 'AbortError');
+                  (tx.onabort as (() => void) | null)?.();
+                  return;
+                }
+                if (mode === 'readwrite') {
+                  for (const w of stagedWrites) {
+                    if (w.op === 'put' && w.key !== undefined) backingStore.set(w.key, structuredClone(w.value));
+                    if (w.op === 'delete' && w.key !== undefined) backingStore.delete(w.key);
+                    if (w.op === 'clear') backingStore.clear();
+                  }
+                }
+                (tx.oncomplete as (() => void) | null)?.();
+              };
+
+              const scheduleOp = (fn: () => void) => {
+                pendingOps += 1;
+                queueMicrotask(() => {
+                  try {
+                    const forcedAbort = behavior.txAbortSequence?.[txIdx] ?? null;
+                    if (forcedAbort && !tx.aborted) {
+                      tx.aborted = true;
+                      tx.error = forcedAbort;
+                      (tx.onabort as (() => void) | null)?.();
+                      return;
+                    }
+                    if (!tx.aborted) fn();
+                  } finally {
+                    pendingOps -= 1;
+                    queueMicrotask(maybeComplete);
+                  }
+                });
+              };
+
+              const storeApi = {
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {
+                    result: undefined,
+                    error: null,
+                    onsuccess: null,
+                    onerror: null,
+                  };
+                  scheduleOp(() => {
+                    if (behavior.keyReadErrors?.has(key)) {
+                      getReq.error = new DOMException(`Corrupt record ${key}`, 'DataError');
+                      let prevented = false;
+                      const ev = {
+                        preventDefault: () => {
+                          prevented = true;
+                        },
+                        stopPropagation: () => {},
+                      };
+                      (getReq.onerror as ((e: typeof ev) => void) | null)?.(ev);
+                      // Emulate W3C IndexedDB spec: unhandled request error aborts transaction!
+                      if (!prevented && !tx.aborted) {
+                        tx.aborted = true;
+                        tx.error = getReq.error;
+                        (tx.onabort as (() => void) | null)?.();
+                      }
+                      return;
+                    }
+                    getReq.result = backingStore.has(key) ? structuredClone(backingStore.get(key)) : undefined;
+                    (getReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return getReq;
+                },
+                getAllKeys: () => {
+                  const keysReq: Record<string, unknown> = {
+                    result: undefined,
+                    error: null,
+                    onsuccess: null,
+                    onerror: null,
+                  };
+                  scheduleOp(() => {
+                    keysReq.result = Array.from(backingStore.keys());
+                    (keysReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return keysReq;
+                },
+                put: (value: unknown, key: string) => {
+                  const putReq: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'put', key, value });
+                    (putReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return putReq;
+                },
+                delete: (key: string) => {
+                  const delReq: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'delete', key });
+                    (delReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return delReq;
+                },
+                clear: () => {
+                  const clrReq: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'clear' });
+                    (clrReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return clrReq;
+                },
+              };
+
+              return tx;
+            },
+          };
+
+          req.result = dbObj;
+          (req.onsuccess as (() => void) | null)?.();
+        });
+
+        return req;
+      },
+    };
+
+    const prevIdb = (globalThis as Record<string, unknown>).indexedDB;
+    (globalThis as Record<string, unknown>).indexedDB = fakeIndexedDB;
+    resetStorageRuntimeStateForTests();
+
+    return {
+      getOpenCalls: () => openCalls,
+      getTxCalls: () => txCalls,
+      restore: () => {
+        resetStorageRuntimeStateForTests();
+        if (prevIdb === undefined) {
+          delete (globalThis as Record<string, unknown>).indexedDB;
+        } else {
+          (globalThis as Record<string, unknown>).indexedDB = prevIdb;
+        }
+      },
+    };
+  }
+
+  const makeRichBoard = (id: string, title: string, updatedAt = '2026-12-16T10:00:00.000Z'): BoardState => ({
+    id,
+    title,
+    personalMantra: 'Dream to Vision',
+    themeId: 'warm-paper',
+    ratioId: 'desktop',
+    showClockSafeZone: false,
+    soundEnabled: true,
+    year: 2027,
+    plannerVersion: 2,
+    schemaVersion: 2,
+    astro: {
+      birthDate: '1996-05-14',
+      birthTime: '08:30',
+      birthCityId: 'istanbul',
+      zodiacSign: 'taurus',
+    },
+    items: [
+      {
+        id: `img-${id}`,
+        type: 'image',
+        src: './samples/villa.jpg',
+        x: 120,
+        y: 80,
+        width: 240,
+        height: 180,
+        rotation: -2,
+        zIndex: 1,
+        goalTitle: 'Amalfi tatili',
+        goalCategory: 'travel',
+        goalState: 'active',
+        targetMonth: 7,
+      },
+    ],
+    monthlySteps: [
+      {
+        id: `step-${id}-1`,
+        month: 7,
+        title: 'Amalfi için sakin rota notları',
+        category: 'travel',
+        completed: false,
+        linkedItemId: `img-${id}`,
+        source: 'board-target',
+        stageKey: `v2:${id}:img-${id}:trip:focus`,
+      },
+    ],
+    timeCapsule: {
+      message: '',
+      unlockDate: '2028-01-01',
+      sealedAt: '2026-12-16T09:00:00.000Z',
+      lockMode: 'passcode',
+      cryptoVersion: 2,
+      encryptedPayload: 'QUJDREVGR0hJSktMTU5PUA==',
+      payloadIv: 'MTIzNDU2Nzg5MDEy',
+    },
+    updatedAt,
+  });
+
+  // 1) New user & empty database -> verified `empty`, zero retries
+  {
+    const store = new Map<string, unknown>();
+    const harness = installProgrammableIdb(store);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'empty');
+      assert.equal(harness.getOpenCalls(), 1);
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 2) Existing saved boards -> full preservation of boards, monthly plans, astrology profile & sealed time capsule
+  {
+    const store = new Map<string, unknown>();
+    const harness = installProgrammableIdb(store);
+    try {
+      const b1 = makeRichBoard('board-main', '2027 Hayallerim');
+      const saveRes = await saveWorkspaceToDB({ activeBoardId: b1.id, boards: [b1] }, { retryDelayMs: 0 });
+      assert.equal(saveRes.ok, true);
+
+      resetStorageRuntimeStateForTests();
+      const loadRes = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(loadRes.status, 'ok');
+      if (loadRes.status === 'ok') {
+        const loaded = loadRes.workspace.boards[0];
+        assert.equal(loaded.id, 'board-main');
+        assert.equal(loaded.items.length, 1);
+        assert.equal(loaded.monthlySteps.length, 1);
+        assert.equal(loaded.astro.birthDate, '1996-05-14');
+        assert.equal(loaded.astro.birthTime, '08:30');
+        assert.equal(loaded.astro.zodiacSign, 'taurus');
+        assert.equal(loaded.timeCapsule?.sealedAt, '2026-12-16T09:00:00.000Z');
+        assert.equal(loaded.timeCapsule?.encryptedPayload, 'QUJDREVGR0hJSktMTU5PUA==');
+      }
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 3) Transient read error (dead singleton handle -> InvalidStateError) -> auto-reset connection & recover silently!
+  {
+    const store = new Map<string, unknown>();
+    const b1 = makeRichBoard('board-recover', 'Kurtarılacak Pano');
+    store.set('workspace_meta_v3', { activeBoardId: b1.id, boardIds: [b1.id], schemaVersion: 2 });
+    store.set(`board_v3_${b1.id}`, b1);
+
+    const harness = installProgrammableIdb(store, {
+      txSyncThrowSequence: [new DOMException('Database connection is closing', 'InvalidStateError'), null],
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.recoveredAfterRetries, 1);
+        assert.equal(res.recoveredFromErrorCode, 'IDB_INVALID_STATE');
+        assert.equal(res.workspace.boards[0].title, 'Kurtarılacak Pano');
+      }
+      assert.equal(harness.getOpenCalls(), 2, 'Must open a fresh IndexedDB connection after InvalidStateError');
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 4) Permanent IndexedDB access error (SecurityError / Private Mode & unavailable IDB) -> fail fast (0 retries), NEVER empty!
+  {
+    const store = new Map<string, unknown>();
+    const harness = installProgrammableIdb(store, {
+      syncOpenThrow: new DOMException('The operation is insecure.', 'SecurityError'),
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'IDB_SECURITY_ERROR');
+        assert.equal(res.stage, 'open');
+        assert.equal(res.retryCount, 0, 'Permanent SecurityError must NEVER enter a retry loop');
+        assert.equal(res.transient, false);
+      }
+      assert.equal(harness.getOpenCalls(), 1);
+    } finally {
+      harness.restore();
+    }
+
+    // Missing global indexedDB
+    const prevIdb = (globalThis as Record<string, unknown>).indexedDB;
+    delete (globalThis as Record<string, unknown>).indexedDB;
+    resetStorageRuntimeStateForTests();
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'IDB_UNAVAILABLE');
+        assert.equal(res.retryCount, 0);
+        assert.equal(res.transient, false);
+      }
+    } finally {
+      if (prevIdb !== undefined) (globalThis as Record<string, unknown>).indexedDB = prevIdb;
+      resetStorageRuntimeStateForTests();
+    }
+  }
+
+  // 5) Partially readable boards -> per-key error must NOT abort transaction (`ev.preventDefault()`), unreadable ID preserved on save!
+  {
+    const store = new Map<string, unknown>();
+    const bGood = makeRichBoard('board-good', 'Sağlam Pano');
+    store.set('workspace_meta_v3', {
+      activeBoardId: 'board-bad',
+      boardIds: ['board-good', 'board-bad'],
+      schemaVersion: 2,
+    });
+    store.set('board_v3_board-good', bGood);
+    store.set('board_v3_board-bad', makeRichBoard('board-bad', 'Bozuk Kayıt'));
+
+    const harness = installProgrammableIdb(store, {
+      keyReadErrors: new Set(['board_v3_board-bad']),
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'partial', '1 corrupt board must degrade cleanly to partial instead of aborting the whole tx');
+      if (res.status === 'partial') {
+        assert.deepEqual(res.unreadableBoardIds, ['board-bad']);
+        assert.equal(res.workspace.boards.length, 1);
+        assert.equal(res.workspace.boards[0].id, 'board-good');
+        // Saving with preserveBoardIds must NEVER delete board-bad from metadata or store
+        const saveRes = await saveWorkspaceToDB(res.workspace, {
+          preserveBoardIds: res.unreadableBoardIds,
+          retryDelayMs: 0,
+        });
+        assert.equal(saveRes.ok, true);
+        const metaAfter = store.get('workspace_meta_v3') as { boardIds: string[] };
+        assert.ok(metaAfter.boardIds.includes('board-bad'));
+        assert.ok(store.has('board_v3_board-bad'));
+      }
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 6) Metadata vs board record mismatch:
+  // 6a) Orphan board exists in store -> read-only recovery returns partial while preserving missing ID
+  {
+    const store = new Map<string, unknown>();
+    const bOrphan = makeRichBoard('board-orphan', 'Yetim Pano');
+    store.set('workspace_meta_v3', { activeBoardId: 'board-missing', boardIds: ['board-missing'], schemaVersion: 2 });
+    store.set('board_v3_board-orphan', bOrphan);
+
+    const harness = installProgrammableIdb(store);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'partial');
+      if (res.status === 'partial') {
+        assert.equal(res.workspace.boards[0].id, 'board-orphan');
+        assert.deepEqual(res.unreadableBoardIds, ['board-missing']);
+      }
+    } finally {
+      harness.restore();
+    }
+  }
+  // 6b) All listed boards genuinely missing & no orphans/legacy -> ALL_BOARDS_UNREADABLE error (NEVER empty!)
+  {
+    const store = new Map<string, unknown>();
+    store.set('workspace_meta_v3', { activeBoardId: 'board-gone', boardIds: ['board-gone'], schemaVersion: 2 });
+
+    const harness = installProgrammableIdb(store);
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'ALL_BOARDS_UNREADABLE');
+        assert.equal(res.retryCount, 0, 'ALL_BOARDS_UNREADABLE must not loop retries');
+      }
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 7) Failed transaction (tx.onabort): transient read & write aborts recover; persistent read abort stops cleanly at maxRetries
+  {
+    const store = new Map<string, unknown>();
+    const b1 = makeRichBoard('board-tx', 'TX Test Panosu');
+    store.set('workspace_meta_v3', { activeBoardId: b1.id, boardIds: [b1.id], schemaVersion: 2 });
+    store.set(`board_v3_${b1.id}`, b1);
+
+    // 7a: 1st tx aborts, 2nd succeeds
+    const hRecover = installProgrammableIdb(store, {
+      txAbortSequence: [new DOMException('Transaction aborted', 'AbortError'), null],
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.recoveredAfterRetries, 1);
+        assert.equal(res.recoveredFromErrorCode, 'TX_ABORTED');
+      }
+    } finally {
+      hRecover.restore();
+    }
+
+    // 7b: Persistent tx abort stops at bounded maxRetries=2
+    const hPersist = installProgrammableIdb(store, {
+      txAbortSequence: [
+        new DOMException('Abort 1', 'AbortError'),
+        new DOMException('Abort 2', 'AbortError'),
+        new DOMException('Abort 3', 'AbortError'),
+      ],
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'TX_ABORTED');
+        assert.equal(res.retryCount, 2);
+      }
+      assert.equal(hPersist.getOpenCalls(), 3);
+    } finally {
+      hPersist.restore();
+    }
+
+    // 7c: Transient write abort in saveWorkspaceToDB recovers on 1 bounded retry
+    const hWriteRetry = installProgrammableIdb(store, { failWriteCount: 1 });
+    try {
+      const saveRes = await saveWorkspaceToDB(
+        { activeBoardId: b1.id, boards: [{ ...b1, updatedAt: '2026-12-16T11:00:00.000Z' }] },
+        { maxRetries: 1, retryDelayMs: 0 }
+      );
+      assert.equal(saveRes.ok, true);
+      assert.equal(saveRes.retryCount, 1);
+    } finally {
+      hWriteRetry.restore();
+    }
+  }
+
+  // 8) Multi-tab concurrent safety: peer tab board preserved + newer schemaVersion blocks destructive overwrite
+  {
+    const store = new Map<string, unknown>();
+    const tabABoard = makeRichBoard('board-tab-a', 'Sekme A');
+    const tabBBoard = makeRichBoard('board-tab-b', 'Sekme B');
+    const harness = installProgrammableIdb(store);
+    try {
+      await saveWorkspaceToDB({ activeBoardId: tabABoard.id, boards: [tabABoard] }, { retryDelayMs: 0 });
+      // Peer Tab B writes a new board directly to metadata + store
+      store.set('workspace_meta_v3', {
+        activeBoardId: tabBBoard.id,
+        boardIds: [tabABoard.id, tabBBoard.id],
+        schemaVersion: 2,
+      });
+      store.set(`board_v3_${tabBBoard.id}`, tabBBoard);
+
+      // Tab A saves an edit without knowing about Tab B -> Tab B's board MUST stay in metadata!
+      const saveA = await saveWorkspaceToDB(
+        { activeBoardId: tabABoard.id, boards: [{ ...tabABoard, updatedAt: '2026-12-16T12:00:00.000Z' }] },
+        { retryDelayMs: 0 }
+      );
+      assert.equal(saveA.ok, true);
+      const meta = store.get('workspace_meta_v3') as { boardIds: string[] };
+      assert.ok(meta.boardIds.includes('board-tab-a'));
+      assert.ok(meta.boardIds.includes('board-tab-b'));
+
+      // Newer client upgrades schemaVersion -> older client MUST get SCHEMA_CONFLICT and refuse write!
+      store.set('workspace_meta_v3', { activeBoardId: tabABoard.id, boardIds: [tabABoard.id], schemaVersion: 99 });
+      const conflictSave = await saveWorkspaceToDB(
+        { activeBoardId: tabABoard.id, boards: [{ ...tabABoard, updatedAt: '2026-12-16T12:05:00.000Z' }] },
+        { retryDelayMs: 0 }
+      );
+      assert.equal(conflictSave.ok, false);
+      assert.equal(conflictSave.schemaConflict, true);
+      assert.equal(conflictSave.errorCode, 'SCHEMA_CONFLICT');
+    } finally {
+      harness.restore();
+    }
+  }
+
+  // 9) Legacy upgrade from V1 (`active_board_v1`) and V2 (`workspace_v2`) preserves all data cleanly
+  {
+    const legacyBoard = makeRichBoard('legacy-v1', 'Eski V1 Panom');
+    const storeV1 = new Map<string, unknown>([['active_board_v1', legacyBoard]]);
+    const hV1 = installProgrammableIdb(storeV1);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.workspace.boards[0].title, 'Eski V1 Panom');
+        assert.equal(res.workspace.boards[0].monthlySteps.length, 1);
+        assert.equal(res.workspace.boards[0].astro.birthDate, '1996-05-14');
+        assert.equal(res.workspace.boards[0].timeCapsule?.sealedAt, '2026-12-16T09:00:00.000Z');
+      }
+    } finally {
+      hV1.restore();
+    }
+
+    const legacyV2Board = makeRichBoard('legacy-v2', 'Eski V2 Panom');
+    const storeV2 = new Map<string, unknown>([
+      ['workspace_v2', { activeBoardId: legacyV2Board.id, boards: [legacyV2Board] }],
+    ]);
+    const hV2 = installProgrammableIdb(storeV2);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.workspace.boards[0].title, 'Eski V2 Panom');
+        assert.equal(res.workspace.boards[0].timeCapsule?.encryptedPayload, 'QUJDREVGR0hJSktMTU5PUA==');
+      }
+    } finally {
+      hV2.restore();
+    }
+  }
+
+  // 10) Edits made while auto-save is paused are NEVER overwritten or silently lost upon recovery!
+  {
+    const storedBoard = makeRichBoard('board-stored', 'Kayıtlı Ana Panom');
+    const emptyBaselineBoard: BoardState = {
+      ...makeRichBoard('board-empty', '2027 Vizyon Panom'),
+      items: [],
+      monthlySteps: [],
+      astro: {},
+      timeCapsule: undefined,
+    };
+    const pausedEditedBoard: BoardState = {
+      ...emptyBaselineBoard,
+      title: 'Duraklatma Sırasında Başladığım Pano',
+      items: [
+        {
+          id: 'paused-img-1',
+          type: 'image',
+          src: './samples/studio.jpg',
+          x: 60,
+          y: 60,
+          width: 220,
+          height: 180,
+          rotation: 0,
+          zIndex: 1,
+          goalTitle: 'Kendi tasarım atölyem',
+          goalCategory: 'career',
+          goalState: 'dream',
+        },
+      ],
+    };
+
+    const baseSig = computeWorkspaceEditSignature({ activeBoardId: emptyBaselineBoard.id, boards: [emptyBaselineBoard] });
+    const editedSig = computeWorkspaceEditSignature({ activeBoardId: pausedEditedBoard.id, boards: [pausedEditedBoard] });
+    assert.notEqual(baseSig, editedSig, 'Signature must detect edits made while paused');
+
+    const merged = mergePausedEditsIntoRecoveredWorkspace(
+      { activeBoardId: storedBoard.id, boards: [storedBoard] },
+      { activeBoardId: pausedEditedBoard.id, boards: [pausedEditedBoard] },
+      'tr'
+    );
+    assert.equal(merged.preservedDraftCount, 1);
+    assert.equal(merged.workspace.boards.length, 2, 'Both stored board and paused draft must coexist');
+    assert.equal(merged.workspace.boards[0].id, 'board-stored');
+    assert.equal(merged.workspace.boards[0].timeCapsule?.sealedAt, '2026-12-16T09:00:00.000Z', 'Stored Time Capsule preserved');
+    assert.equal(merged.workspace.boards[0].astro.birthDate, '1996-05-14', 'Stored Astrology profile preserved');
+    assert.equal(merged.workspace.boards[0].monthlySteps.length, 1, 'Stored Monthly Plan preserved');
+    assert.match(merged.workspace.boards[1].title, /\(Kurtarılan Taslak\)/);
+    assert.equal(merged.workspace.boards[1].items[0].goalTitle, 'Kendi tasarım atölyem');
+    assert.notEqual(merged.workspace.boards[1].id, storedBoard.id);
+  }
+
+  // 11) Privacy-safe PostHog storage diagnostics: UA classification, strict allowlist, zero PII, rate-limit & session cap
+  {
+    resetSessionTelemetryForTests();
+    const igIos = detectAnonymousClientContext(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 358.0.0.1'
+    );
+    assert.deepEqual(igIos, { browser_family: 'webview', os_family: 'ios', in_app_browser: 'instagram' });
+
+    const ttAndroid = detectAnonymousClientContext(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/128.0.0.0 Mobile Safari/537.36 BytedanceWebview/d8a21c6 TikTok'
+    );
+    assert.deepEqual(ttAndroid, { browser_family: 'webview', os_family: 'android', in_app_browser: 'tiktok' });
+
+    const safariIos = detectAnonymousClientContext(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+    );
+    assert.deepEqual(safariIos, { browser_family: 'safari', os_family: 'ios', in_app_browser: 'none' });
+
+    const chromeAndroid = detectAnonymousClientContext(
+      'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
+    );
+    assert.deepEqual(chromeAndroid, { browser_family: 'chrome', os_family: 'android', in_app_browser: 'none' });
+
+    // Unknown raw error message passed as errorCode must normalize to UNKNOWN_ERROR (never leak raw text!)
+    const r1 = trackStorageDiagnosticEvent('storage_load_failed', {
+      errorCode: 'raw secret stack user@example.com',
+      stage: 'open',
+      retryCount: 2,
+      trigger: 'initial_load',
+      uaOverride: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/22B83 Instagram',
+      nowMs: 1_000_000,
+    });
+    assert.equal(r1.sent, true);
+    assert.equal(r1.props.error_code, 'UNKNOWN_ERROR');
+    assert.equal(r1.props.in_app_browser, 'instagram');
+    assert.equal(r1.props.os_family, 'ios');
+    assert.equal(r1.props.retry_count, 2);
+    assert.ok(typeof r1.props.app_version === 'string' && r1.props.app_version.length > 0);
+    assert.doesNotMatch(JSON.stringify(r1.props), /secret|example\.com|Mozilla/i);
+
+    // Duplicate within 60s cooldown must be rate-limited (prevent PostHog spam!)
+    const rDup = trackStorageDiagnosticEvent('storage_load_failed', {
+      errorCode: 'raw secret stack user@example.com',
+      stage: 'open',
+      retryCount: 2,
+      trigger: 'initial_load',
+      nowMs: 1_005_000,
+    });
+    assert.equal(rDup.sent, false, 'Repeated storage diagnostic within 60s cooldown must be throttled');
+
+    // Distinct recovery event succeeds cleanly & produces zero-PII PostHog payload
+    const rRec = trackStorageDiagnosticEvent('storage_retry_succeeded', {
+      errorCode: 'IDB_INVALID_STATE',
+      stage: 'tx_read',
+      retryCount: 1,
+      trigger: 'initial_load',
+      nowMs: 1_006_000,
+    });
+    assert.equal(rRec.sent, true);
+    const phPayload = buildPostHogCapturePayload(
+      'phc_test_key',
+      'storage_retry_succeeded',
+      'anon_test',
+      'https://visionbymine.com/?utm_source=instagram#layout=secret',
+      rRec.props
+    ) as { properties: Record<string, unknown> };
+    assert.equal(phPayload.properties.$ip, null);
+    assert.equal(phPayload.properties.$process_person_profile, false);
+    assert.equal(phPayload.properties.$current_url, 'https://visionbymine.com/');
+    assert.equal(phPayload.properties.error_code, 'IDB_INVALID_STATE');
+    assert.equal(phPayload.properties.stage, 'tx_read');
+
+    // Hard session cap (10 events) stops runaway storms
+    let extraSent = 0;
+    for (let i = 0; i < 15; i++) {
+      const r = trackStorageDiagnosticEvent('storage_save_failed', {
+        errorCode: 'TX_WRITE_ERROR',
+        stage: 'tx_write',
+        retryCount: 1,
+        trigger: 'auto_save',
+        nowMs: 2_000_000 + i * 70_000,
+      });
+      if (r.sent) extraSent += 1;
+    }
+    assert.equal(extraSent, 8, 'Session cap of 10 total storage diagnostic events must be enforced (2 already sent + 8 = 10)');
+    resetSessionTelemetryForTests();
+  }
+
+  // Verify App.tsx never tells users to clear browser data and exposes .mine.json backup in storage banners
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.match(appSrc, /id="btn-storage-backup-json"/);
+  assert.match(appSrc, /id="storage-save-error-banner"/);
+  assert.match(appSrc, /mergePausedEditsIntoRecoveredWorkspace/);
+  assert.doesNotMatch(appSrc, /tarayıcı verilerini sil|clear browser data|clear site data/i);
+});
+
+
 
 
 

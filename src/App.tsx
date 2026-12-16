@@ -42,6 +42,7 @@ import {
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   clearAllLocalDataFromDB,
+  computeWorkspaceEditSignature,
   CURRENT_SCHEMA_VERSION,
   deleteLegacyPlanBackup,
   exportBoardToJsonFile,
@@ -50,12 +51,15 @@ import {
   loadImage,
   loadLegacyPlanBackup,
   loadWorkspaceWithStatus,
+  mergePausedEditsIntoRecoveredWorkspace,
   parseImportedBoardBackup,
   sanitizeImageSrc,
   saveLegacyPlanBackup,
   saveVoiceMantraToDB,
   saveWorkspaceToDB,
   type LegacyPlanBackupRecord,
+  type StorageErrorCode,
+  type StorageOperationStage,
 } from './utils/storage';
 import {
   BOARD_EDGE_PADDING,
@@ -124,7 +128,7 @@ function syncBoardPlan(
 
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
-import { trackFunnelEvent } from './utils/telemetry';
+import { trackFunnelEvent, trackStorageDiagnosticEvent } from './utils/telemetry';
 import {
   dismissInstallBanner,
   getBrowserInstallInfo,
@@ -986,10 +990,27 @@ export function App() {
   }, []);
 
   const [storageLoadError, setStorageLoadError] = useState<string | null>(null);
+  const [storageErrorMeta, setStorageErrorMeta] = useState<{
+    code: StorageErrorCode;
+    stage: StorageOperationStage;
+    retryCount: number;
+    transient: boolean;
+    detectedSchemaVersion?: number;
+  } | null>(null);
+  const [storageRetrying, setStorageRetrying] = useState<boolean>(false);
+  const [storageSaveIssue, setStorageSaveIssue] = useState<{
+    code: StorageErrorCode;
+    quotaExceeded?: boolean;
+  } | null>(null);
+  const [pausedBaselineSig, setPausedBaselineSig] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const latestWorkspaceRef = useRef<WorkspaceState>(workspace);
   const hydratedRef = useRef<boolean>(false);
   const storageLockedRef = useRef<boolean>(false);
+  const storageErrorMetaRef = useRef(storageErrorMeta);
+  const pausedBaselineSigRef = useRef<string | null>(null);
+  const hasPausedEditsRef = useRef<boolean>(false);
+  const storageSaveIssueRef = useRef(storageSaveIssue);
   const unreadableBoardIdsRef = useRef<string[]>([]);
   const deletedBoardIdsRef = useRef<Set<string>>(new Set());
   const quotaWarnedRef = useRef<boolean>(false);
@@ -1000,12 +1021,31 @@ export function App() {
   const boardStartedTrackedRef = useRef<boolean>(false);
   const prevBoardMetricsRef = useRef<{ boardId: string; totalCount: number; photoCount: number } | null>(null);
 
+  const hasPausedEdits = Boolean(
+    storageLoadError &&
+      pausedBaselineSig !== null &&
+      computeWorkspaceEditSignature(workspace) !== pausedBaselineSig
+  );
+
   useEffect(() => {
     latestWorkspaceRef.current = workspace;
     hydratedRef.current = hydrated;
     storageLockedRef.current = Boolean(storageLoadError);
+    storageErrorMetaRef.current = storageErrorMeta;
+    pausedBaselineSigRef.current = pausedBaselineSig;
+    hasPausedEditsRef.current = hasPausedEdits;
+    storageSaveIssueRef.current = storageSaveIssue;
     langRef.current = lang;
-  }, [workspace, hydrated, storageLoadError, lang]);
+  }, [
+    workspace,
+    hydrated,
+    storageLoadError,
+    storageErrorMeta,
+    pausedBaselineSig,
+    hasPausedEdits,
+    storageSaveIssue,
+    lang,
+  ]);
 
   const state: BoardState = getActiveBoard(workspace);
   const selectedItem = state.items.find((i) => i.id === selectedId) || null;
@@ -1166,15 +1206,37 @@ export function App() {
     };
   }, [activeTab]);
 
-  // Load persisted workspace using 4-state hydration (ok / empty / partial / error)
-  // Auto-save stays STRICTLY LOCKED on `error` so existing boards can never be overwritten!
+  // Load persisted workspace using 5-state hydration (ok / empty / partial / incompatible_schema / error)
+  // Auto-save stays STRICTLY LOCKED on `error` / `incompatible_schema` so existing boards can never be overwritten!
   const applyHydrationResult = useCallback(
-    (res: Awaited<ReturnType<typeof loadWorkspaceWithStatus>>) => {
+    (
+      res: Awaited<ReturnType<typeof loadWorkspaceWithStatus>>,
+      trigger: 'initial_load' | 'manual_retry' = 'initial_load'
+    ) => {
       const initialLang = langRef.current || detectInitialLang();
       if (res.status === 'incompatible_schema') {
         storageLockedRef.current = true;
         setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${res.detectedSchemaVersion}`);
+        setStorageErrorMeta({
+          code: 'INCOMPATIBLE_SCHEMA',
+          stage: 'schema_check',
+          retryCount: 0,
+          transient: false,
+          detectedSchemaVersion: res.detectedSchemaVersion,
+        });
+        if (pausedBaselineSigRef.current === null) {
+          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        }
         setHydrated(false);
+        trackStorageDiagnosticEvent(
+          trigger === 'manual_retry' ? 'storage_retry_failed' : 'storage_load_failed',
+          {
+            errorCode: 'INCOMPATIBLE_SCHEMA',
+            stage: 'schema_check',
+            retryCount: 0,
+            trigger,
+          }
+        );
         triggerToast(
           initialLang === 'tr'
             ? 'Bu cihazdaki panolar daha yeni bir MINE sürümüyle kaydedilmiş — verini korumak için lütfen sayfayı yenile.'
@@ -1184,13 +1246,56 @@ export function App() {
       }
       if (res.status === 'error') {
         storageLockedRef.current = true;
-        setStorageLoadError(res.error || 'IDB_READ_ERROR');
+        setStorageLoadError(res.errorCode);
+        setStorageErrorMeta({
+          code: res.errorCode,
+          stage: res.stage,
+          retryCount: res.retryCount,
+          transient: res.transient,
+        });
+        if (pausedBaselineSigRef.current === null) {
+          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        }
         setHydrated(false);
+        trackStorageDiagnosticEvent(
+          trigger === 'manual_retry' ? 'storage_retry_failed' : 'storage_load_failed',
+          {
+            errorCode: res.errorCode || 'UNKNOWN_ERROR',
+            stage: res.stage || 'open',
+            retryCount: res.retryCount ?? 0,
+            trigger,
+          }
+        );
         return;
       }
 
+      // Emit recovery telemetry when transient retry succeeded automatically OR user clicked Retry and recovered
+      if (trigger === 'manual_retry') {
+        trackStorageDiagnosticEvent('storage_retry_succeeded', {
+          errorCode: storageErrorMetaRef.current?.code || res.recoveredFromErrorCode || 'UNKNOWN_ERROR',
+          stage: storageErrorMetaRef.current?.stage || res.recoveredFromStage || 'open',
+          retryCount: (res.recoveredAfterRetries ?? 0) + 1,
+          trigger: 'manual_retry',
+        });
+      } else if (res.recoveredAfterRetries && res.recoveredAfterRetries > 0) {
+        trackStorageDiagnosticEvent('storage_retry_succeeded', {
+          errorCode: res.recoveredFromErrorCode || 'UNKNOWN_ERROR',
+          stage: res.recoveredFromStage || 'open',
+          retryCount: res.recoveredAfterRetries,
+          trigger: 'initial_load',
+        });
+      }
+
+      const hadUnsavedPausedEdits =
+        trigger === 'manual_retry' &&
+        pausedBaselineSigRef.current !== null &&
+        computeWorkspaceEditSignature(latestWorkspaceRef.current) !== pausedBaselineSigRef.current;
+
       storageLockedRef.current = false;
       setStorageLoadError(null);
+      setStorageErrorMeta(null);
+      setStorageSaveIssue(null);
+      setPausedBaselineSig(null);
 
       if (res.status === 'ok' || res.status === 'partial') {
         unreadableBoardIdsRef.current =
@@ -1198,7 +1303,29 @@ export function App() {
         const upgradedBoards = res.workspace.boards.map((b) =>
           localizeBoardForLanguage(b, initialLang)
         );
-        dispatch({ type: 'HYDRATE', workspace: { ...res.workspace, boards: upgradedBoards } });
+        const recoveredWorkspace: WorkspaceState = {
+          ...res.workspace,
+          boards: upgradedBoards,
+        };
+
+        if (hadUnsavedPausedEdits) {
+          // NEVER silently wipe edits made while auto-save was paused AND NEVER overwrite stored boards!
+          const merged = mergePausedEditsIntoRecoveredWorkspace(
+            recoveredWorkspace,
+            latestWorkspaceRef.current,
+            initialLang
+          );
+          dispatch({ type: 'HYDRATE', workspace: merged.workspace });
+          if (merged.preservedDraftCount > 0) {
+            triggerToast(
+              initialLang === 'tr'
+                ? 'Kayıtlı panoların geri yüklendi; duraklatma sırasında yaptığın düzenlemeler ayrı bir taslak pano olarak korundu.'
+                : 'Your saved boards were restored, and edits made while paused were preserved as a separate draft board.'
+            );
+          }
+        } else {
+          dispatch({ type: 'HYDRATE', workspace: recoveredWorkspace });
+        }
 
         if (upgradedBoards.some((b) => b.items.some((it) => it.id.startsWith('insp-')))) {
           localizeCatalogBoardsAsync(initialLang);
@@ -1212,24 +1339,66 @@ export function App() {
         }
       } else {
         unreadableBoardIdsRef.current = [];
+        if (hadUnsavedPausedEdits) {
+          triggerToast(
+            initialLang === 'tr'
+              ? 'Depolama bağlantısı yeniden kuruldu; yaptığın düzenlemeler şimdi otomatik kaydediliyor ✓'
+              : 'Storage reconnected; your recent edits are now auto-saving ✓'
+          );
+        }
       }
       setHydrated(true);
     },
     [localizeCatalogBoardsAsync, triggerToast]
   );
 
-  const hydrateFromStorage = useCallback(() => {
-    void loadWorkspaceWithStatus().then(applyHydrationResult);
-  }, [applyHydrationResult]);
+  const hydrateFromStorage = useCallback(async () => {
+    if (storageRetrying) return;
+    setStorageRetrying(true);
+    try {
+      const res = await loadWorkspaceWithStatus({
+        forceResetBeforeFirstAttempt: true,
+        maxRetries: 1,
+        retryDelaysMs: [200],
+      });
+      applyHydrationResult(res, 'manual_retry');
+    } catch {
+      applyHydrationResult(
+        {
+          status: 'error',
+          error: 'IDB_OPEN_FAILED',
+          errorCode: 'IDB_OPEN_FAILED',
+          stage: 'open',
+          retryCount: 1,
+          transient: true,
+        },
+        'manual_retry'
+      );
+    } finally {
+      setStorageRetrying(false);
+    }
+  }, [applyHydrationResult, storageRetrying]);
 
   useEffect(() => {
     let active = true;
     loadWorkspaceWithStatus()
       .then((res) => {
-        if (active) applyHydrationResult(res);
+        if (active) applyHydrationResult(res, 'initial_load');
       })
       .catch(() => {
-        if (active) applyHydrationResult({ status: 'error', error: 'IDB_UNEXPECTED_ERROR' });
+        if (active) {
+          applyHydrationResult(
+            {
+              status: 'error',
+              error: 'IDB_OPEN_FAILED',
+              errorCode: 'IDB_OPEN_FAILED',
+              stage: 'open',
+              retryCount: 0,
+              transient: true,
+            },
+            'initial_load'
+          );
+        }
       });
     return () => {
       active = false;
@@ -1263,6 +1432,13 @@ export function App() {
         ) {
           storageLockedRef.current = true;
           setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${msg.schemaVersion}`);
+          setStorageErrorMeta({
+            code: 'INCOMPATIBLE_SCHEMA',
+            stage: 'schema_check',
+            retryCount: 0,
+            transient: false,
+            detectedSchemaVersion: msg.schemaVersion,
+          });
           return;
         }
         if (msg.type === 'BOARD_DELETED' && typeof msg.deletedBoardId === 'string') {
@@ -1277,11 +1453,18 @@ export function App() {
           return;
         }
         if (msg.type === 'WORKSPACE_SAVED' && !storageLockedRef.current) {
-          void loadWorkspaceWithStatus()
+          void loadWorkspaceWithStatus({ maxRetries: 1, retryDelaysMs: [150] })
             .then((res) => {
               if (res.status === 'incompatible_schema') {
                 storageLockedRef.current = true;
                 setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${res.detectedSchemaVersion}`);
+                setStorageErrorMeta({
+                  code: 'INCOMPATIBLE_SCHEMA',
+                  stage: 'schema_check',
+                  retryCount: 0,
+                  transient: false,
+                  detectedSchemaVersion: res.detectedSchemaVersion,
+                });
                 return;
               }
               if (res.status !== 'ok' && res.status !== 'partial') return;
@@ -1314,6 +1497,87 @@ export function App() {
     };
   }, []);
 
+  const persistWorkspaceNow = useCallback(
+    async (ws: WorkspaceState, trigger: 'auto_save' | 'manual_retry' = 'auto_save') => {
+      if (storageLockedRef.current) return false;
+      const deletedList = Array.from(deletedBoardIdsRef.current);
+      const res = await saveWorkspaceToDB(ws, {
+        preserveBoardIds: unreadableBoardIdsRef.current,
+        deletedBoardIds: deletedList,
+      });
+      if (res.ok) {
+        quotaWarnedRef.current = false;
+        saveErrorWarnedRef.current = false;
+        setStorageSaveIssue(null);
+        for (const id of deletedList) deletedBoardIdsRef.current.delete(id);
+        if (trigger === 'manual_retry' || (res.retryCount ?? 0) > 0) {
+          trackStorageDiagnosticEvent('storage_retry_succeeded', {
+            errorCode: storageSaveIssueRef.current?.code || 'TX_WRITE_ERROR',
+            stage: 'tx_write',
+            retryCount: trigger === 'manual_retry' ? (res.retryCount ?? 0) + 1 : res.retryCount ?? 1,
+            trigger,
+          });
+        }
+        try {
+          broadcastChannelRef.current?.postMessage({
+            sender: tabIdRef.current,
+            type: 'WORKSPACE_SAVED',
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+          });
+        } catch {
+          // Ignore broadcast errors
+        }
+        return true;
+      }
+
+      const errCode = res.errorCode || (res.schemaConflict ? 'SCHEMA_CONFLICT' : res.quotaExceeded ? 'IDB_QUOTA_EXCEEDED' : 'TX_WRITE_ERROR');
+      const errStage = res.stage || (res.schemaConflict ? 'schema_check' : 'tx_write');
+      trackStorageDiagnosticEvent('storage_save_failed', {
+        errorCode: errCode,
+        stage: errStage,
+        retryCount: res.retryCount ?? 0,
+        trigger,
+      });
+
+      if (res.schemaConflict) {
+        storageLockedRef.current = true;
+        setStorageLoadError('SCHEMA_CONFLICT');
+        setStorageErrorMeta({
+          code: 'SCHEMA_CONFLICT',
+          stage: 'schema_check',
+          retryCount: 0,
+          transient: false,
+        });
+        if (pausedBaselineSigRef.current === null) {
+          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        }
+        triggerToast(
+          lang === 'tr'
+            ? 'Daha yeni bir MINE sürümü bu cihazda kayıt yaptı — verini korumak için sayfayı yenile.'
+            : 'A newer MINE version saved on this device — refresh to protect your data.'
+        );
+      } else if (res.quotaExceeded) {
+        setStorageSaveIssue({ code: 'IDB_QUOTA_EXCEEDED', quotaExceeded: true });
+        if (!quotaWarnedRef.current) {
+          quotaWarnedRef.current = true;
+          triggerToast(t(lang, 'quotaExceededToast'));
+        }
+      } else {
+        setStorageSaveIssue({ code: errCode, quotaExceeded: false });
+        if (!saveErrorWarnedRef.current) {
+          saveErrorWarnedRef.current = true;
+          triggerToast(
+            lang === 'tr'
+              ? 'Değişikliklerin cihaz hafızasına yazılamadı — çalışmanı korumak için .mine.json yedeği alabilirsin.'
+              : 'Changes could not be saved to device storage — export a .mine.json backup to keep your work.'
+          );
+        }
+      }
+      return false;
+    },
+    [lang, triggerToast]
+  );
+
   // Debounced Auto-Save to IndexedDB with write-lock protection + quota & schema-conflict surfacing
   useEffect(() => {
     if (!hydrated || storageLoadError) return;
@@ -1322,56 +1586,20 @@ export function App() {
       return;
     }
     const timer = window.setTimeout(() => {
-      if (storageLockedRef.current) return;
-      const deletedList = Array.from(deletedBoardIdsRef.current);
-      saveWorkspaceToDB(workspace, {
-        preserveBoardIds: unreadableBoardIdsRef.current,
-        deletedBoardIds: deletedList,
-      }).then((res) => {
-        if (res.ok) {
-          quotaWarnedRef.current = false;
-          saveErrorWarnedRef.current = false;
-          for (const id of deletedList) deletedBoardIdsRef.current.delete(id);
-          try {
-            broadcastChannelRef.current?.postMessage({
-              sender: tabIdRef.current,
-              type: 'WORKSPACE_SAVED',
-              schemaVersion: CURRENT_SCHEMA_VERSION,
-            });
-          } catch {
-            // Ignore broadcast errors
-          }
-        } else if (res.schemaConflict) {
-          storageLockedRef.current = true;
-          setStorageLoadError('SCHEMA_CONFLICT');
-          triggerToast(
-            lang === 'tr'
-              ? 'Daha yeni bir MINE sürümü bu cihazda kayıt yaptı — verini korumak için sayfayı yenile.'
-              : 'A newer MINE version saved on this device — refresh to protect your data.'
-          );
-        } else if (res.quotaExceeded && !quotaWarnedRef.current) {
-          quotaWarnedRef.current = true;
-          triggerToast(t(lang, 'quotaExceededToast'));
-        } else if (!res.quotaExceeded && !saveErrorWarnedRef.current) {
-          saveErrorWarnedRef.current = true;
-          triggerToast(
-            lang === 'tr'
-              ? 'Değişikliklerin cihaz hafızasına yazılamadı (gizli sekme veya tarayıcı engeli olabilir). .mine.json yedeği almanı öneririz.'
-              : 'Changes could not be saved to device storage (private browsing or browser restriction). Export a .mine.json backup to keep your work.'
-          );
-        }
-      });
+      void persistWorkspaceNow(workspace, 'auto_save');
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [workspace, hydrated, storageLoadError, lang, triggerToast]);
+  }, [workspace, hydrated, storageLoadError, persistWorkspaceNow]);
 
   // Best-effort flush on visibilitychange (hidden), pagehide & beforeunload (blocked if storage read failed!)
+  // Also warns before leaving if user made unsaved edits while auto-save is paused/failing.
   useEffect(() => {
     const flushNow = () => {
       if (!hydratedRef.current || storageLockedRef.current) return;
       void saveWorkspaceToDB(latestWorkspaceRef.current, {
         preserveBoardIds: unreadableBoardIdsRef.current,
         deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+        maxRetries: 0,
       });
     };
     const onVisibilityChange = () => {
@@ -1379,13 +1607,24 @@ export function App() {
         flushNow();
       }
     };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (
+        (storageLockedRef.current && hasPausedEditsRef.current) ||
+        Boolean(storageSaveIssueRef.current)
+      ) {
+        e.preventDefault();
+        e.returnValue = '';
+        return;
+      }
+      flushNow();
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
+    window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', flushNow);
-      window.removeEventListener('beforeunload', flushNow);
+      window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, []);
 
@@ -4573,18 +4812,121 @@ export function App() {
           }}
         >
           <span>
-            {lang === 'tr'
-              ? 'Kayıtlı panoların geçici olarak okunamadı — verilerini korumak için otomatik kayıt duraklatıldı.'
-              : 'Your saved boards could not be read — auto-save is paused to protect your existing data.'}
+            {(() => {
+              const code = storageErrorMeta?.code;
+              if (code === 'INCOMPATIBLE_SCHEMA' || code === 'SCHEMA_CONFLICT') {
+                return lang === 'tr'
+                  ? 'Bu cihazdaki panolar daha yeni bir MINE sürümüyle kaydedilmiş — verilerini korumak için otomatik kayıt duraklatıldı. Lütfen sayfayı yenile.'
+                  : 'Boards on this device were saved by a newer MINE version — auto-save is paused to protect your data. Please refresh.';
+              }
+              if (code === 'IDB_SECURITY_ERROR' || code === 'IDB_UNAVAILABLE') {
+                return lang === 'tr'
+                  ? 'Bu tarayıcı modu (ör. gizli sekme veya uygulama içi tarayıcı) yerel depolamayı kısıtlıyor — otomatik kayıt şu an kapalı. Çalışmanı korumak için .mine.json yedeği alabilirsin.'
+                  : 'This browser mode (e.g. private browsing or an in-app browser) restricts local storage — auto-save is currently paused. Export a .mine.json backup to keep your work.';
+              }
+              if (code === 'ALL_BOARDS_UNREADABLE') {
+                return lang === 'tr'
+                  ? 'Kayıtlı pano kayıtlarına bu oturumda ulaşılamadı — mevcut verilerini korumak için otomatik kayıt duraklatıldı.'
+                  : 'Your saved board records could not be read in this session — auto-save is paused to protect your existing data.';
+              }
+              return lang === 'tr'
+                ? 'Kayıtlı panoların geçici olarak okunamadı — verilerini korumak için otomatik kayıt duraklatıldı.'
+                : 'Your saved boards could not be read temporarily — auto-save is paused to protect your existing data.';
+            })()}
+            {hasPausedEdits && (
+              <span style={{ display: 'block', fontSize: 12, fontWeight: 400, marginTop: 2 }}>
+                {lang === 'tr'
+                  ? 'Şu an yaptığın düzenlemeler otomatik kaydedilmiyor; tekrar denediğinde ayrı taslak olarak korunur ya da hemen yedekleyebilirsin.'
+                  : 'Current edits are not auto-saving; retrying preserves them as a separate draft, or you can export a backup now.'}
+              </span>
+            )}
           </span>
+          {storageErrorMeta?.code === 'INCOMPATIBLE_SCHEMA' ||
+          storageErrorMeta?.code === 'SCHEMA_CONFLICT' ? (
+            <button
+              id="btn-refresh-storage-schema"
+              type="button"
+              className="btn-secondary"
+              style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+              onClick={() => window.location.reload()}
+            >
+              {lang === 'tr' ? 'Sayfayı Yenile' : 'Refresh Page'}
+            </button>
+          ) : (
+            <button
+              id="btn-retry-storage-load"
+              type="button"
+              className="btn-secondary"
+              style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+              disabled={storageRetrying}
+              onClick={() => void hydrateFromStorage()}
+            >
+              {storageRetrying
+                ? lang === 'tr'
+                  ? 'Deneniyor…'
+                  : 'Retrying…'
+                : lang === 'tr'
+                  ? 'Tekrar Dene'
+                  : 'Retry'}
+            </button>
+          )}
           <button
-            id="btn-retry-storage-load"
+            id="btn-storage-backup-json"
             type="button"
             className="btn-secondary"
             style={{ height: 32, padding: '0 12px', fontSize: 12 }}
-            onClick={() => void hydrateFromStorage()}
+            onClick={() => void handleExportBackup()}
           >
-            {lang === 'tr' ? 'Tekrar Dene' : 'Retry'}
+            {lang === 'tr' ? '.mine.json Yedekle' : 'Export .mine.json'}
+          </button>
+        </div>
+      )}
+
+      {!storageLoadError && storageSaveIssue && (
+        <div
+          id="storage-save-error-banner"
+          role="alert"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 10,
+            padding: '10px 16px',
+            background: '#FFF8EC',
+            borderBottom: '1px solid #F3D9A4',
+            color: '#7A4F01',
+            fontSize: 13,
+            fontWeight: 500,
+            zIndex: 25,
+          }}
+        >
+          <span>
+            {storageSaveIssue.quotaExceeded
+              ? lang === 'tr'
+                ? 'Cihaz depolama alanı doldu — son değişikliklerin otomatik kaydedilemedi. Birkaç büyük görseli sadeleştirebilir veya .mine.json yedeği alabilirsin.'
+                : 'Device storage is full — your latest changes could not auto-save. Trim a few large images or export a .mine.json backup.'
+              : lang === 'tr'
+                ? 'Otomatik kayıt şu an cihaz hafızasına yazılamıyor — çalışmanı korumak için tekrar deneyebilir veya .mine.json yedeği alabilirsin.'
+                : 'Auto-save could not write to device storage — retry saving or export a .mine.json backup to keep your work.'}
+          </span>
+          <button
+            id="btn-retry-storage-save"
+            type="button"
+            className="btn-secondary"
+            style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+            onClick={() => void persistWorkspaceNow(latestWorkspaceRef.current, 'manual_retry')}
+          >
+            {lang === 'tr' ? 'Tekrar Kaydet' : 'Retry Save'}
+          </button>
+          <button
+            id="btn-storage-save-backup-json"
+            type="button"
+            className="btn-secondary"
+            style={{ height: 32, padding: '0 12px', fontSize: 12 }}
+            onClick={() => void handleExportBackup()}
+          >
+            {lang === 'tr' ? '.mine.json Yedekle' : 'Export .mine.json'}
           </button>
         </div>
       )}
