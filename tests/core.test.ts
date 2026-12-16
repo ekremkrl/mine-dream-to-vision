@@ -7447,6 +7447,612 @@ test('P0 Storage Reliability: empty DB, saved boards, transient recovery, perman
   assert.doesNotMatch(appSrc, /tarayıcı verilerini sil|clear browser data|clear site data/i);
 });
 
+test('P0 Review Hardening (Findings 1-5): transient board/sidecar retry, sidecar delete protection, missing/invalid meta V3 scan, full edit signature + diff-only draft merge, and astrology linked-step eligibility', async () => {
+  const storageMod = await import('../src/utils/storage.ts');
+  const astroMod = await import('../src/utils/astronomy.ts');
+  const {
+    loadWorkspaceWithStatus,
+    saveWorkspaceToDB,
+    resetStorageRuntimeStateForTests,
+    computeBoardEditSignature,
+    computeWorkspaceBoardEditSignatures,
+    mergePausedEditsIntoRecoveredWorkspace,
+  } = storageMod;
+  const { computeDailySky, generatePersonalizedGuidance } = astroMod;
+
+  function installSequenceIdb(
+    backingStore: Map<string, unknown>,
+    opts: {
+      keyErrorByAttempt?: Record<string, (Error | null)[]>;
+    } = {}
+  ) {
+    let openCalls = 0;
+    const keyAttempts = new Map<string, number>();
+
+    const fakeIndexedDB = {
+      open: (_name: string, _version?: number) => {
+        openCalls += 1;
+        const req: Record<string, unknown> = {
+          result: null,
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => {
+          const dbObj = {
+            objectStoreNames: { contains: (s: string) => s === 'boards' },
+            createObjectStore: () => ({}),
+            onclose: null as (() => void) | null,
+            onversionchange: null as (() => void) | null,
+            close: () => {},
+            transaction: (_storeName: string, mode: 'readonly' | 'readwrite') => {
+              const tx: Record<string, unknown> = {
+                error: null,
+                oncomplete: null,
+                onerror: null,
+                onabort: null,
+                aborted: false,
+                abort: () => {
+                  if (tx.aborted) return;
+                  tx.aborted = true;
+                  queueMicrotask(() => (tx.onabort as (() => void) | null)?.());
+                },
+                objectStore: () => storeApi,
+              };
+              let pendingOps = 0;
+              const stagedWrites: Array<{ op: 'put' | 'delete'; key: string; value?: unknown }> = [];
+              const maybeComplete = () => {
+                if (pendingOps > 0 || tx.aborted) return;
+                if (mode === 'readwrite') {
+                  for (const w of stagedWrites) {
+                    if (w.op === 'put') backingStore.set(w.key, structuredClone(w.value));
+                    if (w.op === 'delete') backingStore.delete(w.key);
+                  }
+                }
+                (tx.oncomplete as (() => void) | null)?.();
+              };
+              const scheduleOp = (fn: () => void) => {
+                pendingOps += 1;
+                queueMicrotask(() => {
+                  try {
+                    if (!tx.aborted) fn();
+                  } finally {
+                    pendingOps -= 1;
+                    queueMicrotask(maybeComplete);
+                  }
+                });
+              };
+              const storeApi = {
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    const attemptIdx = keyAttempts.get(key) ?? 0;
+                    keyAttempts.set(key, attemptIdx + 1);
+                    const seq = opts.keyErrorByAttempt?.[key];
+                    const err = seq ? (seq[attemptIdx] ?? null) : null;
+                    if (err) {
+                      getReq.error = err;
+                      let prevented = false;
+                      const ev = { preventDefault: () => { prevented = true; }, stopPropagation: () => {} };
+                      (getReq.onerror as ((e: typeof ev) => void) | null)?.(ev);
+                      if (!prevented && !tx.aborted) {
+                        tx.aborted = true;
+                        tx.error = err;
+                        (tx.onabort as (() => void) | null)?.();
+                      }
+                      return;
+                    }
+                    getReq.result = backingStore.has(key) ? structuredClone(backingStore.get(key)) : undefined;
+                    (getReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return getReq;
+                },
+                getAllKeys: () => {
+                  const keysReq: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    keysReq.result = Array.from(backingStore.keys());
+                    (keysReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return keysReq;
+                },
+                put: (value: unknown, key: string) => {
+                  const r: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'put', key, value });
+                    (r.onsuccess as (() => void) | null)?.();
+                  });
+                  return r;
+                },
+                delete: (key: string) => {
+                  const r: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'delete', key });
+                    (r.onsuccess as (() => void) | null)?.();
+                  });
+                  return r;
+                },
+              };
+              return tx;
+            },
+          };
+          req.result = dbObj;
+          (req.onsuccess as (() => void) | null)?.();
+        });
+        return req;
+      },
+    };
+
+    const prevIdb = (globalThis as Record<string, unknown>).indexedDB;
+    (globalThis as Record<string, unknown>).indexedDB = fakeIndexedDB;
+    resetStorageRuntimeStateForTests();
+    return {
+      getOpenCalls: () => openCalls,
+      restore: () => {
+        resetStorageRuntimeStateForTests();
+        if (prevIdb === undefined) delete (globalThis as Record<string, unknown>).indexedDB;
+        else (globalThis as Record<string, unknown>).indexedDB = prevIdb;
+      },
+    };
+  }
+
+  const makeBoard = (id: string, title: string, overrides: Partial<BoardState> = {}): BoardState => ({
+    id,
+    title,
+    personalMantra: 'Sakin adımlarla',
+    themeId: 'warm-paper',
+    ratioId: 'desktop',
+    showClockSafeZone: false,
+    soundEnabled: true,
+    year: 2026,
+    plannerVersion: 2,
+    schemaVersion: 2,
+    astro: { birthDate: '1995-04-12', zodiacSign: 'aries' },
+    items: [
+      {
+        id: `item-${id}`,
+        type: 'image',
+        src: './samples/villa.jpg',
+        x: 100,
+        y: 120,
+        width: 240,
+        height: 180,
+        rotation: 0,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'minimal',
+        clipShape: 'none',
+        shadow: true,
+        goalTitle: 'İtalya gezisi',
+        goalCategory: 'travel',
+        goalState: 'active',
+        targetMonth: 12,
+      },
+    ],
+    monthlySteps: [
+      {
+        id: `step-${id}`,
+        month: 12,
+        title: 'İtalya için favori 3 şehir seç',
+        category: 'travel',
+        completed: false,
+        linkedItemId: `item-${id}`,
+        source: 'board-target',
+        stageKey: `v2:${id}:item-${id}:trip:focus`,
+        editedFields: ['title'],
+      },
+    ],
+    updatedAt: '2026-12-16T10:00:00.000Z',
+    ...overrides,
+  });
+
+  // Finding 1: Transient per-key board read failure MUST trigger bounded retry instead of collapsing into permanent ALL_BOARDS_UNREADABLE
+  {
+    const b1 = makeBoard('b-trans', 'Geçici Hata Panosu');
+    const store = new Map<string, unknown>([
+      ['workspace_meta_v3', { activeBoardId: b1.id, boardIds: [b1.id], schemaVersion: 2 }],
+      [`board_v3_${b1.id}`, b1],
+    ]);
+    const h = installSequenceIdb(store, {
+      keyErrorByAttempt: {
+        [`board_v3_${b1.id}`]: [new DOMException('Temporary WebKit I/O error', 'UnknownError'), null],
+      },
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok', 'Transient board request error must retry and recover cleanly');
+      if (res.status === 'ok') {
+        assert.equal(res.recoveredAfterRetries, 1);
+        assert.equal(res.recoveredFromErrorCode, 'TX_READ_ERROR');
+        assert.equal(res.workspace.boards[0].title, 'Geçici Hata Panosu');
+      }
+      assert.equal(h.getOpenCalls(), 2);
+    } finally {
+      h.restore();
+    }
+
+    // Persistent transient request error executes all bounded retries and reports transient TX_READ_ERROR (not ALL_BOARDS_UNREADABLE)
+    const hFail = installSequenceIdb(store, {
+      keyErrorByAttempt: {
+        [`board_v3_${b1.id}`]: [
+          new DOMException('IO 1', 'UnknownError'),
+          new DOMException('IO 2', 'UnknownError'),
+          new DOMException('IO 3', 'UnknownError'),
+        ],
+      },
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'TX_READ_ERROR');
+        assert.equal(res.retryCount, 2);
+        assert.equal(res.transient, true);
+      }
+      assert.equal(hFail.getOpenCalls(), 3);
+    } finally {
+      hFail.restore();
+    }
+  }
+
+  // Finding 2: sReq.onerror MUST NOT be treated as "sidecar absent" — stripped post-rollback V2 boards retry & never lose their sidecar on subsequent save!
+  {
+    const strippedBoard = makeBoard('b-v2-sc', 'V2 Sidecar Panosu', {
+      plannerVersion: undefined,
+      schemaVersion: undefined,
+      dismissedStageKeys: undefined,
+      monthlySteps: [
+        {
+          id: 'step-b-v2-sc',
+          month: 12,
+          title: 'İtalya için favori 3 şehir seç',
+          category: 'travel',
+          completed: false,
+          linkedItemId: 'item-b-v2-sc',
+          source: 'board-target',
+        },
+      ],
+    });
+    const sidecarRecord = {
+      schemaVersion: 2,
+      boardId: strippedBoard.id,
+      updatedAt: strippedBoard.updatedAt,
+      plannerVersion: 2,
+      dismissedStageKeys: ['v2:b-v2-sc:old:stage'],
+      itemMetaById: { 'item-b-v2-sc': { goalState: 'active', planKind: 'trip' } },
+      stepMetaById: {
+        'step-b-v2-sc': {
+          stageKey: 'v2:b-v2-sc:item-b-v2-sc:trip:focus',
+          editedFields: ['title'],
+        },
+      },
+    };
+
+    // 2a: Transient sidecar read error -> retries and heals full V2 metadata
+    const storeRetry = new Map<string, unknown>([
+      ['workspace_meta_v3', { activeBoardId: strippedBoard.id, boardIds: [strippedBoard.id], schemaVersion: 2 }],
+      [`board_v3_${strippedBoard.id}`, strippedBoard],
+      [`board_v2_meta_${strippedBoard.id}`, sidecarRecord],
+    ]);
+    const hScRetry = installSequenceIdb(storeRetry, {
+      keyErrorByAttempt: {
+        [`board_v2_meta_${strippedBoard.id}`]: [new DOMException('Transient sidecar IO', 'UnknownError'), null],
+      },
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 2, retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.recoveredAfterRetries, 1);
+        assert.equal(res.workspace.boards[0].plannerVersion, 2, 'V2 plannerVersion must be healed from sidecar after retry');
+        assert.deepEqual(res.workspace.boards[0].dismissedStageKeys, ['v2:b-v2-sc:old:stage']);
+        assert.deepEqual(res.workspace.boards[0].monthlySteps[0].editedFields, ['title']);
+      }
+    } finally {
+      hScRetry.restore();
+    }
+
+    // 2b: Permanent sidecar DataError in multi-board workspace -> keeps board unreadable (partial) and NEVER deletes sidecar on next save!
+    const healthyBoard = makeBoard('b-healthy', 'Sağlam Pano');
+    const storePartial = new Map<string, unknown>([
+      ['workspace_meta_v3', { activeBoardId: healthyBoard.id, boardIds: [healthyBoard.id, strippedBoard.id], schemaVersion: 2 }],
+      [`board_v3_${healthyBoard.id}`, healthyBoard],
+      [`board_v3_${strippedBoard.id}`, strippedBoard],
+      [`board_v2_meta_${strippedBoard.id}`, sidecarRecord],
+    ]);
+    const hScPerm = installSequenceIdb(storePartial, {
+      keyErrorByAttempt: {
+        [`board_v2_meta_${strippedBoard.id}`]: [new DOMException('Corrupt sidecar', 'DataError')],
+      },
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 1, retryDelaysMs: [0] });
+      assert.equal(res.status, 'partial');
+      if (res.status === 'partial') {
+        assert.deepEqual(res.unreadableBoardIds, [strippedBoard.id]);
+        assert.equal(res.workspace.boards.length, 1);
+        assert.equal(res.workspace.boards[0].id, healthyBoard.id);
+        const saveRes = await saveWorkspaceToDB(
+          {
+            activeBoardId: healthyBoard.id,
+            boards: [{ ...healthyBoard, updatedAt: '2026-12-16T11:30:00.000Z' }],
+          },
+          { preserveBoardIds: res.unreadableBoardIds, retryDelayMs: 0 }
+        );
+        assert.equal(saveRes.ok, true);
+        assert.ok(storePartial.has(`board_v2_meta_${strippedBoard.id}`), 'Sidecar MUST NOT be deleted when its read failed');
+        assert.ok(storePartial.has(`board_v3_${strippedBoard.id}`), 'Board record MUST NOT be deleted when sidecar read failed');
+      }
+    } finally {
+      hScPerm.restore();
+    }
+  }
+
+  // Finding 3: Missing or invalid workspace_meta_v3 MUST scan board_v3_* FIRST — never return empty or overwrite newer V3 boards with legacy V1/V2!
+  {
+    const newerV3 = makeBoard('b-v3-live', 'Güncel V3 Pano');
+    const olderV1 = makeBoard('b-v1-stale', 'Eski V1 Pano');
+
+    // 3a: workspace_meta_v3 missing while BOTH board_v3_* and obsolete active_board_v1 exist
+    const storeMissingMeta = new Map<string, unknown>([
+      [`board_v3_${newerV3.id}`, newerV3],
+      ['active_board_v1', olderV1],
+    ]);
+    const hMiss = installSequenceIdb(storeMissingMeta);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok', 'Missing metadata with existing board_v3_* must recover V3 boards cleanly');
+      if (res.status === 'ok') {
+        assert.equal(res.workspace.boards.length, 1);
+        assert.equal(res.workspace.boards[0].id, newerV3.id, 'Newer V3 board must win over obsolete legacy V1');
+        assert.equal(res.workspace.boards[0].title, 'Güncel V3 Pano');
+      }
+    } finally {
+      hMiss.restore();
+    }
+
+    // 3b: workspace_meta_v3 invalid ({ boardIds: [] }) while board_v3_* exists
+    const storeInvalidMeta = new Map<string, unknown>([
+      ['workspace_meta_v3', { activeBoardId: '', boardIds: [] }],
+      [`board_v3_${newerV3.id}`, newerV3],
+    ]);
+    const hInv = installSequenceIdb(storeInvalidMeta);
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'ok');
+      if (res.status === 'ok') {
+        assert.equal(res.workspace.boards[0].id, newerV3.id);
+      }
+    } finally {
+      hInv.restore();
+    }
+
+    // 3c: workspace_meta_v3 missing and existing board_v3_* key is unreadable (DataError) -> NEVER empty!
+    const storeUnreadableOrphan = new Map<string, unknown>([
+      [`board_v3_${newerV3.id}`, newerV3],
+    ]);
+    const hUnr = installSequenceIdb(storeUnreadableOrphan, {
+      keyErrorByAttempt: {
+        [`board_v3_${newerV3.id}`]: [new DOMException('Corrupt V3 record', 'DataError')],
+      },
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ retryDelaysMs: [0, 0] });
+      assert.equal(res.status, 'error', 'Existing unreadable board_v3_* must NEVER return empty');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'ALL_BOARDS_UNREADABLE');
+      }
+    } finally {
+      hUnr.restore();
+    }
+  }
+
+  // Finding 4: Comprehensive edit signature (size, crop/clip/corners, rotation, goal metadata, title, theme, mantra) + diff-only draft merge
+  {
+    const baseA = makeBoard('b-a', 'Pano A');
+    const baseB = makeBoard('b-b', 'Pano B', { items: [], monthlySteps: [], astro: {} });
+    const baselineWs = { activeBoardId: baseA.id, boards: [baseA, baseB] };
+    const baselineSigs = computeWorkspaceBoardEditSignatures(baselineWs);
+
+    // Volatile updatedAt alone must NOT trigger a false edit
+    assert.equal(
+      computeBoardEditSignature({ ...baseA, updatedAt: '2026-12-16T23:59:59.000Z' }),
+      baselineSigs[baseA.id]
+    );
+
+    // Every subtle edit MUST change signature
+    const resized = { ...baseA, items: [{ ...baseA.items[0], width: 320, height: 220 }] };
+    const rotated = { ...baseA, items: [{ ...baseA.items[0], rotation: 14 }] };
+    const clipped = { ...baseA, items: [{ ...baseA.items[0], clipShape: 'arch' as const }] };
+    const warped = {
+      ...baseA,
+      items: [
+        {
+          ...baseA.items[0],
+          corners: [
+            { x: 0.08, y: 0.04 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+            { x: 0, y: 1 },
+          ] as BoardState['items'][0]['corners'],
+        },
+      ],
+    };
+    const goalMetaEdited = {
+      ...baseA,
+      items: [{ ...baseA.items[0], targetMonth: 9, goalCategory: 'growth' as const }],
+    };
+    const titleThemeMantraOnly = {
+      ...baseB,
+      title: 'Yeni Başlık',
+      themeId: 'starlight' as const,
+      personalMantra: 'Her gün biraz daha yakınım',
+    };
+
+    for (const mutated of [resized, rotated, clipped, warped, goalMetaEdited]) {
+      assert.notEqual(computeBoardEditSignature(mutated), baselineSigs[baseA.id]);
+    }
+    assert.notEqual(computeBoardEditSignature(titleThemeMantraOnly), baselineSigs[baseB.id]);
+
+    // Merge when ONLY baseB had title/theme/mantra changed while baseA stayed untouched:
+    // MUST preserve ONLY baseB as draft and NOT create a duplicate copy of untouched baseA!
+    const storedBoard = makeBoard('b-stored', 'Diskteki Kayıtlı Pano');
+    const merged = mergePausedEditsIntoRecoveredWorkspace(
+      { activeBoardId: storedBoard.id, boards: [storedBoard] },
+      { activeBoardId: baseB.id, boards: [baseA, titleThemeMantraOnly] },
+      'tr',
+      baselineSigs
+    );
+    assert.equal(merged.preservedDraftCount, 1, 'Only the genuinely modified board must be preserved as draft');
+    assert.equal(merged.workspace.boards.length, 2, 'Untouched board must NOT produce an unnecessary copy');
+    assert.equal(merged.workspace.boards[0].id, storedBoard.id);
+    assert.equal(merged.workspace.boards[1].themeId, 'starlight');
+    assert.equal(merged.workspace.boards[1].personalMantra, 'Her gün biraz daha yakınım');
+
+    // Merge when paused board is identical to a recovered board -> 0 unnecessary copies
+    const noDup = mergePausedEditsIntoRecoveredWorkspace(
+      { activeBoardId: storedBoard.id, boards: [storedBoard] },
+      { activeBoardId: storedBoard.id, boards: [{ ...storedBoard, updatedAt: '2026-12-16T22:00:00.000Z' }] },
+      'tr',
+      {}
+    );
+    assert.equal(noDup.preservedDraftCount, 0);
+    assert.equal(noDup.workspace.boards.length, 1);
+  }
+
+  // Finding 5: Astrology generatePersonalizedGuidance MUST reject steps linked to achieved/deleted/non-active items while keeping independent user steps
+  {
+    const decSky = computeDailySky(new Date('2026-12-16T12:00:00Z'));
+    const boardItems: BoardState['items'] = [
+      {
+        id: 'achieved-goal',
+        type: 'image',
+        src: './samples/wellness.jpg',
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 120,
+        rotation: 0,
+        zIndex: 1,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: 'Maraton hedefi',
+        goalCategory: 'wellness',
+        goalState: 'active',
+        achieved: true,
+      },
+      {
+        id: 'dream-goal',
+        type: 'image',
+        src: './samples/travel.jpg',
+        x: 0,
+        y: 0,
+        width: 120,
+        height: 120,
+        rotation: 0,
+        zIndex: 2,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ],
+        decoration: 'none',
+        borderStyle: 'minimal',
+        shadow: true,
+        goalTitle: 'Sadece hayal olarak kalan rota',
+        goalCategory: 'travel',
+        goalState: 'dream',
+      },
+    ];
+
+    const invalidLinkedSteps: BoardState['monthlySteps'] = [
+      {
+        id: 'step-achieved-link',
+        month: 12,
+        title: 'Tamamlanmış hedefe bağlı eski adım',
+        category: 'wellness',
+        completed: false,
+        linkedItemId: 'achieved-goal',
+        source: 'board-target',
+      },
+      {
+        id: 'step-deleted-link',
+        month: 12,
+        title: 'Silinmiş fotoğrafa bağlı yetim adım',
+        category: 'career',
+        completed: false,
+        linkedItemId: 'item-deleted-from-board',
+        source: 'board-target',
+      },
+      {
+        id: 'step-dream-link',
+        month: 12,
+        title: 'Aktif planda olmayan hayale bağlı adım',
+        category: 'travel',
+        completed: false,
+        linkedItemId: 'dream-goal',
+        source: 'board-target',
+      },
+    ];
+
+    // None of the 3 ineligible linked steps may be suggested
+    const gIneligibleOnly = generatePersonalizedGuidance(
+      decSky,
+      'gemini',
+      boardItems,
+      'tr',
+      'libra',
+      invalidLinkedSteps,
+      { boardYear: 2026, plannerVersion: 2 }
+    );
+    assert.equal(
+      gIneligibleOnly.actionPlanStepId,
+      undefined,
+      'Linked steps for achieved, deleted, or non-active goals MUST NOT be suggested'
+    );
+
+    // Independent user step (no linkedItemId) MUST still be preserved and suggested!
+    const independentStep: BoardState['monthlySteps'][0] = {
+      id: 'step-custom-standalone',
+      month: 12,
+      title: 'Akşam 15 dakika sakin yürüyüş yap',
+      category: 'wellness',
+      completed: false,
+      source: 'custom',
+    };
+    const gWithIndependent = generatePersonalizedGuidance(
+      decSky,
+      'gemini',
+      boardItems,
+      'tr',
+      'libra',
+      [...invalidLinkedSteps, independentStep],
+      { boardYear: 2026, plannerVersion: 2 }
+    );
+    assert.equal(
+      gWithIndependent.actionPlanStepId,
+      'step-custom-standalone',
+      'Independent user step without linkedItemId MUST be preserved and eligible'
+    );
+  }
+});
+
+
 
 
 

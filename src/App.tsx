@@ -42,7 +42,8 @@ import {
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   clearAllLocalDataFromDB,
-  computeWorkspaceEditSignature,
+  computeBoardEditSignature,
+  computeWorkspaceBoardEditSignatures,
   CURRENT_SCHEMA_VERSION,
   deleteLegacyPlanBackup,
   exportBoardToJsonFile,
@@ -1002,13 +1003,13 @@ export function App() {
     code: StorageErrorCode;
     quotaExceeded?: boolean;
   } | null>(null);
-  const [pausedBaselineSig, setPausedBaselineSig] = useState<string | null>(null);
+  const [pausedBaselineBoardSigs, setPausedBaselineBoardSigs] = useState<Record<string, string> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const latestWorkspaceRef = useRef<WorkspaceState>(workspace);
   const hydratedRef = useRef<boolean>(false);
   const storageLockedRef = useRef<boolean>(false);
   const storageErrorMetaRef = useRef(storageErrorMeta);
-  const pausedBaselineSigRef = useRef<string | null>(null);
+  const pausedBaselineBoardSigsRef = useRef<Record<string, string> | null>(null);
   const hasPausedEditsRef = useRef<boolean>(false);
   const storageSaveIssueRef = useRef(storageSaveIssue);
   const unreadableBoardIdsRef = useRef<string[]>([]);
@@ -1023,8 +1024,8 @@ export function App() {
 
   const hasPausedEdits = Boolean(
     storageLoadError &&
-      pausedBaselineSig !== null &&
-      computeWorkspaceEditSignature(workspace) !== pausedBaselineSig
+      pausedBaselineBoardSigs !== null &&
+      workspace.boards.some((b) => computeBoardEditSignature(b) !== pausedBaselineBoardSigs[b.id])
   );
 
   useEffect(() => {
@@ -1032,7 +1033,7 @@ export function App() {
     hydratedRef.current = hydrated;
     storageLockedRef.current = Boolean(storageLoadError);
     storageErrorMetaRef.current = storageErrorMeta;
-    pausedBaselineSigRef.current = pausedBaselineSig;
+    pausedBaselineBoardSigsRef.current = pausedBaselineBoardSigs;
     hasPausedEditsRef.current = hasPausedEdits;
     storageSaveIssueRef.current = storageSaveIssue;
     langRef.current = lang;
@@ -1041,7 +1042,7 @@ export function App() {
     hydrated,
     storageLoadError,
     storageErrorMeta,
-    pausedBaselineSig,
+    pausedBaselineBoardSigs,
     hasPausedEdits,
     storageSaveIssue,
     lang,
@@ -1224,8 +1225,8 @@ export function App() {
           transient: false,
           detectedSchemaVersion: res.detectedSchemaVersion,
         });
-        if (pausedBaselineSigRef.current === null) {
-          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        if (pausedBaselineBoardSigsRef.current === null) {
+          setPausedBaselineBoardSigs(computeWorkspaceBoardEditSignatures(latestWorkspaceRef.current));
         }
         setHydrated(false);
         trackStorageDiagnosticEvent(
@@ -1253,8 +1254,8 @@ export function App() {
           retryCount: res.retryCount,
           transient: res.transient,
         });
-        if (pausedBaselineSigRef.current === null) {
-          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        if (pausedBaselineBoardSigsRef.current === null) {
+          setPausedBaselineBoardSigs(computeWorkspaceBoardEditSignatures(latestWorkspaceRef.current));
         }
         setHydrated(false);
         trackStorageDiagnosticEvent(
@@ -1286,16 +1287,19 @@ export function App() {
         });
       }
 
+      const baselineSigs = pausedBaselineBoardSigsRef.current;
       const hadUnsavedPausedEdits =
         trigger === 'manual_retry' &&
-        pausedBaselineSigRef.current !== null &&
-        computeWorkspaceEditSignature(latestWorkspaceRef.current) !== pausedBaselineSigRef.current;
+        baselineSigs !== null &&
+        latestWorkspaceRef.current.boards.some(
+          (b) => computeBoardEditSignature(b) !== baselineSigs[b.id]
+        );
 
       storageLockedRef.current = false;
       setStorageLoadError(null);
       setStorageErrorMeta(null);
       setStorageSaveIssue(null);
-      setPausedBaselineSig(null);
+      setPausedBaselineBoardSigs(null);
 
       if (res.status === 'ok' || res.status === 'partial') {
         unreadableBoardIdsRef.current =
@@ -1313,7 +1317,8 @@ export function App() {
           const merged = mergePausedEditsIntoRecoveredWorkspace(
             recoveredWorkspace,
             latestWorkspaceRef.current,
-            initialLang
+            initialLang,
+            baselineSigs
           );
           dispatch({ type: 'HYDRATE', workspace: merged.workspace });
           if (merged.preservedDraftCount > 0) {
@@ -1548,8 +1553,8 @@ export function App() {
           retryCount: 0,
           transient: false,
         });
-        if (pausedBaselineSigRef.current === null) {
-          setPausedBaselineSig(computeWorkspaceEditSignature(latestWorkspaceRef.current));
+        if (pausedBaselineBoardSigsRef.current === null) {
+          setPausedBaselineBoardSigs(computeWorkspaceBoardEditSignatures(latestWorkspaceRef.current));
         }
         triggerToast(
           lang === 'tr'

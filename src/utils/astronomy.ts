@@ -1106,10 +1106,22 @@ export function generatePersonalizedGuidance(
   const isBoardInCurrentYear =
     options.boardYear === undefined || options.boardYear === skyYearNum;
 
+  const itemsById = new Map(items.map((it) => [it.id, it]));
+  const isStepEligibleForToday = (step: MonthlyActionStep): boolean => {
+    if (step.completed || step.month !== skyMonthNum) return false;
+    if (!step.linkedItemId) return true; // Preserve independent user steps
+    const linked = itemsById.get(step.linkedItemId);
+    if (!linked) return false; // Linked board item was deleted
+    if (linked.achieved || linked.isSelfPortrait || linked.isSticker) return false;
+    if (linked.goalState === 'inspiration' || linked.goalState === 'dream') return false;
+    if (isV2 && linked.goalState !== 'active') return false;
+    return true;
+  };
+
   const rankStep = (s: MonthlyActionStep) => (s.linkedItemId ? 0 : s.source === 'custom' ? 1 : 2);
   const currentMonthOpenSteps = isBoardInCurrentYear
     ? monthlySteps
-        .filter((s) => !s.completed && s.month === skyMonthNum)
+        .filter(isStepEligibleForToday)
         .sort((a, b) => rankStep(a) - rankStep(b))
     : [];
 
