@@ -27,15 +27,27 @@ import {
   type WorkspaceState,
   type ZodiacSignId,
 } from '../types/board.ts';
+import { isIsolatedPreviewMode } from '../config/launch.ts';
+import { rescopeBoardV2Keys } from './planner.ts';
 
-// Keep DB_NAME unchanged so all existing user boards migrate seamlessly with zero data loss
-const DB_NAME = 'myvision_studio_db';
+export const CURRENT_SCHEMA_VERSION = 2;
+export const MAX_LOCAL_STEPS = 5000;
+export const MAX_LOCAL_DISMISSED_KEYS = 5000;
+export const MAX_IMPORT_STEPS = 5000;
+export const MAX_IMPORT_DISMISSED_KEYS = 5000;
+
+// Keep production DB_NAME unchanged; isolate preview mode into a dedicated IndexedDB database
+const DB_NAME = isIsolatedPreviewMode() ? 'myvision_studio_preview_v2_db' : 'myvision_studio_db';
 const STORE_NAME = 'boards';
 const LEGACY_BOARD_KEY = 'active_board_v1';
 const LEGACY_WORKSPACE_KEY = 'workspace_v2';
 const WORKSPACE_META_KEY = 'workspace_meta_v3';
 const boardKey = (id: string) => `board_v3_${id}`;
-const legacyPlanBackupKey = (id: string) => `mine_legacy_plan_backup_v2_${id}`;
+const boardV2MetaKey = (id: string) => `board_v2_meta_${id}`;
+const LEGACY_PLAN_BACKUP_IDB_PREFIX = 'legacy_plan_backup_v2_';
+const LEGACY_PLAN_BACKUP_LS_PREFIX = 'mine_legacy_plan_backup_v2_';
+const legacyPlanBackupIdbKey = (id: string) => `${LEGACY_PLAN_BACKUP_IDB_PREFIX}${id}`;
+const legacyPlanBackupLsKey = (id: string) => `${LEGACY_PLAN_BACKUP_LS_PREFIX}${id}`;
 
 const VALID_THEMES = new Set<BoardThemeId>([
   'minimalist',
@@ -613,7 +625,13 @@ function sanitizeRatioLayouts(
   return hasAnyRatio ? clean : undefined;
 }
 
-function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallbackId: string): BoardState {
+export function normalizeBoard(
+  raw: Partial<BoardState> & { items?: unknown },
+  fallbackId: string,
+  limits: { maxSteps?: number; maxDismissed?: number } = {}
+): BoardState {
+  const maxSteps = limits.maxSteps ?? MAX_LOCAL_STEPS;
+  const maxDismissed = limits.maxDismissed ?? MAX_LOCAL_DISMISSED_KEYS;
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items = rawItems
     .slice(0, 200)
@@ -623,7 +641,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
 
   const rawSteps = Array.isArray(raw.monthlySteps) ? raw.monthlySteps : [];
   const monthlySteps = rawSteps
-    .slice(0, 300)
+    .slice(0, maxSteps)
     .map((st, idx) => sanitizeStep(st, idx))
     .filter((st): st is MonthlyActionStep => st !== null);
 
@@ -635,6 +653,14 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
     typeof rawAstro.zodiacSign === 'string' && VALID_ZODIAC.has(rawAstro.zodiacSign as ZodiacSignId)
       ? (rawAstro.zodiacSign as ZodiacSignId)
       : 'sagittarius';
+
+  const plannerVersion = raw.plannerVersion === 2 ? 2 : raw.plannerVersion === 1 ? 1 : undefined;
+  const schemaVersion =
+    typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion)
+      ? Math.max(1, Math.round(raw.schemaVersion))
+      : plannerVersion === 2
+      ? CURRENT_SCHEMA_VERSION
+      : undefined;
 
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : fallbackId,
@@ -675,7 +701,8 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
       typeof raw.personalMantra === 'string' ? raw.personalMantra.slice(0, 200) : undefined,
     timeCapsule: sanitizeTimeCapsule(raw.timeCapsule),
     ritual: sanitizeRitual(raw.ritual),
-    plannerVersion: raw.plannerVersion === 2 ? 2 : raw.plannerVersion === 1 ? 1 : undefined,
+    plannerVersion,
+    ...(schemaVersion ? { schemaVersion } : {}),
     dismissedStageKeys: Array.isArray(raw.dismissedStageKeys)
       ? Array.from(
           new Set(
@@ -683,7 +710,7 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
               .filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
               .map((k) => k.trim().slice(0, 120))
           )
-        ).slice(0, 500)
+        ).slice(0, maxDismissed)
       : undefined,
     monthlySteps,
     astro: {
@@ -699,6 +726,144 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
           : '',
       zodiacSign,
     },
+  };
+}
+
+/**
+ * Lightweight V2 metadata sidecar stored separately under `board_v2_meta_<id>`.
+ * Older PWA/clients (`4cd2067` or rollback builds) do not know about this key, so even if an old tab
+ * reads & re-saves `board_v3_<id>` (stripping V2 fields), a V2 client automatically heals V2 metadata
+ * without losing any user edits or completions written by the old tab!
+ */
+export interface BoardV2MetaSidecar {
+  schemaVersion: number;
+  boardId: string;
+  updatedAt: string;
+  plannerVersion: 1 | 2;
+  dismissedStageKeys?: string[];
+  itemMetaById: Record<
+    string,
+    {
+      goalState?: GoalState;
+      planKind?: PlanKind;
+      kindSource?: MetaSource;
+      categorySource?: MetaSource;
+      monthSource?: MetaSource;
+      planStartMonth?: number;
+      planTone?: 'singular' | 'plural';
+    }
+  >;
+  stepMetaById: Record<
+    string,
+    {
+      stageKey?: string;
+      templateKey?: string;
+      editedFields?: StepEditedField[];
+      order?: number;
+      autoCompletedBySeal?: boolean;
+      detachedGoalTitle?: string;
+    }
+  >;
+}
+
+export function extractBoardV2Sidecar(board: BoardState): BoardV2MetaSidecar | null {
+  if (board.plannerVersion !== 2) return null;
+  const itemMetaById: BoardV2MetaSidecar['itemMetaById'] = {};
+  for (const it of board.items) {
+    if (
+      it.goalState ||
+      it.planKind ||
+      it.kindSource ||
+      it.categorySource ||
+      it.monthSource ||
+      it.planStartMonth ||
+      it.planTone
+    ) {
+      itemMetaById[it.id] = {
+        ...(it.goalState ? { goalState: it.goalState } : {}),
+        ...(it.planKind ? { planKind: it.planKind } : {}),
+        ...(it.kindSource ? { kindSource: it.kindSource } : {}),
+        ...(it.categorySource ? { categorySource: it.categorySource } : {}),
+        ...(it.monthSource ? { monthSource: it.monthSource } : {}),
+        ...(it.planStartMonth ? { planStartMonth: it.planStartMonth } : {}),
+        ...(it.planTone ? { planTone: it.planTone } : {}),
+      };
+    }
+  }
+  const stepMetaById: BoardV2MetaSidecar['stepMetaById'] = {};
+  for (const st of board.monthlySteps) {
+    if (
+      st.stageKey ||
+      st.templateKey ||
+      st.editedFields?.length ||
+      typeof st.order === 'number' ||
+      st.autoCompletedBySeal ||
+      st.detachedGoalTitle
+    ) {
+      stepMetaById[st.id] = {
+        ...(st.stageKey ? { stageKey: st.stageKey } : {}),
+        ...(st.templateKey ? { templateKey: st.templateKey } : {}),
+        ...(st.editedFields?.length ? { editedFields: [...st.editedFields] } : {}),
+        ...(typeof st.order === 'number' ? { order: st.order } : {}),
+        ...(st.autoCompletedBySeal ? { autoCompletedBySeal: true } : {}),
+        ...(st.detachedGoalTitle ? { detachedGoalTitle: st.detachedGoalTitle } : {}),
+      };
+    }
+  }
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    boardId: board.id,
+    updatedAt: board.updatedAt,
+    plannerVersion: 2,
+    ...(board.dismissedStageKeys?.length
+      ? { dismissedStageKeys: [...board.dismissedStageKeys] }
+      : {}),
+    itemMetaById,
+    stepMetaById,
+  };
+}
+
+/**
+ * Heals a board whose V2 fields were stripped by an older client (`4cd2067` or rollback deploy)
+ * using the preserved `BoardV2MetaSidecar` while keeping any newer user text/completions intact.
+ */
+export function rehydrateStrippedV2BoardFromSidecar(
+  board: BoardState,
+  sidecar: BoardV2MetaSidecar | null | undefined
+): BoardState {
+  if (!sidecar || sidecar.boardId !== board.id || sidecar.plannerVersion !== 2) return board;
+  // Already intact V2 board — keep as-is
+  if (board.plannerVersion === 2) return board;
+
+  const healedItems = board.items.map((it) => {
+    const meta = sidecar.itemMetaById[it.id];
+    if (!meta) return it;
+    return {
+      ...it,
+      ...meta,
+    };
+  });
+
+  const healedSteps = board.monthlySteps.map((st) => {
+    const meta = sidecar.stepMetaById[st.id];
+    if (!meta) return st;
+    return {
+      ...st,
+      ...meta,
+    };
+  });
+
+  return {
+    ...board,
+    plannerVersion: 2,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    dismissedStageKeys: board.dismissedStageKeys?.length
+      ? board.dismissedStageKeys
+      : sidecar.dismissedStageKeys
+      ? [...sidecar.dismissedStageKeys]
+      : undefined,
+    items: healedItems,
+    monthlySteps: healedSteps,
   };
 }
 
@@ -737,11 +902,13 @@ function openDB(): Promise<IDBDatabase> {
 interface WorkspaceMetaV3 {
   activeBoardId: string;
   boardIds: string[];
+  schemaVersion?: number;
 }
 
 export interface SaveWorkspaceResult {
   ok: boolean;
   quotaExceeded?: boolean;
+  schemaConflict?: boolean;
   errorName?: string;
 }
 
@@ -757,6 +924,7 @@ export type WorkspaceLoadResult =
   | { status: 'ok'; workspace: WorkspaceState }
   | { status: 'empty' }
   | { status: 'partial'; workspace: WorkspaceState; unreadableBoardIds: string[] }
+  | { status: 'incompatible_schema'; detectedSchemaVersion: number }
   | { status: 'error'; error: string };
 
 /**
@@ -767,6 +935,7 @@ export type WorkspaceLoadResult =
 function compactBoardForStorage(board: BoardState, stripAllOriginals = false): BoardState {
   return {
     ...board,
+    ...(board.plannerVersion === 2 ? { schemaVersion: CURRENT_SCHEMA_VERSION } : {}),
     items: board.items.map((it) =>
       it.originalSrc && (stripAllOriginals || it.originalSrc === it.src)
         ? { ...it, originalSrc: undefined }
@@ -827,6 +996,7 @@ export async function saveWorkspaceToDB(
   workspace: WorkspaceState,
   options: SaveWorkspaceOptions = {}
 ): Promise<SaveWorkspaceResult> {
+  let schemaConflict = false;
   try {
     const db = await openDB();
     const currentIds = workspace.boards.map((b) => b.id);
@@ -840,6 +1010,16 @@ export async function saveWorkspaceToDB(
 
       existingMetaReq.onsuccess = () => {
         const existingMeta = existingMetaReq.result as WorkspaceMetaV3 | undefined;
+        // Stale-client write protection: refuse destructive overwrite if DB was written by a newer schema
+        if (
+          typeof existingMeta?.schemaVersion === 'number' &&
+          existingMeta.schemaVersion > CURRENT_SCHEMA_VERSION
+        ) {
+          schemaConflict = true;
+          tx.abort();
+          return;
+        }
+
         const existingIds = Array.isArray(existingMeta?.boardIds) ? existingMeta.boardIds : [];
         const knownInTab = new Set<string>(lastSavedStampByBoard.keys());
         const mergedBoardIds = mergeWorkspaceMetaBoardIds(
@@ -853,6 +1033,7 @@ export async function saveWorkspaceToDB(
         const meta: WorkspaceMetaV3 = {
           activeBoardId: workspace.activeBoardId,
           boardIds: mergedBoardIds,
+          schemaVersion: Math.max(CURRENT_SCHEMA_VERSION, existingMeta?.schemaVersion || 1),
         };
         store.put(meta, WORKSPACE_META_KEY);
 
@@ -860,6 +1041,12 @@ export async function saveWorkspaceToDB(
           const prevStamp = lastSavedStampByBoard.get(board.id);
           if (options.forceAll || prevStamp !== board.updatedAt) {
             store.put(compactBoardForStorage(board), boardKey(board.id));
+            const sidecar = extractBoardV2Sidecar(board);
+            if (sidecar) {
+              store.put(sidecar, boardV2MetaKey(board.id));
+            } else {
+              store.delete(boardV2MetaKey(board.id));
+            }
           }
         }
 
@@ -874,8 +1061,17 @@ export async function saveWorkspaceToDB(
         for (const delId of toDelete) {
           if (!mergedSet.has(delId)) {
             store.delete(boardKey(delId));
+            store.delete(boardV2MetaKey(delId));
+            store.delete(legacyPlanBackupIdbKey(delId));
             store.delete(`voice_v1_${delId}`);
             lastSavedStampByBoard.delete(delId);
+            try {
+              if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.removeItem(legacyPlanBackupLsKey(delId));
+              }
+            } catch {
+              // Ignore localStorage cleanup restriction
+            }
           }
         }
 
@@ -901,6 +1097,9 @@ export async function saveWorkspaceToDB(
 
     return { ok: true };
   } catch (err) {
+    if (schemaConflict) {
+      return { ok: false, schemaConflict: true, errorName: 'SCHEMA_CONFLICT' };
+    }
     const errName = err instanceof DOMException || err instanceof Error ? err.name : 'UnknownError';
     const isQuota =
       err instanceof DOMException &&
@@ -910,10 +1109,11 @@ export async function saveWorkspaceToDB(
 }
 
 /**
- * 4-state IndexedDB workspace loader that cleanly distinguishes:
+ * 5-state IndexedDB workspace loader that cleanly distinguishes:
  * - `ok`: all stored boards loaded cleanly (safe to enable auto-save)
  * - `empty`: verified fresh/empty database (safe to initialize default workspace)
  * - `partial`: some boards loaded while others failed (preserve unreadable IDs in metadata!)
+ * - `incompatible_schema`: stored schemaVersion exceeds this client's supported version (MUST lock auto-save!)
  * - `error`: IndexedDB read/open error or all listed boards unreadable (MUST lock auto-save!)
  */
 export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
@@ -926,12 +1126,31 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
       const metaReq = store.get(WORKSPACE_META_KEY);
       metaReq.onsuccess = () => {
         const meta = metaReq.result as WorkspaceMetaV3 | undefined;
+        if (
+          typeof meta?.schemaVersion === 'number' &&
+          meta.schemaVersion > CURRENT_SCHEMA_VERSION
+        ) {
+          resolve({
+            status: 'incompatible_schema',
+            detectedSchemaVersion: meta.schemaVersion,
+          });
+          return;
+        }
+
         if (meta && Array.isArray(meta.boardIds) && meta.boardIds.length > 0) {
           const loaded: (BoardState | null)[] = new Array(meta.boardIds.length).fill(null);
           const unreadableIds: string[] = [];
+          let detectedFutureSchema = 0;
           let remaining = meta.boardIds.length;
 
           const finishMetaRead = () => {
+            if (detectedFutureSchema > CURRENT_SCHEMA_VERSION) {
+              resolve({
+                status: 'incompatible_schema',
+                detectedSchemaVersion: detectedFutureSchema,
+              });
+              return;
+            }
             const boards = loaded.filter((b): b is BoardState => b !== null);
             if (boards.length === 0) {
               resolve({ status: 'error', error: 'ALL_BOARDS_UNREADABLE' });
@@ -951,22 +1170,53 @@ export async function loadWorkspaceWithStatus(): Promise<WorkspaceLoadResult> {
 
           meta.boardIds.forEach((id, idx) => {
             const bReq = store.get(boardKey(id));
-            bReq.onsuccess = () => {
-              const raw = bReq.result as Partial<BoardState> | undefined;
-              if (raw && typeof raw === 'object') {
-                const norm = normalizeBoard(raw, id);
-                loaded[idx] = norm;
-                lastSavedStampByBoard.set(norm.id, norm.updatedAt);
-              } else {
+            const sReq = store.get(boardV2MetaKey(id));
+            let boardDone = false;
+            let sidecarDone = false;
+            let rawBoard: Partial<BoardState> | undefined;
+            let rawSidecar: BoardV2MetaSidecar | undefined;
+            let boardErr = false;
+
+            const tryFinishItem = () => {
+              if (!boardDone || !sidecarDone) return;
+              if (boardErr || !rawBoard || typeof rawBoard !== 'object') {
                 unreadableIds.push(id);
+              } else {
+                const rawSv =
+                  typeof rawBoard.schemaVersion === 'number' ? rawBoard.schemaVersion : 1;
+                const scSv =
+                  typeof rawSidecar?.schemaVersion === 'number' ? rawSidecar.schemaVersion : 1;
+                if (Math.max(rawSv, scSv) > CURRENT_SCHEMA_VERSION) {
+                  detectedFutureSchema = Math.max(detectedFutureSchema, rawSv, scSv);
+                } else {
+                  const norm = normalizeBoard(rawBoard, id);
+                  const healed = rehydrateStrippedV2BoardFromSidecar(norm, rawSidecar);
+                  loaded[idx] = healed;
+                  lastSavedStampByBoard.set(healed.id, healed.updatedAt);
+                }
               }
               remaining -= 1;
               if (remaining === 0) finishMetaRead();
             };
+
+            bReq.onsuccess = () => {
+              rawBoard = bReq.result as Partial<BoardState> | undefined;
+              boardDone = true;
+              tryFinishItem();
+            };
             bReq.onerror = () => {
-              unreadableIds.push(id);
-              remaining -= 1;
-              if (remaining === 0) finishMetaRead();
+              boardErr = true;
+              boardDone = true;
+              tryFinishItem();
+            };
+            sReq.onsuccess = () => {
+              rawSidecar = sReq.result as BoardV2MetaSidecar | undefined;
+              sidecarDone = true;
+              tryFinishItem();
+            };
+            sReq.onerror = () => {
+              sidecarDone = true;
+              tryFinishItem();
             };
           });
           return;
@@ -1216,14 +1466,33 @@ export function parseImportedBoardBackup(text: string): ImportedBoardBackup | nu
     const parsed = JSON.parse(text);
     const candidate = parsed?.board && Array.isArray(parsed.board.items) ? parsed.board : parsed;
     if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.items)) return null;
-    const board = normalizeBoard(
+
+    // Never silently drop user steps/dismissals on untrusted import: fail closed above safety cap
+    if (Array.isArray(candidate.monthlySteps) && candidate.monthlySteps.length > MAX_IMPORT_STEPS) {
+      return null;
+    }
+    if (
+      Array.isArray(candidate.dismissedStageKeys) &&
+      candidate.dismissedStageKeys.length > MAX_IMPORT_DISMISSED_KEYS
+    ) {
+      return null;
+    }
+
+    const originalBoardId =
+      typeof candidate.id === 'string' && candidate.id.trim() ? candidate.id.trim() : '';
+    const newBoardId = `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const normalized = normalizeBoard(
       {
         ...candidate,
-        id: `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newBoardId,
         updatedAt: new Date().toISOString(),
       },
-      `board-${Date.now()}`
+      newBoardId,
+      { maxSteps: MAX_IMPORT_STEPS, maxDismissed: MAX_IMPORT_DISMISSED_KEYS }
     );
+    const board = originalBoardId
+      ? rescopeBoardV2Keys(normalized, originalBoardId, newBoardId)
+      : normalized;
 
     let voiceMantra: StoredVoiceMantra | undefined;
     const rawVoice = parsed?.voiceMantra as Partial<SerializedVoiceBackup> | undefined;
@@ -1426,11 +1695,32 @@ export async function deleteVoiceMantraFromDB(boardId: string): Promise<void> {
   }
 }
 
+function removeAllLocalStorageLegacyBackups(): { ok: boolean; error?: string } {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return { ok: true };
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(LEGACY_PLAN_BACKUP_LS_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'LS_CLEAR_FAILED' };
+  }
+}
+
 /**
  * Permanently wipes all locally stored boards, photos, monthly plans, astrology charts,
- * Time Capsule letters, and voice mantras from IndexedDB on this device.
+ * Time Capsule letters, voice mantras, V2 metadata sidecars, and migration backups
+ * (both IndexedDB and any previous localStorage keys). Returns `{ ok: false }` on failure
+ * so callers NEVER show a false success toast when deletion did not complete.
  */
-export async function clearAllLocalDataFromDB(): Promise<void> {
+export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: string }> {
   lastSavedStampByBoard.clear();
   try {
     const db = await openDB();
@@ -1439,10 +1729,28 @@ export async function clearAllLocalDataFromDB(): Promise<void> {
       tx.objectStore(STORE_NAME).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('CLEAR_ABORTED'));
     });
-  } catch {
-    // Ignore storage cleanup error
+
+    // Verify IndexedDB store is actually empty before declaring success
+    const remainingCount = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const countReq = tx.objectStore(STORE_NAME).count();
+      countReq.onsuccess = () => resolve(countReq.result);
+      countReq.onerror = () => reject(countReq.error);
+    });
+    if (remainingCount !== 0) {
+      return { ok: false, error: `IDB_NOT_EMPTY:${remainingCount}` };
+    }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'IDB_CLEAR_FAILED' };
   }
+
+  const lsBackupRes = removeAllLocalStorageLegacyBackups();
+  if (!lsBackupRes.ok) {
+    return { ok: false, error: lsBackupRes.error || 'LS_BACKUP_CLEAR_FAILED' };
+  }
+
   try {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem('mine_has_saved_board_v1');
@@ -1451,113 +1759,320 @@ export async function clearAllLocalDataFromDB(): Promise<void> {
       window.localStorage.removeItem('mine_onboarding_strip_dismissed_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
     }
-  } catch {
-    // Ignore storage restrictions
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'LS_CLEAR_FAILED' };
   }
+  return { ok: true };
+}
+
+/**
+ * Lightweight metadata-only snapshot of a board item's goal fields before V2 migration.
+ * NEVER duplicates image binaries, base64 data URLs, or layout geometry!
+ */
+export interface LegacyItemGoalSnapshot {
+  id: string;
+  goalTitle?: string;
+  goalWhy?: string;
+  goalCategory?: GoalCategory;
+  targetMonth?: number;
+  achieved?: boolean;
+  goalState?: GoalState;
+  planKind?: PlanKind;
+  kindSource?: MetaSource;
+  categorySource?: MetaSource;
+  monthSource?: MetaSource;
+  planStartMonth?: number;
+  planTone?: 'singular' | 'plural';
 }
 
 export interface LegacyPlanBackupRecord {
+  schemaVersion: 2;
   boardId: string;
   createdAt: string;
   plannerVersion?: 1 | 2;
-  items: BoardItem[];
+  itemGoalSnapshots: LegacyItemGoalSnapshot[];
   monthlySteps: MonthlyActionStep[];
   dismissedStageKeys?: string[];
+  integrityHash: string;
 }
 
-export interface LegacyBackupAdapter {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
+export interface LegacyBackupStore {
+  get: (key: string) => Promise<unknown>;
+  set: (key: string, value: unknown) => Promise<void>;
+  delete: (key: string) => Promise<void>;
+  keys: () => Promise<string[]>;
 }
 
-function resolveBackupStorage(adapter?: LegacyBackupAdapter): LegacyBackupAdapter | null {
-  if (adapter) return adapter;
-  if (typeof window !== 'undefined' && window.localStorage) {
-    return window.localStorage;
+function createIdbLegacyBackupStore(): LegacyBackupStore {
+  return {
+    async get(key: string): Promise<unknown> {
+      const db = await openDB();
+      return new Promise<unknown>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => reject(req.error);
+      });
+    },
+    async set(key: string, value: unknown): Promise<void> {
+      const db = await openDB();
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(value, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('BACKUP_TX_ABORTED'));
+      });
+    },
+    async delete(key: string): Promise<void> {
+      const db = await openDB();
+      return new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('BACKUP_DELETE_ABORTED'));
+      });
+    },
+    async keys(): Promise<string[]> {
+      const db = await openDB();
+      return new Promise<string[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAllKeys();
+        req.onsuccess = () =>
+          resolve((req.result || []).filter((k): k is string => typeof k === 'string'));
+        req.onerror = () => reject(req.error);
+      });
+    },
+  };
+}
+
+/** Deterministic 64-bit dual FNV-1a hex digest for real backup payload integrity verification */
+export function computeBackupIntegrityHash(
+  payload: Omit<LegacyPlanBackupRecord, 'integrityHash'>
+): string {
+  const canonical = JSON.stringify({
+    schemaVersion: payload.schemaVersion,
+    boardId: payload.boardId,
+    createdAt: payload.createdAt,
+    plannerVersion: payload.plannerVersion ?? null,
+    itemGoalSnapshots: payload.itemGoalSnapshots,
+    monthlySteps: payload.monthlySteps,
+    dismissedStageKeys: payload.dismissedStageKeys ?? null,
+  });
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < canonical.length; i++) {
+    const ch = canonical.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function validateBackupRecord(raw: unknown, expectedBoardId: string): LegacyPlanBackupRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Partial<LegacyPlanBackupRecord> & { items?: BoardItem[] };
+  if (rec.boardId !== expectedBoardId || !Array.isArray(rec.monthlySteps)) return null;
+
+  // Backward-compat normalization for any older localStorage backup created before v2 metadata-only format
+  if (!Array.isArray(rec.itemGoalSnapshots) && Array.isArray(rec.items)) {
+    const snapshots: LegacyItemGoalSnapshot[] = rec.items.map((it) => ({
+      id: it.id,
+      goalTitle: it.goalTitle,
+      goalWhy: it.goalWhy,
+      goalCategory: it.goalCategory,
+      targetMonth: it.targetMonth,
+      achieved: it.achieved,
+      goalState: it.goalState,
+      planKind: it.planKind,
+      kindSource: it.kindSource,
+      categorySource: it.categorySource,
+      monthSource: it.monthSource,
+      planStartMonth: it.planStartMonth,
+      planTone: it.planTone,
+    }));
+    const base: Omit<LegacyPlanBackupRecord, 'integrityHash'> = {
+      schemaVersion: 2,
+      boardId: rec.boardId,
+      createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : new Date().toISOString(),
+      plannerVersion: rec.plannerVersion,
+      itemGoalSnapshots: snapshots,
+      monthlySteps: rec.monthlySteps,
+      ...(rec.dismissedStageKeys ? { dismissedStageKeys: [...rec.dismissedStageKeys] } : {}),
+    };
+    return { ...base, integrityHash: computeBackupIntegrityHash(base) };
+  }
+
+  if (!Array.isArray(rec.itemGoalSnapshots) || typeof rec.integrityHash !== 'string') {
+    return null;
+  }
+
+  const base: Omit<LegacyPlanBackupRecord, 'integrityHash'> = {
+    schemaVersion: 2,
+    boardId: rec.boardId,
+    createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : '',
+    plannerVersion: rec.plannerVersion,
+    itemGoalSnapshots: rec.itemGoalSnapshots,
+    monthlySteps: rec.monthlySteps,
+    ...(rec.dismissedStageKeys ? { dismissedStageKeys: [...rec.dismissedStageKeys] } : {}),
+  };
+  const expectedHash = computeBackupIntegrityHash(base);
+  if (expectedHash !== rec.integrityHash) {
+    return null;
+  }
+  return { ...base, integrityHash: rec.integrityHash };
+}
+
+/**
+ * Writes a metadata-only pre-migration backup into IndexedDB (NEVER duplicating photo DataURLs
+ * and NEVER relying on 5 MB localStorage). Verifies persistence via fresh read-back + structural
+ * schema check + cryptographic/FNV integrity hash comparison.
+ */
+export async function saveLegacyPlanBackup(
+  board: BoardState,
+  store?: LegacyBackupStore
+): Promise<{ ok: boolean; existed: boolean; record?: LegacyPlanBackupRecord; error?: string }> {
+  const backing = store ?? createIdbLegacyBackupStore();
+  const key = legacyPlanBackupIdbKey(board.id);
+  try {
+    const existingRaw = await backing.get(key);
+    const existingValid = validateBackupRecord(existingRaw, board.id);
+    if (existingValid) {
+      return { ok: true, existed: true, record: existingValid };
+    }
+
+    const itemGoalSnapshots: LegacyItemGoalSnapshot[] = board.items.map((it) => ({
+      id: it.id,
+      ...(it.goalTitle !== undefined ? { goalTitle: it.goalTitle } : {}),
+      ...(it.goalWhy !== undefined ? { goalWhy: it.goalWhy } : {}),
+      ...(it.goalCategory !== undefined ? { goalCategory: it.goalCategory } : {}),
+      ...(it.targetMonth !== undefined ? { targetMonth: it.targetMonth } : {}),
+      ...(it.achieved !== undefined ? { achieved: it.achieved } : {}),
+      ...(it.goalState !== undefined ? { goalState: it.goalState } : {}),
+      ...(it.planKind !== undefined ? { planKind: it.planKind } : {}),
+      ...(it.kindSource !== undefined ? { kindSource: it.kindSource } : {}),
+      ...(it.categorySource !== undefined ? { categorySource: it.categorySource } : {}),
+      ...(it.monthSource !== undefined ? { monthSource: it.monthSource } : {}),
+      ...(it.planStartMonth !== undefined ? { planStartMonth: it.planStartMonth } : {}),
+      ...(it.planTone !== undefined ? { planTone: it.planTone } : {}),
+    }));
+
+    const base: Omit<LegacyPlanBackupRecord, 'integrityHash'> = {
+      schemaVersion: 2,
+      boardId: board.id,
+      createdAt: new Date().toISOString(),
+      plannerVersion: board.plannerVersion,
+      itemGoalSnapshots,
+      monthlySteps: board.monthlySteps.map((s) => ({
+        ...s,
+        ...(s.editedFields ? { editedFields: [...s.editedFields] } : {}),
+      })),
+      ...(board.dismissedStageKeys ? { dismissedStageKeys: [...board.dismissedStageKeys] } : {}),
+    };
+    const record: LegacyPlanBackupRecord = {
+      ...base,
+      integrityHash: computeBackupIntegrityHash(base),
+    };
+
+    await backing.set(key, record);
+
+    // Fresh read-back + structural & integrity hash verification (never string length alone!)
+    const readBack = await backing.get(key);
+    const verified = validateBackupRecord(readBack, board.id);
+    if (
+      !verified ||
+      verified.integrityHash !== record.integrityHash ||
+      verified.monthlySteps.length !== record.monthlySteps.length ||
+      verified.itemGoalSnapshots.length !== record.itemGoalSnapshots.length
+    ) {
+      return { ok: false, existed: false, error: 'BACKUP_VERIFY_MISMATCH' };
+    }
+    return { ok: true, existed: false, record: verified };
+  } catch (err) {
+    return {
+      ok: false,
+      existed: false,
+      error: err instanceof Error ? err.message : 'BACKUP_WRITE_FAILED',
+    };
+  }
+}
+
+export async function loadLegacyPlanBackup(
+  boardId: string,
+  store?: LegacyBackupStore
+): Promise<LegacyPlanBackupRecord | null> {
+  const backing = store ?? createIdbLegacyBackupStore();
+  try {
+    const raw = await backing.get(legacyPlanBackupIdbKey(boardId));
+    const valid = validateBackupRecord(raw, boardId);
+    if (valid) return valid;
+  } catch {
+    // Fall through to legacy localStorage lookup only when default store is used
+  }
+
+  // Backward-compatible read for any pre-hardening localStorage backup
+  if (!store) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const lsRaw = window.localStorage.getItem(legacyPlanBackupLsKey(boardId));
+        if (lsRaw) {
+          return validateBackupRecord(JSON.parse(lsRaw), boardId);
+        }
+      }
+    } catch {
+      // Ignore malformed legacy localStorage entry
+    }
   }
   return null;
 }
 
-/**
- * Writes a lossless local backup of a legacy board's pre-migration plan state BEFORE applying V2.
- * - Idempotent: if a backup already exists for this boardId, returns `{ ok: true, existed: true }`
- *   without creating a duplicate copy.
- * - Strict write verification: if storage throws or read-back fails, returns `{ ok: false }`
- *   so the caller NEVER mutates the legacy board without a verified restore point.
- */
-export function saveLegacyPlanBackup(
-  board: BoardState,
-  adapter?: LegacyBackupAdapter
-): { ok: boolean; existed: boolean; record?: LegacyPlanBackupRecord } {
-  const store = resolveBackupStorage(adapter);
-  if (!store) return { ok: false, existed: false };
-  const key = legacyPlanBackupKey(board.id);
-  try {
-    const existingRaw = store.getItem(key);
-    if (existingRaw) {
-      const parsed = JSON.parse(existingRaw) as LegacyPlanBackupRecord;
-      if (parsed && parsed.boardId === board.id && Array.isArray(parsed.monthlySteps)) {
-        return { ok: true, existed: true, record: parsed };
-      }
-    }
-    const record: LegacyPlanBackupRecord = {
-      boardId: board.id,
-      createdAt: new Date().toISOString(),
-      plannerVersion: board.plannerVersion,
-      items: board.items.map((it) => ({
-        ...it,
-        corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
-      })),
-      monthlySteps: board.monthlySteps.map((s) => ({
-        ...s,
-        editedFields: s.editedFields ? [...s.editedFields] : undefined,
-      })),
-      dismissedStageKeys: board.dismissedStageKeys ? [...board.dismissedStageKeys] : undefined,
-    };
-    const serialized = JSON.stringify(record);
-    store.setItem(key, serialized);
-    // Verify write actually persisted before declaring success
-    const verified = store.getItem(key);
-    if (!verified || verified.length !== serialized.length) {
-      return { ok: false, existed: false };
-    }
-    return { ok: true, existed: false, record };
-  } catch {
-    return { ok: false, existed: false };
-  }
-}
-
-export function loadLegacyPlanBackup(
+export async function hasLegacyPlanBackup(
   boardId: string,
-  adapter?: LegacyBackupAdapter
-): LegacyPlanBackupRecord | null {
-  const store = resolveBackupStorage(adapter);
-  if (!store) return null;
+  store?: LegacyBackupStore
+): Promise<boolean> {
+  return (await loadLegacyPlanBackup(boardId, store)) !== null;
+}
+
+export async function deleteLegacyPlanBackup(
+  boardId: string,
+  store?: LegacyBackupStore
+): Promise<{ ok: boolean; error?: string }> {
+  const backing = store ?? createIdbLegacyBackupStore();
   try {
-    const raw = store.getItem(legacyPlanBackupKey(boardId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as LegacyPlanBackupRecord;
-    if (!parsed || parsed.boardId !== boardId || !Array.isArray(parsed.monthlySteps)) {
-      return null;
+    await backing.delete(legacyPlanBackupIdbKey(boardId));
+    if (!store && typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(legacyPlanBackupLsKey(boardId));
     }
-    return parsed;
-  } catch {
-    return null;
+    const stillPresent = await backing.get(legacyPlanBackupIdbKey(boardId));
+    if (stillPresent) {
+      return { ok: false, error: 'BACKUP_DELETE_VERIFY_FAILED' };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'BACKUP_DELETE_FAILED' };
   }
 }
 
-export function hasLegacyPlanBackup(boardId: string, adapter?: LegacyBackupAdapter): boolean {
-  return loadLegacyPlanBackup(boardId, adapter) !== null;
-}
-
-export function deleteLegacyPlanBackup(boardId: string, adapter?: LegacyBackupAdapter): void {
-  const store = resolveBackupStorage(adapter);
-  if (!store) return;
+export async function clearAllLegacyPlanBackups(
+  store?: LegacyBackupStore
+): Promise<{ ok: boolean; error?: string }> {
+  const backing = store ?? createIdbLegacyBackupStore();
   try {
-    store.removeItem(legacyPlanBackupKey(boardId));
-  } catch {
-    // Ignore storage cleanup error
+    const allKeys = await backing.keys();
+    const backupKeys = allKeys.filter((k) => k.startsWith(LEGACY_PLAN_BACKUP_IDB_PREFIX));
+    for (const k of backupKeys) {
+      await backing.delete(k);
+    }
+    if (!store) {
+      const lsRes = removeAllLocalStorageLegacyBackups();
+      if (!lsRes.ok) return lsRes;
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'BACKUP_CLEAR_ALL_FAILED' };
   }
 }
 

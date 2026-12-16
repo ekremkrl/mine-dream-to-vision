@@ -46,7 +46,9 @@ import {
   getOptionalMonthSuggestions,
   previewLegacyToV2Migration,
   resolveBoardItemGoal,
+  summarizePostMigrationChanges,
 } from '../utils/planner';
+import type { LegacyPlanBackupRecord } from '../utils/storage';
 import { CalendarAddMenu } from './CalendarAddMenu';
 
 interface MonthlyPlanViewProps {
@@ -58,6 +60,7 @@ interface MonthlyPlanViewProps {
   steps: MonthlyActionStep[];
   timeCapsule?: TimeCapsuleLetter;
   hasLegacyBackup?: boolean;
+  legacyBackup?: LegacyPlanBackupRecord | null;
   canUndo?: boolean;
   onUndo?: () => void;
   onToggleStep: (stepId: string) => void;
@@ -80,7 +83,7 @@ interface MonthlyPlanViewProps {
   onRemoveGoalFromPlan?: (itemId: string) => void;
   onJumpToBoardItem?: (itemId: string) => void;
   onUpgradeLegacyToV2?: () => void;
-  onRevertLegacyFromV2?: () => void;
+  onRevertLegacyFromV2?: (mode?: 'merge' | 'clone') => void;
   onRegeneratePlan: () => void;
   onExportIcsToast: (customMessage?: string) => void;
 }
@@ -109,6 +112,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   steps,
   timeCapsule,
   hasLegacyBackup = false,
+  legacyBackup = null,
   canUndo = false,
   onUndo,
   onToggleStep,
@@ -164,6 +168,12 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   const [openSuggestions, setOpenSuggestions] = useState<Record<number, boolean>>({});
   const [expandedGoalTitles, setExpandedGoalTitles] = useState<Record<string, boolean>>({});
   const [showLegacyModal, setShowLegacyModal] = useState(false);
+  const [showRollbackModal, setShowRollbackModal] = useState(false);
+
+  const rollbackSummary = useMemo(() => {
+    if (!showRollbackModal || !board || !legacyBackup) return null;
+    return summarizePostMigrationChanges(board, legacyBackup);
+  }, [showRollbackModal, board, legacyBackup]);
 
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -751,7 +761,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
               id="btn-revert-legacy-plan"
               type="button"
               className="btn-secondary plan-v2-revert-btn"
-              onClick={onRevertLegacyFromV2}
+              onClick={() => setShowRollbackModal(true)}
             >
               <RotateCcw size={13} />
               <span>{lang === 'tr' ? 'Eski Plana Geri Dön' : 'Revert to Previous Plan'}</span>
@@ -1554,6 +1564,110 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                 }}
               >
                 {lang === 'tr' ? 'Yedek Al ve Yeni Plana Geç' : 'Backup & Upgrade'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EXPLICIT ROLLBACK CONFIRMATION MODAL (MERGE VS SEPARATE BOARD CLONE) */}
+      {showRollbackModal && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={lang === 'tr' ? 'Eski Plana Geri Dönüş Onayı' : 'Confirm Revert to Previous Plan'}
+          onMouseDown={(e) => e.target === e.currentTarget && setShowRollbackModal(false)}
+        >
+          <div id="legacy-rollback-modal" className="modal-card compact plan-v2-migration-modal">
+            <div className="modal-header">
+              <h2 className="modal-title">
+                {lang === 'tr' ? 'Eski Plana Nasıl Dönelim?' : 'How Should We Restore Your Previous Plan?'}
+              </h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowRollbackModal(false)}
+                aria-label={lang === 'tr' ? 'Kapat' : 'Close'}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="modal-body plan-v2-migration-body">
+              <p className="plan-v2-migration-intro">
+                {lang === 'tr'
+                  ? 'Geçiş sonrası yaptığın değişiklikler (yeni fotoğraflar, manuel adımlar ve tamamlamalar) asla sessizce silinmez. Nasıl geri dönmek istediğini seç:'
+                  : 'Changes made after upgrading (new photos, manual steps, and completions) are never silently erased. Choose how to restore:'}
+              </p>
+
+              {rollbackSummary && rollbackSummary.hasPostMigrationChanges && (
+                <div className="plan-v2-migration-stats">
+                  <div className="plan-v2-stat">
+                    <span className="plan-v2-stat-val">{rollbackSummary.newPhotosCount}</span>
+                    <span className="plan-v2-stat-lbl">
+                      {lang === 'tr' ? 'Yeni fotoğraf' : 'New photos'}
+                    </span>
+                  </div>
+                  <div className="plan-v2-stat">
+                    <span className="plan-v2-stat-val">
+                      {rollbackSummary.postMigrationManualStepsCount}
+                    </span>
+                    <span className="plan-v2-stat-lbl">
+                      {lang === 'tr' ? 'Yeni manuel adım' : 'New manual steps'}
+                    </span>
+                  </div>
+                  <div className="plan-v2-stat">
+                    <span className="plan-v2-stat-val">
+                      {rollbackSummary.postMigrationCompletedStepsCount}
+                    </span>
+                    <span className="plan-v2-stat-lbl">
+                      {lang === 'tr' ? 'Yeni tamamlama' : 'New completions'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+                <button
+                  id="btn-rollback-clone"
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => {
+                    setShowRollbackModal(false);
+                    onRevertLegacyFromV2?.('clone');
+                  }}
+                >
+                  {lang === 'tr'
+                    ? 'Mevcut V2 panoyu koru, eski planı ayrı pano olarak aç'
+                    : 'Keep V2 board & restore previous plan as separate board'}
+                </button>
+                <button
+                  id="btn-rollback-merge"
+                  type="button"
+                  className="btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => {
+                    setShowRollbackModal(false);
+                    onRevertLegacyFromV2?.('merge');
+                  }}
+                >
+                  {lang === 'tr'
+                    ? 'Bu panoda eski plana dön (yeni fotoğraf ve görevleri koru)'
+                    : 'Revert this board (preserve new photos & manual steps)'}
+                </button>
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                id="btn-rollback-cancel"
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowRollbackModal(false)}
+              >
+                {t(lang, 'cancelBtn')}
               </button>
             </div>
           </div>

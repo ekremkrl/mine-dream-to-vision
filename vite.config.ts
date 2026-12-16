@@ -57,7 +57,10 @@ function injectSwPrecacheManifest(): Plugin {
         ...sampleUrls,
         ...coreAssetUrls,
       ];
-      const version = `mine-v3-10-${Date.now().toString(36)}`;
+      const isPreviewBuild = process.env.VITE_PREVIEW_MODE === 'monthly-plan-v2';
+      const version = isPreviewBuild
+        ? `mine-preview-v2-${Date.now().toString(36)}`
+        : `mine-v3-10-${Date.now().toString(36)}`;
       const raw = fs.readFileSync(swPath, 'utf8');
       const injected = raw
         .replaceAll("'__CACHE_VERSION__'", JSON.stringify(version))

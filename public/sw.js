@@ -1,7 +1,8 @@
 // MINE — Dream to Vision PWA Service Worker (V3.9 lean core precache + ORT cache + stale-HTML protection)
 const CACHE_NAME = '__CACHE_VERSION__';
-const FONT_CACHE = 'mine-google-fonts-v1';
-const ORT_WASM_CACHE = 'mine-ort-wasm-v1';
+const IS_PREVIEW_CACHE = CACHE_NAME.startsWith('mine-preview-');
+const FONT_CACHE = IS_PREVIEW_CACHE ? 'mine-preview-google-fonts-v1' : 'mine-google-fonts-v1';
+const ORT_WASM_CACHE = IS_PREVIEW_CACHE ? 'mine-preview-ort-wasm-v1' : 'mine-ort-wasm-v1';
 const MAX_FONT_ENTRIES = 30;
 const MAX_ORT_ENTRIES = 8;
 const PRECACHE_URLS = __PRECACHE_ASSETS__;
@@ -51,22 +52,18 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => {
-        // Retain 1 previous `mine-v*` cache generation so already-open tabs requesting
-        // a prior build's lazy chunk during rollover never hit a sudden offline/stale 404.
-        // Only prune obsolete MINE-owned `mine-v*` caches so external caches like
-        // Hugging Face's `transformers-cache` (on-device AI model weights) are preserved across deploys.
-        const previousAppCaches = keys
-          .filter((k) => k.startsWith('mine-v') && k !== CACHE_NAME)
-          .sort();
+        // Retain 1 previous cache generation within the same environment prefix (prod vs preview)
+        // so already-open tabs requesting a prior build's lazy chunk during rollover never hit a sudden 404.
+        // External caches like Hugging Face's `transformers-cache` (on-device AI model weights) are preserved across deploys.
+        const isManagedCache = (k) =>
+          IS_PREVIEW_CACHE
+            ? k.startsWith('mine-preview-') && k !== CACHE_NAME
+            : k.startsWith('mine-v') && k !== CACHE_NAME;
+        const previousAppCaches = keys.filter(isManagedCache).sort();
         const retainedPrev = previousAppCaches.length > 0 ? previousAppCaches[previousAppCaches.length - 1] : null;
         return Promise.all(
           keys
-            .filter(
-              (k) =>
-                k.startsWith('mine-v') &&
-                k !== CACHE_NAME &&
-                k !== retainedPrev
-            )
+            .filter((k) => isManagedCache(k) && k !== retainedPrev)
             .map((k) => caches.delete(k))
         );
       })

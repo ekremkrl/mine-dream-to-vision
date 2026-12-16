@@ -848,18 +848,48 @@ export function buildStableStageKey(boardId: string, itemId: string, stageCode: 
   return `v2:${bTok}:${iTok}:${stageCode}`.slice(0, 120);
 }
 
+/**
+ * Semantic, role-independent V2 step ID: bound to `(itemId, shortCode)` rather than volatile
+ * calendar role (`prep`/`target`), so shifting a goal's month (e.g. Feb -> Jul -> Feb) NEVER
+ * assigns the same ID to two different semantic stages. Always <= 80 chars and collision-safe.
+ */
 export function buildStableStepId(
   itemId: string,
   shortCode: string,
-  role: 'target' | 'prep' | 'stage'
+  _role?: 'target' | 'prep' | 'stage'
 ): string {
-  if (role === 'target') {
-    return `board-target-${compactItemToken(itemId, 67)}`;
-  }
-  if (role === 'prep') {
-    return `board-prep-${compactItemToken(itemId, 69)}`;
-  }
-  return `board-stg-${compactItemToken(itemId, 60)}-${shortCode}`.slice(0, 80);
+  const cleanCode = shortCode.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 10) || 'st';
+  return `board-stg-${compactItemToken(itemId, 58)}-${cleanCode}`.slice(0, 80);
+}
+
+/**
+ * Re-scopes all V2 `stageKey` and `dismissedStageKeys` tokens when a board receives a new ID
+ * (JSON backup import or board duplication) so deleted stages stay suppressed after reload/reconcile.
+ */
+export function rescopeBoardV2Keys<T extends Pick<BoardState, 'monthlySteps' | 'dismissedStageKeys'>>(
+  board: T,
+  oldBoardId: string,
+  newBoardId: string
+): T {
+  const oldTok = compactItemToken(oldBoardId || 'board', 24);
+  const newTok = compactItemToken(newBoardId || 'board', 24);
+  if (!oldTok || oldTok === newTok) return board;
+  const oldPrefix = `v2:${oldTok}:`;
+  const newPrefix = `v2:${newTok}:`;
+  const rewrite = (key: string): string =>
+    key.startsWith(oldPrefix) ? `${newPrefix}${key.slice(oldPrefix.length)}`.slice(0, 120) : key;
+
+  return {
+    ...board,
+    monthlySteps: board.monthlySteps.map((s) =>
+      s.stageKey ? { ...s, stageKey: rewrite(s.stageKey) } : s
+    ),
+    ...(board.dismissedStageKeys
+      ? {
+          dismissedStageKeys: Array.from(new Set(board.dismissedStageKeys.map(rewrite))),
+        }
+      : {}),
+  };
 }
 
 export interface ResolvedBoardItemGoal {
@@ -1190,14 +1220,43 @@ function hasAnyUserEdit(step: MonthlyActionStep): boolean {
   );
 }
 
+function extractTemplateKind(templateKey: string | undefined): string | null {
+  if (!templateKey || !templateKey.startsWith('v2:')) return null;
+  const parts = templateKey.split(':');
+  return parts.length >= 3 ? parts[1] : null;
+}
+
+function isGenuineLegacyStep(step: MonthlyActionStep): boolean {
+  return !step.stageKey && !step.templateKey && step.source !== 'custom';
+}
+
+function allocateUniqueOutputId(preferredId: string, usedIds: Set<string>): string {
+  const base = preferredId.slice(0, 80);
+  if (!usedIds.has(base)) {
+    usedIds.add(base);
+    return base;
+  }
+  for (let n = 2; n < 999; n++) {
+    const suffix = `-${n}`;
+    const candidate = `${base.slice(0, 80 - suffix.length)}${suffix}`;
+    if (!usedIds.has(candidate)) {
+      usedIds.add(candidate);
+      return candidate;
+    }
+  }
+  const fallback = `${base.slice(0, 71)}-${shortHash(`${base}:${usedIds.size}`)}`;
+  usedIds.add(fallback);
+  return fallback;
+}
+
 /**
  * Pure, idempotent V2 step reconciler:
  * - Generates steps ONLY for explicitly active V2 goals (`goalState === 'active'`).
  * - Zero unsolicited filler `rhythm` steps (empty months remain clean).
- * - Matches existing steps by stable `stageKey` (fallback to legacy `id`).
- * - Respects `dismissedStageKeys` permanently.
- * - Preserves completed history, custom steps, and field-level manual edits (`title`, `month`, `category`, `order`).
- * - Detaches orphaned completed/manual steps cleanly with `detachedGoalTitle` when their photo is deleted.
+ * - Matches existing steps at most ONCE per reconciliation by immutable semantic `stageKey` / `stepId`.
+ * - Restricts legacy `board-target-<id>` / `board-prep-<id>` fallback strictly to genuine uncompleted legacy records.
+ * - Never mutates a completed step from a different semantic `planKind` into a new stage.
+ * - Enforces a strict unique-ID invariant across all emitted and preserved steps.
  */
 export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[] {
   const {
@@ -1217,12 +1276,33 @@ export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[]
   const existingByStageKey = new Map<string, MonthlyActionStep>();
   const existingById = new Map<string, MonthlyActionStep>();
   for (const st of existingSteps) {
-    existingById.set(st.id, st);
-    if (st.stageKey) existingByStageKey.set(st.stageKey, st);
+    if (!existingById.has(st.id)) existingById.set(st.id, st);
+    if (st.stageKey && !existingByStageKey.has(st.stageKey)) {
+      existingByStageKey.set(st.stageKey, st);
+    }
   }
 
   const matchedExistingIds = new Set<string>();
+  const usedOutputIds = new Set<string>();
   const nextAutoSteps: MonthlyActionStep[] = [];
+
+  const canMatchCandidate = (
+    candidate: MonthlyActionStep | undefined,
+    expectedStageKey: string,
+    expectedPlanKind: PlanKind
+  ): candidate is MonthlyActionStep => {
+    if (!candidate) return false;
+    if (matchedExistingIds.has(candidate.id)) return false;
+    // Never overwrite a completed step that belonged to a different semantic planKind
+    const prevKind = extractTemplateKind(candidate.templateKey);
+    if (candidate.completed && prevKind && prevKind !== expectedPlanKind) {
+      return false;
+    }
+    if (candidate.stageKey && candidate.stageKey !== expectedStageKey) {
+      return false;
+    }
+    return true;
+  };
 
   for (const item of items) {
     const resolved = resolveBoardItemGoal(item, { plannerVersion: 2 });
@@ -1240,17 +1320,45 @@ export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[]
 
     for (const entry of scheduled) {
       const stageKey = buildStableStageKey(boardId, item.id, entry.stage.code);
-      const stepId = buildStableStepId(item.id, entry.stage.shortCode, entry.role);
+      const semanticStepId = buildStableStepId(item.id, entry.stage.shortCode, entry.role);
 
-      if (dismissedSet.has(stageKey) || dismissedSet.has(stepId)) {
+      if (dismissedSet.has(stageKey) || dismissedSet.has(semanticStepId)) {
         continue;
       }
 
-      const prev =
-        existingByStageKey.get(stageKey) ||
-        existingById.get(stepId) ||
-        (entry.role === 'target' ? existingById.get(`board-target-${item.id}`) : undefined) ||
-        (entry.role === 'prep' ? existingById.get(`board-prep-${item.id}`) : undefined);
+      // 1) Primary match: exact immutable semantic stageKey
+      let prev: MonthlyActionStep | undefined;
+      const byStage = existingByStageKey.get(stageKey);
+      if (canMatchCandidate(byStage, stageKey, intent.planKind)) {
+        prev = byStage;
+      }
+
+      // 2) Secondary match: exact semantic stepId (for compatible existing V2 records)
+      if (!prev) {
+        const bySemanticId = existingById.get(semanticStepId);
+        if (canMatchCandidate(bySemanticId, stageKey, intent.planKind)) {
+          prev = bySemanticId;
+        }
+      }
+
+      // 3) Strictly guarded legacy fallback: ONLY genuine pre-V2 uncompleted legacy records
+      if (!prev) {
+        const legacyCandidate =
+          entry.role === 'target'
+            ? existingById.get(`board-target-${item.id}`)
+            : entry.role === 'prep'
+            ? existingById.get(`board-prep-${item.id}`)
+            : undefined;
+        if (
+          legacyCandidate &&
+          !matchedExistingIds.has(legacyCandidate.id) &&
+          isGenuineLegacyStep(legacyCandidate) &&
+          !legacyCandidate.completed &&
+          !hasAnyUserEdit(legacyCandidate)
+        ) {
+          prev = legacyCandidate;
+        }
+      }
 
       const defaultTitle = lang === 'tr' ? entry.stage.tr : entry.stage.en;
       const defaultSource: MonthlyActionStep['source'] =
@@ -1271,14 +1379,20 @@ export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[]
             ? localizeTemplateStepTitle(prev.templateKey, lang)
             : null;
 
-        // If user never edited the title, update to current stage text (or localized template)
         const nextTitle = keepTitle ? prev.title : defaultTitle || localizedPrevTitle || prev.title;
         const nextMonth = keepMonth ? prev.month : entry.month;
         const nextCategory = keepCat ? prev.category : intent.category;
 
+        // Upgrade legacy volatile role-based IDs (board-prep-* / board-target-*) on matched V2
+        // records to the collision-free semantic ID while keeping all user data & history intact.
+        const isVolatileLegacyId =
+          prev.id.startsWith('board-prep-') || prev.id.startsWith('board-target-');
+        const preferredId = isVolatileLegacyId ? semanticStepId : prev.id;
+        const outputId = allocateUniqueOutputId(preferredId, usedOutputIds);
+
         nextAutoSteps.push({
           ...prev,
-          id: prev.id,
+          id: outputId,
           month: nextMonth,
           category: nextCategory,
           title: nextTitle,
@@ -1289,8 +1403,9 @@ export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[]
         });
       } else {
         const autoSealed = Boolean(entry.role === 'target' && item.achieved);
+        const outputId = allocateUniqueOutputId(semanticStepId, usedOutputIds);
         nextAutoSteps.push({
-          id: stepId,
+          id: outputId,
           month: entry.month,
           category: intent.category,
           title: defaultTitle,
@@ -1313,21 +1428,21 @@ export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[]
     const isCustomOrEdited = hasAnyUserEdit(prev);
     const isCompleted = prev.completed;
 
-    // Unedited, uncompleted rhythm or stale auto steps whose goal/stage no longer applies are pruned
     if (!isCustomOrEdited && !isCompleted) {
       continue;
     }
 
-    // Check if linked photo still exists; if deleted, cleanly detach without dangling pointer
+    const outputId = allocateUniqueOutputId(prev.id, usedOutputIds);
     const linkedItem = prev.linkedItemId ? itemsById.get(prev.linkedItemId) : undefined;
     if (prev.linkedItemId && !linkedItem) {
       preservedSteps.push({
         ...prev,
+        id: outputId,
         linkedItemId: undefined,
         detachedGoalTitle: prev.detachedGoalTitle,
       });
     } else {
-      preservedSteps.push(prev);
+      preservedSteps.push(outputId === prev.id ? prev : { ...prev, id: outputId });
     }
   }
 
@@ -1594,22 +1709,146 @@ export function applyLegacyToV2Migration(
   };
 }
 
+export interface PostMigrationChangeSummary {
+  newPhotosCount: number;
+  postMigrationManualStepsCount: number;
+  postMigrationCompletedStepsCount: number;
+  hasPostMigrationChanges: boolean;
+}
+
+export function summarizePostMigrationChanges(
+  board: BoardState,
+  backup: LegacyPlanBackupRecord
+): PostMigrationChangeSummary {
+  const backupItemIds = new Set(
+    (backup.itemGoalSnapshots || []).map((s) => s.id)
+  );
+  const backupStepById = new Map(backup.monthlySteps.map((s) => [s.id, s]));
+
+  const newPhotosCount =
+    backupItemIds.size > 0
+      ? board.items.filter((it) => !backupItemIds.has(it.id)).length
+      : 0;
+
+  let postMigrationManualStepsCount = 0;
+  let postMigrationCompletedStepsCount = 0;
+
+  for (const step of board.monthlySteps) {
+    const prev = backupStepById.get(step.id);
+    if (!prev) {
+      if (hasAnyUserEdit(step)) postMigrationManualStepsCount += 1;
+      if (step.completed) postMigrationCompletedStepsCount += 1;
+    } else if (step.completed && !prev.completed) {
+      postMigrationCompletedStepsCount += 1;
+    }
+  }
+
+  return {
+    newPhotosCount,
+    postMigrationManualStepsCount,
+    postMigrationCompletedStepsCount,
+    hasPostMigrationChanges:
+      newPhotosCount > 0 ||
+      postMigrationManualStepsCount > 0 ||
+      postMigrationCompletedStepsCount > 0,
+  };
+}
+
+/**
+ * Non-destructive rollback from V2 back to the verified pre-migration legacy plan:
+ * - Keeps ALL current board photos, positions, crops, shapes, layouts, and any NEW photos added after migration.
+ * - Restores pre-migration goal metadata for items recorded in `backup.itemGoalSnapshots` (preserving `achieved: true` if sealed after migration).
+ * - Restores pre-migration `monthlySteps` AND merges in any post-migration custom/edited steps or newly completed progress without ID collisions.
+ */
 export function restoreLegacyPlanFromBackup(
   board: BoardState,
   backup: LegacyPlanBackupRecord
 ): BoardState {
+  const snapshotById = new Map((backup.itemGoalSnapshots || []).map((snap) => [snap.id, snap]));
+
+  // Keep every current visual item (and any newly added photos/layouts!); restore goal metadata only
+  const mergedItems: BoardItem[] = board.items.map((it) => {
+    const snap = snapshotById.get(it.id);
+    if (!snap) {
+      // Photo added AFTER migration — keep completely intact!
+      return it;
+    }
+    return {
+      ...it,
+      goalTitle: snap.goalTitle,
+      goalWhy: snap.goalWhy,
+      goalCategory: snap.goalCategory,
+      targetMonth: snap.targetMonth,
+      achieved: Boolean(it.achieved || snap.achieved),
+      goalState: snap.goalState,
+      planKind: snap.planKind,
+      kindSource: snap.kindSource,
+      categorySource: snap.categorySource,
+      monthSource: snap.monthSource,
+      planStartMonth: snap.planStartMonth,
+      planTone: snap.planTone,
+    };
+  });
+
+  // Restore pre-migration steps while carrying over any post-migration completion or manual/edited steps
+  const currentStepById = new Map(board.monthlySteps.map((s) => [s.id, s]));
+  const usedIds = new Set<string>();
+  const restoredSteps: MonthlyActionStep[] = backup.monthlySteps.map((s) => {
+    const cur = currentStepById.get(s.id);
+    const mergedCompleted = Boolean(s.completed || cur?.completed);
+    const outId = allocateUniqueOutputId(s.id, usedIds);
+    return {
+      ...s,
+      id: outId,
+      completed: mergedCompleted,
+      ...(s.editedFields ? { editedFields: [...s.editedFields] } : {}),
+    };
+  });
+
+  const backupIds = new Set(backup.monthlySteps.map((s) => s.id));
+  for (const cur of board.monthlySteps) {
+    if (backupIds.has(cur.id)) continue;
+    // Preserve post-migration custom steps, edited steps, and newly completed progress
+    if (hasAnyUserEdit(cur) || cur.completed) {
+      const outId = allocateUniqueOutputId(cur.id, usedIds);
+      restoredSteps.push({
+        ...cur,
+        id: outId,
+      });
+    }
+  }
+
   return {
     ...board,
     plannerVersion: backup.plannerVersion,
-    items: backup.items.map((it) => ({
-      ...it,
-      corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
-    })),
+    updatedAt: new Date().toISOString(),
+    items: mergedItems,
+    monthlySteps: restoredSteps,
+    ...(backup.dismissedStageKeys ? { dismissedStageKeys: [...backup.dismissedStageKeys] } : {}),
+  };
+}
+
+/**
+ * Alternative rollback mode: keeps the current V2 board completely untouched and materializes
+ * the backed-up legacy plan as a separate standalone board.
+ */
+export function buildClonedLegacyRestoreBoard(
+  currentBoard: BoardState,
+  backup: LegacyPlanBackupRecord,
+  lang: Language
+): BoardState {
+  const newBoardId = `board-legacy-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const restored = restoreLegacyPlanFromBackup(currentBoard, backup);
+  const suffix = lang === 'tr' ? '(Eski Plan)' : '(Legacy Plan)';
+  return {
+    ...restored,
+    id: newBoardId,
+    title: `${currentBoard.title} ${suffix}`.slice(0, 80),
     monthlySteps: backup.monthlySteps.map((s) => ({
       ...s,
       ...(s.editedFields ? { editedFields: [...s.editedFields] } : {}),
     })),
-    ...(backup.dismissedStageKeys ? { dismissedStageKeys: [...backup.dismissedStageKeys] } : {}),
+    updatedAt: new Date().toISOString(),
   };
 }
 

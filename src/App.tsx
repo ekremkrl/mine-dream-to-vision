@@ -42,10 +42,10 @@ import {
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   clearAllLocalDataFromDB,
+  CURRENT_SCHEMA_VERSION,
   deleteLegacyPlanBackup,
   exportBoardToJsonFile,
   fileToOptimizedDataUrl,
-  hasLegacyPlanBackup,
   imageElementToOptimizedDataUrl,
   loadImage,
   loadLegacyPlanBackup,
@@ -55,6 +55,7 @@ import {
   saveLegacyPlanBackup,
   saveVoiceMantraToDB,
   saveWorkspaceToDB,
+  type LegacyPlanBackupRecord,
 } from './utils/storage';
 import {
   BOARD_EDGE_PADDING,
@@ -71,9 +72,12 @@ import {
 } from './utils/autoLayout';
 import {
   applyLegacyToV2Migration,
+  buildClonedLegacyRestoreBoard,
   generateMonthlyPlanFromBoard,
   localizeTemplateStepTitle,
   normalizeBoardGoalItems,
+  reconcileSteps,
+  rescopeBoardV2Keys,
   resolveBoardItemGoal,
   restoreLegacyPlanFromBackup,
 } from './utils/planner';
@@ -82,12 +86,7 @@ import {
   inferGoalFromText,
   inferTargetMonth,
 } from './utils/goalClassifier';
-import {
-  buildPreviewDemoBoard,
-  isPreviewDemoBoardId,
-  PREVIEW_DEMO_BOARD_IDS,
-  type PreviewDemoId,
-} from './utils/previewDemos';
+import type { PreviewDemoId } from './utils/previewDemos';
 
 /**
  * Legacy helper for pre-V2 boards; on V2 boards (`plannerVersion === 2`), field-level
@@ -1172,6 +1171,17 @@ export function App() {
   const applyHydrationResult = useCallback(
     (res: Awaited<ReturnType<typeof loadWorkspaceWithStatus>>) => {
       const initialLang = langRef.current || detectInitialLang();
+      if (res.status === 'incompatible_schema') {
+        storageLockedRef.current = true;
+        setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${res.detectedSchemaVersion}`);
+        setHydrated(false);
+        triggerToast(
+          initialLang === 'tr'
+            ? 'Bu cihazdaki panolar daha yeni bir MINE sürümüyle kaydedilmiş — verini korumak için lütfen sayfayı yenile.'
+            : 'Boards on this device were saved by a newer MINE version — please refresh to protect your data.'
+        );
+        return;
+      }
       if (res.status === 'error') {
         storageLockedRef.current = true;
         setStorageLoadError(res.error || 'IDB_READ_ERROR');
@@ -1239,8 +1249,22 @@ export function App() {
       channel = new BroadcastChannel('mine-workspace-sync-v1');
       broadcastChannelRef.current = channel;
       channel.onmessage = (ev: MessageEvent) => {
-        const msg = ev.data as { sender?: string; type?: string; deletedBoardId?: string } | null;
+        const msg = ev.data as {
+          sender?: string;
+          type?: string;
+          deletedBoardId?: string;
+          schemaVersion?: number;
+        } | null;
         if (!msg || msg.sender === tabIdRef.current) return;
+        // Schema version fencing: if a newer client version is active in another tab, lock auto-save immediately
+        if (
+          typeof msg.schemaVersion === 'number' &&
+          msg.schemaVersion > CURRENT_SCHEMA_VERSION
+        ) {
+          storageLockedRef.current = true;
+          setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${msg.schemaVersion}`);
+          return;
+        }
         if (msg.type === 'BOARD_DELETED' && typeof msg.deletedBoardId === 'string') {
           deletedBoardIdsRef.current.add(msg.deletedBoardId);
           if (
@@ -1255,6 +1279,11 @@ export function App() {
         if (msg.type === 'WORKSPACE_SAVED' && !storageLockedRef.current) {
           void loadWorkspaceWithStatus()
             .then((res) => {
+              if (res.status === 'incompatible_schema') {
+                storageLockedRef.current = true;
+                setStorageLoadError(`INCOMPATIBLE_SCHEMA_V${res.detectedSchemaVersion}`);
+                return;
+              }
               if (res.status !== 'ok' && res.status !== 'partial') return;
               const cur = latestWorkspaceRef.current;
               const curSig = cur.boards.map((b) => `${b.id}:${b.updatedAt}`).join('|');
@@ -1285,7 +1314,7 @@ export function App() {
     };
   }, []);
 
-  // Debounced Auto-Save to IndexedDB with write-lock protection + quota & non-quota error surfacing
+  // Debounced Auto-Save to IndexedDB with write-lock protection + quota & schema-conflict surfacing
   useEffect(() => {
     if (!hydrated || storageLoadError) return;
     if (skipNextSaveRef.current) {
@@ -1307,10 +1336,19 @@ export function App() {
             broadcastChannelRef.current?.postMessage({
               sender: tabIdRef.current,
               type: 'WORKSPACE_SAVED',
+              schemaVersion: CURRENT_SCHEMA_VERSION,
             });
           } catch {
             // Ignore broadcast errors
           }
+        } else if (res.schemaConflict) {
+          storageLockedRef.current = true;
+          setStorageLoadError('SCHEMA_CONFLICT');
+          triggerToast(
+            lang === 'tr'
+              ? 'Daha yeni bir MINE sürümü bu cihazda kayıt yaptı — verini korumak için sayfayı yenile.'
+              : 'A newer MINE version saved on this device — refresh to protect your data.'
+          );
         } else if (res.quotaExceeded && !quotaWarnedRef.current) {
           quotaWarnedRef.current = true;
           triggerToast(t(lang, 'quotaExceededToast'));
@@ -1451,8 +1489,19 @@ export function App() {
         )
         .then((res) => {
           if (!res.ok) {
+            if (res.workspace) {
+              skipNextCloudPushRef.current = true;
+              dispatch({ type: 'HYDRATE', workspace: res.workspace });
+            }
+            if (typeof res.revision === 'number') {
+              cloudRevisionRef.current = res.revision;
+            }
             setCloudSyncState(navigator.onLine ? 'error' : 'offline');
             return;
+          }
+          if (res.workspace && res.conflictResolved) {
+            skipNextCloudPushRef.current = true;
+            dispatch({ type: 'HYDRATE', workspace: res.workspace });
           }
           if (typeof res.revision === 'number') {
             cloudRevisionRef.current = res.revision;
@@ -1467,6 +1516,23 @@ export function App() {
 
     return () => window.clearTimeout(timer);
   }, [workspace, cloudUser, hydrated, storageLoadError]);
+
+  // Asynchronously track whether the active board has a verified IndexedDB legacy migration backup
+  const [activeBoardLegacyBackup, setActiveBoardLegacyBackup] =
+    useState<LegacyPlanBackupRecord | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadLegacyPlanBackup(state.id)
+      .then((rec) => {
+        if (active) setActiveBoardLegacyBackup(rec);
+      })
+      .catch(() => {
+        if (active) setActiveBoardLegacyBackup(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [state.id, state.plannerVersion]);
 
   const handleCloudSyncNow = useCallback(async () => {
     if (!isCloudAuthConfigured() || !cloudUser || !hydrated || storageLoadError) return;
@@ -1490,8 +1556,16 @@ export function App() {
       const baseRev = typeof pulled.revision === 'number' ? pulled.revision : cloudRevisionRef.current;
       const pushed = await pushCloudWorkspace(cloudUser.id, nextWs, baseRev);
       if (!pushed.ok) {
+        if (pushed.workspace) {
+          skipNextCloudPushRef.current = true;
+          dispatch({ type: 'HYDRATE', workspace: pushed.workspace });
+        }
         setCloudSyncState('error');
         return;
+      }
+      if (pushed.workspace && pushed.conflictResolved) {
+        skipNextCloudPushRef.current = true;
+        dispatch({ type: 'HYDRATE', workspace: pushed.workspace });
       }
       if (typeof pushed.revision === 'number') {
         cloudRevisionRef.current = pushed.revision;
@@ -3351,6 +3425,8 @@ export function App() {
       const anchoredStart =
         prev.year > now.getFullYear()
           ? 1
+          : prev.year < now.getFullYear()
+          ? safeMonth
           : Math.max(1, Math.min(safeMonth, now.getMonth() + 1));
       const nextItems = prev.items.map((it) =>
         it.id === itemId && !it.locked
@@ -3681,18 +3757,45 @@ export function App() {
     setWarpMode(false);
   };
 
-  const handleUpgradeLegacyBoardToV2 = (): boolean => {
+  const handleUpgradeLegacyBoardToV2 = async (): Promise<boolean> => {
     if (state.plannerVersion === 2) return true;
-    const backupRes = saveLegacyPlanBackup(state);
-    if (!backupRes.ok) {
+    const backupRes = await saveLegacyPlanBackup(state);
+    if (!backupRes.ok || !backupRes.record) {
       triggerToast(
         lang === 'tr'
-          ? 'Yerel yedek yazılamadı — veri güvenliği için eski planına dokunulmadı.'
-          : 'Local backup could not be saved — your legacy plan was left untouched.'
+          ? 'Yerel yedek doğrulanamadı — veri güvenliği için eski planına dokunulmadı.'
+          : 'Local backup could not be verified — your legacy plan was left untouched.'
       );
       return false;
     }
-    updateActiveBoard((prev) => applyLegacyToV2Migration(prev, lang), true);
+
+    const upgradedBoard = {
+      ...applyLegacyToV2Migration(state, lang),
+      updatedAt: new Date().toISOString(),
+    };
+    const nextWs: WorkspaceState = {
+      ...latestWorkspaceRef.current,
+      boards: latestWorkspaceRef.current.boards.map((b) =>
+        b.id === state.id ? upgradedBoard : b
+      ),
+    };
+    const persistRes = await saveWorkspaceToDB(nextWs, {
+      forceAll: true,
+      preserveBoardIds: unreadableBoardIdsRef.current,
+      deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+    });
+    if (!persistRes.ok) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Yeni plan diske kaydedilemedi — eski planın olduğu gibi korundu.'
+          : 'Upgraded plan could not be saved to storage — your legacy plan was kept untouched.'
+      );
+      return false;
+    }
+
+    skipNextSaveRef.current = true;
+    updateActiveBoard(() => upgradedBoard, true);
+    setActiveBoardLegacyBackup(backupRes.record);
     playSealChime(state.soundEnabled);
     triggerToast(
       lang === 'tr'
@@ -3702,31 +3805,89 @@ export function App() {
     return true;
   };
 
-  const handleRevertLegacyBoardFromV2 = (): boolean => {
-    const backup = loadLegacyPlanBackup(state.id);
+  const handleRevertLegacyBoardFromV2 = async (
+    mode: 'merge' | 'clone' = 'merge'
+  ): Promise<boolean> => {
+    const backup = await loadLegacyPlanBackup(state.id);
     if (!backup) {
       triggerToast(
         lang === 'tr'
-          ? 'Bu pano için kayıtlı eski plan yedeği bulunamadı.'
-          : 'No saved legacy backup found for this board.'
+          ? 'Bu pano için doğrulanmış eski plan yedeği bulunamadı.'
+          : 'No verified legacy backup found for this board.'
       );
       return false;
     }
-    updateActiveBoard((prev) => restoreLegacyPlanFromBackup(prev, backup), true);
-    deleteLegacyPlanBackup(state.id);
+
+    if (mode === 'clone') {
+      const clonedLegacyBoard = buildClonedLegacyRestoreBoard(state, backup, lang);
+      const nextWs: WorkspaceState = {
+        activeBoardId: clonedLegacyBoard.id,
+        boards: [clonedLegacyBoard, ...latestWorkspaceRef.current.boards],
+      };
+      const persistRes = await saveWorkspaceToDB(nextWs, {
+        forceAll: true,
+        preserveBoardIds: unreadableBoardIdsRef.current,
+        deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+      });
+      if (!persistRes.ok) {
+        triggerToast(
+          lang === 'tr'
+            ? 'Geri yüklenen pano kaydedilemedi — mevcut panon ve yedeğin korundu.'
+            : 'Restored board could not be saved — your current board and backup remain intact.'
+        );
+        return false;
+      }
+      skipNextSaveRef.current = true;
+      dispatch({ type: 'IMPORT_BOARD', board: clonedLegacyBoard });
+      playPasteSound(state.soundEnabled);
+      triggerToast(
+        lang === 'tr'
+          ? 'Mevcut V2 panon korundu; eski plan ayrı bir pano olarak geri yüklendi ✓'
+          : 'Your V2 board was kept intact; legacy plan restored as a separate board ✓'
+      );
+      return true;
+    }
+
+    const restoredBoard = restoreLegacyPlanFromBackup(state, backup);
+    const nextWs: WorkspaceState = {
+      ...latestWorkspaceRef.current,
+      boards: latestWorkspaceRef.current.boards.map((b) =>
+        b.id === state.id ? restoredBoard : b
+      ),
+    };
+    const persistRes = await saveWorkspaceToDB(nextWs, {
+      forceAll: true,
+      preserveBoardIds: unreadableBoardIdsRef.current,
+      deletedBoardIds: Array.from(deletedBoardIdsRef.current),
+    });
+    if (!persistRes.ok) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Eski plan diske yazılamadı — veri kaybını önlemek için yedeğin silinmedi.'
+          : 'Rollback could not be persisted — your backup was preserved safely.'
+      );
+      return false;
+    }
+
+    // ONLY delete backup AFTER rolled-back workspace persistence succeeded!
+    skipNextSaveRef.current = true;
+    updateActiveBoard(() => restoredBoard, true);
+    await deleteLegacyPlanBackup(state.id);
+    setActiveBoardLegacyBackup(null);
     playPasteSound(state.soundEnabled);
     triggerToast(
       lang === 'tr'
-        ? 'Eski plan kayıpsız geri yüklendi ✓'
-        : 'Restored your previous legacy plan losslessly ✓'
+        ? 'Eski plan geri yüklendi (yeni fotoğrafların ve manuel görevlerin korundu) ✓'
+        : 'Legacy plan restored (new photos and manual tasks preserved) ✓'
     );
     return true;
   };
 
-  const handleLoadPreviewDemo = (demoId: PreviewDemoId) => {
-    if (!isIsolatedPreviewMode()) return;
+  const handleLoadPreviewDemo = async (demoId: PreviewDemoId) => {
+    if (import.meta.env.VITE_PREVIEW_MODE !== 'monthly-plan-v2' || !isIsolatedPreviewMode()) return;
+    const { buildPreviewDemoBoard, PREVIEW_DEMO_BOARD_IDS } = await import('./utils/previewDemos');
     const targetId = PREVIEW_DEMO_BOARD_IDS[demoId];
-    const existing = workspace.boards.find((b) => b.id === targetId);
+    const existing = latestWorkspaceRef.current.boards.find((b) => b.id === targetId);
     if (existing) {
       dispatch({ type: 'SELECT_BOARD', boardId: targetId });
     } else {
@@ -3743,20 +3904,26 @@ export function App() {
     setWarpMode(false);
   };
 
-  const handleResetPreviewDemos = () => {
-    if (!isIsolatedPreviewMode()) return;
+  const handleResetPreviewDemos = async () => {
+    if (import.meta.env.VITE_PREVIEW_MODE !== 'monthly-plan-v2' || !isIsolatedPreviewMode()) return;
+    const { buildPreviewDemoBoard, isPreviewDemoBoardId, PREVIEW_DEMO_BOARD_IDS } = await import(
+      './utils/previewDemos'
+    );
     const demoIds: PreviewDemoId[] = ['demo-11-inspiration', 'demo-july-2027', 'demo-legacy-v1'];
     const ratio = detectInitialRatio();
     for (const did of demoIds) {
-      deleteLegacyPlanBackup(PREVIEW_DEMO_BOARD_IDS[did]);
+      await deleteLegacyPlanBackup(PREVIEW_DEMO_BOARD_IDS[did]);
     }
     const freshDemos = demoIds.map((did) =>
       buildPreviewDemoBoard(did, lang, ratio, import.meta.env.BASE_URL)
     );
-    const nonDemoBoards = workspace.boards.filter((b) => !isPreviewDemoBoardId(b.id));
-    const nextActiveId = isPreviewDemoBoardId(workspace.activeBoardId)
-      ? workspace.activeBoardId
+    const nonDemoBoards = latestWorkspaceRef.current.boards.filter(
+      (b) => !isPreviewDemoBoardId(b.id)
+    );
+    const nextActiveId = isPreviewDemoBoardId(latestWorkspaceRef.current.activeBoardId)
+      ? latestWorkspaceRef.current.activeBoardId
       : freshDemos[0].id;
+    setActiveBoardLegacyBackup(null);
     dispatch({
       type: 'HYDRATE',
       workspace: {
@@ -3911,7 +4078,7 @@ export function App() {
   };
 
   const handleUpdateActiveYear = (year: number) => {
-    const safeYear = Math.max(2026, Math.min(2030, Math.round(year)));
+    const safeYear = Math.max(2025, Math.min(2030, Math.round(year)));
     updateActiveBoard((prev) => {
       const oldYearStr = String(prev.year);
       const nextPeriod =
@@ -3920,11 +4087,47 @@ export function App() {
           : prev.periodLabel;
       const nextTitle =
         prev.title.trim() === `MINE ${oldYearStr}` ? `MINE ${safeYear}` : prev.title;
+
+      if (prev.plannerVersion !== 2 || prev.year === safeYear) {
+        return {
+          ...prev,
+          year: safeYear,
+          title: nextTitle,
+          periodLabel: nextPeriod,
+        };
+      }
+
+      const now = new Date();
+      const curYear = now.getFullYear();
+      const curMonth = now.getMonth() + 1;
+      const nextItems = prev.items.map((it) => {
+        if (it.goalState !== 'active') return it;
+        const tMonth = it.targetMonth || 6;
+        const nextPlanStart =
+          safeYear > curYear
+            ? 1
+            : safeYear === curYear
+              ? Math.min(tMonth, curMonth)
+              : tMonth;
+        return { ...it, planStartMonth: nextPlanStart };
+      });
+      const reconciledSteps = reconcileSteps({
+        boardId: prev.id,
+        boardYear: safeYear,
+        items: nextItems,
+        existingSteps: prev.monthlySteps,
+        dismissedStageKeys: prev.dismissedStageKeys,
+        lang,
+        today: now,
+      });
+
       return {
         ...prev,
         year: safeYear,
         title: nextTitle,
         periodLabel: nextPeriod,
+        items: nextItems,
+        monthlySteps: reconciledSteps,
       };
     });
   };
@@ -3932,12 +4135,8 @@ export function App() {
   const handleDuplicateBoard = () => {
     const suffix = lang === 'tr' ? 'Kopya' : 'Copy';
     const nextBoardId = `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const oldPrefix = `v2:${state.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}:`;
-    const newPrefix = `v2:${nextBoardId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}:`;
-    const rescopedKey = (k: string) =>
-      k.startsWith(oldPrefix) ? `${newPrefix}${k.slice(oldPrefix.length)}` : k;
 
-    const clonedBoard: BoardState = {
+    const clonedBase: BoardState = {
       ...state,
       id: nextBoardId,
       title: `${state.title} (${suffix})`,
@@ -3946,14 +4145,14 @@ export function App() {
         ...it,
         corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
       })),
-      dismissedStageKeys: state.dismissedStageKeys?.map(rescopedKey),
+      dismissedStageKeys: state.dismissedStageKeys ? [...state.dismissedStageKeys] : undefined,
       monthlySteps: state.monthlySteps.map((s) => ({
         ...s,
-        stageKey: s.stageKey ? rescopedKey(s.stageKey) : undefined,
         editedFields: s.editedFields ? [...s.editedFields] : undefined,
       })),
       timeCapsule: undefined,
     };
+    const clonedBoard = rescopeBoardV2Keys(clonedBase, state.id, nextBoardId);
     dispatch({ type: 'CREATE_BOARD', board: clonedBoard });
     setSelectedId(null);
     setFlippedId(null);
@@ -3969,14 +4168,37 @@ export function App() {
   const handleClearActiveBoard = () => {
     if (state.items.length === 0) return;
     updateActiveBoard(
-      (prev) => ({
-        ...prev,
-        items: [],
-        monthlySteps: prev.monthlySteps.filter((s) => s.source === 'custom'),
-        ratioLayouts: undefined,
-        personalMantra: undefined,
-        sealedAt: undefined,
-      }),
+      (prev) => {
+        const titleByItemId = new Map<string, string>();
+        for (const it of prev.items) {
+          if (it.goalTitle?.trim()) titleByItemId.set(it.id, it.goalTitle.trim());
+        }
+        const preservedSteps: MonthlyActionStep[] = [];
+        for (const s of prev.monthlySteps) {
+          const isCustom = s.source === 'custom';
+          const isPreservableHistory =
+            s.completed || Boolean(s.editedFields && s.editedFields.length > 0);
+          if (!isCustom && !isPreservableHistory) continue;
+          if (s.linkedItemId) {
+            preservedSteps.push({
+              ...s,
+              linkedItemId: undefined,
+              detachedGoalTitle:
+                s.detachedGoalTitle || titleByItemId.get(s.linkedItemId) || undefined,
+            });
+          } else {
+            preservedSteps.push(s);
+          }
+        }
+        return {
+          ...prev,
+          items: [],
+          monthlySteps: preservedSteps,
+          ratioLayouts: undefined,
+          personalMantra: undefined,
+          sealedAt: undefined,
+        };
+      },
       true
     );
     setSelectedId(null);
@@ -3988,11 +4210,13 @@ export function App() {
   const handleDeleteBoard = (boardId: string) => {
     if (workspace.boards.length <= 1) return;
     deletedBoardIdsRef.current.add(boardId);
+    void deleteLegacyPlanBackup(boardId);
     try {
       broadcastChannelRef.current?.postMessage({
         sender: tabIdRef.current,
         type: 'BOARD_DELETED',
         deletedBoardId: boardId,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
       });
     } catch {
       // Ignore broadcast errors
@@ -4049,9 +4273,18 @@ export function App() {
   };
 
   const handleResetAllLocalData = async () => {
-    await clearAllLocalDataFromDB();
+    const clearRes = await clearAllLocalDataFromDB();
+    if (!clearRes.ok) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Yerel veriler tamamen silinemedi. Lütfen tekrar dene veya tarayıcı site verilerini temizle.'
+          : 'Could not verify full local data deletion. Please retry or clear site storage in browser settings.'
+      );
+      return;
+    }
     deletedBoardIdsRef.current.clear();
     unreadableBoardIdsRef.current = [];
+    setActiveBoardLegacyBackup(null);
     const freshWorkspace = createInitialEditorState(lang).workspace;
     dispatch({ type: 'HYDRATE', workspace: freshWorkspace });
     setSelectedId(null);
@@ -4276,7 +4509,7 @@ export function App() {
         astroEnabled={state.astro.enabled}
       />
 
-      {isIsolatedPreviewMode() && (
+      {import.meta.env.VITE_PREVIEW_MODE === 'monthly-plan-v2' && isIsolatedPreviewMode() && (
         <div id="mpv2-preview-banner" className="mpv2-preview-banner" role="region" aria-label="Preview">
           <div className="mpv2-preview-stamp">
             <span className="mpv2-preview-dot" aria-hidden="true" />
@@ -4287,7 +4520,7 @@ export function App() {
             <button
               id="btn-demo-11-inspiration"
               type="button"
-              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-11-inspiration'] ? 'active' : ''}`}
+              className={`mpv2-demo-btn ${state.id === 'preview-demo-11-inspiration' ? 'active' : ''}`}
               onClick={() => handleLoadPreviewDemo('demo-11-inspiration')}
             >
               {lang === 'tr' ? '11 Görsel (Boş Plan)' : '11 Photos (Empty)'}
@@ -4295,7 +4528,7 @@ export function App() {
             <button
               id="btn-demo-july-2027"
               type="button"
-              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-july-2027'] ? 'active' : ''}`}
+              className={`mpv2-demo-btn ${state.id === 'preview-demo-july-2027' ? 'active' : ''}`}
               onClick={() => handleLoadPreviewDemo('demo-july-2027')}
             >
               {lang === 'tr' ? 'Temmuz 2027' : 'July 2027'}
@@ -4303,7 +4536,7 @@ export function App() {
             <button
               id="btn-demo-legacy-v1"
               type="button"
-              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-legacy-v1'] ? 'active' : ''}`}
+              className={`mpv2-demo-btn ${state.id === 'preview-demo-legacy-v1' ? 'active' : ''}`}
               onClick={() => handleLoadPreviewDemo('demo-legacy-v1')}
             >
               {lang === 'tr' ? 'Eski Pano (V1)' : 'Legacy (V1)'}
@@ -4561,7 +4794,8 @@ export function App() {
             items={state.items}
             steps={state.monthlySteps}
             timeCapsule={state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule : undefined}
-            hasLegacyBackup={hasLegacyPlanBackup(state.id)}
+            hasLegacyBackup={Boolean(activeBoardLegacyBackup)}
+            legacyBackup={activeBoardLegacyBackup}
             canUndo={past.length > 0}
             onUndo={handleUndo}
             onToggleStep={handleTogglePlanStep}
@@ -4574,8 +4808,12 @@ export function App() {
             onQuickTagItem={handleQuickTagItem}
             onRemoveGoalFromPlan={handleRemoveItemFromPlan}
             onJumpToBoardItem={handleJumpToBoardItem}
-            onUpgradeLegacyToV2={handleUpgradeLegacyBoardToV2}
-            onRevertLegacyFromV2={handleRevertLegacyBoardFromV2}
+            onUpgradeLegacyToV2={() => {
+              void handleUpgradeLegacyBoardToV2();
+            }}
+            onRevertLegacyFromV2={(mode) => {
+              void handleRevertLegacyBoardFromV2(mode);
+            }}
             onRegeneratePlan={handleRegeneratePlan}
             onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />

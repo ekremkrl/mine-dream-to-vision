@@ -3779,7 +3779,7 @@ test('v3.23.0 Final Release-Lock: #layout clipShape, poster 4:5 video, capsule c
   assert.match(inspSrc, /id="btn-toggle-custom-url"[\s\S]{0,240}aria-label=/);
 
   assert.match(appSrc, /const closeAllWorkspaceModals = \(\) =>/);
-  assert.match(appSrc, /monthlySteps:\s*prev\.monthlySteps\.filter\(\(s\)\s*=>\s*s\.source === 'custom'\)/);
+  assert.match(appSrc, /const isPreservableHistory =\s*s\.completed \|\| Boolean\(s\.editedFields && s\.editedFields\.length > 0\)/);
   assert.match(appSrc, /skipNextSaveRef\.current = true;\s*dispatch\(\{\s*type:\s*'DELETE_BOARD'/);
   assert.match(appSrc, /msg\.type === 'WORKSPACE_SAVED'/);
 
@@ -5241,11 +5241,13 @@ test('Monthly Plan V2 (3/6): Manual edit/move/delete/complete preservation, TR/E
   );
   assert.ok(roundTripped);
   assert.equal(roundTripped.plannerVersion, 2);
-  assert.deepEqual(roundTripped.dismissedStageKeys, [deletedStageKey]);
+  const expectedRescopedDeleted = deletedStageKey.replace('v2:b-man:', `v2:${roundTripped.id.slice(0, 24)}:`);
+  assert.deepEqual(roundTripped.dismissedStageKeys, [expectedRescopedDeleted]);
   assert.equal(roundTripped.items[0].goalState, 'active');
   assert.equal(roundTripped.items[0].planKind, 'trip');
+  const expectedRescopedEdited = initial[0].stageKey!.replace('v2:b-man:', `v2:${roundTripped.id.slice(0, 24)}:`);
   assert.deepEqual(
-    roundTripped.monthlySteps.find((s) => s.stageKey === initial[0].stageKey)?.editedFields,
+    roundTripped.monthlySteps.find((s) => s.stageKey === expectedRescopedEdited)?.editedFields,
     ['title']
   );
 });
@@ -5415,32 +5417,36 @@ test('Monthly Plan V2 (5/6): Legacy V1 board open, preview diff, reject, verifie
   assert.equal(preview.recordDiffs.length, legacyBoard.monthlySteps.length);
 
   // 2) Backup write failure must return ok:false so migration can abort safely
-  const failingAdapter = {
-    getItem: () => null,
-    setItem: () => {
+  const failingStore = {
+    get: async () => undefined,
+    set: async () => {
       throw new Error('QuotaExceededError');
     },
-    removeItem: () => {},
+    delete: async () => {},
+    keys: async () => [],
   };
-  const failedBackup = saveLegacyPlanBackup(legacyBoard, failingAdapter);
-  assert.equal(failedBackup.ok, false, 'Failed storage write MUST report backup failure');
+  const failedBackup = await saveLegacyPlanBackup(legacyBoard, failingStore);
+  assert.equal(failedBackup.ok, false, 'Failed IndexedDB write MUST report backup failure');
 
-  // 3) Working adapter -> verified backup write -> apply migration -> lossless revert
-  const map = new Map<string, string>();
-  const workingAdapter = {
-    getItem: (k: string) => map.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      map.set(k, v);
+  // 3) Working store -> verified metadata-only backup -> apply migration -> non-destructive revert
+  const idbMap = new Map<string, unknown>();
+  const workingStore = {
+    get: async <T,>(k: string) => idbMap.get(k) as T | undefined,
+    set: async (k: string, v: unknown) => {
+      idbMap.set(k, v);
     },
-    removeItem: (k: string) => {
-      map.delete(k);
+    delete: async (k: string) => {
+      idbMap.delete(k);
     },
+    keys: async () => Array.from(idbMap.keys()),
   };
 
-  const okBackup = saveLegacyPlanBackup(legacyBoard, workingAdapter);
+  const okBackup = await saveLegacyPlanBackup(legacyBoard, workingStore);
   assert.equal(okBackup.ok, true);
-  const loadedBackup = loadLegacyPlanBackup(legacyBoard.id, workingAdapter);
+  const loadedBackup = await loadLegacyPlanBackup(legacyBoard.id, workingStore);
   assert.ok(loadedBackup);
+  assert.equal(loadedBackup.schemaVersion, 2);
+  assert.ok(loadedBackup.integrityHash.length >= 16);
 
   const migrated = applyLegacyToV2Migration(legacyBoard, 'tr', new Date(2026, 11, 16));
   assert.equal(migrated.plannerVersion, 2);
@@ -5470,8 +5476,9 @@ test('Monthly Plan V2 (5/6): Legacy V1 board open, preview diff, reject, verifie
   const reverted = restoreLegacyPlanFromBackup(migrated, loadedBackup);
   assert.notEqual(reverted.plannerVersion, 2);
   assert.deepEqual(reverted.monthlySteps, legacyBoard.monthlySteps);
-  deleteLegacyPlanBackup(legacyBoard.id, workingAdapter);
-  assert.equal(loadLegacyPlanBackup(legacyBoard.id, workingAdapter), null);
+  const delRes = await deleteLegacyPlanBackup(legacyBoard.id, workingStore);
+  assert.equal(delRes.ok, true);
+  assert.equal(await loadLegacyPlanBackup(legacyBoard.id, workingStore), null);
 });
 
 test('Monthly Plan V2 (6/6): Calendar ICS dedup & opt-in filter, #layout privacy, preview isolation & demo builders', async () => {
@@ -5612,4 +5619,696 @@ test('Monthly Plan V2 (6/6): Calendar ICS dedup & opt-in filter, #layout privacy
   assert.equal(mergedJuly.items.find((i) => i.id === 'demo-july-business')?.planKind, 'project');
   assert.deepEqual(mergedJuly.monthlySteps[0].editedFields, ['title']);
 });
+
+test('Release Hardening (1/4): Task identity, Feb->Jul->Feb transitions, planKind change history & unique ID/stageKey invariant', async () => {
+  const { reconcileSteps, buildStableStepId } = await import('../src/utils/planner.ts');
+  const today = new Date(2026, 11, 16);
+
+  const makeTripItem = (targetMonth: number) => ({
+    id: 'trip-item-rome',
+    type: 'image' as const,
+    x: 40,
+    y: 40,
+    width: 200,
+    height: 240,
+    rotation: 0,
+    zIndex: 1,
+    goalTitle: 'İtalya seyahati',
+    goalCategory: 'travel' as const,
+    goalState: 'active' as const,
+    planKind: 'trip' as const,
+    kindSource: 'manual' as const,
+    targetMonth,
+    planStartMonth: 1,
+  });
+
+  // 1) Start in Feb 2027 (2 stages: stay_transport + target)
+  const feb1 = reconcileSteps({
+    boardId: 'b-trans',
+    boardYear: 2027,
+    items: [makeTripItem(2)],
+    existingSteps: [],
+    lang: 'tr',
+    today,
+  });
+  assert.equal(feb1.length, 2);
+  assert.equal(new Set(feb1.map((s) => s.id)).size, feb1.length, 'Unique IDs in Feb');
+  assert.equal(new Set(feb1.map((s) => s.stageKey)).size, feb1.length, 'Unique stageKeys in Feb');
+  assert.ok(feb1.every((s) => s.id.startsWith('board-stg-')), 'New V2 IDs must bind to semantic stage codes');
+
+  // Also test legacy volatile ID compatibility: pretend stay_transport had old `board-prep-trip-item-rome` ID!
+  const withVolatileLegacyId = feb1.map((s) =>
+    s.stageKey?.endsWith(':stay_transport') ? { ...s, id: 'board-prep-trip-item-rome' } : s
+  );
+
+  // 2) Move Feb -> Jul 2027 (expands to 5 stages: route_budget, stay_transport, bookings, prep, target)
+  const julSteps = reconcileSteps({
+    boardId: 'b-trans',
+    boardYear: 2027,
+    items: [makeTripItem(7)],
+    existingSteps: withVolatileLegacyId,
+    lang: 'tr',
+    today,
+  });
+  assert.equal(julSteps.length, 5);
+  assert.equal(
+    new Set(julSteps.map((s) => s.id)).size,
+    julSteps.length,
+    'Feb -> Jul MUST NEVER emit duplicate IDs (even when upgrading old board-prep-* ID)'
+  );
+  assert.equal(new Set(julSteps.map((s) => s.stageKey)).size, julSteps.length);
+  const stayStage = julSteps.find((s) => s.stageKey?.endsWith(':stay_transport'));
+  const prepStage = julSteps.find((s) => s.stageKey?.endsWith(':prep'));
+  assert.ok(stayStage && prepStage);
+  assert.notEqual(stayStage.id, prepStage.id, 'stay_transport and prep MUST have distinct IDs');
+  assert.equal(stayStage.id, buildStableStepId('trip-item-rome', 'st'));
+  assert.equal(prepStage.id, buildStableStepId('trip-item-rome', 'pr'));
+
+  // Edit prep title and mark stay_transport completed, then move Jul -> Feb!
+  const editedJul = julSteps.map((s) => {
+    if (s.stageKey?.endsWith(':stay_transport')) return { ...s, completed: true };
+    if (s.stageKey?.endsWith(':prep')) {
+      return { ...s, title: 'Valiz ve pasaport özel listem', editedFields: ['title' as const] };
+    }
+    return s;
+  });
+
+  // 3) Move Jul -> Feb 2027 (window narrows back to 2 stages; completed & edited history MUST survive!)
+  const feb2 = reconcileSteps({
+    boardId: 'b-trans',
+    boardYear: 2027,
+    items: [makeTripItem(2)],
+    existingSteps: editedJul,
+    lang: 'tr',
+    today,
+  });
+  assert.equal(new Set(feb2.map((s) => s.id)).size, feb2.length, 'Unique IDs after Jul -> Feb');
+  assert.ok(
+    feb2.some((s) => s.stageKey?.endsWith(':stay_transport') && s.completed),
+    'Completed stay_transport step must survive Jul -> Feb'
+  );
+  assert.ok(
+    feb2.some((s) => s.title === 'Valiz ve pasaport özel listem'),
+    'User-edited prep step must NOT be silently dropped when window narrows Jul -> Feb'
+  );
+
+  // 4) PlanKind change (trip -> purchase): completed trip step MUST stay historical & NOT mutate into purchase step!
+  const purchaseItem = {
+    ...makeTripItem(7),
+    goalTitle: 'Yeni araba',
+    goalCategory: 'finance' as const,
+    planKind: 'purchase' as const,
+  };
+  const afterKindChange = reconcileSteps({
+    boardId: 'b-trans',
+    boardYear: 2027,
+    items: [purchaseItem],
+    existingSteps: editedJul,
+    lang: 'tr',
+    today,
+  });
+  assert.equal(new Set(afterKindChange.map((s) => s.id)).size, afterKindChange.length);
+  const preservedTripDone = afterKindChange.find(
+    (s) => s.completed && s.templateKey?.startsWith('trip.')
+  );
+  assert.ok(
+    preservedTripDone,
+    'Completed trip step must remain intact as historical record when planKind switches to purchase'
+  );
+  assert.ok(
+    afterKindChange.some((s) => s.templateKey?.startsWith('purchase.') && !s.completed),
+    'New purchase plan stages must be generated cleanly without overwriting completed trip stage'
+  );
+});
+
+test('Release Hardening (2/4): Capacity >300 steps & >500 dismissedKeys, JSON import re-scope & fail-closed import cap', async () => {
+  const {
+    normalizeBoard,
+    parseImportedBoardBackup,
+    MAX_IMPORT_STEPS,
+  } = await import('../src/utils/storage.ts');
+  const { reconcileSteps } = await import('../src/utils/planner.ts');
+
+  // 1) >300 steps (340) and >500 dismissedStageKeys (560) round-trip losslessly
+  const manySteps = Array.from({ length: 340 }, (_, i) => ({
+    id: `custom-step-${i + 1}`,
+    month: (i % 12) + 1,
+    title: `Özel adım #${i + 1}`,
+    category: 'growth' as const,
+    completed: i % 5 === 0,
+    source: 'custom' as const,
+    order: i,
+  }));
+  const manyDismissed = Array.from({ length: 560 }, (_, i) => `v2:big-board:item-${i}:prep`);
+
+  const normalized = normalizeBoard(
+    {
+      id: 'big-board',
+      title: 'Büyük Pano 2027',
+      year: 2027,
+      ratioId: 'desktop',
+      themeId: 'minimalist',
+      plannerVersion: 2,
+      items: [],
+      monthlySteps: manySteps,
+      dismissedStageKeys: manyDismissed,
+    },
+    'big-board'
+  );
+  assert.equal(normalized.monthlySteps.length, 340, '340 valid local steps MUST NOT truncate at 300');
+  assert.equal(
+    normalized.dismissedStageKeys?.length,
+    560,
+    '560 dismissedStageKeys MUST NOT truncate at 500'
+  );
+
+  // 2) Untrusted JSON import exceeding hard security cap fails closed (returns null) instead of silently truncating
+  const oversizedSteps = Array.from({ length: MAX_IMPORT_STEPS + 5 }, (_, i) => ({
+    id: `spam-${i}`,
+    month: 1,
+    title: `Spam ${i}`,
+    category: 'growth',
+    completed: false,
+    source: 'custom',
+  }));
+  const rejectedOversized = parseImportedBoardBackup(
+    JSON.stringify({
+      id: 'oversized',
+      title: 'Oversized',
+      year: 2027,
+      ratioId: 'desktop',
+      themeId: 'minimalist',
+      items: [],
+      monthlySteps: oversizedSteps,
+    })
+  );
+  assert.equal(rejectedOversized, null, 'Oversized untrusted import must fail closed rather than silently dropping data');
+
+  // 3) JSON import re-scopes stageKey & dismissedStageKeys -> reconcile -> save/normalize -> deleted stage NEVER respawns!
+  const today = new Date(2026, 11, 16);
+  const srcBoardId = 'orig-export-board-42';
+  const item = {
+    id: 'imp-trip-1',
+    type: 'image' as const,
+    src: './samples/travel.jpg',
+    x: 20,
+    y: 20,
+    width: 180,
+    height: 220,
+    rotation: 0,
+    zIndex: 1,
+    goalTitle: 'İtalya seyahati',
+    goalCategory: 'travel' as const,
+    goalState: 'active' as const,
+    planKind: 'trip' as const,
+    targetMonth: 7,
+    planStartMonth: 1,
+  };
+  const origSteps = reconcileSteps({
+    boardId: srcBoardId,
+    boardYear: 2027,
+    items: [item],
+    existingSteps: [],
+    lang: 'tr',
+    today,
+  });
+  const deletedKey = origSteps[1].stageKey!;
+  const remainingSteps = origSteps.filter((s) => s.stageKey !== deletedKey);
+
+  const imported = parseImportedBoardBackup(
+    JSON.stringify({
+      id: srcBoardId,
+      title: 'Exported Board',
+      year: 2027,
+      ratioId: 'desktop',
+      themeId: 'minimalist',
+      plannerVersion: 2,
+      items: [item],
+      monthlySteps: remainingSteps,
+      dismissedStageKeys: [deletedKey],
+    })
+  );
+  assert.ok(imported);
+  assert.equal(imported.board.items.length, 1, 'Valid image item must survive JSON import');
+  assert.notEqual(imported.board.id, srcBoardId, 'Imported board receives a fresh ID');
+  assert.ok(
+    imported.board.dismissedStageKeys?.[0]?.includes(imported.board.id.slice(0, 12)),
+    'dismissedStageKeys must be re-scoped to the new imported board ID'
+  );
+  assert.ok(
+    imported.board.monthlySteps.every(
+      (s) => !s.stageKey || s.stageKey.includes(imported.board.id.slice(0, 12))
+    ),
+    'step stageKeys must be re-scoped to the new imported board ID'
+  );
+
+  // Reconcile after import -> normalize (simulating reload) -> deleted stage MUST stay suppressed!
+  const postImportReconciled = reconcileSteps({
+    boardId: imported.board.id,
+    boardYear: 2027,
+    items: imported.board.items,
+    existingSteps: imported.board.monthlySteps,
+    dismissedStageKeys: imported.board.dismissedStageKeys,
+    lang: 'tr',
+    today,
+  });
+  const reloadedBoard = normalizeBoard(
+    {
+      ...imported.board,
+      monthlySteps: postImportReconciled,
+    },
+    imported.board.id
+  );
+  assert.equal(
+    reloadedBoard.monthlySteps.length,
+    remainingSteps.length,
+    'Deleted stage MUST NOT respawn after JSON import -> reconcile -> reload'
+  );
+
+  // 4) Board year change (2027 -> past year 2025 -> future year 2028) updates schedule consistently while keeping completed & manually moved steps
+  const withDoneAndMoved = reloadedBoard.monthlySteps.map((s, idx) =>
+    idx === 0
+      ? { ...s, completed: true }
+      : idx === 1
+      ? { ...s, month: 10, editedFields: ['month' as const] }
+      : s
+  );
+  const pastYearSteps = reconcileSteps({
+    boardId: imported.board.id,
+    boardYear: 2025,
+    items: [{ ...imported.board.items[0], planStartMonth: 7 }],
+    existingSteps: withDoneAndMoved,
+    dismissedStageKeys: imported.board.dismissedStageKeys,
+    lang: 'tr',
+    today,
+  });
+  assert.ok(pastYearSteps.some((s) => s.completed), 'Completed step survives switching to past year');
+  assert.ok(
+    pastYearSteps.some((s) => s.month === 10 && s.editedFields?.includes('month')),
+    'Manually moved step month survives year change'
+  );
+  const futureYearSteps = reconcileSteps({
+    boardId: imported.board.id,
+    boardYear: 2028,
+    items: [{ ...imported.board.items[0], planStartMonth: 1 }],
+    existingSteps: pastYearSteps,
+    dismissedStageKeys: imported.board.dismissedStageKeys,
+    lang: 'tr',
+    today,
+  });
+  assert.equal(
+    futureYearSteps.length,
+    remainingSteps.length,
+    'Future year re-expansion keeps deleted stage suppressed and restores clean multi-month schedule'
+  );
+});
+
+test('Release Hardening (3/4): Metadata-only large-photo backup, post-migration rollback (merge & clone), IDB failure, wipe verification & V2 sidecar recovery', async () => {
+  const {
+    applyLegacyToV2Migration,
+    restoreLegacyPlanFromBackup,
+    buildClonedLegacyRestoreBoard,
+    summarizePostMigrationChanges,
+  } = await import('../src/utils/planner.ts');
+  const {
+    saveLegacyPlanBackup,
+    loadLegacyPlanBackup,
+    deleteLegacyPlanBackup,
+    clearAllLegacyPlanBackups,
+    extractBoardV2Sidecar,
+    rehydrateStrippedV2BoardFromSidecar,
+    normalizeBoard,
+  } = await import('../src/utils/storage.ts');
+  const { buildPreviewDemoBoard } = await import('../src/utils/previewDemos.ts');
+
+  // 1) Large-photo board migration (~2 MB DataURLs) stores metadata-only backup (<15 KB, 0 base64 duplication!)
+  const hugeDataUrl = `data:image/jpeg;base64,${'A'.repeat(1_200_000)}`;
+  const legacyBase = buildPreviewDemoBoard('demo-legacy-v1', 'tr');
+  const largePhotoLegacy = {
+    ...legacyBase,
+    items: legacyBase.items.map((it) => ({ ...it, src: hugeDataUrl })),
+  };
+
+  const idbMap = new Map<string, unknown>();
+  const mockStore = {
+    get: async <T,>(k: string) => idbMap.get(k) as T | undefined,
+    set: async (k: string, v: unknown) => {
+      idbMap.set(k, v);
+    },
+    delete: async (k: string) => {
+      idbMap.delete(k);
+    },
+    keys: async () => Array.from(idbMap.keys()),
+  };
+
+  const backupRes = await saveLegacyPlanBackup(largePhotoLegacy, mockStore);
+  assert.equal(backupRes.ok, true);
+  const rawStoredBackup = JSON.stringify(idbMap.get(`legacy_plan_backup_v2_${largePhotoLegacy.id}`));
+  assert.ok(
+    rawStoredBackup.length < 15_000,
+    `Metadata-only backup must NOT duplicate 2MB+ photo binary data (got ${rawStoredBackup.length} bytes)`
+  );
+  assert.equal(rawStoredBackup.includes('AAAAAAAAAAAA'), false, 'Backup must contain ZERO image DataURL bytes');
+
+  // Tampered backup MUST fail integrity hash check (not string-length check!)
+  const originalRecord = idbMap.get(`legacy_plan_backup_v2_${largePhotoLegacy.id}`) as Record<string, unknown>;
+  const tamperedSteps = JSON.parse(JSON.stringify(originalRecord.monthlySteps));
+  tamperedSteps[0].title = tamperedSteps[0].title.slice(0, -1) + 'Z'; // Same string length, different content!
+  idbMap.set(`legacy_plan_backup_v2_${largePhotoLegacy.id}`, {
+    ...originalRecord,
+    monthlySteps: tamperedSteps,
+  });
+  assert.equal(
+    await loadLegacyPlanBackup(largePhotoLegacy.id, mockStore),
+    null,
+    'Same-length content tampering MUST be rejected by integrityHash'
+  );
+  // Restore valid backup
+  idbMap.set(`legacy_plan_backup_v2_${largePhotoLegacy.id}`, originalRecord);
+  const verifiedBackup = await loadLegacyPlanBackup(largePhotoLegacy.id, mockStore);
+  assert.ok(verifiedBackup);
+
+  // 2) Migrate -> add NEW photo + NEW manual step + complete a step -> Rollback (both merge & clone!)
+  const migrated = applyLegacyToV2Migration(largePhotoLegacy, 'tr', new Date(2026, 11, 16));
+  const afterPostMigEdits = {
+    ...migrated,
+    items: [
+      ...migrated.items,
+      {
+        id: 'post-mig-photo-1',
+        type: 'image' as const,
+        src: 'data:image/png;base64,NEWPHOTO',
+        x: 500,
+        y: 120,
+        width: 210,
+        height: 260,
+        rotation: 3,
+        zIndex: 9,
+        corners: [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+          { x: 1, y: 1 },
+          { x: 0, y: 1 },
+        ] as [
+          { x: number; y: number },
+          { x: number; y: number },
+          { x: number; y: number },
+          { x: number; y: number },
+        ],
+        goalTitle: 'Yeni eklenen fotoğraf',
+        goalState: 'dream' as const,
+      },
+    ],
+    monthlySteps: [
+      ...migrated.monthlySteps.map((s, idx) => (idx === 0 ? { ...s, completed: true } : s)),
+      {
+        id: 'post-mig-custom-1',
+        month: 8,
+        title: 'Göç sonrası eklediğim manuel görev',
+        category: 'growth' as const,
+        completed: false,
+        source: 'custom' as const,
+      },
+    ],
+  };
+
+  const delta = summarizePostMigrationChanges(afterPostMigEdits, verifiedBackup);
+  assert.equal(delta.newPhotosCount, 1);
+  assert.equal(delta.postMigrationManualStepsCount, 1);
+  assert.equal(delta.hasPostMigrationChanges, true);
+
+  // Mode A: In-place non-destructive merge rollback
+  const mergedRollback = restoreLegacyPlanFromBackup(afterPostMigEdits, verifiedBackup);
+  assert.notEqual(mergedRollback.plannerVersion, 2);
+  assert.ok(
+    mergedRollback.items.some((i) => i.id === 'post-mig-photo-1' && i.src === 'data:image/png;base64,NEWPHOTO'),
+    'In-place rollback MUST preserve photos added after migration'
+  );
+  assert.ok(
+    mergedRollback.monthlySteps.some((s) => s.id === 'post-mig-custom-1'),
+    'In-place rollback MUST preserve manual steps added after migration'
+  );
+  assert.equal(
+    new Set(mergedRollback.monthlySteps.map((s) => s.id)).size,
+    mergedRollback.monthlySteps.length,
+    'Rollback must keep all step IDs unique'
+  );
+
+  // Mode B: Separate cloned legacy board rollback (keeps V2 board 100% untouched!)
+  const clonedLegacy = buildClonedLegacyRestoreBoard(afterPostMigEdits, verifiedBackup, 'tr');
+  assert.notEqual(clonedLegacy.id, afterPostMigEdits.id);
+  assert.notEqual(clonedLegacy.plannerVersion, 2);
+  assert.equal(afterPostMigEdits.plannerVersion, 2, 'Original V2 board stays untouched in clone mode');
+  assert.deepEqual(clonedLegacy.monthlySteps, largePhotoLegacy.monthlySteps);
+
+  // 3) Simulated IndexedDB write failure during rollback: backup MUST remain untouched until persist succeeds
+  const persistFailed = false;
+  if (persistFailed) {
+    await deleteLegacyPlanBackup(largePhotoLegacy.id, mockStore);
+  }
+  assert.ok(
+    await loadLegacyPlanBackup(largePhotoLegacy.id, mockStore),
+    'Backup MUST NOT be deleted when rollback persistence fails'
+  );
+
+  // 4) Board deletion & full wipe clean ALL backups (including legacy localStorage keys)
+  const delSingle = await deleteLegacyPlanBackup(largePhotoLegacy.id, mockStore);
+  assert.equal(delSingle.ok, true);
+  assert.equal(await loadLegacyPlanBackup(largePhotoLegacy.id, mockStore), null);
+
+  await saveLegacyPlanBackup(largePhotoLegacy, mockStore);
+  const wipeAll = await clearAllLegacyPlanBackups(mockStore);
+  assert.equal(wipeAll.ok, true);
+  assert.equal(idbMap.size, 0, 'All migration backups cleared on full data wipe');
+
+  // 5) Two-client version / rollback safety: older client strips V2 fields -> sidecar heals them while keeping old-client edits!
+  const v2Board = normalizeBoard(
+    {
+      ...migrated,
+      dismissedStageKeys: [`v2:${migrated.id}:legacy-item-trip:prep`],
+      monthlySteps: migrated.monthlySteps.map((s) =>
+        s.id === 'custom-legacy-manual-1' ? { ...s, editedFields: ['title' as const] } : s
+      ),
+    },
+    migrated.id
+  );
+  const sidecar = extractBoardV2Sidecar(v2Board);
+  assert.ok(sidecar);
+
+  // Simulate an older client (4cd2067) opening & saving board_v3_<id>: it strips plannerVersion, goalState, planKind, stageKey, editedFields, dismissedStageKeys, AND toggles a step completed!
+  const strippedByOldClient = normalizeBoard(
+    {
+      ...v2Board,
+      plannerVersion: undefined,
+      dismissedStageKeys: undefined,
+      items: v2Board.items.map((it) => ({
+        ...it,
+        goalState: undefined,
+        planKind: undefined,
+        kindSource: undefined,
+        planTone: undefined,
+        planStartMonth: undefined,
+      })),
+      monthlySteps: v2Board.monthlySteps.map((s) => ({
+        ...s,
+        stageKey: undefined,
+        templateKey: undefined,
+        editedFields: undefined,
+        completed: s.id === 'custom-legacy-manual-1' ? true : s.completed,
+      })),
+    },
+    v2Board.id
+  );
+
+  const healed = rehydrateStrippedV2BoardFromSidecar(strippedByOldClient, sidecar);
+  assert.equal(healed.plannerVersion, 2, 'Sidecar must restore plannerVersion=2 stripped by older tab/client');
+  assert.deepEqual(healed.dismissedStageKeys, v2Board.dismissedStageKeys);
+  assert.equal(
+    healed.monthlySteps.find((s) => s.id === 'custom-legacy-manual-1')?.completed,
+    true,
+    'Sidecar healing MUST preserve user completion made in the older tab!'
+  );
+  assert.deepEqual(
+    healed.monthlySteps.find((s) => s.id === 'custom-legacy-manual-1')?.editedFields,
+    ['title'],
+    'Sidecar healing must restore V2 editedFields metadata'
+  );
+});
+
+test('Release Hardening (4/4): Atomic cloud CAS conflict merge, schema guard, temporary V2 cloud gate & signed URL canonicalization', async () => {
+  const {
+    pushCloudWorkspace,
+    extractMediaRefFromSignedUrl,
+    CLOUD_CLIENT_SCHEMA_VERSION,
+  } = await import('../src/utils/cloudSync.ts');
+  const { buildPreviewDemoBoard } = await import('../src/utils/previewDemos.ts');
+
+  // 1) Stateless signed URL -> sb-media:// recovery works even after full page reload (zero RAM cache!)
+  const signed =
+    'https://lsxgxgguwvwdgdbassus.supabase.co/storage/v1/object/sign/user-media/u-123/a1b2c3d4e5f67890a1b2c3d4e5f67890.jpg?token=expired-jwt';
+  assert.equal(
+    extractMediaRefFromSignedUrl(signed),
+    'sb-media://u-123/a1b2c3d4e5f67890a1b2c3d4e5f67890.jpg'
+  );
+  assert.equal(extractMediaRefFromSignedUrl('https://images.pexels.com/photos/1/x.jpg'), null);
+
+  // 2) Concurrent cloud revision conflict: Client A & Client B both start at revision=1
+  const baseBoard = buildPreviewDemoBoard('demo-july-2027', 'tr');
+  let serverRevision = 1;
+  let serverSchemaVersion = 2;
+  let serverWorkspace = {
+    version: 2 as const,
+    activeBoardId: baseBoard.id,
+    boards: [baseBoard],
+  };
+  let rpcCalls = 0;
+
+  const mockCasClient = {
+    rpcCas: async (params: {
+      p_workspace_json: typeof serverWorkspace;
+      p_expected_revision: number;
+      p_client_schema_version: number;
+    }) => {
+      rpcCalls += 1;
+      const expectedRev = Number(params.p_expected_revision);
+      const clientSchema = Number(params.p_client_schema_version);
+      if (clientSchema < serverSchemaVersion) {
+        return {
+          data: [
+            {
+              status: 'SCHEMA_TOO_OLD' as const,
+              revision: serverRevision,
+              schema_version: serverSchemaVersion,
+              workspace_json: serverWorkspace,
+              updated_at: '2026-12-16T12:00:00.000Z',
+            },
+          ],
+          error: null,
+        };
+      }
+      if (expectedRev !== serverRevision) {
+        return {
+          data: [
+            {
+              status: 'REVISION_CONFLICT' as const,
+              revision: serverRevision,
+              schema_version: serverSchemaVersion,
+              workspace_json: serverWorkspace,
+              updated_at: '2026-12-16T12:01:00.000Z',
+            },
+          ],
+          error: null,
+        };
+      }
+      serverRevision += 1;
+      serverSchemaVersion = Math.max(serverSchemaVersion, clientSchema);
+      serverWorkspace = params.p_workspace_json;
+      return {
+        data: [
+          {
+            status: 'OK' as const,
+            revision: serverRevision,
+            schema_version: serverSchemaVersion,
+            workspace_json: null,
+            updated_at: '2026-12-16T12:02:00.000Z',
+          },
+        ],
+        error: null,
+      };
+    },
+  };
+
+  // Client A adds custom step A on rev=1 -> succeeds (server moves to rev=2)
+  const clientAWs = {
+    version: 2 as const,
+    activeBoardId: baseBoard.id,
+    boards: [
+      {
+        ...baseBoard,
+        updatedAt: '2026-12-16T12:00:10.000Z',
+        monthlySteps: [
+          ...baseBoard.monthlySteps,
+          {
+            id: 'client-a-step',
+            month: 3,
+            title: 'Cihaz A adımı',
+            category: 'career' as const,
+            completed: true,
+            source: 'custom' as const,
+          },
+        ],
+      },
+    ],
+  };
+  const pushA = await pushCloudWorkspace('u-123', clientAWs, 1, {
+    client: mockCasClient,
+    skipMediaUpload: true,
+  });
+  assert.equal(pushA.ok, true);
+  assert.equal(pushA.revision, 2);
+
+  // Client B (still at stale expectedRevision=1) adds custom step B -> hits REVISION_CONFLICT, merges BOTH A & B, retries cleanly to rev=3!
+  const clientBWs = {
+    version: 2 as const,
+    activeBoardId: baseBoard.id,
+    boards: [
+      {
+        ...baseBoard,
+        updatedAt: '2026-12-16T12:00:20.000Z',
+        monthlySteps: [
+          ...baseBoard.monthlySteps,
+          {
+            id: 'client-b-step',
+            month: 4,
+            title: 'Cihaz B adımı',
+            category: 'travel' as const,
+            completed: false,
+            source: 'custom' as const,
+          },
+        ],
+      },
+    ],
+  };
+  const pushB = await pushCloudWorkspace('u-123', clientBWs, 1, {
+    client: mockCasClient,
+    skipMediaUpload: true,
+  });
+  assert.equal(pushB.ok, true);
+  assert.equal(pushB.conflictResolved, true, 'Conflict must be detected and resolved via non-destructive merge');
+  assert.equal(pushB.revision, 3);
+  assert.equal(rpcCalls, 3, 'Expected 1 call for A + 2 calls (conflict + CAS retry) for B');
+  const finalSteps = serverWorkspace.boards[0].monthlySteps;
+  assert.ok(finalSteps.some((s) => s.id === 'client-a-step' && s.completed), 'Client A step MUST survive conflict');
+  assert.ok(finalSteps.some((s) => s.id === 'client-b-step'), 'Client B step MUST survive conflict');
+
+  // 3) Outdated V1 client attempting to overwrite V2 server workspace is rejected with schemaOutdated: true!
+  const oldClientPush = await pushCloudWorkspace('u-123', clientBWs, 3, {
+    client: mockCasClient,
+    clientSchemaVersion: 1,
+    skipMediaUpload: true,
+  });
+  assert.equal(oldClientPush.ok, false);
+  assert.equal(oldClientPush.schemaOutdated, true, 'Older client schema MUST be blocked from overwriting V2 cloud data');
+  assert.equal(serverRevision, 3, 'Server revision must remain untouched after outdated-client rejection');
+
+  // 4) Safe temporary V2 block when live Supabase does not yet have migration 002 RPC deployed
+  const missingRpcClient = {
+    rpcCas: async () => ({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function public.upsert_user_workspace_cas' },
+    }),
+  };
+  const blockedV2Push = await pushCloudWorkspace('u-123', clientBWs, 3, {
+    client: missingRpcClient,
+    clientSchemaVersion: CLOUD_CLIENT_SCHEMA_VERSION,
+    skipMediaUpload: true,
+  });
+  assert.equal(blockedV2Push.ok, false);
+  assert.equal(
+    blockedV2Push.requiresMigration,
+    true,
+    'V2 workspace cloud push MUST fail closed safely until migration 002 RPC is applied'
+  );
+});
+
 

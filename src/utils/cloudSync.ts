@@ -11,8 +11,63 @@ export interface CloudSyncResult {
   ok: boolean;
   workspace?: WorkspaceState;
   revision?: number;
+  schemaVersion?: number;
   syncedAt?: string;
+  conflictResolved?: boolean;
+  requiresMigration?: boolean;
+  schemaOutdated?: boolean;
   error?: string;
+}
+
+export const CLOUD_CLIENT_SCHEMA_VERSION = 2;
+
+export interface CloudCasRpcRow {
+  status: 'OK' | 'REVISION_CONFLICT' | 'SCHEMA_TOO_OLD' | 'UNAUTHENTICATED';
+  revision: number;
+  schema_version: number;
+  updated_at: string;
+  workspace_json: WorkspaceState | null;
+}
+
+export interface CloudCasClient {
+  rpcCas: (params: {
+    p_workspace_json: WorkspaceState;
+    p_expected_revision: number;
+    p_client_schema_version: number;
+  }) => Promise<{
+    data: CloudCasRpcRow[] | CloudCasRpcRow | null;
+    error: { code?: string; message?: string } | null;
+  }>;
+  fallbackLegacyUpsert?: (payload: {
+    user_id: string;
+    workspace_json: WorkspaceState;
+    revision: number;
+    updated_at: string;
+  }) => Promise<{ error: { message?: string } | null }>;
+}
+
+const SIGNED_MEDIA_URL_RE =
+  /\/storage\/v1\/object\/sign\/user-media\/([^?#/]+\/[a-f0-9]{16,128}\.[a-z0-9]{2,8})(?:\?|$)/i;
+
+/**
+ * Recovers canonical `sb-media://{uid}/{hash}.{ext}` directly from a Supabase signed URL
+ * without relying on volatile RAM caches (survives page reload & IndexedDB round-trip).
+ */
+export function extractMediaRefFromSignedUrl(val: string | undefined): string | null {
+  if (!val || typeof val !== 'string') return null;
+  const m = val.match(SIGNED_MEDIA_URL_RE);
+  if (!m) return null;
+  return `${SB_MEDIA_PREFIX}${decodeURIComponent(m[1])}`;
+}
+
+export function workspaceHasV2Boards(ws: WorkspaceState): boolean {
+  return ws.boards.some(
+    (b) =>
+      b.plannerVersion === 2 ||
+      (typeof b.schemaVersion === 'number' && b.schemaVersion >= 2) ||
+      Boolean(b.dismissedStageKeys && b.dismissedStageKeys.length > 0) ||
+      b.items.some((it) => Boolean(it.goalState || it.planKind))
+  );
 }
 
 function parseTimestampMs(iso: string | undefined): number {
@@ -21,12 +76,92 @@ function parseTimestampMs(iso: string | undefined): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
+function mergeTwoBoardsNonDestructively(localBoard: BoardState, remoteBoard: BoardState): BoardState {
+  const localMs = parseTimestampMs(localBoard.updatedAt);
+  const remoteMs = parseTimestampMs(remoteBoard.updatedAt);
+  const localNewer =
+    localMs > remoteMs ||
+    (localMs === remoteMs && localBoard.items.length >= remoteBoard.items.length);
+
+  const primary = localNewer ? localBoard : remoteBoard;
+  const secondary = localNewer ? remoteBoard : localBoard;
+
+  // Never downgrade V2 back to V1 during cross-device merge
+  const mergedPlannerVersion: 1 | 2 | undefined =
+    localBoard.plannerVersion === 2 || remoteBoard.plannerVersion === 2
+      ? 2
+      : primary.plannerVersion ?? secondary.plannerVersion;
+  const mergedSchemaVersion = Math.max(
+    localBoard.schemaVersion || 1,
+    remoteBoard.schemaVersion || 1,
+    mergedPlannerVersion === 2 ? CLOUD_CLIENT_SCHEMA_VERSION : 1
+  );
+
+  // Preserve V2 item metadata if the winning side came from an older V1 client that stripped it
+  const secondaryItemsById = new Map(secondary.items.map((it) => [it.id, it]));
+  const mergedItems = primary.items.map((it) => {
+    const other = secondaryItemsById.get(it.id);
+    if (!other) return it;
+    return {
+      ...it,
+      achieved: Boolean(it.achieved || other.achieved),
+      goalState: it.goalState ?? other.goalState,
+      planKind: it.planKind ?? other.planKind,
+      kindSource: it.kindSource ?? other.kindSource,
+      categorySource: it.categorySource ?? other.categorySource,
+      monthSource: it.monthSource ?? other.monthSource,
+      planStartMonth: it.planStartMonth ?? other.planStartMonth,
+      planTone: it.planTone ?? other.planTone,
+    };
+  });
+
+  // Union dismissedStageKeys so deletions from either device stay suppressed
+  const dismissedUnion = Array.from(
+    new Set([...(localBoard.dismissedStageKeys || []), ...(remoteBoard.dismissedStageKeys || [])])
+  );
+  const dismissedSet = new Set(dismissedUnion);
+
+  // Step-level non-destructive merge: keep custom/edited/completed steps from both devices
+  const mergedStepsById = new Map(primary.monthlySteps.map((s) => [s.id, { ...s }]));
+  for (const secStep of secondary.monthlySteps) {
+    const existing = mergedStepsById.get(secStep.id);
+    if (existing) {
+      mergedStepsById.set(secStep.id, {
+        ...existing,
+        completed: Boolean(existing.completed || secStep.completed),
+        stageKey: existing.stageKey ?? secStep.stageKey,
+        templateKey: existing.templateKey ?? secStep.templateKey,
+        editedFields: existing.editedFields?.length ? existing.editedFields : secStep.editedFields,
+      });
+    } else {
+      const isSuppressed =
+        (secStep.stageKey && dismissedSet.has(secStep.stageKey)) || dismissedSet.has(secStep.id);
+      const isUserValuable =
+        secStep.source === 'custom' ||
+        secStep.completed ||
+        Boolean(secStep.editedFields && secStep.editedFields.length > 0);
+      if (isUserValuable && !isSuppressed) {
+        mergedStepsById.set(secStep.id, { ...secStep });
+      }
+    }
+  }
+
+  return {
+    ...primary,
+    plannerVersion: mergedPlannerVersion,
+    ...(mergedSchemaVersion >= 2 ? { schemaVersion: mergedSchemaVersion } : {}),
+    ...(dismissedUnion.length > 0 ? { dismissedStageKeys: dismissedUnion } : {}),
+    items: mergedItems,
+    monthlySteps: Array.from(mergedStepsById.values()),
+  };
+}
+
 /**
  * Pure conflict-safe merge for multi-device / guest-to-account migration:
  * - Preserves every board present only locally (e.g. guest board created before signing in)
  * - Preserves every board present only in the cloud (e.g. created on desktop/phone)
- * - When a board exists on both sides, keeps the newer `updatedAt` version
- *   (tie-breaks toward the board with more items so an empty default never overwrites real work).
+ * - When a board exists on both sides, performs non-destructive V2-aware merge preserving
+ *   completions, custom/edited steps, dismissedStageKeys, and V2 metadata from both sides.
  */
 export function mergeCloudAndLocalWorkspaces(
   local: WorkspaceState,
@@ -41,7 +176,6 @@ export function mergeCloudAndLocalWorkspaces(
   for (const localBoard of local.boards) {
     const remoteBoard = byId.get(localBoard.id);
     if (!remoteBoard) {
-      // Skip merging a completely empty default starter board if the cloud already has populated boards
       const isPristineEmptyLocal =
         local.boards.length === 1 &&
         localBoard.items.length === 0 &&
@@ -53,13 +187,7 @@ export function mergeCloudAndLocalWorkspaces(
       continue;
     }
 
-    const localMs = parseTimestampMs(localBoard.updatedAt);
-    const remoteMs = parseTimestampMs(remoteBoard.updatedAt);
-    if (localMs > remoteMs) {
-      byId.set(localBoard.id, localBoard);
-    } else if (localMs === remoteMs && localBoard.items.length > remoteBoard.items.length) {
-      byId.set(localBoard.id, localBoard);
-    }
+    byId.set(localBoard.id, mergeTwoBoardsNonDestructively(localBoard, remoteBoard));
   }
 
   const mergedBoards = Array.from(byId.values()).sort(
@@ -201,20 +329,40 @@ export async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
 const uploadedRefCache = new Map<string, string>();
 const signedUrlToRefCache = new Map<string, string>();
 
+function canonicalizeSignedUrlsInWorkspace(
+  ws: WorkspaceState,
+  cache: ReadonlyMap<string, string>
+): WorkspaceState {
+  const toRef = (val: string | undefined): string | undefined => {
+    if (!val) return val;
+    return cache.get(val) ?? extractMediaRefFromSignedUrl(val) ?? val;
+  };
+  return {
+    activeBoardId: ws.activeBoardId,
+    boards: ws.boards.map((board) => ({
+      ...board,
+      customBgImage: toRef(board.customBgImage),
+      items: board.items.map((item): BoardItem => ({
+        ...item,
+        src: toRef(item.src),
+        originalSrc: toRef(item.originalSrc),
+        achievedPhotoSrc: toRef(item.achievedPhotoSrc),
+      })),
+    })),
+  };
+}
+
 /**
- * Strips temporary signed URLs back to their canonical `sb-media://` refs and uploads any new
- * inline `data:` images/audio to private `user-media/{uid}/{sha256}.{ext}` storage (deduped).
+ * Strips temporary signed URLs back to their canonical `sb-media://` refs (both via session cache
+ * AND stateless regex so reloads never leak expiring URLs) and uploads any new inline `data:` assets.
  */
 async function prepareWorkspaceForCloudPush(
   userId: string,
   ws: WorkspaceState
 ): Promise<WorkspaceState> {
+  const normalized = canonicalizeSignedUrlsInWorkspace(ws, signedUrlToRefCache);
   const sb = await getSupabaseClient();
-  if (!sb) return ws;
-
-  // 1. Re-canonicalize any signed URLs previously hydrated during pull back to `sb-media://`
-  const reverseMap = new Map<string, string>(signedUrlToRefCache);
-  const normalized = replaceMediaUrlsInWorkspace(ws, reverseMap);
+  if (!sb) return normalized;
 
   // 2. Upload any remaining inline data: URLs to private user-media bucket (content-hashed)
   const dataUrls = collectDataUrlsFromWorkspace(normalized);
@@ -303,7 +451,7 @@ export async function pullAndMergeCloudWorkspace(
   }
 
   if (!data?.workspace_json) {
-    // First-time cloud user: push existing local boards directly to cloud
+    // First-time cloud user: push existing local boards via atomic CAS (revision 0)
     return pushCloudWorkspace(userId, localWorkspace, 0);
   }
 
@@ -318,39 +466,180 @@ export async function pullAndMergeCloudWorkspace(
   };
 }
 
+function isMissingCasRpcError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42883' ||
+    err.code === 'PGRST202' ||
+    /upsert_user_workspace_cas|could not find the function/i.test(err.message || '')
+  );
+}
+
+/**
+ * Atomic CAS workspace push with server-side revision & schema_version enforcement:
+ * - Calls `upsert_user_workspace_cas(p_workspace_json, p_expected_revision, p_client_schema_version)`.
+ * - On `REVISION_CONFLICT`: performs non-destructive step-level merge with the returned remote
+ *   workspace and retries ONCE against the new revision (never silently overwrites peer writes!).
+ * - On `SCHEMA_TOO_OLD`: immediately rejects write so older clients cannot strip V2 fields.
+ * - Temporary V2 safety gate: if migration `002_v2_atomic_workspace_sync.sql` is not yet applied
+ *   on live Supabase AND the workspace contains V2 boards, refuses blind upsert and returns
+ *   `CLOUD_MIGRATION_REQUIRED_FOR_V2` while preserving legacy V1 cloud access unchanged.
+ */
 export async function pushCloudWorkspace(
   userId: string,
   workspace: WorkspaceState,
-  currentRevision = 0
+  currentRevision = 0,
+  options?: {
+    client?: CloudCasClient;
+    clientSchemaVersion?: number;
+    skipMediaUpload?: boolean;
+  }
 ): Promise<CloudSyncResult> {
   if (!verifySealedCapsulesStayEncrypted(workspace)) {
     return { ok: false, error: 'SEALED_CAPSULE_PLAINTEXT_BLOCKED' };
   }
-  const sb = await getSupabaseClient();
-  if (!sb) return { ok: false, error: 'CLOUD_NOT_CONFIGURED' };
 
-  const cloudReady = await prepareWorkspaceForCloudPush(userId, workspace);
-  const nextRevision = Math.max(1, currentRevision + 1);
-  const nowIso = new Date().toISOString();
+  const clientSchemaVersion = options?.clientSchemaVersion ?? CLOUD_CLIENT_SCHEMA_VERSION;
+  let casClient: CloudCasClient;
 
-  const { error } = await sb.from('user_workspaces').upsert(
-    {
-      user_id: userId,
-      workspace_json: cloudReady,
-      revision: nextRevision,
-      updated_at: nowIso,
-    },
-    { onConflict: 'user_id' }
-  );
+  if (options?.client) {
+    casClient = options.client;
+  } else {
+    const sb = await getSupabaseClient();
+    if (!sb) return { ok: false, error: 'CLOUD_NOT_CONFIGURED' };
+    casClient = {
+      rpcCas: async (params) => {
+        const res = await sb.rpc('upsert_user_workspace_cas', params);
+        return {
+          data: (res.data as CloudCasRpcRow[] | CloudCasRpcRow | null) ?? null,
+          error: res.error ? { code: res.error.code, message: res.error.message } : null,
+        };
+      },
+      fallbackLegacyUpsert: async (payload) => {
+        const res = await sb.from('user_workspaces').upsert(payload, { onConflict: 'user_id' });
+        return { error: res.error ? { message: res.error.message } : null };
+      },
+    };
+  }
 
-  if (error) {
-    return { ok: false, error: error.message || 'PUSH_FAILED' };
+  const cloudReady = options?.skipMediaUpload
+    ? canonicalizeSignedUrlsInWorkspace(workspace, signedUrlToRefCache)
+    : await prepareWorkspaceForCloudPush(userId, workspace);
+
+  const attemptCas = async (
+    payloadWs: WorkspaceState,
+    expectedRev: number
+  ): Promise<
+    | { kind: 'ok'; row: CloudCasRpcRow }
+    | { kind: 'conflict'; row: CloudCasRpcRow }
+    | { kind: 'schema_old'; row: CloudCasRpcRow }
+    | { kind: 'missing_rpc' }
+    | { kind: 'error'; message: string }
+  > => {
+    const { data, error } = await casClient.rpcCas({
+      p_workspace_json: payloadWs,
+      p_expected_revision: expectedRev,
+      p_client_schema_version: clientSchemaVersion,
+    });
+    if (error) {
+      if (isMissingCasRpcError(error)) return { kind: 'missing_rpc' };
+      return { kind: 'error', message: error.message || 'PUSH_FAILED' };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return { kind: 'error', message: 'EMPTY_CAS_RESPONSE' };
+    if (row.status === 'OK') return { kind: 'ok', row };
+    if (row.status === 'REVISION_CONFLICT') return { kind: 'conflict', row };
+    if (row.status === 'SCHEMA_TOO_OLD') return { kind: 'schema_old', row };
+    return { kind: 'error', message: row.status || 'CAS_REJECTED' };
+  };
+
+  const first = await attemptCas(cloudReady, currentRevision);
+
+  if (first.kind === 'ok') {
+    return {
+      ok: true,
+      revision: first.row.revision,
+      schemaVersion: first.row.schema_version,
+      syncedAt: first.row.updated_at || new Date().toISOString(),
+    };
+  }
+
+  if (first.kind === 'schema_old') {
+    return {
+      ok: false,
+      schemaOutdated: true,
+      revision: first.row.revision,
+      schemaVersion: first.row.schema_version,
+      error: 'CLIENT_SCHEMA_OUTDATED',
+    };
+  }
+
+  if (first.kind === 'conflict') {
+    const remoteWs = first.row.workspace_json;
+    if (!remoteWs) {
+      return {
+        ok: false,
+        revision: first.row.revision,
+        error: 'REVISION_CONFLICT',
+      };
+    }
+    const hydratedRemote = options?.skipMediaUpload
+      ? remoteWs
+      : await hydrateCloudWorkspaceMedia(remoteWs);
+    const mergedUiWorkspace = mergeCloudAndLocalWorkspaces(workspace, hydratedRemote);
+    const mergedCloudPayload = options?.skipMediaUpload
+      ? canonicalizeSignedUrlsInWorkspace(mergedUiWorkspace, signedUrlToRefCache)
+      : await prepareWorkspaceForCloudPush(userId, mergedUiWorkspace);
+
+    const retry = await attemptCas(mergedCloudPayload, first.row.revision);
+    if (retry.kind === 'ok') {
+      return {
+        ok: true,
+        workspace: mergedUiWorkspace,
+        revision: retry.row.revision,
+        schemaVersion: retry.row.schema_version,
+        syncedAt: retry.row.updated_at || new Date().toISOString(),
+        conflictResolved: true,
+      };
+    }
+    return {
+      ok: false,
+      workspace: mergedUiWorkspace,
+      revision: retry.kind === 'conflict' ? retry.row.revision : first.row.revision,
+      error: retry.kind === 'schema_old' ? 'CLIENT_SCHEMA_OUTDATED' : 'REVISION_CONFLICT_UNRESOLVED',
+    };
+  }
+
+  if (first.kind === 'missing_rpc') {
+    // Safe temporary V2 block until migration 002_v2_atomic_workspace_sync.sql is approved & applied:
+    // NEVER perform an unsafe blind upsert on a workspace containing V2 boards!
+    if (workspaceHasV2Boards(cloudReady)) {
+      return {
+        ok: false,
+        requiresMigration: true,
+        error: 'CLOUD_MIGRATION_REQUIRED_FOR_V2',
+      };
+    }
+    // Existing pre-V2 cloud users continue working without disruption
+    if (casClient.fallbackLegacyUpsert) {
+      const nextRevision = Math.max(1, currentRevision + 1);
+      const nowIso = new Date().toISOString();
+      const legacyRes = await casClient.fallbackLegacyUpsert({
+        user_id: userId,
+        workspace_json: cloudReady,
+        revision: nextRevision,
+        updated_at: nowIso,
+      });
+      if (legacyRes.error) {
+        return { ok: false, error: legacyRes.error.message || 'PUSH_FAILED' };
+      }
+      return { ok: true, revision: nextRevision, syncedAt: nowIso };
+    }
   }
 
   return {
-    ok: true,
-    revision: nextRevision,
-    syncedAt: nowIso,
+    ok: false,
+    error: first.kind === 'error' ? first.message : 'PUSH_FAILED',
   };
 }
 

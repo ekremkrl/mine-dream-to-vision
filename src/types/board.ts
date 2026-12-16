@@ -274,6 +274,8 @@ export interface BoardState {
   ritual?: VisionRitualState;
   /** Monthly Plan engine version: undefined/1 = Legacy board (never auto-mutated); 2 = Monthly Plan V2 */
   plannerVersion?: 1 | 2;
+  /** Schema version for stale-client / older-PWA write protection (2 = Monthly Plan V2) */
+  schemaVersion?: number;
   /** Persistently dismissed auto-step stageKeys/IDs so refresh/resync never resurrects deleted steps */
   dismissedStageKeys?: string[];
   monthlySteps: MonthlyActionStep[];
