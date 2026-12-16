@@ -203,11 +203,11 @@ const SAVINGS_ACTION_RE = buildUnicodeKeywordRegex([
 const CURRENCY_AMOUNT_RE =
   /(?:^|[^\p{L}\p{N}])(?:\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?\s*(?:k|m|bin|milyon))\s*(?:tl|₺|usd|\$|eur|€|gbp|£)?(?![\p{L}\p{N}])/iu;
 
-const PURCHASE_ACTION_RE = buildUnicodeKeywordRegex([
+const EXPLICIT_PURCHASE_ACTION_RE = buildUnicodeKeywordRegex([
   'satın almak',
   'satın al',
-  'almak',
   'ev almak',
+  'evimi almak',
   'daire almak',
   'araba almak',
   'saat almak',
@@ -215,8 +215,9 @@ const PURCHASE_ACTION_RE = buildUnicodeKeywordRegex([
   'buying',
   'purchase',
   'own a',
-  'sahip olmak',
 ]);
+
+const SOFT_ACQUIRE_ACTION_RE = buildUnicodeKeywordRegex(['almak', 'sahip olmak']);
 
 const BUYABLE_OBJECT_RE = buildUnicodeKeywordRegex([
   'porsche',
@@ -226,21 +227,31 @@ const BUYABLE_OBJECT_RE = buildUnicodeKeywordRegex([
   'audi',
   'tesla',
   'araba',
+  'arabamı',
   'otomobil',
   'car',
+  'motosiklet',
+  'motorcycle',
+  'vespa',
+  'bisiklet',
+  'bicycle',
   'rolex',
   'saat',
   'watch',
   'ev',
+  'evimi',
   'daire',
   'konut',
   'house',
   'apartment',
   'macbook',
+  'laptop',
   'kamera',
   'camera',
   'çanta',
   'bag',
+  'mücevher',
+  'jewelry',
 ]);
 
 const PET_RE = buildUnicodeKeywordRegex([
@@ -255,11 +266,17 @@ const PET_RE = buildUnicodeKeywordRegex([
   'kedi',
   'tavşan',
   'papağan',
+  'hamster',
   'evcil hayvan',
   'dog',
   'puppy',
+  'rescue dog',
   'cat',
   'kitten',
+  'rescue cat',
+  'rabbit',
+  'bunny',
+  'parrot',
   'pet',
   'adopt a dog',
   'adopt a cat',
@@ -269,6 +286,7 @@ const PET_RE = buildUnicodeKeywordRegex([
 const PET_ACTION_RE = buildUnicodeKeywordRegex([
   'sahiplenmek',
   'sahiplen',
+  'beslemek',
   'bakmak',
   'adopt',
   'adoption',
@@ -276,28 +294,48 @@ const PET_ACTION_RE = buildUnicodeKeywordRegex([
 
 const HOME_ACTION_RE = buildUnicodeKeywordRegex([
   'eve taşınmak',
+  'evime taşınmak',
   'taşınmak',
   'taşınma',
   'dekor',
   'dekorasyon',
   'yenilemek',
   'düzenlemek',
-  'salon',
-  'mutfak',
-  'yatak odası',
-  'balkon',
-  'bahçe',
-  'yaşam alanı',
-  'huzurlu ev',
+  'bahçeye çevirmek',
   'move in',
   'moving in',
   'redecorate',
+  'renovate',
+  'redesign',
+  'apartment decor',
+]);
+
+const HOME_SPACE_NOUN_RE = buildUnicodeKeywordRegex([
+  'salon',
+  'salonum',
+  'salonumu',
+  'mutfak',
+  'mutfağım',
+  'mutfağımı',
+  'yatak odası',
+  'odam',
+  'odamı',
+  'balkon',
+  'balkonum',
+  'balkonumu',
+  'bahçe',
+  'bahçem',
+  'bahçeye',
+  'yaşam alanı',
+  'huzurlu ev',
+  'okuma köşesi',
+  'çalışma köşesi',
   'interior',
   'living room',
   'bedroom',
   'kitchen',
   'balcony',
-  'apartment decor',
+  'reading nook',
   'home corner',
 ]);
 
@@ -332,16 +370,21 @@ const TRIP_ACTION_RE = buildUnicodeKeywordRegex([
   'visit',
   'roadtrip',
   'explore',
+  'safari',
   'yurt dışı',
   'yurtdışı',
 ]);
 
 const TRIP_PLACE_RE = buildPlaceOrStemRegex([
-  'italya', 'italy', 'amalfi', 'paris', 'fransa', 'france', 'tokyo', 'japonya', 'japan',
+  'italya', 'italy', 'amalfi', 'paris', 'fransa', 'france', 'tokyo', 'kyoto', 'japonya', 'japan',
   'bali', 'santorini', 'yunanistan', 'greece', 'mykonos', 'londra', 'london', 'new york',
-  'madrid', 'barcelona', 'roma', 'rome', 'venedik', 'venice', 'lizbon', 'lisbon',
-  'isviçre', 'swiss', 'maldiv', 'maldivler', 'kapadokya', 'cappadocia', 'bodrum', 'kaş',
-  'fethiye', 'ege', 'akdeniz', 'avrupa', 'europe',
+  'madrid', 'barcelona', 'roma', 'rome', 'venedik', 'venice', 'floransa', 'florence', 'milano', 'milan',
+  'lizbon', 'lisbon', 'portekiz', 'portugal', 'isviçre', 'swiss', 'izlanda', 'iceland',
+  'norveç', 'norway', 'iskoçya', 'scotland', 'prag', 'prague', 'viyana', 'vienna', 'amsterdam', 'berlin',
+  'seul', 'seoul', 'kore', 'korea', 'fas', 'morocco', 'tayland', 'thailand', 'peru', 'sidney', 'sydney',
+  'kuzey ışıkları', 'kuzey ışıklarını', 'northern lights', 'aurora',
+  'maldiv', 'maldivler', 'kapadokya', 'cappadocia', 'bodrum', 'kaş', 'fethiye', 'alaçatı', 'çeşme',
+  'ege', 'akdeniz', 'avrupa', 'europe',
 ]);
 
 const PERFORMANCE_RE = buildUnicodeKeywordRegex([
@@ -351,6 +394,7 @@ const PERFORMANCE_RE = buildUnicodeKeywordRegex([
   'maraton',
   'yarı maraton',
   'koşu yarışı',
+  'triatlon',
   '5k',
   '10k',
   '21k',
@@ -361,6 +405,8 @@ const PERFORMANCE_RE = buildUnicodeKeywordRegex([
   'push-up',
   'pushup',
   'pushups',
+  'handstand',
+  'amuda kalkmak',
   'marathon',
   'half marathon',
   'triathlon',
@@ -381,30 +427,48 @@ const HABIT_RE = buildUnicodeKeywordRegex([
   'rutin',
   'rutini',
   'rutinim',
+  'ritüel',
+  'ritüeli',
   'alışkanlık',
   'alışkanlığı',
   'her gün',
   'her sabah',
   'her akşam',
+  'her gece',
   'haftada',
   'düzenli',
   'uyku düzeni',
+  'uyumak',
   'ekran detoksu',
   'temiz beslenme',
   'pilates',
   'yoga',
   'meditasyon',
   'su içmek',
+  'daha çok su',
+  'günlük tutmak',
+  'yürüyüş yapmak',
+  'sabah yürüyüşü',
+  'esneme',
   'routine',
+  'ritual',
   'habit',
   'daily',
   'weekly',
   'every morning',
+  'each morning',
   'every day',
+  'every night',
+  'before bed',
   'sleep schedule',
   'deep sleep',
   'slow mornings',
   'skincare',
+  'more water',
+  'stretch',
+  'stretching',
+  'journaling',
+  'morning walk',
 ]);
 
 const SKILL_RE = buildUnicodeKeywordRegex([
@@ -418,7 +482,12 @@ const SKILL_RE = buildUnicodeKeywordRegex([
   'japonca',
   'piyano',
   'gitar',
+  'keman',
   'resim',
+  'sulu boya',
+  'çizim',
+  'seramik',
+  'ekşi maya',
   'fotoğrafçılık',
   'yazılım öğrenmek',
   'kodlama',
@@ -436,6 +505,16 @@ const SKILL_RE = buildUnicodeKeywordRegex([
   'french',
   'piano',
   'guitar',
+  'violin',
+  'watercolor',
+  'pottery',
+  'ceramics',
+  'sourdough',
+  'baking',
+  'photography',
+  'film editing',
+  'drawing',
+  'coding',
   'course',
   'degree',
   'master',
@@ -477,12 +556,18 @@ const PROJECT_RE = buildUnicodeKeywordRegex([
   'projem',
   'projemi',
   'portföy',
+  'portföyü',
   'müşteri',
   'terfi',
+  'sergi',
+  'kitap yazmak',
   'sahnede konuşma',
   'launch',
+  'publish',
+  'podcast',
+  'exhibition',
+  'write a book',
   'scale',
-  'startup',
   'founder',
   'product',
   'business',
@@ -501,26 +586,53 @@ const CELEBRATION_OR_REL_RE = buildUnicodeKeywordRegex([
   'kutlama',
   'randevu',
   'sevgili',
+  'sevgilimle',
   'aşk',
+  'ilişki',
   'çift',
   'evlilik',
+  'evlenmek',
   'düğün',
   'nişan',
+  'yıldönümü',
   'aile',
+  'ailem',
+  'ailemle',
+  'aileyle',
+  'annemle',
+  'babamla',
+  'kardeşimle',
+  'eşimle',
   'arkadaş',
+  'arkadaşlar',
+  'arkadaşlarla',
+  'dostlarla',
+  'sevdiklerimle',
   'sofra',
   'sofralar',
+  'sofraları',
   'birlikte zaman',
+  'vakit geçirmek',
+  'zaman geçirmek',
   'celebrate',
   'celebration',
   'date',
   'date night',
   'wedding',
   'marriage',
+  'get married',
+  'anniversary',
+  'relationship',
+  'soulmate',
   'partner',
   'couple',
   'family',
+  'mom',
+  'dad',
+  'parents',
   'friends',
+  'best friends',
+  'quality time',
   'dinner',
   'loved ones',
 ]);
@@ -529,17 +641,22 @@ const AESTHETIC_OR_VAGUE_RE = buildUnicodeKeywordRegex([
   'outfit',
   'aesthetic',
   'vibe',
+  'vibes',
   'mood',
+  'moodboard',
   'style',
   'lookbook',
   'old money',
+  'quiet luxury',
+  'soft life',
+  'era',
   'wallpaper',
   'inspo',
   'bir gün belki',
   'belki',
   'someday',
   'maybe',
-  'vibes',
+  'pin by',
 ]);
 
 const PLAN_KIND_DEFAULT_CATEGORY: Record<PlanKind, GoalCategory> = {
@@ -554,15 +671,6 @@ const PLAN_KIND_DEFAULT_CATEGORY: Record<PlanKind, GoalCategory> = {
   home: 'love',
   pet: 'love',
   general: 'growth',
-};
-
-const CATEGORY_DEFAULT_PLAN_KIND: Record<GoalCategory, PlanKind> = {
-  travel: 'trip',
-  finance: 'savings',
-  career: 'project',
-  wellness: 'habit',
-  love: 'relationship',
-  growth: 'skill',
 };
 
 function hasMatch(re: RegExp, text: string): boolean {
@@ -644,6 +752,7 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
   const cleanTitle = (input.title || '').trim();
   const cleanWhy = (input.why || '').trim();
   const titleNorm = normalizeTurkishLower(cleanTitle);
+  const titleNormNoHash = titleNorm.replace(/#/g, ' ');
   const combinedNorm = normalizeTurkishLower(`${cleanTitle} ${cleanWhy}`).trim();
   const explicitMonth = extractExplicitMonth(`${cleanTitle} ${cleanWhy}`) ?? undefined;
   const isPluralWe = hasMatch(PLURAL_WE_RE, combinedNorm);
@@ -655,9 +764,13 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
       ? manualCat
       : manualCat || detectedCatFromText || fallbackCat;
 
-  // Empty or emoji-only / punctuation-only text -> always ambiguous general
+  // Empty, camera filename (IMG_1234), or emoji-only / punctuation-only text -> always ambiguous general
   const hasLettersOrDigits = /[\p{L}\p{N}]/u.test(cleanTitle);
-  if (!hasLettersOrDigits) {
+  const isCameraFileName =
+    /^(?:img[_-]?\d+|dsc[_-]?\d+|pxl[_-]?\d+|photo[_-]?\d+|screenshot[\s_-]?\d*|whatsapp\s+image)/i.test(
+      cleanTitle
+    );
+  if (!hasLettersOrDigits || isCameraFileName) {
     return {
       planKind:
         input.manualPlanKind && input.kindSource === 'manual' ? input.manualPlanKind : 'general',
@@ -686,18 +799,29 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
   const hasCelebrationOrRel = hasMatch(CELEBRATION_OR_REL_RE, combinedNorm);
   const hasSavings = hasMatch(SAVINGS_ACTION_RE, combinedNorm);
   const hasCurrency = CURRENCY_AMOUNT_RE.test(combinedNorm);
-  const hasPurchaseAction = hasMatch(PURCHASE_ACTION_RE, combinedNorm);
+  const hasExplicitPurchase = hasMatch(EXPLICIT_PURCHASE_ACTION_RE, combinedNorm);
+  const hasSoftAcquire = hasMatch(SOFT_ACQUIRE_ACTION_RE, combinedNorm);
   const hasBuyableObject = hasMatch(BUYABLE_OBJECT_RE, combinedNorm);
   const hasPet = hasMatch(PET_RE, combinedNorm);
   const hasPetAction = hasMatch(PET_ACTION_RE, combinedNorm);
   const hasHomeAction = hasMatch(HOME_ACTION_RE, combinedNorm);
+  const hasHomeSpaceNoun = hasMatch(HOME_SPACE_NOUN_RE, combinedNorm);
   const hasVillaAmbiguous = hasMatch(VILLA_AMBIGUOUS_RE, combinedNorm);
   const hasTripAction = hasMatch(TRIP_ACTION_RE, combinedNorm);
   const hasTripPlace = hasMatch(TRIP_PLACE_RE, combinedNorm);
   const hasPerf = hasMatch(PERFORMANCE_RE, combinedNorm) || NUMERIC_PERF_RE.test(combinedNorm);
   const hasHabit = hasMatch(HABIT_RE, combinedNorm);
   const hasSkill = hasMatch(SKILL_RE, combinedNorm);
-  const hasAestheticVague = hasMatch(AESTHETIC_OR_VAGUE_RE, titleNorm);
+  const hasAestheticVague = hasMatch(AESTHETIC_OR_VAGUE_RE, titleNormNoHash);
+  const hasPurchaseAction =
+    hasExplicitPurchase ||
+    (hasSoftAcquire &&
+      hasBuyableObject &&
+      !hasProject &&
+      !hasSkill &&
+      !hasPerf &&
+      !hasHabit &&
+      !hasPet);
 
   // Special dual-intent disambiguation: Project/Business success + Celebration/Relationship together
   // e.g. "İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız"
@@ -783,10 +907,10 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
     };
   }
 
-  if (hasHomeAction) {
+  if (hasHomeAction || (hasHomeSpaceNoun && !hasAestheticVague)) {
     return {
       planKind: 'home',
-      confidence: 'high',
+      confidence: hasHomeAction ? 'high' : 'medium',
       suggestedCategory: preserveCategory('love'),
       explicitMonth,
       isPluralWe,
@@ -827,18 +951,12 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
     };
   }
 
-  if (hasSkill) {
-    return {
-      planKind: 'skill',
-      confidence: 'high',
-      suggestedCategory: preserveCategory('growth'),
-      explicitMonth,
-      isPluralWe,
-      isAmbiguous: false,
-    };
-  }
+  const hasExplicitLearningVerb =
+    /(?<![\p{L}\p{N}])(?:öğrenmek|öğren|kurs|eğitim|sertifika|yüksek\s+lisans|learn|learning|course|degree|study)(?![\p{L}\p{N}])/u.test(
+      combinedNorm
+    );
 
-  if (hasProject) {
+  if (hasProject && !hasAestheticVague && !hasExplicitLearningVerb) {
     return {
       planKind: 'project',
       confidence: 'high',
@@ -849,7 +967,29 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
     };
   }
 
-  if (hasCelebrationOrRel) {
+  if (hasSkill && !hasAestheticVague) {
+    return {
+      planKind: 'skill',
+      confidence: 'high',
+      suggestedCategory: preserveCategory('growth'),
+      explicitMonth,
+      isPluralWe,
+      isAmbiguous: false,
+    };
+  }
+
+  if (hasProject && !hasAestheticVague) {
+    return {
+      planKind: 'project',
+      confidence: 'high',
+      suggestedCategory: preserveCategory('career'),
+      explicitMonth,
+      isPluralWe,
+      isAmbiguous: false,
+    };
+  }
+
+  if (hasCelebrationOrRel && !hasAestheticVague) {
     return {
       planKind: 'relationship',
       confidence: 'high',
@@ -915,19 +1055,7 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
     };
   }
 
-  // Priority 4: Manual category hint (ONLY when user explicitly chose category)
-  if (manualCat && input.categorySource === 'manual') {
-    return {
-      planKind: CATEGORY_DEFAULT_PLAN_KIND[manualCat],
-      confidence: 'medium',
-      suggestedCategory: manualCat,
-      explicitMonth,
-      isPluralWe,
-      isAmbiguous: false,
-    };
-  }
-
-  // Priority 5: Unclear / generic -> never invent a course or purchase task
+  // Priority 4: Unclear / abstract / emotional -> preserve any chosen category without forcing a specific planKind
   return {
     planKind: 'general',
     confidence: 'low',

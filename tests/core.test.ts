@@ -5075,12 +5075,12 @@ test('Monthly Plan V2 (2/6): Opt-in behavior, zero unsolicited tasks, 3x idempot
   assert.deepEqual(
     sec6StepsTr.map((s) => ({ month: s.month, title: s.title, category: s.category })),
     [
-      { month: 2, title: 'Birlikte hangi sonucu başarı sayacağınızı belirleyin.', category: 'love' },
-      { month: 3, title: 'Bu sonuca ulaşmak için ilk denemeyi planlayın.', category: 'love' },
-      { month: 4, title: 'İlk denemenizin sonucunu hedefinizle karşılaştırın.', category: 'love' },
-      { month: 5, title: 'İşe yarayan bir değişikliği ürününüze uygulayın.', category: 'love' },
-      { month: 6, title: 'Hedefe kalan farkı kapatmak için bir adım seçin.', category: 'love' },
-      { month: 7, title: 'Sonucu birlikte değerlendirin ve ilerlemenizi kutlayın.', category: 'love' },
+      { month: 2, title: 'Birlikte bu hayalin size en çok neyi hissettireceğini konuşun.', category: 'love' },
+      { month: 3, title: '15 dakikanızı ayırıp ilk küçük fikri veya taslağı birlikte karalayın.', category: 'love' },
+      { month: 4, title: 'Beğendiğiniz bir örneğe birlikte göz atıp kendi tarzınızı konuşun.', category: 'love' },
+      { month: 5, title: 'İçinize sinen küçük bir detayı seçip birlikte deneyin.', category: 'love' },
+      { month: 6, title: 'En keyif aldığınız parçayı seçip biraz daha şekillendirin.', category: 'love' },
+      { month: 7, title: 'Birlikte geldiğiniz noktaya bakın ve bu anı keyifle kutlayın.', category: 'love' },
     ]
   );
 
@@ -5555,7 +5555,7 @@ test('Monthly Plan V2 (6/6): Calendar ICS dedup & opt-in filter, #layout privacy
     plannerVersion: 2,
   });
   assert.match(julyIcs, /İlk kurduğumuz işte/);
-  assert.match(julyIcs, /Sonucu birlikte değerlendirin/);
+  assert.match(julyIcs, /Birlikte geldiğiniz noktaya bakın/);
   assert.match(julyIcs, /İtalya seyahati/);
   assert.equal(
     (julyIcs.match(/BEGIN:VEVENT/g) || []).length,
@@ -5566,7 +5566,7 @@ test('Monthly Plan V2 (6/6): Calendar ICS dedup & opt-in filter, #layout privacy
   // #layout= privacy: zero monthlySteps, goalWhy, or internal item IDs leak; materialized items default to dream/inspiration (0 tasks)
   const { url: sharedUrl } = await encodeBoardToShareUrl(withUnapprovedDream, 'https://preview.local/');
   const hashPart = sharedUrl.slice(sharedUrl.indexOf('#'));
-  assert.doesNotMatch(hashPart, /monthlySteps|demo-july-biz|Sonucu birlikte/);
+  assert.doesNotMatch(hashPart, /monthlySteps|demo-july-biz|Birlikte geldiğiniz/);
   const decoded = await decodeSharedLayoutFromHash(hashPart);
   assert.ok(decoded);
   const materialized = materializeSharedLayoutItems(decoded, 'tr', './');
@@ -6310,5 +6310,185 @@ test('Release Hardening (4/4): Atomic cloud CAS conflict merge, schema guard, te
     'V2 workspace cloud push MUST fail closed safely until migration 002 RPC is applied'
   );
 });
+
+test('Monthly Plan V2 Content & Classification Audit: 60 diverse global TR/EN goals across all 11 PlanKinds + pressure-free tone guard', async () => {
+  const { classifyGoalIntent } = await import('../src/utils/goalClassifier.ts');
+  const { reconcileSteps } = await import('../src/utils/planner.ts');
+
+  const globalCases: Array<{
+    title: string;
+    expectedKind: string;
+    expectAmbiguous?: boolean;
+  }> = [
+    // 1. purchase
+    { title: 'Porsche satın almak', expectedKind: 'purchase', expectAmbiguous: false },
+    { title: 'Buy a vintage Leica camera', expectedKind: 'purchase', expectAmbiguous: false },
+    { title: 'Kendi evimi almak', expectedKind: 'purchase', expectAmbiguous: false },
+    { title: 'Vespa almak istiyorum', expectedKind: 'purchase', expectAmbiguous: false },
+    // 2. trip
+    { title: "İtalya'ya gitmek istiyorum", expectedKind: 'trip', expectAmbiguous: false },
+    { title: 'Solo trip to Kyoto in autumn', expectedKind: 'trip', expectAmbiguous: false },
+    { title: 'Kuzey ışıklarını görmek', expectedKind: 'trip', expectAmbiguous: false },
+    { title: 'Seeing the Northern Lights in Iceland', expectedKind: 'trip', expectAmbiguous: false },
+    { title: 'Kaş sahilinde yaz tatili', expectedKind: 'trip', expectAmbiguous: false },
+    // 3. habit
+    { title: 'Sabah pilates rutini', expectedKind: 'habit', expectAmbiguous: false },
+    { title: 'Slow morning coffee ritual', expectedKind: 'habit', expectAmbiguous: false },
+    { title: 'Daha iyi uyumak', expectedKind: 'habit', expectAmbiguous: false },
+    { title: 'Read 20 minutes before bed', expectedKind: 'habit', expectAmbiguous: false },
+    { title: 'Her gün yürüyüş yapmak', expectedKind: 'habit', expectAmbiguous: false },
+    { title: 'Drink more water & stretch', expectedKind: 'habit', expectAmbiguous: false },
+    // 4. performance
+    { title: '10 barfiks çekmek', expectedKind: 'performance', expectAmbiguous: false },
+    { title: 'Run my first half marathon', expectedKind: 'performance', expectAmbiguous: false },
+    { title: '5K koşmak', expectedKind: 'performance', expectAmbiguous: false },
+    { title: 'Do a handstand', expectedKind: 'performance', expectAmbiguous: false },
+    // 5. savings
+    { title: '500.000 TL biriktirmek', expectedKind: 'savings', expectAmbiguous: false },
+    { title: 'Build an emergency fund', expectedKind: 'savings', expectAmbiguous: false },
+    { title: 'Borçsuz huzurlu bir yıl', expectedKind: 'savings', expectAmbiguous: false },
+    { title: 'Financial freedom & calm', expectedKind: 'savings', expectAmbiguous: false },
+    { title: 'Yatırım yapmaya başlamak', expectedKind: 'savings', expectAmbiguous: false },
+    // 6. project
+    { title: 'Kendi seramik atölyemi açmak', expectedKind: 'project', expectAmbiguous: false },
+    { title: 'Publish my first poetry book', expectedKind: 'project', expectAmbiguous: false },
+    { title: 'Launch an indie podcast', expectedKind: 'project', expectAmbiguous: false },
+    { title: 'Terfi almak', expectedKind: 'project', expectAmbiguous: false },
+    { title: 'Freelance tasarım portföyü kurmak', expectedKind: 'project', expectAmbiguous: false },
+    { title: 'İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız', expectedKind: 'project', expectAmbiguous: true },
+    // 7. skill
+    { title: 'İspanyolca öğrenmek', expectedKind: 'skill', expectAmbiguous: false },
+    { title: 'Learn to play piano', expectedKind: 'skill', expectAmbiguous: false },
+    { title: 'Sulu boya resim yapmak', expectedKind: 'skill', expectAmbiguous: false },
+    { title: 'Photography & film editing', expectedKind: 'skill', expectAmbiguous: false },
+    { title: 'Yüksek lisans yapmak', expectedKind: 'skill', expectAmbiguous: false },
+    { title: 'Bake sourdough bread', expectedKind: 'skill', expectAmbiguous: false },
+    // 8. relationship
+    { title: 'Ailemle daha çok vakit geçirmek', expectedKind: 'relationship', expectAmbiguous: false },
+    { title: 'Meet my soulmate', expectedKind: 'relationship', expectAmbiguous: false },
+    { title: 'Huzurlu bir ilişki', expectedKind: 'relationship', expectAmbiguous: false },
+    { title: 'Arkadaşlarla uzun akşam sofraları', expectedKind: 'relationship', expectAmbiguous: false },
+    { title: 'Evlenmek', expectedKind: 'relationship', expectAmbiguous: false },
+    { title: 'More quality time with mom', expectedKind: 'relationship', expectAmbiguous: false },
+    // 9. home
+    { title: 'Güneş alan huzurlu bir salon', expectedKind: 'home', expectAmbiguous: false },
+    { title: 'Cozy reading nook by the window', expectedKind: 'home', expectAmbiguous: false },
+    { title: 'Kendi evime taşınmak', expectedKind: 'home', expectAmbiguous: false },
+    { title: 'Balkonumu küçük bir bahçeye çevirmek', expectedKind: 'home', expectAmbiguous: false },
+    // 10. pet
+    { title: 'Golden Retriever sahiplenmek', expectedKind: 'pet', expectAmbiguous: false },
+    { title: 'Adopt a rescue cat', expectedKind: 'pet', expectAmbiguous: false },
+    { title: 'Tavşan beslemek istiyorum', expectedKind: 'pet', expectAmbiguous: false },
+    { title: 'Chihuahua', expectedKind: 'pet', expectAmbiguous: true },
+    // 11. abstract, emotional, spiritual, aesthetic, Pinterest, short/ambiguous, image-only -> MUST stay honest general/ambiguous!
+    { title: 'Porsche 911 GT3', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Minimalist gold watch', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Amalfi Coast summer vibes', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Japanese minimalist bedroom inspo', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Pin by Elena | Paris balcony aesthetic #inspo #summer', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'İç huzur ve dinginlik', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Inner peace & self-trust', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Soft life era ✨', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Quiet luxury aesthetic', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'IMG_4829', expectedKind: 'general', expectAmbiguous: true },
+    { title: '', expectedKind: 'general', expectAmbiguous: true },
+    { title: '🌊☀️🐚', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Move to Lisbon someday', expectedKind: 'general', expectAmbiguous: true },
+  ];
+
+  assert.ok(globalCases.length >= 60, `Expected >=60 diverse cases, got ${globalCases.length}`);
+  for (const tc of globalCases) {
+    const res = classifyGoalIntent({ title: tc.title });
+    assert.equal(
+      res.planKind,
+      tc.expectedKind,
+      `Goal ${JSON.stringify(tc.title)}: expected kind=${tc.expectedKind}, got ${res.planKind}`
+    );
+    if (tc.expectAmbiguous !== undefined) {
+      assert.equal(
+        res.isAmbiguous,
+        tc.expectAmbiguous,
+        `Goal ${JSON.stringify(tc.title)}: expected ambiguous=${tc.expectAmbiguous}, got ${res.isAmbiguous}`
+      );
+    }
+  }
+
+  // Even when a user manually tags a life area on an abstract/emotional dream, do NOT force an unrelated planKind!
+  const abstractWellness = classifyGoalIntent({
+    title: 'İç huzur ve dinginlik',
+    manualCategory: 'wellness',
+    categorySource: 'manual',
+  });
+  assert.equal(abstractWellness.planKind, 'general');
+  assert.equal(abstractWellness.suggestedCategory, 'wellness');
+  const abstractGrowth = classifyGoalIntent({
+    title: 'Yeni bir başlangıç',
+    manualCategory: 'growth',
+    categorySource: 'manual',
+  });
+  assert.equal(abstractGrowth.planKind, 'general');
+  assert.equal(abstractGrowth.suggestedCategory, 'growth');
+
+  // Tone audit across ALL 11 PlanKinds in both TR and EN: zero financial-anxiety or corporate PM jargon
+  const allPlanKinds = [
+    'purchase',
+    'trip',
+    'habit',
+    'performance',
+    'savings',
+    'project',
+    'skill',
+    'relationship',
+    'home',
+    'pet',
+    'general',
+  ] as const;
+
+  const bannedPressureTerms =
+    /toplam maliyet|ek gider|gereksiz gider|kalan farkı hesapla|başarı ölçütü|ara ölçüm|son ölçüm|total cost|ongoing expenses|avoidable expenses|remaining gap|baseline level|midpoint check/i;
+
+  const today = new Date(2026, 11, 16);
+  for (const kind of allPlanKinds) {
+    for (const lang of ['tr', 'en'] as const) {
+      const steps = reconcileSteps({
+        boardId: `tone-${kind}-${lang}`,
+        boardYear: 2027,
+        items: [
+          {
+            id: `it-${kind}`,
+            type: 'image',
+            src: './samples/travel.jpg',
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 100,
+            rotation: 0,
+            zIndex: 1,
+            goalTitle: `Test ${kind}`,
+            goalCategory: 'growth',
+            goalState: 'active',
+            planKind: kind,
+            kindSource: 'manual',
+            targetMonth: 7,
+            planStartMonth: 1,
+          },
+        ],
+        existingSteps: [],
+        lang,
+        today,
+      });
+      assert.ok(steps.length >= 2, `PlanKind ${kind} (${lang}) should generate stages`);
+      for (const s of steps) {
+        assert.doesNotMatch(
+          s.title,
+          bannedPressureTerms,
+          `PlanKind ${kind} (${lang}) contains banned pressure/financial-anxiety phrasing: "${s.title}"`
+        );
+        assert.ok(s.title.length <= 105, `Step should remain concise & low cognitive load: "${s.title}"`);
+      }
+    }
+  }
+});
+
 
 
