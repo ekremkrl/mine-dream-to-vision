@@ -8052,6 +8052,288 @@ test('P0 Review Hardening (Findings 1-5): transient board/sidecar retry, sidecar
   }
 });
 
+test('Pre-Release Data Safety Invariants: getAllKeys failure never returns empty & same-ID legacy fallback never overwrites unreadable V3 board or sidecar', async () => {
+  const storageMod = await import('../src/utils/storage.ts');
+  const { loadWorkspaceWithStatus, saveWorkspaceToDB, resetStorageRuntimeStateForTests } = storageMod;
+
+  function installSafetyIdb(
+    backingStore: Map<string, unknown>,
+    opts: {
+      getAllKeysError?: Error | null;
+      getAllKeysSyncThrow?: Error | null;
+      keyReadErrors?: Set<string>;
+    } = {}
+  ) {
+    const fakeIndexedDB = {
+      open: (_name: string, _version?: number) => {
+        const req: Record<string, unknown> = {
+          result: null,
+          error: null,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => {
+          const dbObj = {
+            objectStoreNames: { contains: (s: string) => s === 'boards' },
+            createObjectStore: () => ({}),
+            onclose: null as (() => void) | null,
+            onversionchange: null as (() => void) | null,
+            close: () => {},
+            transaction: (_storeName: string, mode: 'readonly' | 'readwrite') => {
+              const tx: Record<string, unknown> = {
+                error: null,
+                oncomplete: null,
+                onerror: null,
+                onabort: null,
+                aborted: false,
+                abort: () => {
+                  if (tx.aborted) return;
+                  tx.aborted = true;
+                  queueMicrotask(() => (tx.onabort as (() => void) | null)?.());
+                },
+                objectStore: () => storeApi,
+              };
+              let pendingOps = 0;
+              const stagedWrites: Array<{ op: 'put' | 'delete'; key: string; value?: unknown }> = [];
+              const maybeComplete = () => {
+                if (pendingOps > 0 || tx.aborted) return;
+                if (mode === 'readwrite') {
+                  for (const w of stagedWrites) {
+                    if (w.op === 'put') backingStore.set(w.key, structuredClone(w.value));
+                    if (w.op === 'delete') backingStore.delete(w.key);
+                  }
+                }
+                (tx.oncomplete as (() => void) | null)?.();
+              };
+              const scheduleOp = (fn: () => void) => {
+                pendingOps += 1;
+                queueMicrotask(() => {
+                  try {
+                    if (!tx.aborted) fn();
+                  } finally {
+                    pendingOps -= 1;
+                    queueMicrotask(maybeComplete);
+                  }
+                });
+              };
+              const storeApi = {
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    if (opts.keyReadErrors?.has(key)) {
+                      const err = new DOMException(`Corrupt ${key}`, 'DataError');
+                      getReq.error = err;
+                      let prevented = false;
+                      const ev = { preventDefault: () => { prevented = true; }, stopPropagation: () => {} };
+                      (getReq.onerror as ((e: typeof ev) => void) | null)?.(ev);
+                      if (!prevented && !tx.aborted) {
+                        tx.aborted = true;
+                        tx.error = err;
+                        (tx.onabort as (() => void) | null)?.();
+                      }
+                      return;
+                    }
+                    getReq.result = backingStore.has(key) ? structuredClone(backingStore.get(key)) : undefined;
+                    (getReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return getReq;
+                },
+                getAllKeys: () => {
+                  if (opts.getAllKeysSyncThrow) {
+                    throw opts.getAllKeysSyncThrow;
+                  }
+                  const keysReq: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    if (opts.getAllKeysError) {
+                      keysReq.error = opts.getAllKeysError;
+                      let prevented = false;
+                      const ev = { preventDefault: () => { prevented = true; }, stopPropagation: () => {} };
+                      (keysReq.onerror as ((e: typeof ev) => void) | null)?.(ev);
+                      if (!prevented && !tx.aborted) {
+                        tx.aborted = true;
+                        tx.error = opts.getAllKeysError;
+                        (tx.onabort as (() => void) | null)?.();
+                      }
+                      return;
+                    }
+                    keysReq.result = Array.from(backingStore.keys());
+                    (keysReq.onsuccess as (() => void) | null)?.();
+                  });
+                  return keysReq;
+                },
+                put: (value: unknown, key: string) => {
+                  const r: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'put', key, value });
+                    (r.onsuccess as (() => void) | null)?.();
+                  });
+                  return r;
+                },
+                delete: (key: string) => {
+                  const r: Record<string, unknown> = { onsuccess: null, onerror: null };
+                  scheduleOp(() => {
+                    stagedWrites.push({ op: 'delete', key });
+                    (r.onsuccess as (() => void) | null)?.();
+                  });
+                  return r;
+                },
+              };
+              return tx;
+            },
+          };
+          req.result = dbObj;
+          (req.onsuccess as (() => void) | null)?.();
+        });
+        return req;
+      },
+    };
+    const prevIdb = (globalThis as Record<string, unknown>).indexedDB;
+    (globalThis as Record<string, unknown>).indexedDB = fakeIndexedDB;
+    resetStorageRuntimeStateForTests();
+    return {
+      restore: () => {
+        resetStorageRuntimeStateForTests();
+        if (prevIdb === undefined) delete (globalThis as Record<string, unknown>).indexedDB;
+        else (globalThis as Record<string, unknown>).indexedDB = prevIdb;
+      },
+    };
+  }
+
+  // Condition 1: When getAllKeys fails (non-transient DataError OR synchronous throw) with missing metadata,
+  // loader MUST NEVER return `empty` without verifying the store is genuinely empty!
+  {
+    const store = new Map<string, unknown>();
+    const hDataErr = installSafetyIdb(store, {
+      getAllKeysError: new DOMException('Index scan failed', 'DataError'),
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 1, retryDelaysMs: [0] });
+      assert.equal(res.status, 'error', 'Non-transient getAllKeys failure MUST return error, never empty');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'ALL_BOARDS_UNREADABLE');
+      }
+    } finally {
+      hDataErr.restore();
+    }
+
+    const hSyncErr = installSafetyIdb(store, {
+      getAllKeysSyncThrow: new DOMException('Security denied', 'SecurityError'),
+    });
+    try {
+      const res = await loadWorkspaceWithStatus({ maxRetries: 1, retryDelaysMs: [0] });
+      assert.equal(res.status, 'error', 'Synchronous getAllKeys throw MUST return error, never empty');
+      if (res.status === 'error') {
+        assert.equal(res.errorCode, 'IDB_SECURITY_ERROR');
+      }
+    } finally {
+      hSyncErr.restore();
+    }
+  }
+
+  // Condition 2: Unreadable V3 board (`board-1`) + V2 sidecar + obsolete V2 legacy record with the SAME ID (`board-1`):
+  // Legacy fallback MUST NOT overwrite `board_v3_board-1` or delete `board_v2_meta_board-1` on subsequent auto-save!
+  {
+    const currentV3Board: BoardState = {
+      id: 'board-1',
+      title: 'Güncel 2027 V3 Panom (Korunmalı)',
+      themeId: 'starlight',
+      ratioId: 'desktop',
+      showClockSafeZone: false,
+      soundEnabled: true,
+      year: 2027,
+      plannerVersion: 2,
+      schemaVersion: 2,
+      astro: { birthDate: '1996-05-14', zodiacSign: 'taurus' },
+      items: [],
+      monthlySteps: [],
+      updatedAt: '2026-12-16T12:00:00.000Z',
+    };
+    const currentV2Sidecar = {
+      schemaVersion: 2,
+      boardId: 'board-1',
+      updatedAt: currentV3Board.updatedAt,
+      plannerVersion: 2,
+      dismissedStageKeys: ['v2:board-1:keep:this'],
+      itemMetaById: {},
+      stepMetaById: {},
+    };
+    const staleLegacyV2Board: BoardState = {
+      ...currentV3Board,
+      title: 'Eski V2 Kaydı (Aynı ID)',
+      plannerVersion: undefined,
+      schemaVersion: undefined,
+      updatedAt: '2025-01-01T00:00:00.000Z',
+    };
+
+    const store = new Map<string, unknown>([
+      ['workspace_meta_v3', { activeBoardId: 'board-1', boardIds: ['board-1'], schemaVersion: 2 }],
+      ['board_v3_board-1', currentV3Board],
+      ['board_v2_meta_board-1', currentV2Sidecar],
+      ['workspace_v2', { activeBoardId: 'board-1', boards: [staleLegacyV2Board] }],
+    ]);
+
+    const h = installSafetyIdb(store, {
+      keyReadErrors: new Set(['board_v3_board-1']),
+    });
+    try {
+      const loadRes = await loadWorkspaceWithStatus({ maxRetries: 1, retryDelaysMs: [0] });
+      assert.equal(loadRes.status, 'partial');
+      if (loadRes.status === 'partial') {
+        assert.deepEqual(loadRes.unreadableBoardIds, ['board-1']);
+        assert.equal(loadRes.workspace.boards.length, 1);
+        assert.notEqual(
+          loadRes.workspace.boards[0].id,
+          'board-1',
+          'Recovered legacy board MUST be assigned a non-colliding ID'
+        );
+        assert.equal(loadRes.workspace.boards[0].id, 'board-1-legacy');
+
+        // Next auto-save MUST keep `board_v3_board-1` and `board_v2_meta_board-1` 100% untouched!
+        const saveRes = await saveWorkspaceToDB(
+          {
+            activeBoardId: loadRes.workspace.activeBoardId,
+            boards: [
+              { ...loadRes.workspace.boards[0], updatedAt: '2026-12-16T13:00:00.000Z' },
+            ],
+          },
+          { preserveBoardIds: loadRes.unreadableBoardIds, retryDelayMs: 0 }
+        );
+        assert.equal(saveRes.ok, true);
+
+        const storedV3After = store.get('board_v3_board-1') as BoardState;
+        assert.equal(
+          storedV3After.title,
+          'Güncel 2027 V3 Panom (Korunmalı)',
+          'Unreadable V3 board record MUST NOT be overwritten by stale legacy board'
+        );
+        assert.deepEqual(
+          store.get('board_v2_meta_board-1'),
+          currentV2Sidecar,
+          'Unreadable V3 board V2 sidecar MUST NOT be overwritten or deleted'
+        );
+        const metaAfter = store.get('workspace_meta_v3') as { boardIds: string[] };
+        assert.ok(metaAfter.boardIds.includes('board-1'));
+        assert.ok(metaAfter.boardIds.includes('board-1-legacy'));
+
+        // Direct saveWorkspaceToDB invariant check: even if a caller passes a board whose ID is in preserveBoardIds,
+        // saveWorkspaceOnce refuses to overwrite its V3 record or delete its V2 sidecar.
+        const directGuardSave = await saveWorkspaceToDB(
+          { activeBoardId: 'board-1', boards: [{ ...staleLegacyV2Board, updatedAt: '2026-12-16T13:05:00.000Z' }] },
+          { preserveBoardIds: ['board-1'], retryDelayMs: 0 }
+        );
+        assert.equal(directGuardSave.ok, true);
+        assert.equal((store.get('board_v3_board-1') as BoardState).title, 'Güncel 2027 V3 Panom (Korunmalı)');
+        assert.deepEqual(store.get('board_v2_meta_board-1'), currentV2Sidecar);
+      }
+    } finally {
+      h.restore();
+    }
+  }
+});
+
+
 
 
 

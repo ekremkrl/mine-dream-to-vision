@@ -1330,7 +1330,12 @@ async function saveWorkspaceOnce(
         };
         store.put(meta, WORKSPACE_META_KEY);
 
+        const preserveSet = new Set(preserveIds);
         for (const board of workspace.boards) {
+          if (preserveSet.has(board.id)) {
+            // Hard safety invariant: never overwrite an unreadable V3 board or delete its V2 sidecar
+            continue;
+          }
           const prevStamp = lastSavedStampByBoard.get(board.id);
           if (options.forceAll || prevStamp !== board.updatedAt) {
             store.put(compactBoardForStorage(board), boardKey(board.id));
@@ -1466,6 +1471,40 @@ async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadRe
         transientFallbackErr: { code: StorageErrorCode; stage: StorageOperationStage } | null = null
       ) => {
         stage = 'legacy_read';
+        const unreadableIdSet = new Set(preserveUnreadableIds || []);
+        const avoidUnreadableCollision = (boards: BoardState[], preferredActiveId: string): WorkspaceState => {
+          if (unreadableIdSet.size === 0) {
+            const activeExists = boards.some((b) => b.id === preferredActiveId);
+            return {
+              activeBoardId: activeExists ? preferredActiveId : boards[0].id,
+              boards,
+            };
+          }
+          const usedIds = new Set<string>(unreadableIdSet);
+          let mappedActiveId = preferredActiveId;
+          const safeBoards = boards.map((b) => {
+            if (!usedIds.has(b.id)) {
+              usedIds.add(b.id);
+              return b;
+            }
+            let nextId = `${b.id}-legacy`;
+            let n = 2;
+            while (usedIds.has(nextId)) {
+              nextId = `${b.id}-legacy-${n++}`;
+            }
+            usedIds.add(nextId);
+            if (preferredActiveId === b.id) {
+              mappedActiveId = nextId;
+            }
+            return rescopeBoardV2Keys({ ...b, id: nextId }, b.id, nextId);
+          });
+          const activeExists = safeBoards.some((b) => b.id === mappedActiveId);
+          return {
+            activeBoardId: activeExists ? mappedActiveId : safeBoards[0].id,
+            boards: safeBoards,
+          };
+        };
+
         const resolveUnreadableOrTransient = () => {
           if (transientFallbackErr) {
             resolveOnce({
@@ -1493,11 +1532,7 @@ async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadRe
           const ws = v2Req.result as WorkspaceState | undefined;
           if (ws && Array.isArray(ws.boards) && ws.boards.length > 0) {
             const normalizedBoards = ws.boards.map((b, i) => normalizeBoard(b, `board-${i + 1}`));
-            const activeExists = normalizedBoards.some((b) => b.id === ws.activeBoardId);
-            const recoveredWs: WorkspaceState = {
-              activeBoardId: activeExists ? ws.activeBoardId : normalizedBoards[0].id,
-              boards: normalizedBoards,
-            };
+            const recoveredWs = avoidUnreadableCollision(normalizedBoards, ws.activeBoardId);
             if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
               resolveOnce({
                 status: 'partial',
@@ -1516,10 +1551,7 @@ async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadRe
             const legacy = legacyReq.result as BoardState | undefined;
             if (legacy && Array.isArray(legacy.items)) {
               const migrated = normalizeBoard(legacy, 'board-main-2027');
-              const recoveredWs: WorkspaceState = {
-                activeBoardId: migrated.id,
-                boards: [migrated],
-              };
+              const recoveredWs = avoidUnreadableCollision([migrated], migrated.id);
               if (preserveUnreadableIds && preserveUnreadableIds.length > 0) {
                 resolveOnce({
                   status: 'partial',
@@ -1704,19 +1736,66 @@ async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadRe
       ) => {
         // Read-only scan for existing `board_v3_*` records when workspace_meta_v3 is missing,
         // invalid, or points only to missing keys. Never overwrites newer V3 boards with legacy data.
+        // Never returns `empty` if the store cannot be verified empty!
         if (typeof store.getAllKeys !== 'function') {
-          if (allowLegacyFallbackIfNoneFound) {
-            readLegacyFallbacks(priorUnreadableIds.length > 0 ? priorUnreadableIds : null);
-          } else {
-            resolveOnce({
-              status: 'error',
-              error: 'ALL_BOARDS_UNREADABLE',
-              errorCode: 'ALL_BOARDS_UNREADABLE',
-              stage: 'board_read',
-              retryCount: 0,
-              transient: false,
-            });
+          if (typeof store.count === 'function') {
+            try {
+              const cntReq = store.count();
+              cntReq.onsuccess = () => {
+                if (cntReq.result === 0 && priorUnreadableIds.length === 0) {
+                  resolveOnce({ status: 'empty' });
+                  return;
+                }
+                if (allowLegacyFallbackIfNoneFound) {
+                  readLegacyFallbacks(
+                    priorUnreadableIds.length > 0 ? priorUnreadableIds : ['__unverified_store__']
+                  );
+                } else {
+                  resolveOnce({
+                    status: 'error',
+                    error: 'ALL_BOARDS_UNREADABLE',
+                    errorCode: 'ALL_BOARDS_UNREADABLE',
+                    stage: 'board_read',
+                    retryCount: 0,
+                    transient: false,
+                  });
+                }
+              };
+              cntReq.onerror = (ev) => {
+                ev?.preventDefault?.();
+                ev?.stopPropagation?.();
+                const code = classifyStorageError(cntReq.error, 'TX_READ_ERROR');
+                resolveOnce({
+                  status: 'error',
+                  error: cntReq.error?.message || code,
+                  errorCode: code,
+                  stage: 'board_read',
+                  retryCount: 0,
+                  transient: isTransientStorageError(code),
+                });
+              };
+              return;
+            } catch (cntErr) {
+              const code = classifyStorageError(cntErr, 'TX_READ_ERROR');
+              resolveOnce({
+                status: 'error',
+                error: cntErr instanceof Error ? cntErr.message : code,
+                errorCode: code,
+                stage: 'board_read',
+                retryCount: 0,
+                transient: isTransientStorageError(code),
+              });
+              return;
+            }
           }
+          resolveOnce({
+            status: 'error',
+            error: 'TX_READ_ERROR',
+            errorCode: 'TX_READ_ERROR',
+            stage: 'board_read',
+            retryCount: 0,
+            transient: false,
+          });
           return;
         }
         try {
@@ -1780,47 +1859,31 @@ async function loadWorkspaceOnce(openTimeoutMs: number): Promise<WorkspaceLoadRe
             });
           };
           keysReq.onerror = (ev) => {
+            // Hard data-safety invariant: if `getAllKeys()` fails, we CANNOT verify the database is empty
+            // (hidden `board_v3_*` records may exist). NEVER fall back to `empty` — always return `error`!
             ev?.preventDefault?.();
             ev?.stopPropagation?.();
             const code = classifyStorageError(keysReq.error, 'TX_READ_ERROR');
-            if (isTransientStorageError(code)) {
-              resolveOnce({
-                status: 'error',
-                error: keysReq.error?.message || code,
-                errorCode: code,
-                stage: 'board_read',
-                retryCount: 0,
-                transient: true,
-              });
-              return;
-            }
-            if (allowLegacyFallbackIfNoneFound) {
-              readLegacyFallbacks(priorUnreadableIds.length > 0 ? priorUnreadableIds : null);
-            } else {
-              resolveOnce({
-                status: 'error',
-                error: 'ALL_BOARDS_UNREADABLE',
-                errorCode: 'ALL_BOARDS_UNREADABLE',
-                stage: 'board_read',
-                retryCount: 0,
-                transient: false,
-              });
-            }
-          };
-        } catch (scanErr) {
-          const code = classifyStorageError(scanErr, 'TX_READ_ERROR');
-          if (isTransientStorageError(code)) {
             resolveOnce({
               status: 'error',
-              error: scanErr instanceof Error ? scanErr.message : code,
+              error: keysReq.error?.message || code,
               errorCode: code,
               stage: 'board_read',
               retryCount: 0,
-              transient: true,
+              transient: isTransientStorageError(code),
             });
-            return;
-          }
-          readLegacyFallbacks(priorUnreadableIds.length > 0 ? priorUnreadableIds : null);
+          };
+        } catch (scanErr) {
+          // Hard data-safety invariant: synchronous `getAllKeys()` failure must NEVER return `empty`.
+          const code = classifyStorageError(scanErr, 'TX_READ_ERROR');
+          resolveOnce({
+            status: 'error',
+            error: scanErr instanceof Error ? scanErr.message : code,
+            errorCode: code,
+            stage: 'board_read',
+            retryCount: 0,
+            transient: isTransientStorageError(code),
+          });
         }
       };
 
