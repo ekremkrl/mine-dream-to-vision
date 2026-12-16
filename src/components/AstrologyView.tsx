@@ -42,6 +42,7 @@ interface AstrologyViewProps {
   year: number;
   items: BoardItem[];
   monthlySteps: MonthlyActionStep[];
+  plannerVersion?: 1 | 2;
   capsuleUnlockDate?: string;
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
   onTogglePlanStep: (stepId: string) => void;
@@ -79,6 +80,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   year,
   items,
   monthlySteps,
+  plannerVersion,
   capsuleUnlockDate,
   onChangeAstro,
   onTogglePlanStep,
@@ -105,8 +107,9 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
         steps: monthlySteps,
         sky,
         preferSky: true,
+        plannerVersion,
       }),
-    [lang, boardTitle, year, items, monthlySteps, sky]
+    [lang, boardTitle, year, items, monthlySteps, sky, plannerVersion]
   );
   const skyCalendarSummary = useMemo(
     () =>
@@ -115,8 +118,9 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
         items,
         steps: monthlySteps,
         sky,
+        plannerVersion,
       }),
-    [lang, items, monthlySteps, sky]
+    [lang, items, monthlySteps, sky, plannerVersion]
   );
 
   const initialCityObj = getCityById(astro.birthCityId || detectDefaultCityId(lang));
@@ -324,6 +328,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     items,
                     steps: monthlySteps,
                     sky,
+                    plannerVersion,
                   })
                 }
                 onActionToast={onExportIcsToast}

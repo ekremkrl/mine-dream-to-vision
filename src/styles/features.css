@@ -100,7 +100,9 @@
   flex-direction: column;
   gap: 8px;
   color: #1c1b18;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
 }
 
 .flip-back-head {

@@ -11,11 +11,15 @@ import {
   type BorderStyle,
   type DecorationStyle,
   type GoalCategory,
+  type GoalState,
+  type MetaSource,
   type MonthlyActionStep,
+  type PlanKind,
   type QuadCorners,
   type RatioItemLayout,
   type RatioLayoutsMap,
   type RitualFrequency,
+  type StepEditedField,
   type TapeColorId,
   type TextFontFamily,
   type TimeCapsuleLetter,
@@ -31,6 +35,7 @@ const LEGACY_BOARD_KEY = 'active_board_v1';
 const LEGACY_WORKSPACE_KEY = 'workspace_v2';
 const WORKSPACE_META_KEY = 'workspace_meta_v3';
 const boardKey = (id: string) => `board_v3_${id}`;
+const legacyPlanBackupKey = (id: string) => `mine_legacy_plan_backup_v2_${id}`;
 
 const VALID_THEMES = new Set<BoardThemeId>([
   'minimalist',
@@ -65,6 +70,26 @@ const VALID_CATEGORIES = new Set<GoalCategory>([
   'love',
   'growth',
 ]);
+
+const VALID_GOAL_STATES = new Set<GoalState>(['inspiration', 'dream', 'active']);
+
+const VALID_PLAN_KINDS = new Set<PlanKind>([
+  'purchase',
+  'trip',
+  'habit',
+  'performance',
+  'savings',
+  'project',
+  'skill',
+  'relationship',
+  'home',
+  'pet',
+  'general',
+]);
+
+const VALID_META_SOURCES = new Set<MetaSource>(['suggested', 'manual']);
+
+const VALID_STEP_EDITED_FIELDS = new Set<StepEditedField>(['title', 'month', 'category', 'order']);
 
 const VALID_DECORATIONS = new Set<DecorationStyle>(['none', 'tape-top', 'tape-corners', 'pin']);
 const VALID_TAPE_COLORS = new Set<TapeColorId>(['cream', 'kraft', 'sage', 'rose', 'gold', 'ink']);
@@ -316,6 +341,32 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
     goalCategory,
     targetMonth:
       r.targetMonth !== undefined ? Math.round(finiteNum(r.targetMonth, 1, 1, 12)) : undefined,
+    goalState:
+      typeof r.goalState === 'string' && VALID_GOAL_STATES.has(r.goalState as GoalState)
+        ? (r.goalState as GoalState)
+        : undefined,
+    planKind:
+      typeof r.planKind === 'string' && VALID_PLAN_KINDS.has(r.planKind as PlanKind)
+        ? (r.planKind as PlanKind)
+        : undefined,
+    kindSource:
+      typeof r.kindSource === 'string' && VALID_META_SOURCES.has(r.kindSource as MetaSource)
+        ? (r.kindSource as MetaSource)
+        : undefined,
+    categorySource:
+      typeof r.categorySource === 'string' &&
+      VALID_META_SOURCES.has(r.categorySource as MetaSource)
+        ? (r.categorySource as MetaSource)
+        : undefined,
+    monthSource:
+      typeof r.monthSource === 'string' && VALID_META_SOURCES.has(r.monthSource as MetaSource)
+        ? (r.monthSource as MetaSource)
+        : undefined,
+    planStartMonth:
+      r.planStartMonth !== undefined
+        ? Math.round(finiteNum(r.planStartMonth, 1, 1, 12))
+        : undefined,
+    planTone: r.planTone === 'plural' || r.planTone === 'singular' ? r.planTone : undefined,
     achieved: Boolean(r.achieved),
     achievedPhotoSrc,
     achievedDate: isRealIsoCalendarDate(r.achievedDate) ? r.achievedDate : undefined,
@@ -333,11 +384,28 @@ function sanitizeStep(raw: unknown, idx: number): MonthlyActionStep | null {
     typeof r.category === 'string' && VALID_CATEGORIES.has(r.category as GoalCategory)
       ? (r.category as GoalCategory)
       : 'growth';
-  const validSources = ['board-prep', 'board-target', 'board-review', 'rhythm', 'custom'] as const;
+  const validSources = [
+    'board-prep',
+    'board-target',
+    'board-review',
+    'board-stage',
+    'rhythm',
+    'custom',
+  ] as const;
   const source =
     typeof r.source === 'string' && (validSources as readonly string[]).includes(r.source)
       ? (r.source as MonthlyActionStep['source'])
       : undefined;
+  const editedFields = Array.isArray(r.editedFields)
+    ? Array.from(
+        new Set(
+          r.editedFields.filter(
+            (f): f is StepEditedField =>
+              typeof f === 'string' && VALID_STEP_EDITED_FIELDS.has(f as StepEditedField)
+          )
+        )
+      )
+    : undefined;
 
   return {
     id: typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, 80) : `step-${idx}`,
@@ -347,6 +415,24 @@ function sanitizeStep(raw: unknown, idx: number): MonthlyActionStep | null {
     completed: Boolean(r.completed),
     linkedItemId: typeof r.linkedItemId === 'string' ? r.linkedItemId.slice(0, 80) : undefined,
     source,
+    stageKey:
+      typeof r.stageKey === 'string' && r.stageKey.trim()
+        ? r.stageKey.trim().slice(0, 120)
+        : undefined,
+    templateKey:
+      typeof r.templateKey === 'string' && r.templateKey.trim()
+        ? r.templateKey.trim().slice(0, 80)
+        : undefined,
+    editedFields: editedFields && editedFields.length > 0 ? editedFields : undefined,
+    order:
+      typeof r.order === 'number' && Number.isFinite(r.order)
+        ? Math.round(finiteNum(r.order, 0, -1000, 10000))
+        : undefined,
+    autoCompletedBySeal: r.autoCompletedBySeal === true ? true : undefined,
+    detachedGoalTitle:
+      typeof r.detachedGoalTitle === 'string' && r.detachedGoalTitle.trim()
+        ? r.detachedGoalTitle.trim().slice(0, 140)
+        : undefined,
   };
 }
 
@@ -589,6 +675,16 @@ function normalizeBoard(raw: Partial<BoardState> & { items?: unknown }, fallback
       typeof raw.personalMantra === 'string' ? raw.personalMantra.slice(0, 200) : undefined,
     timeCapsule: sanitizeTimeCapsule(raw.timeCapsule),
     ritual: sanitizeRitual(raw.ritual),
+    plannerVersion: raw.plannerVersion === 2 ? 2 : raw.plannerVersion === 1 ? 1 : undefined,
+    dismissedStageKeys: Array.isArray(raw.dismissedStageKeys)
+      ? Array.from(
+          new Set(
+            raw.dismissedStageKeys
+              .filter((k): k is string => typeof k === 'string' && Boolean(k.trim()))
+              .map((k) => k.trim().slice(0, 120))
+          )
+        ).slice(0, 500)
+      : undefined,
     monthlySteps,
     astro: {
       enabled: rawAstro.enabled !== false,
@@ -1359,5 +1455,111 @@ export async function clearAllLocalDataFromDB(): Promise<void> {
     // Ignore storage restrictions
   }
 }
+
+export interface LegacyPlanBackupRecord {
+  boardId: string;
+  createdAt: string;
+  plannerVersion?: 1 | 2;
+  items: BoardItem[];
+  monthlySteps: MonthlyActionStep[];
+  dismissedStageKeys?: string[];
+}
+
+export interface LegacyBackupAdapter {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+}
+
+function resolveBackupStorage(adapter?: LegacyBackupAdapter): LegacyBackupAdapter | null {
+  if (adapter) return adapter;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  return null;
+}
+
+/**
+ * Writes a lossless local backup of a legacy board's pre-migration plan state BEFORE applying V2.
+ * - Idempotent: if a backup already exists for this boardId, returns `{ ok: true, existed: true }`
+ *   without creating a duplicate copy.
+ * - Strict write verification: if storage throws or read-back fails, returns `{ ok: false }`
+ *   so the caller NEVER mutates the legacy board without a verified restore point.
+ */
+export function saveLegacyPlanBackup(
+  board: BoardState,
+  adapter?: LegacyBackupAdapter
+): { ok: boolean; existed: boolean; record?: LegacyPlanBackupRecord } {
+  const store = resolveBackupStorage(adapter);
+  if (!store) return { ok: false, existed: false };
+  const key = legacyPlanBackupKey(board.id);
+  try {
+    const existingRaw = store.getItem(key);
+    if (existingRaw) {
+      const parsed = JSON.parse(existingRaw) as LegacyPlanBackupRecord;
+      if (parsed && parsed.boardId === board.id && Array.isArray(parsed.monthlySteps)) {
+        return { ok: true, existed: true, record: parsed };
+      }
+    }
+    const record: LegacyPlanBackupRecord = {
+      boardId: board.id,
+      createdAt: new Date().toISOString(),
+      plannerVersion: board.plannerVersion,
+      items: board.items.map((it) => ({
+        ...it,
+        corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
+      })),
+      monthlySteps: board.monthlySteps.map((s) => ({
+        ...s,
+        editedFields: s.editedFields ? [...s.editedFields] : undefined,
+      })),
+      dismissedStageKeys: board.dismissedStageKeys ? [...board.dismissedStageKeys] : undefined,
+    };
+    const serialized = JSON.stringify(record);
+    store.setItem(key, serialized);
+    // Verify write actually persisted before declaring success
+    const verified = store.getItem(key);
+    if (!verified || verified.length !== serialized.length) {
+      return { ok: false, existed: false };
+    }
+    return { ok: true, existed: false, record };
+  } catch {
+    return { ok: false, existed: false };
+  }
+}
+
+export function loadLegacyPlanBackup(
+  boardId: string,
+  adapter?: LegacyBackupAdapter
+): LegacyPlanBackupRecord | null {
+  const store = resolveBackupStorage(adapter);
+  if (!store) return null;
+  try {
+    const raw = store.getItem(legacyPlanBackupKey(boardId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LegacyPlanBackupRecord;
+    if (!parsed || parsed.boardId !== boardId || !Array.isArray(parsed.monthlySteps)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function hasLegacyPlanBackup(boardId: string, adapter?: LegacyBackupAdapter): boolean {
+  return loadLegacyPlanBackup(boardId, adapter) !== null;
+}
+
+export function deleteLegacyPlanBackup(boardId: string, adapter?: LegacyBackupAdapter): void {
+  const store = resolveBackupStorage(adapter);
+  if (!store) return;
+  try {
+    store.removeItem(legacyPlanBackupKey(boardId));
+  } catch {
+    // Ignore storage cleanup error
+  }
+}
+
 
 

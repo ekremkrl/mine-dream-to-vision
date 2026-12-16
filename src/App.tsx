@@ -12,8 +12,11 @@ import {
   type BoardThemeId,
   type GoalCategory,
   type Language,
+  type MetaSource,
   type MonthlyActionStep,
+  type PlanKind,
   type RatioLayoutsMap,
+  type StepEditedField,
   type VisionRitualState,
   type WorkspaceState,
 } from './types/board';
@@ -39,13 +42,17 @@ import {
 import { MONTHS_EN, MONTHS_TR, t } from './i18n/translations';
 import {
   clearAllLocalDataFromDB,
+  deleteLegacyPlanBackup,
   exportBoardToJsonFile,
   fileToOptimizedDataUrl,
+  hasLegacyPlanBackup,
   imageElementToOptimizedDataUrl,
   loadImage,
+  loadLegacyPlanBackup,
   loadWorkspaceWithStatus,
   parseImportedBoardBackup,
   sanitizeImageSrc,
+  saveLegacyPlanBackup,
   saveVoiceMantraToDB,
   saveWorkspaceToDB,
 } from './utils/storage';
@@ -63,28 +70,59 @@ import {
   type AutoLayoutMode,
 } from './utils/autoLayout';
 import {
+  applyLegacyToV2Migration,
   generateMonthlyPlanFromBoard,
+  localizeTemplateStepTitle,
   normalizeBoardGoalItems,
   resolveBoardItemGoal,
+  restoreLegacyPlanFromBackup,
 } from './utils/planner';
 import {
   classifyGoalCategory,
   inferGoalFromText,
   inferTargetMonth,
 } from './utils/goalClassifier';
+import {
+  buildPreviewDemoBoard,
+  isPreviewDemoBoardId,
+  PREVIEW_DEMO_BOARD_IDS,
+  type PreviewDemoId,
+} from './utils/previewDemos';
 
 /**
- * When a user explicitly edits a photo's goal title, category, or month on the Vision Board,
- * unlock any previously customized linked step for that specific item so board edits always
- * reflect cleanly in Monthly Plan while still preserving completed checkmarks.
+ * Legacy helper for pre-V2 boards; on V2 boards (`plannerVersion === 2`), field-level
+ * `editedFields` are strictly respected so manual step text/month/category edits are NEVER wiped.
  */
-function refreshLinkedStepsForItem(steps: MonthlyActionStep[], itemId: string): MonthlyActionStep[] {
+function refreshLinkedStepsForItem(
+  steps: MonthlyActionStep[],
+  itemId: string,
+  plannerVersion?: 1 | 2
+): MonthlyActionStep[] {
+  if (plannerVersion === 2) {
+    return steps;
+  }
   return steps.map((s) =>
     s.linkedItemId === itemId && s.source === 'custom'
       ? { ...s, source: 'board-target' as const }
       : s
   );
 }
+
+function syncBoardPlan(
+  board: Pick<BoardState, 'id' | 'year' | 'plannerVersion' | 'dismissedStageKeys' | 'monthlySteps'>,
+  nextItems: BoardItem[],
+  lang: Language,
+  baseSteps?: MonthlyActionStep[],
+  nextDismissed?: string[]
+): MonthlyActionStep[] {
+  return generateMonthlyPlanFromBoard(nextItems, lang, baseSteps ?? board.monthlySteps, {
+    plannerVersion: board.plannerVersion,
+    boardId: board.id,
+    boardYear: board.year,
+    dismissedStageKeys: nextDismissed ?? board.dismissedStageKeys,
+  });
+}
+
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
 import { trackFunnelEvent } from './utils/telemetry';
@@ -96,7 +134,11 @@ import {
   type BeforeInstallPromptEvent,
   type InstallPlatformInfo,
 } from './utils/pwaInstall';
-import { isCloudAuthConfigured } from './config/launch';
+import {
+  getPreviewBuildStamp,
+  isCloudAuthConfigured,
+  isIsolatedPreviewMode,
+} from './config/launch';
 import type { CloudUserProfile } from './utils/supabaseClient';
 import type { CloudSyncState } from './utils/cloudSync';
 import type { SharedLayoutPayload } from './utils/shareLayout';
@@ -195,6 +237,8 @@ interface HistorySnapshot {
   customBgImage?: string;
   personalMantra?: string;
   sealedAt?: string;
+  monthlySteps?: MonthlyActionStep[];
+  dismissedStageKeys?: string[];
 }
 
 interface EditorState {
@@ -267,6 +311,34 @@ function localizeBoardForLanguage(
     nextPeriodLabel !== board.periodLabel ||
     nextMantra !== board.personalMantra;
 
+  // V2 boards: ONLY localize unedited system step templates — NEVER translate user text or generate filler steps!
+  if (board.plannerVersion === 2) {
+    let stepsChanged = false;
+    const nextSteps = board.monthlySteps.map((step) => {
+      if (
+        !step.templateKey ||
+        step.source === 'custom' ||
+        step.editedFields?.includes('title')
+      ) {
+        return step;
+      }
+      const localized = localizeTemplateStepTitle(step.templateKey, nextLang);
+      if (!localized || localized === step.title) return step;
+      stepsChanged = true;
+      return { ...step, title: localized };
+    });
+
+    if (!itemsChanged && !metaChanged && !stepsChanged) return board;
+    return {
+      ...board,
+      title: nextTitle,
+      periodLabel: nextPeriodLabel,
+      personalMantra: nextMantra,
+      items: nextItems,
+      monthlySteps: stepsChanged ? nextSteps : board.monthlySteps,
+    };
+  }
+
   const needsPlan =
     options.alwaysRegeneratePlan ||
     itemsChanged ||
@@ -318,6 +390,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
           customBgImage: current.customBgImage,
           personalMantra: current.personalMantra,
           sealedAt: current.sealedAt,
+          monthlySteps: current.monthlySteps,
+          dismissedStageKeys: current.dismissedStageKeys,
         };
         return {
           workspace: nextWorkspace,
@@ -360,6 +434,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
+        monthlySteps: current.monthlySteps,
+        dismissedStageKeys: current.dismissedStageKeys,
       };
       const restoredBoard: BoardState = {
         ...current,
@@ -370,6 +446,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         customBgImage: previous.customBgImage,
         personalMantra: previous.personalMantra,
         sealedAt: previous.sealedAt,
+        monthlySteps: previous.monthlySteps ?? current.monthlySteps,
+        dismissedStageKeys: previous.dismissedStageKeys,
         updatedAt: new Date().toISOString(),
       };
       return {
@@ -394,6 +472,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         customBgImage: current.customBgImage,
         personalMantra: current.personalMantra,
         sealedAt: current.sealedAt,
+        monthlySteps: current.monthlySteps,
+        dismissedStageKeys: current.dismissedStageKeys,
       };
       const restoredBoard: BoardState = {
         ...current,
@@ -404,6 +484,8 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         customBgImage: nextSnap.customBgImage,
         personalMantra: nextSnap.personalMantra,
         sealedAt: nextSnap.sealedAt,
+        monthlySteps: nextSnap.monthlySteps ?? current.monthlySteps,
+        dismissedStageKeys: nextSnap.dismissedStageKeys,
         updatedAt: new Date().toISOString(),
       };
       return {
@@ -491,7 +573,10 @@ function createBoard(
   const ratioId = options.ratioId ?? detectInitialRatio();
   const dims = BOARD_RATIOS[ratioId];
   const initialItems: BoardItem[] = options.withSample
-    ? buildSampleBoardItems(dims.width, dims.height, lang)
+    ? buildSampleBoardItems(dims.width, dims.height, lang).map((it) => ({
+        ...it,
+        goalState: it.goalTitle?.trim() ? ('dream' as const) : ('inspiration' as const),
+      }))
     : [];
 
   return {
@@ -505,7 +590,8 @@ function createBoard(
     items: initialItems,
     showClockSafeZone: true,
     soundEnabled: true,
-    monthlySteps: generateMonthlyPlanFromBoard(initialItems, lang),
+    plannerVersion: 2,
+    monthlySteps: [],
     astro: {
       enabled: true,
       birthDate: '',
@@ -1533,7 +1619,8 @@ export function App() {
             const rawY = Math.round(topSafe + ((0.18 + idx * 0.14 + Math.random() * 0.35) % 0.82) * (maxY - topSafe));
             maxZ += 1;
             const itemId = preGeneratedIds[idx];
-            const inferred = inferGoalFromText(entry.title || '', activeLang);
+            const isLegacyBoard = prevBoard.plannerVersion !== 2;
+            const inferred = isLegacyBoard ? inferGoalFromText(entry.title || '', activeLang) : null;
             const draft: BoardItem = {
               id: itemId,
               type: 'image',
@@ -1550,13 +1637,18 @@ export function App() {
               tapeColor: 'cream',
               borderStyle: 'minimal',
               shadow: true,
-              ...(inferred
-                ? {
-                    goalTitle: inferred.goalTitle,
-                    goalCategory: inferred.goalCategory,
-                    targetMonth: inferred.targetMonth,
-                  }
-                : {}),
+              ...(isLegacyBoard
+                ? inferred
+                  ? {
+                      goalTitle: inferred.goalTitle,
+                      goalCategory: inferred.goalCategory,
+                      targetMonth: inferred.targetMonth,
+                    }
+                  : {}
+                : {
+                    goalState: 'inspiration' as const,
+                    ...(entry.title?.trim() ? { caption: entry.title.trim().slice(0, 80) } : {}),
+                  }),
             };
             const pos = clampItemToBoardBounds(draft, dims.width, dims.height, BOARD_EDGE_PADDING);
             return { ...draft, x: pos.x, y: pos.y };
@@ -1567,7 +1659,10 @@ export function App() {
           const persistedBoard: BoardState = {
             ...prevBoard,
             items: nextBoardItems,
-            monthlySteps: generateMonthlyPlanFromBoard(nextBoardItems, activeLang, prevBoard.monthlySteps),
+            monthlySteps:
+              prevBoard.plannerVersion === 2
+                ? prevBoard.monthlySteps
+                : syncBoardPlan(prevBoard, nextBoardItems, activeLang, prevBoard.monthlySteps),
             updatedAt: new Date().toISOString(),
           };
           const durableWorkspace: WorkspaceState = {
@@ -1588,7 +1683,10 @@ export function App() {
             return {
               ...prev,
               items: nextItems,
-              monthlySteps: generateMonthlyPlanFromBoard(nextItems, activeLang, prev.monthlySteps),
+              monthlySteps:
+                prev.plannerVersion === 2
+                  ? prev.monthlySteps
+                  : syncBoardPlan(prev, nextItems, activeLang, prev.monthlySteps),
             };
           }, true);
 
@@ -1686,43 +1784,67 @@ export function App() {
         playStampSound(state.soundEnabled);
       }
 
+      const isV2 = state.plannerVersion === 2;
       let effectivePatch: Partial<BoardItem> = patch;
       if (commitHistory && curr) {
-        if (patch.goalTitle !== undefined) {
-          const cleanTitle = (patch.goalTitle || '').trim();
-          if (cleanTitle) {
-            const resolvedCat: GoalCategory =
-              patch.goalCategory || curr.goalCategory || classifyGoalCategory(cleanTitle) || 'growth';
-            const resolvedMonth =
-              patch.targetMonth || curr.targetMonth || inferTargetMonth(cleanTitle, resolvedCat);
-            effectivePatch = {
-              ...patch,
-              goalTitle: cleanTitle,
-              goalCategory: resolvedCat,
-              targetMonth: resolvedMonth,
-            };
-          } else {
-            effectivePatch = {
-              ...patch,
-              goalTitle: undefined,
-            };
-          }
-        } else if (!curr.isSticker && !curr.isSelfPortrait) {
-          const textSource =
-            typeof patch.caption === 'string'
-              ? patch.caption
-              : typeof patch.text === 'string'
-              ? patch.text
-              : '';
-          if (textSource.trim() && !curr.goalCategory && !patch.goalCategory) {
-            const inferred = inferGoalFromText(textSource, lang);
-            if (inferred) {
+        if (isV2) {
+          if (patch.goalTitle !== undefined) {
+            const cleanTitle = (patch.goalTitle || '').trim();
+            if (cleanTitle) {
+              const nextGoalState =
+                patch.goalState ??
+                (curr.goalState === 'active' ? 'active' : ('dream' as const));
               effectivePatch = {
                 ...patch,
-                goalTitle: inferred.goalTitle,
-                goalCategory: inferred.goalCategory,
-                targetMonth: curr.targetMonth || inferred.targetMonth,
+                goalTitle: cleanTitle,
+                goalState: nextGoalState,
               };
+            } else {
+              effectivePatch = {
+                ...patch,
+                goalTitle: undefined,
+                goalState: 'inspiration',
+              };
+            }
+          }
+        } else {
+          // Legacy V1 board behavior preserved intact
+          if (patch.goalTitle !== undefined) {
+            const cleanTitle = (patch.goalTitle || '').trim();
+            if (cleanTitle) {
+              const resolvedCat: GoalCategory =
+                patch.goalCategory || curr.goalCategory || classifyGoalCategory(cleanTitle) || 'growth';
+              const resolvedMonth =
+                patch.targetMonth || curr.targetMonth || inferTargetMonth(cleanTitle, resolvedCat);
+              effectivePatch = {
+                ...patch,
+                goalTitle: cleanTitle,
+                goalCategory: resolvedCat,
+                targetMonth: resolvedMonth,
+              };
+            } else {
+              effectivePatch = {
+                ...patch,
+                goalTitle: undefined,
+              };
+            }
+          } else if (!curr.isSticker && !curr.isSelfPortrait) {
+            const textSource =
+              typeof patch.caption === 'string'
+                ? patch.caption
+                : typeof patch.text === 'string'
+                ? patch.text
+                : '';
+            if (textSource.trim() && !curr.goalCategory && !patch.goalCategory) {
+              const inferred = inferGoalFromText(textSource, lang);
+              if (inferred) {
+                effectivePatch = {
+                  ...patch,
+                  goalTitle: inferred.goalTitle,
+                  goalCategory: inferred.goalCategory,
+                  targetMonth: curr.targetMonth || inferred.targetMonth,
+                };
+              }
             }
           }
         }
@@ -1733,6 +1855,9 @@ export function App() {
         (effectivePatch.goalTitle !== undefined ||
           effectivePatch.goalCategory !== undefined ||
           effectivePatch.targetMonth !== undefined ||
+          effectivePatch.goalState !== undefined ||
+          effectivePatch.planKind !== undefined ||
+          effectivePatch.planTone !== undefined ||
           effectivePatch.achieved !== undefined);
 
       if (goalSyncNeeded) {
@@ -1745,16 +1870,34 @@ export function App() {
             const pos = clampItemToBoardBounds(merged, dims.width, dims.height, BOARD_EDGE_PADDING);
             return pos.x === merged.x && pos.y === merged.y ? merged : { ...merged, x: pos.x, y: pos.y };
           });
-          const baseSteps =
+
+          // Handle Seal / Unseal on V2 without wiping manually completed steps
+          let baseSteps =
             effectivePatch.goalTitle !== undefined ||
             effectivePatch.goalCategory !== undefined ||
             effectivePatch.targetMonth !== undefined
-              ? refreshLinkedStepsForItem(prev.monthlySteps, id)
+              ? refreshLinkedStepsForItem(prev.monthlySteps, id, prev.plannerVersion)
               : prev.monthlySteps;
+
+          if (effectivePatch.achieved !== undefined && curr && effectivePatch.achieved !== curr.achieved) {
+            const nextAchieved = Boolean(effectivePatch.achieved);
+            baseSteps = baseSteps.map((s) => {
+              if (s.linkedItemId !== id || s.source !== 'board-target') return s;
+              if (nextAchieved) {
+                if (s.completed) return s; // Preserve existing manual completion!
+                return { ...s, completed: true, autoCompletedBySeal: true };
+              }
+              // Unsealing: ONLY revert steps that were auto-completed by sealing
+              return s.autoCompletedBySeal
+                ? { ...s, completed: false, autoCompletedBySeal: undefined }
+                : s;
+            });
+          }
+
           return {
             ...prev,
             items: nextItems,
-            monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, baseSteps),
+            monthlySteps: syncBoardPlan(prev, nextItems, lang, baseSteps),
           };
         }, true);
         return;
@@ -1770,29 +1913,61 @@ export function App() {
         commitHistory
       );
     },
-    [commitItems, updateActiveBoard, state.items, state.soundEnabled, lang]
+    [commitItems, updateActiveBoard, state.items, state.plannerVersion, state.soundEnabled, lang]
   );
 
   const handleDeleteSelected = useCallback(() => {
     if (!selectedItem || selectedItem.locked) return;
     const targetId = selectedItem.id;
-    const hadGoal = Boolean(selectedItem.goalTitle?.trim());
-    if (hadGoal) {
+    const targetTitle = selectedItem.goalTitle?.trim();
+    const linkedSteps = state.monthlySteps.filter((s) => s.linkedItemId === targetId);
+    const preservedLinked = linkedSteps.filter(
+      (s) => s.completed || s.source === 'custom' || (s.editedFields && s.editedFields.length > 0)
+    );
+    const prunedLinkedCount = linkedSteps.length - preservedLinked.length;
+
+    if (targetTitle || linkedSteps.length > 0) {
       updateActiveBoard((prev) => {
         const nextItems = prev.items.filter((it) => it.id !== targetId);
+        // Detach preserved manual/completed steps cleanly so zero dangling pointers or silent losses occur
+        const detachedSteps = prev.monthlySteps.map((s) => {
+          if (s.linkedItemId !== targetId) return s;
+          const keep =
+            s.completed || s.source === 'custom' || (s.editedFields && s.editedFields.length > 0);
+          if (!keep) return s;
+          return {
+            ...s,
+            linkedItemId: undefined,
+            detachedGoalTitle: s.detachedGoalTitle || targetTitle,
+          };
+        });
         return {
           ...prev,
           items: nextItems,
-          monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+          monthlySteps: syncBoardPlan(prev, nextItems, lang, detachedSteps),
         };
       }, true);
+
+      if (preservedLinked.length > 0) {
+        triggerToast(
+          lang === 'tr'
+            ? `Fotoğraf silindi · Tamamlanan/özel ${preservedLinked.length} adım planında korundu.`
+            : `Photo removed · ${preservedLinked.length} completed/custom step(s) kept in your plan.`
+        );
+      } else if (prunedLinkedCount > 0) {
+        triggerToast(
+          lang === 'tr'
+            ? `Fotoğraf ve bağlı ${prunedLinkedCount} otomatik adım kaldırıldı (Geri Al ile dönebilirsin).`
+            : `Photo and ${prunedLinkedCount} auto step(s) removed (use Undo to restore).`
+        );
+      }
     } else {
       commitItems((prev) => prev.filter((it) => it.id !== targetId), true);
     }
     setSelectedId(null);
     setFlippedId(null);
     setWarpMode(false);
-  }, [selectedItem, commitItems, updateActiveBoard, lang]);
+  }, [selectedItem, state.monthlySteps, commitItems, updateActiveBoard, lang, triggerToast]);
 
   const handleDuplicateSelected = useCallback(() => {
     if (!selectedItem) return;
@@ -1870,6 +2045,7 @@ export function App() {
             tapeColor: 'cream',
             borderStyle: 'minimal',
             shadow: true,
+            ...(state.plannerVersion === 2 ? { goalState: 'inspiration' as const } : {}),
           });
         } catch {
           // Skip invalid image
@@ -1904,7 +2080,7 @@ export function App() {
         }
       }
     },
-    [state.ratioId, state.items, state.soundEnabled, state.showClockSafeZone, lang, commitItems, triggerToast]
+    [state.ratioId, state.items, state.soundEnabled, state.showClockSafeZone, state.plannerVersion, lang, commitItems, triggerToast]
   );
 
   const handleSelectAutoLayout = useCallback(
@@ -1994,7 +2170,8 @@ export function App() {
       const maxX = Math.max(24, dims.width - w - 32);
       const maxY = Math.max(topSafe, dims.height - h - 64);
 
-      const inferred = inferGoalFromText(title || '', lang);
+      const isV2 = state.plannerVersion === 2;
+      const inferred = isV2 ? null : inferGoalFromText(title || '', lang);
       const newItem: BoardItem = {
         id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: 'image',
@@ -2011,7 +2188,12 @@ export function App() {
         tapeColor: 'cream',
         borderStyle: 'minimal',
         shadow: true,
-        ...(inferred
+        ...(isV2
+          ? {
+              goalState: 'inspiration' as const,
+              ...(title?.trim() ? { caption: title.trim().slice(0, 80) } : {}),
+            }
+          : inferred
           ? {
               goalTitle: inferred.goalTitle,
               goalCategory: inferred.goalCategory,
@@ -2030,16 +2212,17 @@ export function App() {
         return {
           ...prev,
           items: nextItems,
-          monthlySteps: inferred
-            ? generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps)
-            : prev.monthlySteps,
+          monthlySteps:
+            prev.plannerVersion === 2 || !inferred
+              ? prev.monthlySteps
+              : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
         };
       }, true);
       setSelectedId(newItem.id);
       playPasteSound(state.soundEnabled);
       triggerToast(lang === 'tr' ? 'Görsel panona eklendi!' : 'Image added to your board!');
     },
-    [state.ratioId, state.items, state.soundEnabled, updateActiveBoard, triggerToast, lang]
+    [state.ratioId, state.items, state.plannerVersion, state.soundEnabled, updateActiveBoard, triggerToast, lang]
   );
 
   const handleAddCustomUrlsBatch = useCallback(
@@ -2049,13 +2232,14 @@ export function App() {
       let maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
       const topSafe = state.ratioId === 'phone' ? 226 : 52;
       const hadNoPhotos = state.items.filter((i) => i.type === 'image' && !i.isSticker).length === 0;
+      const isV2 = state.plannerVersion === 2;
 
       const created: BoardItem[] = entries.map((entry, idx) => {
         const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.25)));
         const safeAspect = Math.max(0.3, Math.min(3.5, entry.aspect || 0.8));
         const h = Math.max(100, Math.min(340, Math.round(w / safeAspect)));
         maxZ += 1;
-        const inferred = inferGoalFromText(entry.title || '', lang);
+        const inferred = isV2 ? null : inferGoalFromText(entry.title || '', lang);
         return {
           id: `pin-batch-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
           type: 'image',
@@ -2072,7 +2256,12 @@ export function App() {
           tapeColor: 'cream',
           borderStyle: 'minimal',
           shadow: true,
-          ...(inferred
+          ...(isV2
+            ? {
+                goalState: 'inspiration' as const,
+                ...(entry.title?.trim() ? { caption: entry.title.trim().slice(0, 80) } : {}),
+              }
+            : inferred
             ? {
                 goalTitle: inferred.goalTitle,
                 goalCategory: inferred.goalCategory,
@@ -2095,12 +2284,12 @@ export function App() {
           return pos.x === it.x && pos.y === it.y ? it : { ...it, x: pos.x, y: pos.y };
         });
 
-        const hasAnyInferred = created.some((c) => Boolean(c.goalTitle && c.goalCategory));
+        const hasAnyInferred = !isV2 && created.some((c) => Boolean(c.goalTitle && c.goalCategory));
         return {
           ...prev,
           items: placedItems,
           monthlySteps: hasAnyInferred
-            ? generateMonthlyPlanFromBoard(placedItems, lang, prev.monthlySteps)
+            ? syncBoardPlan(prev, placedItems, lang, prev.monthlySteps)
             : prev.monthlySteps,
         };
       }, true);
@@ -2121,7 +2310,7 @@ export function App() {
           : 'Pinterest photo added to your board!'
       );
     },
-    [state.ratioId, state.items, state.soundEnabled, updateActiveBoard, triggerToast, lang]
+    [state.ratioId, state.items, state.soundEnabled, state.plannerVersion, updateActiveBoard, triggerToast, lang]
   );
 
   const handleNudgeSelected = useCallback(
@@ -2223,7 +2412,7 @@ export function App() {
       boardFilter: payload.bf || 'none',
       personalMantra: payload.mn,
       items,
-      monthlySteps: generateMonthlyPlanFromBoard(items, lang),
+      monthlySteps: [],
     };
 
     dispatch({ type: 'CREATE_BOARD', board: nextBoard });
@@ -2465,6 +2654,7 @@ export function App() {
     const maxX = Math.max(24, dims.width - w - 32);
     const maxY = Math.max(topSafe, dims.height - h - 64);
 
+    const isV2 = state.plannerVersion === 2;
     const newItemId = `insp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newItem: BoardItem = {
       id: newItemId,
@@ -2482,9 +2672,13 @@ export function App() {
       tapeColor: 'cream',
       borderStyle: 'minimal',
       shadow: true,
-      goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
-      goalCategory: photo.category,
-      targetMonth: photo.targetMonth,
+      ...(isV2
+        ? { goalState: 'inspiration' as const }
+        : {
+            goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
+            goalCategory: photo.category,
+            targetMonth: photo.targetMonth,
+          }),
     };
 
     updateActiveBoard((prev) => {
@@ -2492,7 +2686,10 @@ export function App() {
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+        monthlySteps:
+          prev.plannerVersion === 2
+            ? prev.monthlySteps
+            : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
       };
     }, true);
     setSelectedId(newItemId);
@@ -2528,6 +2725,7 @@ export function App() {
     let maxZ = state.items.reduce((m, i) => Math.max(m, i.zIndex), 0);
     const topSafe = state.ratioId === 'phone' ? 226 : 52;
     const hadNoPhotos = state.items.filter((i) => i.type === 'image' && !i.isSticker).length === 0;
+    const isV2 = state.plannerVersion === 2;
 
     const created: BoardItem[] = entries.map(({ photo, naturalAspect }, idx) => {
       const safeAspect =
@@ -2553,9 +2751,13 @@ export function App() {
         tapeColor: 'cream',
         borderStyle: 'minimal',
         shadow: true,
-        goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
-        goalCategory: photo.category,
-        targetMonth: photo.targetMonth,
+        ...(isV2
+          ? { goalState: 'inspiration' as const }
+          : {
+              goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
+              goalCategory: photo.category,
+              targetMonth: photo.targetMonth,
+            }),
       };
     });
 
@@ -2574,7 +2776,10 @@ export function App() {
       return {
         ...prev,
         items: placedItems,
-        monthlySteps: generateMonthlyPlanFromBoard(placedItems, lang, prev.monthlySteps),
+        monthlySteps:
+          prev.plannerVersion === 2
+            ? prev.monthlySteps
+            : syncBoardPlan(prev, placedItems, lang, prev.monthlySteps),
       };
     }, true);
 
@@ -2599,6 +2804,7 @@ export function App() {
     if (!target || target.type !== 'image' || target.locked) return;
 
     updateActiveBoard((prev) => {
+      const isV2 = prev.plannerVersion === 2;
       const nextItems = prev.items.map((it) => {
         if (it.id !== targetId || it.locked) return it;
         const keepExistingGoal = Boolean(it.goalTitle?.trim());
@@ -2607,15 +2813,22 @@ export function App() {
           src: photo.src,
           originalSrc: photo.src,
           appliedShape: undefined,
-          goalTitle: keepExistingGoal ? it.goalTitle : lang === 'tr' ? photo.titleTr : photo.titleEn,
-          goalCategory: keepExistingGoal ? it.goalCategory : photo.category,
-          targetMonth: keepExistingGoal ? it.targetMonth : photo.targetMonth,
+          ...(isV2
+            ? {}
+            : {
+                goalTitle: keepExistingGoal ? it.goalTitle : lang === 'tr' ? photo.titleTr : photo.titleEn,
+                goalCategory: keepExistingGoal ? it.goalCategory : photo.category,
+                targetMonth: keepExistingGoal ? it.targetMonth : photo.targetMonth,
+              }),
         };
       });
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+        monthlySteps:
+          prev.plannerVersion === 2
+            ? prev.monthlySteps
+            : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
       };
     }, true);
 
@@ -2656,7 +2869,7 @@ export function App() {
     }
   };
 
-  // Optional 2-step Guided Board Builder completion (zero AI cost, instant balanced collage + synced Monthly Plan!)
+  // Optional 2-step Guided Board Builder completion (zero AI cost, instant balanced collage!)
   const handleCompleteGuidedBuilder = (payload: {
     photos: InspirationPhoto[];
     layoutMode: AutoLayoutMode;
@@ -2666,6 +2879,7 @@ export function App() {
     if (payload.photos.length === 0) return;
     const dims = BOARD_RATIOS[state.ratioId];
     const topSafe = state.ratioId === 'phone' ? 226 : 52;
+    const isV2 = state.plannerVersion === 2;
     const rawItems: BoardItem[] = payload.photos.map((photo, idx) => {
       const safeAspect = photo.aspect > 0.25 && photo.aspect < 4 ? photo.aspect : 0.8;
       const w = Math.min(260, Math.round(dims.width * (state.ratioId === 'phone' ? 0.42 : 0.24)));
@@ -2686,9 +2900,13 @@ export function App() {
         tapeColor: 'cream',
         borderStyle: 'minimal',
         shadow: true,
-        goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
-        goalCategory: photo.category,
-        targetMonth: photo.targetMonth,
+        ...(isV2
+          ? { goalState: 'inspiration' as const }
+          : {
+              goalTitle: lang === 'tr' ? photo.titleTr : photo.titleEn,
+              goalCategory: photo.category,
+              targetMonth: photo.targetMonth,
+            }),
       };
     });
 
@@ -2707,7 +2925,10 @@ export function App() {
       periodLabel: payload.periodLabel || prev.periodLabel,
       items: arranged,
       ratioLayouts: undefined,
-      monthlySteps: generateMonthlyPlanFromBoard(arranged, lang, prev.monthlySteps),
+      monthlySteps:
+        prev.plannerVersion === 2
+          ? prev.monthlySteps
+          : syncBoardPlan(prev, arranged, lang, prev.monthlySteps),
     }), true);
 
     setAutoLayoutMode(payload.layoutMode);
@@ -2770,12 +2991,24 @@ export function App() {
     const dims = BOARD_RATIOS[state.ratioId];
     const preset = buildSampleBoardItems(dims.width, dims.height, lang);
     updateActiveBoard(
-      (prev) => ({
-        ...prev,
-        items: preset,
-        ratioLayouts: undefined,
-        monthlySteps: generateMonthlyPlanFromBoard(preset, lang, prev.monthlySteps),
-      }),
+      (prev) => {
+        const nextItems =
+          prev.plannerVersion === 2
+            ? preset.map((it) => ({
+                ...it,
+                goalState: it.goalTitle?.trim() ? ('dream' as const) : ('inspiration' as const),
+              }))
+            : preset;
+        return {
+          ...prev,
+          items: nextItems,
+          ratioLayouts: undefined,
+          monthlySteps:
+            prev.plannerVersion === 2
+              ? prev.monthlySteps
+              : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
+        };
+      },
       true
     );
     setSelectedId(preset[1]?.id || null);
@@ -2799,7 +3032,8 @@ export function App() {
     const explicitLines = payload.text.split(/\r?\n/).length;
     const estLines = Math.max(explicitLines, Math.ceil(payload.text.length / 22));
     const h = Math.max(76, Math.min(240, Math.round(estLines * fontSize * 1.32 + 34)));
-    const inferred = inferGoalFromText(payload.text, lang);
+    const isV2 = state.plannerVersion === 2;
+    const inferred = isV2 ? null : inferGoalFromText(payload.text, lang);
 
     const newItem: BoardItem = {
       id: `txt-${Date.now()}`,
@@ -2819,9 +3053,13 @@ export function App() {
       textBg: payload.textBg,
       textColor: payload.textColor,
       fontSize,
-      goalTitle: inferred?.goalTitle,
-      goalCategory: inferred?.goalCategory || 'growth',
-      targetMonth: inferred?.targetMonth || 1,
+      ...(isV2
+        ? { goalState: 'inspiration' as const }
+        : {
+            goalTitle: inferred?.goalTitle,
+            goalCategory: inferred?.goalCategory || 'growth',
+            targetMonth: inferred?.targetMonth || 1,
+          }),
     };
 
     updateActiveBoard((prev) => {
@@ -2829,9 +3067,10 @@ export function App() {
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: inferred
-          ? generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps)
-          : prev.monthlySteps,
+        monthlySteps:
+          prev.plannerVersion === 2 || !inferred
+            ? prev.monthlySteps
+            : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
       };
     }, true);
     setSelectedId(newItem.id);
@@ -2925,6 +3164,7 @@ export function App() {
     const h = Math.round(w / Math.max(0.35, payload.aspect));
     const topSafe = state.ratioId === 'phone' ? 226 : 40;
 
+    const isV2 = state.plannerVersion === 2;
     const selfItem: BoardItem = {
       id: `self-${Date.now()}`,
       type: 'image',
@@ -2942,9 +3182,13 @@ export function App() {
       shadow: true,
       isSelfPortrait: true,
       warmHarmony: payload.warmHarmony,
-      goalTitle: lang === 'tr' ? 'Benim Portrem' : 'My Portrait',
-      goalCategory: 'growth',
-      targetMonth: 12,
+      ...(isV2
+        ? { goalState: 'inspiration' as const }
+        : {
+            goalTitle: lang === 'tr' ? 'Benim Portrem' : 'My Portrait',
+            goalCategory: 'growth' as const,
+            targetMonth: 12,
+          }),
     };
 
     updateActiveBoard((prev) => {
@@ -2955,7 +3199,10 @@ export function App() {
         items: nextItems,
         personalMantra: payload.mantra || prev.personalMantra,
         sealedAt: new Date().toISOString(),
-        monthlySteps: generateMonthlyPlanFromBoard(nextItems, lang, prev.monthlySteps),
+        monthlySteps:
+          prev.plannerVersion === 2
+            ? prev.monthlySteps
+            : syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
       };
     }, true);
 
@@ -3004,14 +3251,23 @@ export function App() {
       const nextItems = prev.items.map((it) =>
         it.id === targetId && !it.locked ? { ...it, ...patch } : it
       );
+      let baseSteps = refreshLinkedStepsForItem(prev.monthlySteps, targetId, prev.plannerVersion);
+      if (patch.achieved !== undefined && patch.achieved !== selectedItem.achieved) {
+        const nextAchieved = Boolean(patch.achieved);
+        baseSteps = baseSteps.map((s) => {
+          if (s.linkedItemId !== targetId || s.source !== 'board-target') return s;
+          if (nextAchieved) {
+            return s.completed ? s : { ...s, completed: true, autoCompletedBySeal: true };
+          }
+          return s.autoCompletedBySeal
+            ? { ...s, completed: false, autoCompletedBySeal: undefined }
+            : s;
+        });
+      }
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: generateMonthlyPlanFromBoard(
-          nextItems,
-          lang,
-          refreshLinkedStepsForItem(prev.monthlySteps, targetId)
-        ),
+        monthlySteps: syncBoardPlan(prev, nextItems, lang, baseSteps),
       };
     }, true);
     setShowGoalModal(false);
@@ -3026,9 +3282,22 @@ export function App() {
       const nextItems = prev.items.map((it) =>
         it.id === itemId && !it.locked ? { ...it, achieved: nextAchieved } : it
       );
-      const nextSteps = prev.monthlySteps.map((s) =>
-        s.id === `board-target-${itemId}` ? { ...s, completed: nextAchieved } : s
-      );
+      const nextSteps = prev.monthlySteps.map((s) => {
+        const isTargetStep = s.linkedItemId === itemId && s.source === 'board-target';
+        const isLegacyTargetId = s.id === `board-target-${itemId}`;
+        if (!isTargetStep && !isLegacyTargetId) return s;
+        if (nextAchieved) {
+          // Never overwrite an already manually completed step's autoCompletedBySeal flag
+          return s.completed ? s : { ...s, completed: true, autoCompletedBySeal: true };
+        }
+        // Unsealing: only undo steps that were auto-completed by sealing (preserve manual completion!)
+        if (prev.plannerVersion === 2) {
+          return s.autoCompletedBySeal
+            ? { ...s, completed: false, autoCompletedBySeal: undefined }
+            : s;
+        }
+        return { ...s, completed: false };
+      });
       return {
         ...prev,
         items: nextItems,
@@ -3043,7 +3312,9 @@ export function App() {
     updateActiveBoard((prev) => ({
       ...prev,
       monthlySteps: prev.monthlySteps.map((s) =>
-        s.id === stepId ? { ...s, completed: !s.completed } : s
+        s.id === stepId
+          ? { ...s, completed: !s.completed, autoCompletedBySeal: undefined }
+          : s
       ),
     }));
     if (becomingCompleted) {
@@ -3059,42 +3330,123 @@ export function App() {
     }
   };
 
-  const handleQuickTagItem = (
+  const handleActivateItemInPlan = (
     itemId: string,
-    goalTitle: string,
-    goalCategory: GoalCategory,
-    targetMonth: number
+    payload: {
+      goalTitle: string;
+      goalWhy?: string;
+      goalCategory: GoalCategory;
+      targetMonth: number;
+      planKind?: PlanKind;
+      kindSource?: MetaSource;
+      categorySource?: MetaSource;
+      planTone?: 'singular' | 'plural';
+    }
   ) => {
-    const cleanTitle = goalTitle.trim();
+    const cleanTitle = payload.goalTitle.trim();
     if (!cleanTitle) return;
-    const safeMonth = Math.max(1, Math.min(12, Math.round(targetMonth)));
+    const safeMonth = Math.max(1, Math.min(12, Math.round(payload.targetMonth)));
+    const now = new Date();
     updateActiveBoard((prev) => {
+      const anchoredStart =
+        prev.year > now.getFullYear()
+          ? 1
+          : Math.max(1, Math.min(safeMonth, now.getMonth() + 1));
       const nextItems = prev.items.map((it) =>
         it.id === itemId && !it.locked
           ? {
               ...it,
               goalTitle: cleanTitle,
-              goalCategory,
+              ...(payload.goalWhy !== undefined
+                ? { goalWhy: payload.goalWhy.trim() || undefined }
+                : {}),
+              goalCategory: payload.goalCategory,
               targetMonth: safeMonth,
+              goalState: 'active' as const,
+              monthSource: 'manual' as const,
+              categorySource: payload.categorySource ?? 'manual',
+              ...(payload.planKind
+                ? {
+                    planKind: payload.planKind,
+                    kindSource: payload.kindSource ?? 'manual',
+                  }
+                : {}),
+              ...(payload.planTone ? { planTone: payload.planTone } : {}),
+              planStartMonth: it.goalState === 'active' && it.planStartMonth ? it.planStartMonth : anchoredStart,
             }
           : it
       );
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: generateMonthlyPlanFromBoard(
+        monthlySteps: syncBoardPlan(
+          prev,
           nextItems,
           lang,
-          refreshLinkedStepsForItem(prev.monthlySteps, itemId)
+          refreshLinkedStepsForItem(prev.monthlySteps, itemId, prev.plannerVersion)
         ),
       };
     }, true);
     playPasteSound(state.soundEnabled);
     triggerToast(
       lang === 'tr'
-        ? `“${cleanTitle}” Aylık Planına bağlandı ✨`
-        : `“${cleanTitle}” linked to your Monthly Plan ✨`
+        ? `“${cleanTitle}” ${MONTHS_TR[safeMonth - 1]} planına eklendi ✓`
+        : `“${cleanTitle}” added to ${MONTHS_EN[safeMonth - 1]} plan ✓`
     );
+  };
+
+  const handleRemoveItemFromPlan = (itemId: string) => {
+    const target = state.items.find((it) => it.id === itemId);
+    if (!target || target.locked) return;
+    const linkedSteps = state.monthlySteps.filter((s) => s.linkedItemId === itemId);
+    const preservedCount = linkedSteps.filter(
+      (s) => s.completed || s.source === 'custom' || (s.editedFields && s.editedFields.length > 0)
+    ).length;
+
+    updateActiveBoard((prev) => {
+      const nextItems = prev.items.map((it) =>
+        it.id === itemId && !it.locked
+          ? {
+              ...it,
+              goalState: it.goalTitle?.trim() ? ('dream' as const) : ('inspiration' as const),
+              planStartMonth: undefined,
+            }
+          : it
+      );
+      return {
+        ...prev,
+        items: nextItems,
+        monthlySteps: syncBoardPlan(prev, nextItems, lang, prev.monthlySteps),
+      };
+    }, true);
+
+    triggerToast(
+      preservedCount > 0
+        ? lang === 'tr'
+          ? `Plandan çıkarıldı · Fotoğrafın, hayalin ve ${preservedCount} özel/tamamlanan adım korundu.`
+          : `Removed from plan · Photo, dream note, and ${preservedCount} completed/custom step(s) kept.`
+        : lang === 'tr'
+        ? 'Plandan çıkarıldı · Fotoğrafın ve hayal notun panoda korundu.'
+        : 'Removed from plan · Your photo and dream note stay on your board.'
+    );
+  };
+
+  const handleQuickTagItem = (
+    itemId: string,
+    goalTitle: string,
+    goalCategory: GoalCategory,
+    targetMonth: number,
+    extra?: { planKind?: PlanKind; kindSource?: MetaSource; planTone?: 'singular' | 'plural' }
+  ) => {
+    handleActivateItemInPlan(itemId, {
+      goalTitle,
+      goalCategory,
+      targetMonth,
+      planKind: extra?.planKind,
+      kindSource: extra?.kindSource,
+      categorySource: 'manual',
+      planTone: extra?.planTone,
+    });
   };
 
   const handleUpdatePlanStep = (
@@ -3106,9 +3458,15 @@ export function App() {
     const safeMonth = Math.max(1, Math.min(12, Math.round(patch.month)));
     updateActiveBoard((prev) => {
       const targetStep = prev.monthlySteps.find((s) => s.id === stepId);
-      const linkedId = targetStep?.linkedItemId;
-      const isPrimaryLinkedTarget = Boolean(linkedId && stepId === `board-target-${linkedId}`);
-      const nextItems = isPrimaryLinkedTarget
+      if (!targetStep) return prev;
+
+      // V2 rule: editing a step NEVER mutates the board photo's goalTitle or targetMonth!
+      const isLegacy = prev.plannerVersion !== 2;
+      const linkedId = targetStep.linkedItemId;
+      const isLegacyPrimaryTarget = Boolean(
+        isLegacy && linkedId && stepId === `board-target-${linkedId}`
+      );
+      const nextItems = isLegacyPrimaryTarget
         ? prev.items.map((it) =>
             it.id === linkedId && !it.locked
               ? {
@@ -3121,6 +3479,11 @@ export function App() {
           )
         : prev.items;
 
+      const nextEdited = new Set<StepEditedField>(targetStep.editedFields || []);
+      if (cleanTitle !== targetStep.title) nextEdited.add('title');
+      if (patch.category !== targetStep.category) nextEdited.add('category');
+      if (safeMonth !== targetStep.month) nextEdited.add('month');
+
       return {
         ...prev,
         items: nextItems,
@@ -3131,7 +3494,8 @@ export function App() {
                 title: cleanTitle,
                 category: patch.category,
                 month: safeMonth,
-                source: 'custom',
+                source: isLegacy ? 'custom' : s.source || 'custom',
+                editedFields: nextEdited.size > 0 ? Array.from(nextEdited) : s.editedFields,
               }
             : s
         ),
@@ -3142,27 +3506,43 @@ export function App() {
   };
 
   const handleDeletePlanStep = (stepId: string) => {
-    updateActiveBoard((prev) => ({
-      ...prev,
-      monthlySteps: prev.monthlySteps.filter((s) => s.id !== stepId),
-    }));
+    updateActiveBoard((prev) => {
+      const victim = prev.monthlySteps.find((s) => s.id === stepId);
+      const nextDismissed = new Set<string>(prev.dismissedStageKeys || []);
+      if (victim) {
+        if (victim.stageKey) nextDismissed.add(victim.stageKey);
+        if (victim.source !== 'custom') nextDismissed.add(victim.id);
+      }
+      return {
+        ...prev,
+        dismissedStageKeys: nextDismissed.size > 0 ? Array.from(nextDismissed) : prev.dismissedStageKeys,
+        monthlySteps: prev.monthlySteps.filter((s) => s.id !== stepId),
+      };
+    }, true);
   };
 
   const handleAddPlanStep = (month: number, title: string, category: GoalCategory) => {
-    updateActiveBoard((prev) => ({
-      ...prev,
-      monthlySteps: [
-        ...prev.monthlySteps,
-        {
-          id: `custom-${Date.now()}`,
-          month,
-          category,
-          title,
-          completed: false,
-          source: 'custom',
-        },
-      ],
-    }));
+    const clean = title.trim();
+    if (!clean) return;
+    const safeMonth = Math.max(1, Math.min(12, Math.round(month)));
+    updateActiveBoard((prev) => {
+      const monthCount = prev.monthlySteps.filter((s) => s.month === safeMonth).length;
+      return {
+        ...prev,
+        monthlySteps: [
+          ...prev.monthlySteps,
+          {
+            id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            month: safeMonth,
+            category,
+            title: clean,
+            completed: false,
+            source: 'custom',
+            order: monthCount,
+          },
+        ],
+      };
+    }, true);
   };
 
   const handleMovePlanStep = (stepId: string, targetMonth: number, beforeStepId?: string) => {
@@ -3189,23 +3569,40 @@ export function App() {
       const idx = prev.monthlySteps.findIndex((s) => s.id === stepId);
       if (idx === -1) return prev;
       const moving = prev.monthlySteps[idx];
+      const edited = new Set<StepEditedField>(moving.editedFields || []);
+      if (moving.month !== safeMonth) edited.add('month');
+      edited.add('order');
 
-      const updatedStep = {
+      const updatedStep: MonthlyActionStep = {
         ...moving,
         month: safeMonth,
         title: rewriteMonthPrefix(moving.title, moving.month, safeMonth),
+        editedFields: Array.from(edited),
       };
 
       const remaining = prev.monthlySteps.filter((s) => s.id !== stepId);
+      let nextList: MonthlyActionStep[];
       if (beforeStepId) {
         const targetIdx = remaining.findIndex((s) => s.id === beforeStepId);
         if (targetIdx !== -1) {
-          remaining.splice(targetIdx, 0, updatedStep);
-          return { ...prev, monthlySteps: remaining };
+          nextList = [...remaining];
+          nextList.splice(targetIdx, 0, updatedStep);
+        } else {
+          nextList = [...remaining, updatedStep];
         }
+      } else {
+        nextList = [...remaining, updatedStep];
       }
-      return { ...prev, monthlySteps: [...remaining, updatedStep] };
-    });
+
+      // Stamp deterministic numeric order for steps in the target month so re-sync preserves manual position
+      let seq = 0;
+      const orderedList = nextList.map((s) => {
+        if (s.month !== safeMonth) return s;
+        const o = seq++;
+        return s.order === o ? s : { ...s, order: o };
+      });
+      return { ...prev, monthlySteps: orderedList };
+    }, true);
 
     if (monthChanged) {
       playPasteSound(state.soundEnabled);
@@ -3217,15 +3614,22 @@ export function App() {
     const safeMonth = Math.max(1, Math.min(12, Math.round(targetMonth)));
     updateActiveBoard((prev) => {
       const nextItems = prev.items.map((it) =>
-        it.id === itemId ? { ...it, targetMonth: safeMonth } : it
+        it.id === itemId
+          ? {
+              ...it,
+              targetMonth: safeMonth,
+              monthSource: 'manual' as const,
+            }
+          : it
       );
       return {
         ...prev,
         items: nextItems,
-        monthlySteps: generateMonthlyPlanFromBoard(
+        monthlySteps: syncBoardPlan(
+          prev,
           nextItems,
           lang,
-          refreshLinkedStepsForItem(prev.monthlySteps, itemId)
+          refreshLinkedStepsForItem(prev.monthlySteps, itemId, prev.plannerVersion)
         ),
       };
     }, true);
@@ -3234,31 +3638,140 @@ export function App() {
   };
 
   const handleRegeneratePlan = () => {
+    const isV2 = state.plannerVersion === 2;
     const goalCount = state.items.reduce(
-      (acc, it) => acc + (resolveBoardItemGoal(it) ? 1 : 0),
+      (acc, it) => acc + (resolveBoardItemGoal(it, { plannerVersion: state.plannerVersion }) ? 1 : 0),
       0
     );
     updateActiveBoard((prev) => {
-      const { items: normalizedItems } = normalizeBoardGoalItems(prev.items);
+      const { items: normalizedItems } = normalizeBoardGoalItems(prev.items, {
+        plannerVersion: prev.plannerVersion,
+      });
       return {
         ...prev,
         items: normalizedItems,
-        monthlySteps: generateMonthlyPlanFromBoard(normalizedItems, lang, prev.monthlySteps),
+        monthlySteps: syncBoardPlan(prev, normalizedItems, lang, prev.monthlySteps),
       };
     });
     if (goalCount > 0) {
       triggerToast(
         lang === 'tr'
-          ? `Panondaki ${goalCount} hedef Aylık Planla senkronize edildi ✓`
-          : `${goalCount} board ${goalCount === 1 ? 'goal' : 'goals'} synced with Monthly Plan ✓`
+          ? `Planındaki ${goalCount} aktif hedef güncellendi ✓`
+          : `${goalCount} active ${goalCount === 1 ? 'goal' : 'goals'} synced ✓`
       );
     } else {
       triggerToast(
-        lang === 'tr'
+        isV2
+          ? lang === 'tr'
+            ? 'Planına eklenmiş hedef yok — bir fotoğrafı çevirip “Planıma ekle”ye basabilirsin.'
+            : 'No active plan goals yet — flip any photo and tap “Add to Plan”.'
+          : lang === 'tr'
           ? 'Panonda hedef yazılı fotoğraf yok — fotoğrafa çift tıklayıp hedef yazabilirsin.'
           : 'No board photos have a goal yet — double-click any photo to add one.'
       );
     }
+  };
+
+  const handleJumpToBoardItem = (itemId: string) => {
+    const found = state.items.find((it) => it.id === itemId);
+    if (!found) return;
+    setActiveTab('studio');
+    setSelectedId(itemId);
+    setFlippedId(null);
+    setWarpMode(false);
+  };
+
+  const handleUpgradeLegacyBoardToV2 = (): boolean => {
+    if (state.plannerVersion === 2) return true;
+    const backupRes = saveLegacyPlanBackup(state);
+    if (!backupRes.ok) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Yerel yedek yazılamadı — veri güvenliği için eski planına dokunulmadı.'
+          : 'Local backup could not be saved — your legacy plan was left untouched.'
+      );
+      return false;
+    }
+    updateActiveBoard((prev) => applyLegacyToV2Migration(prev, lang), true);
+    playSealChime(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? 'Yeni plana geçildi ✓ İstediğin zaman eski plan yedeğine dönebilirsin.'
+        : 'Upgraded to Monthly Plan V2 ✓ You can revert to your backup anytime.'
+    );
+    return true;
+  };
+
+  const handleRevertLegacyBoardFromV2 = (): boolean => {
+    const backup = loadLegacyPlanBackup(state.id);
+    if (!backup) {
+      triggerToast(
+        lang === 'tr'
+          ? 'Bu pano için kayıtlı eski plan yedeği bulunamadı.'
+          : 'No saved legacy backup found for this board.'
+      );
+      return false;
+    }
+    updateActiveBoard((prev) => restoreLegacyPlanFromBackup(prev, backup), true);
+    deleteLegacyPlanBackup(state.id);
+    playPasteSound(state.soundEnabled);
+    triggerToast(
+      lang === 'tr'
+        ? 'Eski plan kayıpsız geri yüklendi ✓'
+        : 'Restored your previous legacy plan losslessly ✓'
+    );
+    return true;
+  };
+
+  const handleLoadPreviewDemo = (demoId: PreviewDemoId) => {
+    if (!isIsolatedPreviewMode()) return;
+    const targetId = PREVIEW_DEMO_BOARD_IDS[demoId];
+    const existing = workspace.boards.find((b) => b.id === targetId);
+    if (existing) {
+      dispatch({ type: 'SELECT_BOARD', boardId: targetId });
+    } else {
+      const demoBoard = buildPreviewDemoBoard(
+        demoId,
+        lang,
+        detectInitialRatio(),
+        import.meta.env.BASE_URL
+      );
+      dispatch({ type: 'IMPORT_BOARD', board: demoBoard });
+    }
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+  };
+
+  const handleResetPreviewDemos = () => {
+    if (!isIsolatedPreviewMode()) return;
+    const demoIds: PreviewDemoId[] = ['demo-11-inspiration', 'demo-july-2027', 'demo-legacy-v1'];
+    const ratio = detectInitialRatio();
+    for (const did of demoIds) {
+      deleteLegacyPlanBackup(PREVIEW_DEMO_BOARD_IDS[did]);
+    }
+    const freshDemos = demoIds.map((did) =>
+      buildPreviewDemoBoard(did, lang, ratio, import.meta.env.BASE_URL)
+    );
+    const nonDemoBoards = workspace.boards.filter((b) => !isPreviewDemoBoardId(b.id));
+    const nextActiveId = isPreviewDemoBoardId(workspace.activeBoardId)
+      ? workspace.activeBoardId
+      : freshDemos[0].id;
+    dispatch({
+      type: 'HYDRATE',
+      workspace: {
+        activeBoardId: nextActiveId,
+        boards: [...nonDemoBoards, ...freshDemos],
+      },
+    });
+    setSelectedId(null);
+    setFlippedId(null);
+    setWarpMode(false);
+    triggerToast(
+      lang === 'tr'
+        ? 'Önizleme demo panoları sıfırlandı ✓'
+        : 'Preview demo boards reset ✓'
+    );
   };
 
   const handleChangeAstro = (patch: Partial<AstroProfile>) => {
@@ -3291,7 +3804,7 @@ export function App() {
   const handleApplyTemplateToActiveBoard = (templateId: BoardTemplateId) => {
     const tpl = getBoardTemplateById(templateId);
     const dims = BOARD_RATIOS[state.ratioId];
-    const items = buildTemplateBoardItems(
+    const rawItems = buildTemplateBoardItems(
       templateId,
       dims.width,
       dims.height,
@@ -3299,21 +3812,33 @@ export function App() {
       import.meta.env.BASE_URL
     );
     updateActiveBoard(
-      (prev) => ({
-        ...prev,
-        title: lang === 'tr' ? tpl.boardTitleTr : tpl.boardTitleEn,
-        periodLabel: lang === 'tr' ? tpl.periodLabelTr : tpl.periodLabelEn,
-        themeId: tpl.themeId,
-        customBgColor: undefined,
-        customBgImage: undefined,
-        personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
-        items,
-        ratioLayouts: undefined,
-        monthlySteps: generateMonthlyPlanFromBoard(items, lang, prev.monthlySteps),
-      }),
+      (prev) => {
+        const items =
+          prev.plannerVersion === 2
+            ? rawItems.map((it) => ({
+                ...it,
+                goalState: it.goalTitle?.trim() ? ('dream' as const) : ('inspiration' as const),
+              }))
+            : rawItems;
+        return {
+          ...prev,
+          title: lang === 'tr' ? tpl.boardTitleTr : tpl.boardTitleEn,
+          periodLabel: lang === 'tr' ? tpl.periodLabelTr : tpl.periodLabelEn,
+          themeId: tpl.themeId,
+          customBgColor: undefined,
+          customBgImage: undefined,
+          personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
+          items,
+          ratioLayouts: undefined,
+          monthlySteps:
+            prev.plannerVersion === 2
+              ? prev.monthlySteps
+              : syncBoardPlan(prev, items, lang, prev.monthlySteps),
+        };
+      },
       true
     );
-    setSelectedId(items[1]?.id || null);
+    setSelectedId(rawItems[1]?.id || null);
     setFlippedId(null);
     setWarpMode(false);
     playPasteSound(state.soundEnabled);
@@ -3339,7 +3864,10 @@ export function App() {
       dims.height,
       lang,
       import.meta.env.BASE_URL
-    );
+    ).map((it) => ({
+      ...it,
+      goalState: it.goalTitle?.trim() ? ('dream' as const) : ('inspiration' as const),
+    }));
     const base = createBoard(lang, {
       title: lang === 'tr' ? tpl.boardTitleTr : tpl.boardTitleEn,
       ratioId: state.ratioId,
@@ -3351,7 +3879,7 @@ export function App() {
       themeId: tpl.themeId,
       personalMantra: lang === 'tr' ? tpl.mantraTr : tpl.mantraEn,
       items,
-      monthlySteps: generateMonthlyPlanFromBoard(items, lang),
+      monthlySteps: [],
     };
     dispatch({ type: 'CREATE_BOARD', board: next });
     setSelectedId(items[1]?.id || null);
@@ -3403,16 +3931,27 @@ export function App() {
 
   const handleDuplicateBoard = () => {
     const suffix = lang === 'tr' ? 'Kopya' : 'Copy';
+    const nextBoardId = `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const oldPrefix = `v2:${state.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}:`;
+    const newPrefix = `v2:${nextBoardId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)}:`;
+    const rescopedKey = (k: string) =>
+      k.startsWith(oldPrefix) ? `${newPrefix}${k.slice(oldPrefix.length)}` : k;
+
     const clonedBoard: BoardState = {
       ...state,
-      id: `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: nextBoardId,
       title: `${state.title} (${suffix})`,
       updatedAt: new Date().toISOString(),
       items: state.items.map((it) => ({
         ...it,
         corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
       })),
-      monthlySteps: state.monthlySteps.map((s) => ({ ...s })),
+      dismissedStageKeys: state.dismissedStageKeys?.map(rescopedKey),
+      monthlySteps: state.monthlySteps.map((s) => ({
+        ...s,
+        stageKey: s.stageKey ? rescopedKey(s.stageKey) : undefined,
+        editedFields: s.editedFields ? [...s.editedFields] : undefined,
+      })),
       timeCapsule: undefined,
     };
     dispatch({ type: 'CREATE_BOARD', board: clonedBoard });
@@ -3737,6 +4276,50 @@ export function App() {
         astroEnabled={state.astro.enabled}
       />
 
+      {isIsolatedPreviewMode() && (
+        <div id="mpv2-preview-banner" className="mpv2-preview-banner" role="region" aria-label="Preview">
+          <div className="mpv2-preview-stamp">
+            <span className="mpv2-preview-dot" aria-hidden="true" />
+            <strong>PREVIEW</strong>
+            <span>{getPreviewBuildStamp()}</span>
+          </div>
+          <div className="mpv2-preview-demos">
+            <button
+              id="btn-demo-11-inspiration"
+              type="button"
+              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-11-inspiration'] ? 'active' : ''}`}
+              onClick={() => handleLoadPreviewDemo('demo-11-inspiration')}
+            >
+              {lang === 'tr' ? '11 Görsel (Boş Plan)' : '11 Photos (Empty)'}
+            </button>
+            <button
+              id="btn-demo-july-2027"
+              type="button"
+              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-july-2027'] ? 'active' : ''}`}
+              onClick={() => handleLoadPreviewDemo('demo-july-2027')}
+            >
+              {lang === 'tr' ? 'Temmuz 2027' : 'July 2027'}
+            </button>
+            <button
+              id="btn-demo-legacy-v1"
+              type="button"
+              className={`mpv2-demo-btn ${state.id === PREVIEW_DEMO_BOARD_IDS['demo-legacy-v1'] ? 'active' : ''}`}
+              onClick={() => handleLoadPreviewDemo('demo-legacy-v1')}
+            >
+              {lang === 'tr' ? 'Eski Pano (V1)' : 'Legacy (V1)'}
+            </button>
+            <button
+              id="btn-demo-reset"
+              type="button"
+              className="mpv2-demo-btn mpv2-demo-reset"
+              onClick={handleResetPreviewDemos}
+            >
+              {lang === 'tr' ? 'Sıfırla' : 'Reset'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {storageLoadError && (
         <div
           id="storage-error-banner"
@@ -3849,6 +4432,8 @@ export function App() {
               setShowExport(true);
             }}
             onUpdateItem={handleUpdateItem}
+            onActivateItemInPlan={handleActivateItemInPlan}
+            onRemoveItemFromPlan={handleRemoveItemFromPlan}
             onUpdatePersonalMantra={(nextMantra) => {
               const cleaned = nextMantra?.trim().slice(0, 120) || undefined;
               if (cleaned === state.personalMantra) return;
@@ -3970,11 +4555,15 @@ export function App() {
           <MonthlyPlanView
             key={`plan-${state.id}`}
             lang={lang}
+            board={state}
             boardTitle={state.title}
             year={state.year}
             items={state.items}
             steps={state.monthlySteps}
             timeCapsule={state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule : undefined}
+            hasLegacyBackup={hasLegacyPlanBackup(state.id)}
+            canUndo={past.length > 0}
+            onUndo={handleUndo}
             onToggleStep={handleTogglePlanStep}
             onUpdateStep={handleUpdatePlanStep}
             onDeleteStep={handleDeletePlanStep}
@@ -3983,6 +4572,10 @@ export function App() {
             onMoveGoalItemMonth={handleMoveGoalItemMonth}
             onToggleBoardItemAchieved={handleToggleBoardItemAchieved}
             onQuickTagItem={handleQuickTagItem}
+            onRemoveGoalFromPlan={handleRemoveItemFromPlan}
+            onJumpToBoardItem={handleJumpToBoardItem}
+            onUpgradeLegacyToV2={handleUpgradeLegacyBoardToV2}
+            onRevertLegacyFromV2={handleRevertLegacyBoardFromV2}
             onRegeneratePlan={handleRegeneratePlan}
             onExportIcsToast={(msg) => triggerToast(msg || t(lang, 'calendarExportIcsToast'))}
           />
@@ -4000,6 +4593,7 @@ export function App() {
             year={state.year}
             items={state.items}
             monthlySteps={state.monthlySteps}
+            plannerVersion={state.plannerVersion}
             capsuleUnlockDate={
               state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule.unlockDate : undefined
             }
@@ -4180,6 +4774,7 @@ export function App() {
           lang={lang}
           year={state.year}
           theme={resolveBoardTheme(state)}
+          plannerVersion={state.plannerVersion}
           onClose={() => setShowGoalModal(false)}
           onSave={handleSaveGoalNote}
         />

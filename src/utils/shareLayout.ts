@@ -488,6 +488,7 @@ export function materializeSharedLayoutItems(
       shadow: entry.sh !== 0,
       flipX: entry.fx === 1,
       goalTitle: entry.gt,
+      goalState: entry.gt ? ('dream' as const) : ('inspiration' as const),
       caption: entry.cap,
       goalCategory: entry.gc,
       targetMonth: entry.tm,

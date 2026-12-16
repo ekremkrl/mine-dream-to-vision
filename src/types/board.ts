@@ -26,6 +26,25 @@ export type GoalCategory =
   | 'love'
   | 'growth';
 
+export type GoalState = 'inspiration' | 'dream' | 'active';
+
+export type PlanKind =
+  | 'purchase'
+  | 'trip'
+  | 'habit'
+  | 'performance'
+  | 'savings'
+  | 'project'
+  | 'skill'
+  | 'relationship'
+  | 'home'
+  | 'pet'
+  | 'general';
+
+export type MetaSource = 'suggested' | 'manual';
+
+export type StepEditedField = 'title' | 'month' | 'category' | 'order';
+
 export type DecorationStyle = 'none' | 'tape-top' | 'tape-corners' | 'pin';
 
 export type TapeColorId = 'cream' | 'kraft' | 'sage' | 'rose' | 'gold' | 'ink';
@@ -104,7 +123,17 @@ export interface BoardItem {
   goalTitle?: string;
   goalWhy?: string;
   goalCategory?: GoalCategory;
-  targetMonth?: number; // 1..12 (2027)
+  targetMonth?: number; // 1..12
+  /** V2 Monthly Plan lifecycle: inspiration (default) -> dream (saved note) -> active (user approved into plan) */
+  goalState?: GoalState;
+  planKind?: PlanKind;
+  kindSource?: MetaSource;
+  categorySource?: MetaSource;
+  monthSource?: MetaSource;
+  /** Anchored start month (1..12) recorded when activated so calendar rollover never rewrites past tasks */
+  planStartMonth?: number;
+  /** Optional plural/we tone hint preserved when user selects a collaborative intent */
+  planTone?: 'singular' | 'plural';
   achieved?: boolean;
   /** Real-life proof photo & memory when the dream came true (Before/After Story Card) */
   achievedPhotoSrc?: string;
@@ -146,7 +175,13 @@ export interface TimeCapsuleLetter {
   passcodeSalt?: string;
 }
 
-export type MonthlyStepSource = 'board-prep' | 'board-target' | 'board-review' | 'rhythm' | 'custom';
+export type MonthlyStepSource =
+  | 'board-prep'
+  | 'board-target'
+  | 'board-review'
+  | 'board-stage'
+  | 'rhythm'
+  | 'custom';
 
 export interface MonthlyActionStep {
   id: string;
@@ -156,6 +191,18 @@ export interface MonthlyActionStep {
   completed: boolean;
   linkedItemId?: string;
   source?: MonthlyStepSource;
+  /** V2 stable logical stage key (scoped to item + semantic stage; independent of title/lang/order) */
+  stageKey?: string;
+  /** V2 bilingual template key so unedited system steps localize cleanly on TR <-> EN switch */
+  templateKey?: string;
+  /** V2 field-level user edit protection */
+  editedFields?: StepEditedField[];
+  /** Optional explicit user sort order within a month */
+  order?: number;
+  /** True only when completion was automatically set by sealing/achieving the linked board photo */
+  autoCompletedBySeal?: boolean;
+  /** Preserved goal title context when a linked photo is removed while keeping a completed/manual step */
+  detachedGoalTitle?: string;
 }
 
 export interface AstroProfile {
@@ -225,6 +272,10 @@ export interface BoardState {
   timeCapsule?: TimeCapsuleLetter;
   /** Personalized Daily/Weekly/Lunar vision ritual & streak state */
   ritual?: VisionRitualState;
+  /** Monthly Plan engine version: undefined/1 = Legacy board (never auto-mutated); 2 = Monthly Plan V2 */
+  plannerVersion?: 1 | 2;
+  /** Persistently dismissed auto-step stageKeys/IDs so refresh/resync never resurrects deleted steps */
+  dismissedStageKeys?: string[];
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
 }

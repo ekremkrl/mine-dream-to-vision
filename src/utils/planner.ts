@@ -1,10 +1,19 @@
 import type {
   BoardItem,
+  BoardState,
   GoalCategory,
   Language,
   MonthlyActionStep,
+  PlanKind,
+  StepEditedField,
 } from '../types/board';
-import { classifyGoalCategory, inferTargetMonth } from './goalClassifier.ts';
+import {
+  classifyGoalCategory,
+  classifyGoalIntent,
+  inferTargetMonth,
+  type GoalIntentClassification,
+} from './goalClassifier.ts';
+import type { LegacyPlanBackupRecord } from './storage.ts';
 
 interface CategoryStageCopy {
   prepTr: ((title: string) => string)[];
@@ -15,7 +24,8 @@ interface CategoryStageCopy {
   reviewEn: ((title: string) => string)[];
 }
 
-const CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
+// Legacy V1 templates — preserved strictly for unmodified legacy boards and legacy regression tests
+const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
   travel: {
     prepTr: [
       (t) => `“${t}” için bütçe çıkar, pasaport/vize kontrolü yap ve uçuş fiyat alarmı kur`,
@@ -162,10 +172,7 @@ const CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
   },
 };
 
-/**
- * 12-month seasonal cadence ensuring EVERY month (1..12) has a logical, non-repetitive
- * rhythm when no direct board goal falls on that month.
- */
+// Optional on-demand seasonal ideas (used on Legacy boards automatically; in V2 ONLY when user taps "Öneri al"!)
 const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: string }>> = {
   1: {
     career: { tr: 'Ocak: Yıllık kariyer odak cümleni yaz ve ilk 90 gün çıktını netleştir', en: 'January: Define your one-line career focus and first 90-day output' },
@@ -265,20 +272,648 @@ const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: str
   },
 };
 
+// ============================================================================
+// MONTHLY PLAN V2 — CLEAN STAGE LIBRARY (11 PlanKinds, independent natural TR/EN)
+// ============================================================================
+
+export const PLAN_KIND_LABELS: Record<PlanKind, { tr: string; en: string }> = {
+  purchase: { tr: 'Satın alma', en: 'Purchase' },
+  trip: { tr: 'Seyahat', en: 'Trip' },
+  habit: { tr: 'Alışkanlık', en: 'Habit' },
+  performance: { tr: 'Performans', en: 'Performance' },
+  savings: { tr: 'Birikim', en: 'Savings' },
+  project: { tr: 'Proje', en: 'Project' },
+  skill: { tr: 'Beceri', en: 'Skill' },
+  relationship: { tr: 'İlişki', en: 'Relationship' },
+  home: { tr: 'Yaşam alanı', en: 'Home' },
+  pet: { tr: 'Evcil hayvan', en: 'Pet' },
+  general: { tr: 'Genel', en: 'General' },
+};
+
+export interface V2StageTemplate {
+  code: string;
+  shortCode: string;
+  templateKey: string;
+  offset: number; // <= 0 relative to targetMonth (0 = targetMonth)
+  priority: number; // higher = kept first when calendar window narrows
+  isFinal?: boolean;
+  tr: string;
+  en: string;
+}
+
+const V2_STAGE_LIBRARY: Record<PlanKind, V2StageTemplate[]> = {
+  purchase: [
+    {
+      code: 'needs',
+      shortCode: 'nd',
+      templateKey: 'purchase.needs',
+      offset: -4,
+      priority: 3,
+      tr: 'İhtiyaçlarını ve öncelikli kriterlerini netleştir.',
+      en: 'Write down your core needs and key criteria.',
+    },
+    {
+      code: 'cost',
+      shortCode: 'cs',
+      templateKey: 'purchase.cost',
+      offset: -2,
+      priority: 2,
+      tr: 'Toplam maliyeti ve ek giderleri hesapla.',
+      en: 'Calculate the total cost and ongoing expenses.',
+    },
+    {
+      code: 'compare',
+      shortCode: 'cp',
+      templateKey: 'purchase.compare',
+      offset: -1,
+      priority: 4,
+      tr: 'Uygun seçenekleri yan yana karşılaştır.',
+      en: 'Compare your shortlisted options side by side.',
+    },
+    {
+      code: 'decide',
+      shortCode: 'fn',
+      templateKey: 'purchase.decide',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Kararını gözden geçir ve son adımı planla.',
+      en: 'Review your decision and plan the final move.',
+    },
+  ],
+  trip: [
+    {
+      code: 'route',
+      shortCode: 'rt',
+      templateKey: 'trip.route',
+      offset: -4,
+      priority: 3,
+      tr: 'Rota ve görmek istediğin ana durakları belirle.',
+      en: 'Choose your route and key places to visit.',
+    },
+    {
+      code: 'budget_docs',
+      shortCode: 'bd',
+      templateKey: 'trip.budget_docs',
+      offset: -3,
+      priority: 2,
+      tr: 'Tahmini bütçeyi ve gerekli seyahat belgelerini kontrol et.',
+      en: 'Check your budget range and required travel documents.',
+    },
+    {
+      code: 'stay_transport',
+      shortCode: 'st',
+      templateKey: 'trip.stay_transport',
+      offset: -2,
+      priority: 4,
+      tr: 'Ulaşım ve konaklama seçeneklerini karşılaştır.',
+      en: 'Compare transport and stay options for your dates.',
+    },
+    {
+      code: 'prep',
+      shortCode: 'pr',
+      templateKey: 'trip.prep',
+      offset: -1,
+      priority: 2,
+      tr: 'Son hazırlıkları ve yanına alacaklarını kontrol et.',
+      en: 'Wrap up final preparations and your packing checklist.',
+    },
+    {
+      code: 'travel',
+      shortCode: 'fn',
+      templateKey: 'trip.travel',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Gezini yaşa ve öne çıkan anları not et.',
+      en: 'Enjoy the trip and note your favorite moments.',
+    },
+  ],
+  habit: [
+    {
+      code: 'easy_start',
+      shortCode: 'es',
+      templateKey: 'habit.easy_start',
+      offset: -2,
+      priority: 3,
+      tr: 'Başlamak için en kolay ve uygulanabilir adımı seç.',
+      en: 'Pick the easiest starting version you can repeat.',
+    },
+    {
+      code: 'schedule',
+      shortCode: 'sc',
+      templateKey: 'habit.schedule',
+      offset: -1,
+      priority: 4,
+      tr: 'Haftalık tekrar için sabit gün ve saat belirle.',
+      en: 'Set fixed days and times for weekly repetition.',
+    },
+    {
+      code: 'review',
+      shortCode: 'fn',
+      templateKey: 'habit.review',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Düzenini gözden geçirip sürdürülebilir ritmini netleştir.',
+      en: 'Review your routine and refine what feels sustainable.',
+    },
+  ],
+  performance: [
+    {
+      code: 'baseline',
+      shortCode: 'bl',
+      templateKey: 'performance.baseline',
+      offset: -3,
+      priority: 3,
+      tr: 'Başlangıç seviyeni ölçüp kısaca not et.',
+      en: 'Measure and record your current baseline level.',
+    },
+    {
+      code: 'training',
+      shortCode: 'tr',
+      templateKey: 'performance.training',
+      offset: -2,
+      priority: 4,
+      tr: 'Haftalık düzenli çalışma planını oluştur.',
+      en: 'Build a steady weekly practice plan.',
+    },
+    {
+      code: 'midpoint',
+      shortCode: 'mp',
+      templateKey: 'performance.midpoint',
+      offset: -1,
+      priority: 2,
+      tr: 'Ara ölçüm yapıp çalışma temponu ayarla.',
+      en: 'Run a midpoint check and adjust your pace.',
+    },
+    {
+      code: 'final_check',
+      shortCode: 'fn',
+      templateKey: 'performance.final_check',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Son ölçümü yap ve gelişimini başlangıçla karşılaştır.',
+      en: 'Take a final check and compare against your baseline.',
+    },
+  ],
+  savings: [
+    {
+      code: 'target_amount',
+      shortCode: 'ta',
+      templateKey: 'savings.target_amount',
+      offset: -4,
+      priority: 3,
+      tr: 'Ulaşmak istediğin hedef tutarı netleştir.',
+      en: 'Write down the exact amount you want to reach.',
+    },
+    {
+      code: 'monthly_share',
+      shortCode: 'ms',
+      templateKey: 'savings.monthly_share',
+      offset: -3,
+      priority: 4,
+      tr: 'Aylık ayırabileceğin düzenli payı belirle.',
+      en: 'Decide on a realistic monthly share to set aside.',
+    },
+    {
+      code: 'check_progress',
+      shortCode: 'cp',
+      templateKey: 'savings.check_progress',
+      offset: -1,
+      priority: 2,
+      tr: 'İlerlemeyi kontrol et ve gereksiz giderleri gözden geçir.',
+      en: 'Check your progress and review avoidable expenses.',
+    },
+    {
+      code: 'gap_review',
+      shortCode: 'fn',
+      templateKey: 'savings.gap_review',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Kalan farkı hesapla ve sonraki adımı planla.',
+      en: 'Calculate the remaining gap and plan your next step.',
+    },
+  ],
+  project: [
+    {
+      code: 'define_stage',
+      shortCode: 'ds',
+      templateKey: 'project.define_stage',
+      offset: -5,
+      priority: 4,
+      tr: 'Mevcut aşamanı ve başarı ölçütünü belirle.',
+      en: 'Clarify your current stage and what success looks like.',
+    },
+    {
+      code: 'first_output',
+      shortCode: 'fo',
+      templateKey: 'project.first_output',
+      offset: -4,
+      priority: 3,
+      tr: 'İlk somut çıktıyı veya denemeyi planla.',
+      en: 'Plan your first concrete output or experiment.',
+    },
+    {
+      code: 'test_output',
+      shortCode: 'ts',
+      templateKey: 'project.test_output',
+      offset: -3,
+      priority: 2,
+      tr: 'İlk denemenin sonucunu hedefinle karşılaştır.',
+      en: 'Compare the result of your first test with your goal.',
+    },
+    {
+      code: 'feedback',
+      shortCode: 'fb',
+      templateKey: 'project.feedback',
+      offset: -2,
+      priority: 3,
+      tr: 'İşe yarayan bir iyileştirmeyi doğrudan uygula.',
+      en: 'Apply one improvement that clearly made a difference.',
+    },
+    {
+      code: 'refine',
+      shortCode: 'rf',
+      templateKey: 'project.refine',
+      offset: -1,
+      priority: 2,
+      tr: 'Hedefe kalan farkı kapatmak için net bir adım seç.',
+      en: 'Choose one focused step to close the remaining gap.',
+    },
+    {
+      code: 'outcome',
+      shortCode: 'fn',
+      templateKey: 'project.outcome',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Sonucu değerlendir ve ilerlemeni gözden geçir.',
+      en: 'Review the outcome and take stock of your progress.',
+    },
+  ],
+  skill: [
+    {
+      code: 'level',
+      shortCode: 'lv',
+      templateKey: 'skill.level',
+      offset: -3,
+      priority: 3,
+      tr: 'Mevcut düzeyini ve odaklanacağın konuyu belirle.',
+      en: 'Assess your current level and choose one focus topic.',
+    },
+    {
+      code: 'resource',
+      shortCode: 'rs',
+      templateKey: 'skill.resource',
+      offset: -2,
+      priority: 2,
+      tr: 'Takip edeceğin ana kaynağı veya çalışma yöntemini seç.',
+      en: 'Pick your main learning resource or practice method.',
+    },
+    {
+      code: 'practice',
+      shortCode: 'pt',
+      templateKey: 'skill.practice',
+      offset: -1,
+      priority: 4,
+      tr: 'Haftalık düzenli pratik bloklarını uygula.',
+      en: 'Keep steady weekly practice sessions on your schedule.',
+    },
+    {
+      code: 'apply',
+      shortCode: 'fn',
+      templateKey: 'skill.apply',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Öğrendiklerinle küçük ve somut bir uygulama yap.',
+      en: 'Create one small practical piece with what you learned.',
+    },
+  ],
+  relationship: [
+    {
+      code: 'align',
+      shortCode: 'al',
+      templateKey: 'relationship.align',
+      offset: -2,
+      priority: 3,
+      tr: 'Ortak isteği ve beklentileri sakin bir zamanda konuş.',
+      en: 'Talk openly about what you both want from this moment.',
+    },
+    {
+      code: 'reserve',
+      shortCode: 'rv',
+      templateKey: 'relationship.reserve',
+      offset: -1,
+      priority: 4,
+      tr: 'Bu plan için takviminde özel bir zaman ayır.',
+      en: 'Reserve dedicated time on your calendar for this plan.',
+    },
+    {
+      code: 'share',
+      shortCode: 'fn',
+      templateKey: 'relationship.share',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Planlanan zamanı özenle ve birlikte geçir.',
+      en: 'Spend the planned time together with full attention.',
+    },
+  ],
+  home: [
+    {
+      code: 'pick_space',
+      shortCode: 'ps',
+      templateKey: 'home.pick_space',
+      offset: -3,
+      priority: 3,
+      tr: 'Değiştirmek istediğin alanı ve önceliklerini seç.',
+      en: 'Choose the exact space and priorities to focus on first.',
+    },
+    {
+      code: 'measure_materials',
+      shortCode: 'mm',
+      templateKey: 'home.measure_materials',
+      offset: -1,
+      priority: 4,
+      tr: 'Ölçüleri, ihtiyaçları ve malzeme seçeneklerini kontrol et.',
+      en: 'Check measurements, essentials, and material options.',
+    },
+    {
+      code: 'complete_space',
+      shortCode: 'fn',
+      templateKey: 'home.complete_space',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Düzenlemeyi tamamla ve alanı istediğin gibi yerleştir.',
+      en: 'Complete the arrangement and settle into the space.',
+    },
+  ],
+  pet: [
+    {
+      code: 'care_costs',
+      shortCode: 'cc',
+      templateKey: 'pet.care_costs',
+      offset: -3,
+      priority: 3,
+      tr: 'Günlük bakım zamanı ve düzenli giderleri araştır.',
+      en: 'Research daily care time and regular ongoing costs.',
+    },
+    {
+      code: 'adoption_terms',
+      shortCode: 'at',
+      templateKey: 'pet.adoption_terms',
+      offset: -2,
+      priority: 2,
+      tr: 'Sahiplenme koşullarını ve güvenilir kaynakları incele.',
+      en: 'Check adoption requirements and trusted local sources.',
+    },
+    {
+      code: 'home_prep',
+      shortCode: 'hp',
+      templateKey: 'pet.home_prep',
+      offset: -1,
+      priority: 4,
+      tr: 'Ev hazırlığını ve temel ihtiyaç listesini tamamla.',
+      en: 'Prepare your home and essential supplies ahead of time.',
+    },
+    {
+      code: 'readiness',
+      shortCode: 'fn',
+      templateKey: 'pet.readiness',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Hazır olma durumunu değerlendirip son kararını ver.',
+      en: 'Review your readiness and make your final decision.',
+    },
+  ],
+  general: [
+    {
+      code: 'first_step',
+      shortCode: 'fs',
+      templateKey: 'general.first_step',
+      offset: -1,
+      priority: 4,
+      tr: 'İlk adım olarak ne yapabileceğini yaz.',
+      en: 'Write down what you can do as a first step.',
+    },
+    {
+      code: 'review_step',
+      shortCode: 'fn',
+      templateKey: 'general.review_step',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Attığın adımı gözden geçir.',
+      en: 'Review the step you took and pick what comes next.',
+    },
+  ],
+};
+
+// Natural plural ("biz") variants for collaborative project & relationship goals
+const V2_PLURAL_VARIANTS: Partial<Record<PlanKind, V2StageTemplate[]>> = {
+  project: [
+    {
+      code: 'define_stage',
+      shortCode: 'ds',
+      templateKey: 'project.plural.define_stage',
+      offset: -5,
+      priority: 4,
+      tr: 'Birlikte hangi sonucu başarı sayacağınızı belirleyin.',
+      en: 'Define together what result will count as success.',
+    },
+    {
+      code: 'first_output',
+      shortCode: 'fo',
+      templateKey: 'project.plural.first_output',
+      offset: -4,
+      priority: 3,
+      tr: 'Bu sonuca ulaşmak için ilk denemeyi planlayın.',
+      en: 'Plan your first concrete experiment toward that result.',
+    },
+    {
+      code: 'test_output',
+      shortCode: 'ts',
+      templateKey: 'project.plural.test_output',
+      offset: -3,
+      priority: 2,
+      tr: 'İlk denemenizin sonucunu hedefinizle karşılaştırın.',
+      en: 'Compare your first experiment against your goal.',
+    },
+    {
+      code: 'feedback',
+      shortCode: 'fb',
+      templateKey: 'project.plural.feedback',
+      offset: -2,
+      priority: 3,
+      tr: 'İşe yarayan bir değişikliği ürününüze uygulayın.',
+      en: 'Apply one change that clearly worked to your product.',
+    },
+    {
+      code: 'refine',
+      shortCode: 'rf',
+      templateKey: 'project.plural.refine',
+      offset: -1,
+      priority: 2,
+      tr: 'Hedefe kalan farkı kapatmak için bir adım seçin.',
+      en: 'Choose one clear step to close the remaining gap.',
+    },
+    {
+      code: 'outcome',
+      shortCode: 'fn',
+      templateKey: 'project.plural.outcome',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Sonucu birlikte değerlendirin ve ilerlemenizi kutlayın.',
+      en: 'Review the outcome together and celebrate your progress.',
+    },
+  ],
+  relationship: [
+    {
+      code: 'align',
+      shortCode: 'al',
+      templateKey: 'relationship.plural.align',
+      offset: -2,
+      priority: 3,
+      tr: 'Kutlama veya ortak plan için beklentilerinizi konuşun.',
+      en: 'Talk together about how you want to celebrate this moment.',
+    },
+    {
+      code: 'reserve',
+      shortCode: 'rv',
+      templateKey: 'relationship.plural.reserve',
+      offset: -1,
+      priority: 4,
+      tr: 'Ortak etkinliğiniz için tarih ve yer seçeneklerini netleştirin.',
+      en: 'Choose the date and setting for your shared occasion.',
+    },
+    {
+      code: 'share',
+      shortCode: 'fn',
+      templateKey: 'relationship.plural.share',
+      offset: 0,
+      priority: 5,
+      isFinal: true,
+      tr: 'Planlanan günü birlikte geçirip bu anı kutlayın.',
+      en: 'Spend the planned day together and celebrate the milestone.',
+    },
+  ],
+};
+
+const TEMPLATE_TEXT_LOOKUP: Map<string, { tr: string; en: string }> = (() => {
+  const map = new Map<string, { tr: string; en: string }>();
+  for (const list of Object.values(V2_STAGE_LIBRARY)) {
+    for (const s of list) map.set(s.templateKey, { tr: s.tr, en: s.en });
+  }
+  for (const list of Object.values(V2_PLURAL_VARIANTS)) {
+    if (!list) continue;
+    for (const s of list) map.set(s.templateKey, { tr: s.tr, en: s.en });
+  }
+  return map;
+})();
+
+export function localizeTemplateStepTitle(templateKey: string | undefined, lang: Language): string | null {
+  if (!templateKey) return null;
+  const entry = TEMPLATE_TEXT_LOOKUP.get(templateKey);
+  if (!entry) return null;
+  return lang === 'tr' ? entry.tr : entry.en;
+}
+
+/** Deterministic 32-bit FNV-1a hex hash for collision-safe compact IDs when item.id is very long */
+function shortHash(raw: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36).padStart(7, '0').slice(0, 7);
+}
+
+function compactItemToken(itemId: string, maxLen: number): string {
+  const clean = itemId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'item';
+  if (clean.length <= maxLen) return clean;
+  const keepHead = Math.max(8, maxLen - 8);
+  return `${clean.slice(0, keepHead)}_${shortHash(itemId)}`;
+}
+
+export function buildStableStageKey(boardId: string, itemId: string, stageCode: string): string {
+  const bTok = compactItemToken(boardId || 'board', 24);
+  const iTok = compactItemToken(itemId, 52);
+  return `v2:${bTok}:${iTok}:${stageCode}`.slice(0, 120);
+}
+
+export function buildStableStepId(
+  itemId: string,
+  shortCode: string,
+  role: 'target' | 'prep' | 'stage'
+): string {
+  if (role === 'target') {
+    return `board-target-${compactItemToken(itemId, 67)}`;
+  }
+  if (role === 'prep') {
+    return `board-prep-${compactItemToken(itemId, 69)}`;
+  }
+  return `board-stg-${compactItemToken(itemId, 60)}-${shortCode}`.slice(0, 80);
+}
+
 export interface ResolvedBoardItemGoal {
   goalTitle: string;
   goalCategory: GoalCategory;
   targetMonth: number;
+  planKind?: PlanKind;
+  goalState?: BoardItem['goalState'];
+}
+
+export interface ResolveGoalOptions {
+  plannerVersion?: 1 | 2;
 }
 
 /**
- * Single source of truth for turning any board item with a goalTitle into a complete
- * (goalTitle, goalCategory, targetMonth) triple — guarantees double-clicked / card-back
- * goals without manual category or month selection NEVER get dropped from Monthly Plan or Calendar.
+ * Single source of truth for turning a board item into an active plan goal.
+ * - Items explicitly marked `inspiration` or `dream` NEVER become active plan goals.
+ * - On V2 boards (`plannerVersion === 2`), an item MUST be explicitly `goalState === 'active'`
+ *   with a non-empty `goalTitle` and valid `targetMonth` (1..12).
+ * - On Legacy boards (`plannerVersion !== 2`), existing behavior is preserved so legacy
+ *   boards keep working without auto-mutation.
  */
-export function resolveBoardItemGoal(item: BoardItem): ResolvedBoardItemGoal | null {
+export function resolveBoardItemGoal(
+  item: BoardItem,
+  options?: ResolveGoalOptions
+): ResolvedBoardItemGoal | null {
+  if (item.goalState === 'inspiration' || item.goalState === 'dream') {
+    return null;
+  }
   const rawTitle = (item.goalTitle || '').trim();
   if (!rawTitle) return null;
+
+  if (options?.plannerVersion === 2) {
+    if (item.goalState !== 'active') return null;
+    if (
+      typeof item.targetMonth !== 'number' ||
+      !Number.isFinite(item.targetMonth) ||
+      item.targetMonth < 1 ||
+      item.targetMonth > 12
+    ) {
+      return null;
+    }
+    const goalCategory: GoalCategory =
+      item.goalCategory || classifyGoalCategory(rawTitle) || 'growth';
+    return {
+      goalTitle: rawTitle,
+      goalCategory,
+      targetMonth: Math.max(1, Math.min(12, Math.round(item.targetMonth))),
+      ...(item.planKind ? { planKind: item.planKind } : {}),
+      goalState: 'active',
+    };
+  }
+
+  // Legacy path (unchanged for pre-V2 boards & legacy tests)
   const goalCategory: GoalCategory =
     item.goalCategory || classifyGoalCategory(rawTitle) || 'growth';
   const targetMonth =
@@ -289,14 +924,20 @@ export function resolveBoardItemGoal(item: BoardItem): ResolvedBoardItemGoal | n
     goalTitle: rawTitle,
     goalCategory,
     targetMonth,
+    ...(item.planKind ? { planKind: item.planKind } : {}),
+    ...(item.goalState ? { goalState: item.goalState } : {}),
   };
 }
 
 /**
- * Heals any board items that have a goalTitle but are missing goalCategory or targetMonth
- * (e.g. goals written via card-back before v3.20.0) so Monthly Plan chips & .ics exports stay 100% synced.
+ * Heals legacy board items that have a goalTitle without category/month.
+ * On V2 boards (`plannerVersion === 2`), NEVER converts inspiration/dream items into active goals
+ * and NEVER fabricates a user-chosen targetMonth!
  */
-export function normalizeBoardGoalItems(items: BoardItem[]): {
+export function normalizeBoardGoalItems(
+  items: BoardItem[],
+  options?: ResolveGoalOptions
+): {
   items: BoardItem[];
   healedCount: number;
   goalCount: number;
@@ -304,7 +945,7 @@ export function normalizeBoardGoalItems(items: BoardItem[]): {
   let healedCount = 0;
   let goalCount = 0;
   const nextItems = items.map((item) => {
-    const resolved = resolveBoardItemGoal(item);
+    const resolved = resolveBoardItemGoal(item, options);
     if (!resolved) {
       if (typeof item.goalTitle === 'string' && !item.goalTitle.trim()) {
         return { ...item, goalTitle: undefined };
@@ -330,15 +971,679 @@ export function normalizeBoardGoalItems(items: BoardItem[]): {
   return { items: nextItems, healedCount, goalCount };
 }
 
+// ============================================================================
+// PURE V2 PIPELINE: resolveIntent -> buildStages -> scheduleStages -> reconcileSteps -> buildMonthView
+// ============================================================================
+
+export function resolveIntent(item: BoardItem): {
+  classification: GoalIntentClassification;
+  planKind: PlanKind;
+  tone: 'singular' | 'plural';
+  category: GoalCategory;
+} {
+  const classification = classifyGoalIntent({
+    title: item.goalTitle || '',
+    why: item.goalWhy,
+    manualCategory: item.goalCategory,
+    categorySource: item.categorySource ?? (item.goalCategory ? 'manual' : undefined),
+    manualPlanKind: item.planKind,
+    kindSource: item.kindSource ?? (item.planKind ? 'manual' : undefined),
+  });
+  const planKind =
+    item.planKind && item.kindSource === 'manual' ? item.planKind : classification.planKind;
+  const tone: 'singular' | 'plural' =
+    item.planTone ?? (classification.isPluralWe ? 'plural' : 'singular');
+  const category = item.goalCategory || classification.suggestedCategory;
+  return { classification, planKind, tone, category };
+}
+
+export function buildStages(
+  planKind: PlanKind,
+  tone: 'singular' | 'plural' = 'singular'
+): V2StageTemplate[] {
+  if (tone === 'plural' && V2_PLURAL_VARIANTS[planKind]) {
+    return V2_PLURAL_VARIANTS[planKind]!;
+  }
+  return V2_STAGE_LIBRARY[planKind] || V2_STAGE_LIBRARY.general;
+}
+
+export interface ScheduleWindowResult {
+  startMonth: number;
+  targetMonth: number;
+  isPastTarget: boolean;
+  isPastYear: boolean;
+}
+
 /**
- * Generates a genuinely logical, category-tailored 12-month Action Plan synced directly
- * to the user's Vision Board items — zero repetitive boilerplate and zero empty months.
+ * Computes valid scheduling bounds strictly from `boardYear` (`board.year`), `targetMonth`,
+ * anchored `planStartMonth`, and local `today` (injectable for deterministic testing).
  */
+export function computeScheduleWindow(params: {
+  boardYear: number;
+  targetMonth: number;
+  planStartMonth?: number;
+  today?: Date;
+}): ScheduleWindowResult {
+  const safeTarget = Math.max(1, Math.min(12, Math.round(params.targetMonth)));
+  const now = params.today ?? new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth() + 1;
+
+  if (params.boardYear > todayYear) {
+    // Future-year board: earliest month is January (1); NEVER spill into prior Dec or push Jan -> Feb
+    const anchored =
+      typeof params.planStartMonth === 'number' && Number.isFinite(params.planStartMonth)
+        ? Math.max(1, Math.min(safeTarget, Math.round(params.planStartMonth)))
+        : 1;
+    return {
+      startMonth: anchored,
+      targetMonth: safeTarget,
+      isPastTarget: false,
+      isPastYear: false,
+    };
+  }
+
+  if (params.boardYear < todayYear) {
+    const anchored =
+      typeof params.planStartMonth === 'number' && Number.isFinite(params.planStartMonth)
+        ? Math.max(1, Math.min(safeTarget, Math.round(params.planStartMonth)))
+        : safeTarget;
+    return {
+      startMonth: anchored,
+      targetMonth: safeTarget,
+      isPastTarget: true,
+      isPastYear: true,
+    };
+  }
+
+  // Same year as today: if already anchored on activation, keep planStartMonth so month rollover doesn't rewrite past tasks
+  if (typeof params.planStartMonth === 'number' && Number.isFinite(params.planStartMonth)) {
+    const clampedStart = Math.max(1, Math.min(safeTarget, Math.round(params.planStartMonth)));
+    return {
+      startMonth: clampedStart,
+      targetMonth: safeTarget,
+      isPastTarget: safeTarget < todayMonth,
+      isPastYear: false,
+    };
+  }
+
+  // Newly activated goal in current year
+  if (safeTarget < todayMonth) {
+    return {
+      startMonth: safeTarget,
+      targetMonth: safeTarget,
+      isPastTarget: true,
+      isPastYear: false,
+    };
+  }
+
+  return {
+    startMonth: Math.max(1, Math.min(safeTarget, todayMonth)),
+    targetMonth: safeTarget,
+    isPastTarget: false,
+    isPastYear: false,
+  };
+}
+
+export interface ScheduledStage {
+  stage: V2StageTemplate;
+  month: number;
+  role: 'target' | 'prep' | 'stage';
+}
+
+/**
+ * Schedules stages backwards from `targetMonth` within `[startMonth .. targetMonth]`.
+ * - Never emits month < 1 or month > 12.
+ * - Max 1 auto stage per goal per month (never stacks 5 tasks for one goal into one month).
+ * - Smoothly compresses to the highest-priority stages when calendar span narrows;
+ *   when only 1 month remains, emits a single actionable stage.
+ */
+export function scheduleStages(
+  stages: V2StageTemplate[],
+  window: { startMonth: number; targetMonth: number }
+): ScheduledStage[] {
+  if (stages.length === 0) return [];
+  const startMonth = Math.max(1, Math.min(12, Math.round(window.startMonth)));
+  const targetMonth = Math.max(startMonth, Math.min(12, Math.round(window.targetMonth)));
+  const availableSpan = targetMonth - startMonth + 1;
+
+  // Single month remaining -> 1 actionable step (final stage)
+  if (availableSpan <= 1) {
+    const finalStage = stages.find((s) => s.isFinal) || stages[stages.length - 1];
+    return [{ stage: finalStage, month: targetMonth, role: 'target' }];
+  }
+
+  // Try natural offset placement first when all natural offsets land inside [startMonth..targetMonth]
+  const naturalFit = stages.every((s) => targetMonth + s.offset >= startMonth);
+  let selectedStages: V2StageTemplate[];
+
+  if (naturalFit) {
+    selectedStages = [...stages];
+  } else {
+    // Narrow window: pick at most `availableSpan` highest-priority stages, preserving chronological order
+    const cap = Math.min(stages.length, availableSpan);
+    const indexed = stages.map((s, idx) => ({ s, idx }));
+    const chosenIndices = new Set(
+      [...indexed]
+        .sort((a, b) => {
+          if (b.s.priority !== a.s.priority) return b.s.priority - a.s.priority;
+          return a.idx - b.idx;
+        })
+        .slice(0, cap)
+        .map((x) => x.idx)
+    );
+    selectedStages = indexed.filter((x) => chosenIndices.has(x.idx)).map((x) => x.s);
+  }
+
+  // Assign distinct months within [startMonth..targetMonth] working backwards from targetMonth
+  const assignedMonths = new Array<number>(selectedStages.length);
+  for (let i = selectedStages.length - 1; i >= 0; i--) {
+    const st = selectedStages[i];
+    const desired = Math.max(startMonth, Math.min(targetMonth, targetMonth + st.offset));
+    if (i === selectedStages.length - 1) {
+      assignedMonths[i] = targetMonth;
+    } else {
+      const maxAllowed = assignedMonths[i + 1] - 1;
+      const minNeeded = startMonth + i;
+      assignedMonths[i] = Math.max(minNeeded, Math.min(desired, maxAllowed));
+    }
+  }
+
+  // Ensure strictly valid [1..12] and unique months per goal
+  const result: ScheduledStage[] = [];
+  const usedMonths = new Set<number>();
+  for (let i = 0; i < selectedStages.length; i++) {
+    const m = Math.max(1, Math.min(12, assignedMonths[i]));
+    if (usedMonths.has(m)) continue;
+    usedMonths.add(m);
+    const st = selectedStages[i];
+    const isLast = i === selectedStages.length - 1;
+    const isPreLast = i === selectedStages.length - 2 && assignedMonths[i] === targetMonth - 1;
+    result.push({
+      stage: st,
+      month: m,
+      role: isLast ? 'target' : isPreLast ? 'prep' : 'stage',
+    });
+  }
+  return result;
+}
+
+export interface ReconcileV2Options {
+  boardId?: string;
+  boardYear: number;
+  items: BoardItem[];
+  lang: Language;
+  existingSteps: MonthlyActionStep[];
+  dismissedStageKeys?: string[];
+  today?: Date;
+}
+
+function isStepEditedField(step: MonthlyActionStep, field: StepEditedField): boolean {
+  if (step.editedFields?.includes(field)) return true;
+  if (step.source === 'custom' && field === 'title') return true;
+  return false;
+}
+
+function hasAnyUserEdit(step: MonthlyActionStep): boolean {
+  return Boolean(
+    step.source === 'custom' || (step.editedFields && step.editedFields.length > 0)
+  );
+}
+
+/**
+ * Pure, idempotent V2 step reconciler:
+ * - Generates steps ONLY for explicitly active V2 goals (`goalState === 'active'`).
+ * - Zero unsolicited filler `rhythm` steps (empty months remain clean).
+ * - Matches existing steps by stable `stageKey` (fallback to legacy `id`).
+ * - Respects `dismissedStageKeys` permanently.
+ * - Preserves completed history, custom steps, and field-level manual edits (`title`, `month`, `category`, `order`).
+ * - Detaches orphaned completed/manual steps cleanly with `detachedGoalTitle` when their photo is deleted.
+ */
+export function reconcileSteps(options: ReconcileV2Options): MonthlyActionStep[] {
+  const {
+    boardId = 'board',
+    boardYear,
+    items,
+    lang,
+    existingSteps,
+    dismissedStageKeys = [],
+    today,
+  } = options;
+
+  const dismissedSet = new Set(dismissedStageKeys);
+  const itemsById = new Map<string, BoardItem>();
+  for (const it of items) itemsById.set(it.id, it);
+
+  const existingByStageKey = new Map<string, MonthlyActionStep>();
+  const existingById = new Map<string, MonthlyActionStep>();
+  for (const st of existingSteps) {
+    existingById.set(st.id, st);
+    if (st.stageKey) existingByStageKey.set(st.stageKey, st);
+  }
+
+  const matchedExistingIds = new Set<string>();
+  const nextAutoSteps: MonthlyActionStep[] = [];
+
+  for (const item of items) {
+    const resolved = resolveBoardItemGoal(item, { plannerVersion: 2 });
+    if (!resolved) continue;
+
+    const intent = resolveIntent(item);
+    const stages = buildStages(intent.planKind, intent.tone);
+    const win = computeScheduleWindow({
+      boardYear,
+      targetMonth: resolved.targetMonth,
+      planStartMonth: item.planStartMonth,
+      today,
+    });
+    const scheduled = scheduleStages(stages, win);
+
+    for (const entry of scheduled) {
+      const stageKey = buildStableStageKey(boardId, item.id, entry.stage.code);
+      const stepId = buildStableStepId(item.id, entry.stage.shortCode, entry.role);
+
+      if (dismissedSet.has(stageKey) || dismissedSet.has(stepId)) {
+        continue;
+      }
+
+      const prev =
+        existingByStageKey.get(stageKey) ||
+        existingById.get(stepId) ||
+        (entry.role === 'target' ? existingById.get(`board-target-${item.id}`) : undefined) ||
+        (entry.role === 'prep' ? existingById.get(`board-prep-${item.id}`) : undefined);
+
+      const defaultTitle = lang === 'tr' ? entry.stage.tr : entry.stage.en;
+      const defaultSource: MonthlyActionStep['source'] =
+        entry.role === 'target'
+          ? 'board-target'
+          : entry.role === 'prep'
+          ? 'board-prep'
+          : 'board-stage';
+
+      if (prev) {
+        matchedExistingIds.add(prev.id);
+        const keepTitle = isStepEditedField(prev, 'title');
+        const keepMonth = isStepEditedField(prev, 'month') || prev.completed;
+        const keepCat = isStepEditedField(prev, 'category');
+
+        const localizedPrevTitle =
+          !keepTitle && prev.templateKey
+            ? localizeTemplateStepTitle(prev.templateKey, lang)
+            : null;
+
+        // If user never edited the title, update to current stage text (or localized template)
+        const nextTitle = keepTitle ? prev.title : defaultTitle || localizedPrevTitle || prev.title;
+        const nextMonth = keepMonth ? prev.month : entry.month;
+        const nextCategory = keepCat ? prev.category : intent.category;
+
+        nextAutoSteps.push({
+          ...prev,
+          id: prev.id,
+          month: nextMonth,
+          category: nextCategory,
+          title: nextTitle,
+          linkedItemId: item.id,
+          source: prev.source === 'custom' ? 'custom' : defaultSource,
+          stageKey,
+          templateKey: keepTitle ? prev.templateKey : entry.stage.templateKey,
+        });
+      } else {
+        const autoSealed = Boolean(entry.role === 'target' && item.achieved);
+        nextAutoSteps.push({
+          id: stepId,
+          month: entry.month,
+          category: intent.category,
+          title: defaultTitle,
+          completed: autoSealed,
+          linkedItemId: item.id,
+          source: defaultSource,
+          stageKey,
+          templateKey: entry.stage.templateKey,
+          autoCompletedBySeal: autoSealed ? true : undefined,
+        });
+      }
+    }
+  }
+
+  // Preserve unmatched custom, edited, or completed steps (never silently drop user data!)
+  const preservedSteps: MonthlyActionStep[] = [];
+  for (const prev of existingSteps) {
+    if (matchedExistingIds.has(prev.id)) continue;
+
+    const isCustomOrEdited = hasAnyUserEdit(prev);
+    const isCompleted = prev.completed;
+
+    // Unedited, uncompleted rhythm or stale auto steps whose goal/stage no longer applies are pruned
+    if (!isCustomOrEdited && !isCompleted) {
+      continue;
+    }
+
+    // Check if linked photo still exists; if deleted, cleanly detach without dangling pointer
+    const linkedItem = prev.linkedItemId ? itemsById.get(prev.linkedItemId) : undefined;
+    if (prev.linkedItemId && !linkedItem) {
+      preservedSteps.push({
+        ...prev,
+        linkedItemId: undefined,
+        detachedGoalTitle: prev.detachedGoalTitle,
+      });
+    } else {
+      preservedSteps.push(prev);
+    }
+  }
+
+  return [...nextAutoSteps, ...preservedSteps].sort((a, b) => {
+    if (a.month !== b.month) return a.month - b.month;
+    if (typeof a.order === 'number' && typeof b.order === 'number' && a.order !== b.order) {
+      return a.order - b.order;
+    }
+    if (typeof a.order === 'number' && typeof b.order !== 'number') return -1;
+    if (typeof a.order !== 'number' && typeof b.order === 'number') return 1;
+    const rank: Record<string, number> = {
+      'board-stage': 0,
+      'board-prep': 1,
+      'board-target': 2,
+      'board-review': 3,
+      custom: 4,
+      rhythm: 5,
+    };
+    const ra = rank[a.source || 'custom'] ?? 4;
+    const rb = rank[b.source || 'custom'] ?? 4;
+    if (ra !== rb) return ra - rb;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+export interface MonthViewGroup {
+  groupKey: string;
+  linkedItem?: BoardItem;
+  goalTitle?: string;
+  steps: MonthlyActionStep[];
+}
+
+export interface MonthViewModel {
+  month: number;
+  steps: MonthlyActionStep[];
+  groups: MonthViewGroup[];
+  completedCount: number;
+  totalCount: number;
+  pct: number;
+}
+
+export function buildMonthView(board: Pick<BoardState, 'items' | 'monthlySteps'>): MonthViewModel[] {
+  const itemMap = new Map<string, BoardItem>();
+  for (const it of board.items) itemMap.set(it.id, it);
+
+  const result: MonthViewModel[] = [];
+  for (let month = 1; month <= 12; month++) {
+    const monthSteps = board.monthlySteps.filter((s) => s.month === month);
+    const completedCount = monthSteps.filter((s) => s.completed).length;
+    const totalCount = monthSteps.length;
+    const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+    // Group steps belonging to the same linked photo cleanly inside the month
+    const groups: MonthViewGroup[] = [];
+    const groupByKey = new Map<string, MonthViewGroup>();
+
+    for (const step of monthSteps) {
+      const linkedItem = step.linkedItemId ? itemMap.get(step.linkedItemId) : undefined;
+      const goalTitle = linkedItem?.goalTitle?.trim() || step.detachedGoalTitle?.trim();
+      const groupKey = linkedItem ? `item:${linkedItem.id}` : `step:${step.id}`;
+      const existingGroup = linkedItem ? groupByKey.get(groupKey) : undefined;
+      if (existingGroup) {
+        existingGroup.steps.push(step);
+      } else {
+        const g: MonthViewGroup = {
+          groupKey,
+          linkedItem,
+          goalTitle,
+          steps: [step],
+        };
+        if (linkedItem) groupByKey.set(groupKey, g);
+        groups.push(g);
+      }
+    }
+
+    result.push({
+      month,
+      steps: monthSteps,
+      groups,
+      completedCount,
+      totalCount,
+      pct,
+    });
+  }
+  return result;
+}
+
+export interface OptionalMonthSuggestion {
+  id: string;
+  category: GoalCategory;
+  title: string;
+}
+
+/**
+ * Returns optional, user-requested inspiration steps for an empty month.
+ * NEVER added automatically and NEVER included in progress counts unless accepted by the user.
+ */
+export function getOptionalMonthSuggestions(
+  month: number,
+  lang: Language,
+  preferredCategories: GoalCategory[] = []
+): OptionalMonthSuggestion[] {
+  const safeMonth = Math.max(1, Math.min(12, Math.round(month)));
+  const monthPool = SEASONAL_RHYTHM[safeMonth] || SEASONAL_RHYTHM[1];
+  const orderedCats: GoalCategory[] = Array.from(
+    new Set<GoalCategory>([
+      ...preferredCategories,
+      'growth',
+      'wellness',
+      'career',
+      'finance',
+      'travel',
+      'love',
+    ])
+  ).slice(0, 2);
+
+  return orderedCats.map((cat) => {
+    const raw = monthPool[cat][lang];
+    // Strip redundant leading "Ocak: " / "January: " month prefix cleanly
+    const clean = raw.replace(/^[^:]{2,26}:\s*/, '').trim();
+    return {
+      id: `opt-${safeMonth}-${cat}`,
+      category: cat,
+      title: clean,
+    };
+  });
+}
+
+// ============================================================================
+// LEGACY -> V2 SAFE MIGRATION (Preview Diff, Verified Backup Apply, Lossless Revert)
+// ============================================================================
+
+export interface LegacyMigrationDiffItem {
+  id: string;
+  month: number;
+  title: string;
+  action: 'keep-manual' | 'keep-completed' | 'keep-ambiguous' | 'refresh-auto' | 'remove-rhythm';
+}
+
+export interface LegacyMigrationPreview {
+  beforeStepCount: number;
+  afterStepCount: number;
+  activeGoalCount: number;
+  keptManualCount: number;
+  keptCompletedCount: number;
+  keptAmbiguousCount: number;
+  refreshedAutoCount: number;
+  removedRhythmCount: number;
+  recordDiffs: LegacyMigrationDiffItem[];
+}
+
+function classifyLegacyStepAction(step: MonthlyActionStep): LegacyMigrationDiffItem['action'] {
+  if (step.source === 'custom' || (step.editedFields && step.editedFields.length > 0)) {
+    return 'keep-manual';
+  }
+  if (!step.source) {
+    // Unknown/missing source -> preserve conservatively!
+    return 'keep-ambiguous';
+  }
+  if (step.completed) {
+    return 'keep-completed';
+  }
+  if (step.source === 'rhythm') {
+    return 'remove-rhythm';
+  }
+  return 'refresh-auto';
+}
+
+export function previewLegacyToV2Migration(
+  board: BoardState,
+  lang: Language,
+  today?: Date
+): LegacyMigrationPreview {
+  const recordDiffs: LegacyMigrationDiffItem[] = board.monthlySteps.map((s) => ({
+    id: s.id,
+    month: s.month,
+    title: s.title,
+    action: classifyLegacyStepAction(s),
+  }));
+
+  const migrated = applyLegacyToV2Migration(board, lang, today);
+
+  return {
+    beforeStepCount: board.monthlySteps.length,
+    afterStepCount: migrated.monthlySteps.length,
+    activeGoalCount: migrated.items.filter((it) => it.goalState === 'active').length,
+    keptManualCount: recordDiffs.filter((d) => d.action === 'keep-manual').length,
+    keptCompletedCount: recordDiffs.filter((d) => d.action === 'keep-completed').length,
+    keptAmbiguousCount: recordDiffs.filter((d) => d.action === 'keep-ambiguous').length,
+    refreshedAutoCount: recordDiffs.filter((d) => d.action === 'refresh-auto').length,
+    removedRhythmCount: recordDiffs.filter((d) => d.action === 'remove-rhythm').length,
+    recordDiffs,
+  };
+}
+
+/**
+ * Pure Legacy -> V2 board transformation.
+ * Caller MUST verify `saveLegacyPlanBackup(board).ok === true` BEFORE committing the result!
+ */
+export function applyLegacyToV2Migration(
+  board: BoardState,
+  lang: Language,
+  today?: Date
+): BoardState {
+  const now = today ?? new Date();
+  const anchorMonth = board.year > now.getFullYear() ? 1 : now.getMonth() + 1;
+
+  // Preserve every existing legacy goal title/month/category as explicitly active
+  const nextItems: BoardItem[] = board.items.map((it) => {
+    const rawTitle = (it.goalTitle || '').trim();
+    if (!rawTitle) {
+      return it.goalState ? it : { ...it, goalState: 'inspiration' };
+    }
+    const resolved = resolveBoardItemGoal(it); // legacy resolution preserves existing goals
+    if (!resolved) return it;
+    const intent = classifyGoalIntent({
+      title: resolved.goalTitle,
+      why: it.goalWhy,
+      manualCategory: resolved.goalCategory,
+      categorySource: 'manual',
+    });
+    return {
+      ...it,
+      goalTitle: resolved.goalTitle,
+      goalCategory: resolved.goalCategory,
+      targetMonth: resolved.targetMonth,
+      goalState: 'active',
+      planKind: it.planKind || intent.planKind,
+      kindSource: it.kindSource || 'suggested',
+      categorySource: it.categorySource || 'manual',
+      monthSource: it.monthSource || 'manual',
+      planStartMonth: it.planStartMonth ?? Math.min(anchorMonth, resolved.targetMonth),
+      planTone: it.planTone ?? (intent.isPluralWe ? 'plural' : 'singular'),
+    };
+  });
+
+  // Mark legacy unknown-source steps as protected custom so reconciliation NEVER discards ambiguous records
+  const protectedBaseSteps: MonthlyActionStep[] = board.monthlySteps.map((s) => {
+    const action = classifyLegacyStepAction(s);
+    if (action === 'keep-ambiguous') {
+      return {
+        ...s,
+        editedFields: Array.from(new Set<StepEditedField>([...(s.editedFields || []), 'title', 'month'])),
+      };
+    }
+    return s;
+  });
+
+  const nextSteps = reconcileSteps({
+    boardId: board.id,
+    boardYear: board.year,
+    items: nextItems,
+    lang,
+    existingSteps: protectedBaseSteps,
+    dismissedStageKeys: board.dismissedStageKeys,
+    today: now,
+  });
+
+  return {
+    ...board,
+    plannerVersion: 2,
+    items: nextItems,
+    monthlySteps: nextSteps,
+  };
+}
+
+export function restoreLegacyPlanFromBackup(
+  board: BoardState,
+  backup: LegacyPlanBackupRecord
+): BoardState {
+  return {
+    ...board,
+    plannerVersion: backup.plannerVersion,
+    items: backup.items.map((it) => ({
+      ...it,
+      corners: it.corners.map((c) => ({ ...c })) as BoardItem['corners'],
+    })),
+    monthlySteps: backup.monthlySteps.map((s) => ({
+      ...s,
+      ...(s.editedFields ? { editedFields: [...s.editedFields] } : {}),
+    })),
+    ...(backup.dismissedStageKeys ? { dismissedStageKeys: [...backup.dismissedStageKeys] } : {}),
+  };
+}
+
+// ============================================================================
+// UNIFIED ENTRY POINT (Legacy-Safe Default + Full V2 Engine when plannerVersion === 2)
+// ============================================================================
+
+export interface GeneratePlanOptions {
+  plannerVersion?: 1 | 2;
+  boardId?: string;
+  boardYear?: number;
+  dismissedStageKeys?: string[];
+  today?: Date;
+}
+
 export function generateMonthlyPlanFromBoard(
   items: BoardItem[],
   lang: Language,
-  existingSteps: MonthlyActionStep[] = []
+  existingSteps: MonthlyActionStep[] = [],
+  options?: GeneratePlanOptions
 ): MonthlyActionStep[] {
+  if (options?.plannerVersion === 2) {
+    return reconcileSteps({
+      boardId: options.boardId,
+      boardYear: options.boardYear ?? 2027,
+      items,
+      lang,
+      existingSteps,
+      dismissedStageKeys: options.dismissedStageKeys,
+      today: options.today,
+    });
+  }
+
+  // Legacy V1 path — preserved intact for unmodified legacy boards and legacy tests
   const completedIds = new Set(existingSteps.filter((s) => s.completed).map((s) => s.id));
   const customSteps = existingSteps
     .filter((s) => s.id.startsWith('custom-') || s.source === 'custom')
@@ -354,17 +1659,15 @@ export function generateMonthlyPlanFromBoard(
     }
   }
 
-  // Track count per category so multiple goals in the same category use varied phrasing
   const catCounters: Partial<Record<GoalCategory, number>> = {};
 
-  // 1. Direct, category-specific preparation & execution steps from every goal-tagged Vision Board item
   taggedEntries.forEach(({ item, resolved }) => {
     const cat = resolved.goalCategory;
     const variantIdx = catCounters[cat] || 0;
     catCounters[cat] = variantIdx + 1;
 
     const targetM = resolved.targetMonth;
-    const templates = CATEGORY_STAGE_COPY[cat];
+    const templates = LEGACY_CATEGORY_STAGE_COPY[cat];
     const prepList = lang === 'tr' ? templates.prepTr : templates.prepEn;
     const targetList = lang === 'tr' ? templates.targetTr : templates.targetEn;
     const reviewList = lang === 'tr' ? templates.reviewTr : templates.reviewEn;
@@ -372,7 +1675,6 @@ export function generateMonthlyPlanFromBoard(
     const titleClean = resolved.goalTitle;
 
     if (targetM > 1) {
-      // Preparation step 1 month before target month
       const prepId = `board-prep-${item.id}`;
       if (!preservedCustomIds.has(prepId)) {
         generated.push({
@@ -387,7 +1689,6 @@ export function generateMonthlyPlanFromBoard(
       }
     }
 
-    // Main target month milestone step
     const targetId = `board-target-${item.id}`;
     if (!preservedCustomIds.has(targetId)) {
       generated.push({
@@ -401,7 +1702,6 @@ export function generateMonthlyPlanFromBoard(
       });
     }
 
-    // If target is January (no prior month in same year), add a February sustain/review step
     if (targetM === 1) {
       const reviewId = `board-review-${item.id}`;
       if (!preservedCustomIds.has(reviewId)) {
@@ -418,7 +1718,6 @@ export function generateMonthlyPlanFromBoard(
     }
   });
 
-  // 2. Ensure ALL 12 months have a meaningful, tailored seasonal rhythm step if empty
   const activeCategories: GoalCategory[] =
     taggedEntries.length > 0
       ? Array.from(new Set(taggedEntries.map((e) => e.resolved.goalCategory)))
@@ -445,7 +1744,14 @@ export function generateMonthlyPlanFromBoard(
 
   return [...generated, ...customSteps].sort((a, b) => {
     if (a.month !== b.month) return a.month - b.month;
-    const order = { 'board-target': 0, 'board-prep': 1, 'board-review': 2, rhythm: 3, custom: 4 };
+    const order: Record<string, number> = {
+      'board-target': 0,
+      'board-prep': 1,
+      'board-review': 2,
+      'board-stage': 2,
+      rhythm: 3,
+      custom: 4,
+    };
     return (order[a.source || 'rhythm'] ?? 3) - (order[b.source || 'rhythm'] ?? 3);
   });
 }

@@ -4825,3 +4825,791 @@ test('v3.25.8 Temporary Selection Elevation: buried photos + handles float above
   assert.match(appSrc, /peekRealDepthId=\{peekRealDepthId\}/);
   assert.match(appSrc, /setSelectedId\(id\);\s*setPeekRealDepthId\(null\);/);
 });
+
+// ============================================================================
+// MONTHLY PLAN V2 — ACCEPTANCE & REGRESSION TEST SUITES (Section 7 items 1-7)
+// ============================================================================
+
+test('Monthly Plan V2 (1/6): TR/EN classifier table, Turkish apostrophes, disambiguation & anti-false-positive guards', async () => {
+  const { classifyGoalIntent, normalizeTurkishLower, extractExplicitMonth } = await import(
+    '../src/utils/goalClassifier.ts'
+  );
+
+  // Turkish case folding & explicit month extraction
+  assert.equal(normalizeTurkishLower("İTALYA'YA GİTMEK İSTİYORUM"), "italya'ya gitmek istiyorum");
+  assert.equal(extractExplicitMonth('Temmuz 2027 tatili'), 7);
+  assert.equal(extractExplicitMonth('Trip to Tokyo in October'), 10);
+  assert.equal(extractExplicitMonth('Porsche satın almak'), null);
+
+  // Table tests (Section 7.2)
+  const cases: Array<{
+    title: string;
+    expectedKind: string;
+    expectAmbiguous?: boolean;
+    expectPlural?: boolean;
+  }> = [
+    { title: "İtalya'ya gitmek istiyorum", expectedKind: 'trip' },
+    { title: 'Sabah Pilates Rutini', expectedKind: 'habit' },
+    { title: 'Porsche satın almak', expectedKind: 'purchase' },
+    { title: 'Porsche', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Eve taşınmak', expectedKind: 'home' },
+    { title: 'Ev almak', expectedKind: 'purchase' },
+    { title: 'Deniz kenarında villa', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'Golden Retriever sahiplenmek', expectedKind: 'pet' },
+    { title: '500.000 TL biriktirmek', expectedKind: 'savings' },
+    { title: '10 barfiks çekmek', expectedKind: 'performance' },
+    { title: 'İngilizce öğrenmek', expectedKind: 'skill' },
+    { title: 'old money summer outfit', expectedKind: 'general', expectAmbiguous: true },
+    { title: 'My first 5K', expectedKind: 'performance' },
+    { title: 'Trip to Tokyo', expectedKind: 'trip' },
+    { title: 'Bir gün belki', expectedKind: 'general', expectAmbiguous: true },
+    { title: '', expectedKind: 'general' },
+    { title: '✨🌴💫', expectedKind: 'general' },
+    {
+      title: 'İki yıl içinde deniz kenarında kendi küçük tasarım atölyemi kurup ilk koleksiyonumu tanıtmak',
+      expectedKind: 'project',
+    },
+    {
+      title: 'İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız',
+      expectedKind: 'project',
+      expectAmbiguous: true,
+      expectPlural: true,
+    },
+  ];
+
+  for (const c of cases) {
+    const res = classifyGoalIntent({ title: c.title });
+    assert.equal(
+      res.planKind,
+      c.expectedKind,
+      `Expected "${c.title}" -> planKind "${c.expectedKind}", got "${res.planKind}"`
+    );
+    if (c.expectAmbiguous !== undefined) {
+      assert.equal(
+        res.isAmbiguous,
+        c.expectAmbiguous,
+        `Expected "${c.title}" ambiguity=${c.expectAmbiguous}, got ${res.isAmbiguous}`
+      );
+    }
+    if (c.expectPlural) {
+      assert.equal(res.isPluralWe, true, `Expected plural-we detection on "${c.title}"`);
+      assert.ok(
+        res.options && res.options.some((o) => o.planKind === 'project') && res.options.some((o) => o.planKind === 'relationship'),
+        'Dual-intent business+celebration MUST offer separate business growth vs celebration options'
+      );
+    }
+  }
+
+  // Villa disambiguation offers Tatil / Ev almak
+  const villaRes = classifyGoalIntent({ title: 'Deniz kenarında villa' });
+  assert.ok(
+    villaRes.options && villaRes.options.some((o) => o.planKind === 'trip') && villaRes.options.some((o) => o.planKind === 'purchase'),
+    'Ambiguous villa MUST offer trip and purchase options'
+  );
+
+  // Anti-false-positive substring guards (paraşüt != para, yazı != yaz, işte != iş)
+  assert.notEqual(classifyGoalIntent({ title: 'Paraşüt deneyimi' }).planKind, 'savings');
+  assert.notEqual(classifyGoalIntent({ title: 'Yazı yazmak' }).explicitMonth, 7);
+  assert.notEqual(classifyGoalIntent({ title: 'İşte böyle huzurlu günler' }).planKind, 'project');
+
+  // Manual planKind + manual category override precedence
+  const manualOverride = classifyGoalIntent({
+    title: 'İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız',
+    manualCategory: 'love',
+    categorySource: 'manual',
+    manualPlanKind: 'project',
+    kindSource: 'manual',
+  });
+  assert.equal(manualOverride.planKind, 'project');
+  assert.equal(manualOverride.suggestedCategory, 'love');
+  assert.equal(manualOverride.isAmbiguous, false);
+});
+
+test('Monthly Plan V2 (2/6): Opt-in behavior, zero unsolicited tasks, 3x idempotency, stable phrasing & Section 6 plural scenario', async () => {
+  const {
+    generateMonthlyPlanFromBoard,
+    reconcileSteps,
+    resolveBoardItemGoal,
+    normalizeBoardGoalItems,
+  } = await import('../src/utils/planner.ts');
+
+  const fixedToday = new Date(2026, 11, 16); // Dec 16, 2026
+
+  // 1) 11 inspiration photos on a V2 board -> 0 tasks
+  const elevenPhotos = Array.from({ length: 11 }, (_, idx) => ({
+    id: `photo-${idx + 1}`,
+    type: 'image' as const,
+    x: 40 + idx * 20,
+    y: 40,
+    width: 180,
+    height: 220,
+    rotation: 0,
+    zIndex: idx + 1,
+    src: `https://images.pexels.com/photos/${1000 + idx}/pexels.jpeg`,
+    goalState: 'inspiration' as const,
+  }));
+  const stepsFor11 = generateMonthlyPlanFromBoard(elevenPhotos, 'tr', [], {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  assert.equal(stepsFor11.length, 0, '11 inspiration photos on V2 board MUST produce 0 tasks');
+
+  // 2) Writing a dream title without activating -> STILL 0 tasks; normalizeBoardGoalItems must NOT activate it
+  const withDream = elevenPhotos.map((it, idx) =>
+    idx === 0
+      ? { ...it, goalTitle: "İtalya'ya gitmek istiyorum", goalState: 'dream' as const }
+      : it
+  );
+  const normalizedDream = normalizeBoardGoalItems(withDream, { plannerVersion: 2 }).items;
+  assert.equal(normalizedDream[0].goalState, 'dream');
+  assert.equal(resolveBoardItemGoal(normalizedDream[0], { plannerVersion: 2 }), null);
+  const stepsForDream = generateMonthlyPlanFromBoard(normalizedDream, 'tr', [], {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  assert.equal(stepsForDream.length, 0, 'Dream without explicit activation MUST produce 0 tasks');
+
+  // 3) Explicitly activating Italy trip for July 2027 -> only stages for that goal, zero title repetition, zero rhythm filler
+  const withActiveItaly = normalizedDream.map((it, idx) =>
+    idx === 0
+      ? {
+          ...it,
+          goalState: 'active' as const,
+          goalCategory: 'travel' as const,
+          targetMonth: 7,
+          monthSource: 'manual' as const,
+          planStartMonth: 1,
+        }
+      : it
+  );
+  const pass1 = generateMonthlyPlanFromBoard(withActiveItaly, 'tr', [], {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  assert.ok(pass1.length >= 3 && pass1.length <= 5, `Expected 3-5 travel stages, got ${pass1.length}`);
+  assert.ok(pass1.every((s) => s.linkedItemId === 'photo-1'), 'Every task must belong to the activated goal');
+  assert.ok(pass1.every((s) => s.source !== 'rhythm'), 'V2 board must have 0 rhythm filler tasks');
+  assert.ok(
+    pass1.every((s) => !s.title.toLowerCase().includes('italya')),
+    'V2 step sentences must NOT repeat the goal title inside the step body'
+  );
+
+  // 4) 3x idempotent reconciliation -> identical IDs, titles, months, and count
+  const pass2 = generateMonthlyPlanFromBoard(withActiveItaly, 'tr', pass1, {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  const pass3 = generateMonthlyPlanFromBoard(withActiveItaly, 'tr', pass2, {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  assert.deepEqual(pass2, pass1, '2nd reconcile must be strictly identical');
+  assert.deepEqual(pass3, pass1, '3rd reconcile must be strictly identical');
+
+  // 5) Adding a second travel goal must NOT mutate the first travel goal's phrasing (no order-based template rotation)
+  const withTwoTrips = withActiveItaly.map((it, idx) =>
+    idx === 1
+      ? {
+          ...it,
+          goalTitle: 'Trip to Tokyo',
+          goalState: 'active' as const,
+          goalCategory: 'travel' as const,
+          targetMonth: 10,
+          monthSource: 'manual' as const,
+          planStartMonth: 1,
+        }
+      : it
+  );
+  const twoTripSteps = generateMonthlyPlanFromBoard(withTwoTrips, 'tr', pass3, {
+    plannerVersion: 2,
+    boardId: 'board-v2-test',
+    boardYear: 2027,
+    today: fixedToday,
+  });
+  const firstGoalAfter = twoTripSteps.filter((s) => s.linkedItemId === 'photo-1');
+  assert.deepEqual(
+    firstGoalAfter.map((s) => ({ id: s.id, month: s.month, title: s.title })),
+    pass1.map((s) => ({ id: s.id, month: s.month, title: s.title })),
+    'Adding a 2nd goal in same category MUST NOT alter 1st goal phrasing'
+  );
+
+  // 6) Section 6 exact acceptance scenario: plural project in July 2027 + category love
+  const section6Item = {
+    id: 'sec6-biz',
+    type: 'image' as const,
+    x: 40,
+    y: 40,
+    width: 200,
+    height: 240,
+    rotation: 0,
+    zIndex: 1,
+    goalTitle: 'İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız',
+    goalCategory: 'love' as const,
+    categorySource: 'manual' as const,
+    goalState: 'active' as const,
+    planKind: 'project' as const,
+    kindSource: 'manual' as const,
+    planTone: 'plural' as const,
+    targetMonth: 7,
+    monthSource: 'manual' as const,
+    planStartMonth: 1,
+  };
+  const sec6StepsTr = reconcileSteps({
+    boardId: 'sec6-board',
+    boardYear: 2027,
+    items: [section6Item],
+    existingSteps: [],
+    lang: 'tr',
+    today: fixedToday,
+  });
+  assert.deepEqual(
+    sec6StepsTr.map((s) => ({ month: s.month, title: s.title, category: s.category })),
+    [
+      { month: 2, title: 'Birlikte hangi sonucu başarı sayacağınızı belirleyin.', category: 'love' },
+      { month: 3, title: 'Bu sonuca ulaşmak için ilk denemeyi planlayın.', category: 'love' },
+      { month: 4, title: 'İlk denemenizin sonucunu hedefinizle karşılaştırın.', category: 'love' },
+      { month: 5, title: 'İşe yarayan bir değişikliği ürününüze uygulayın.', category: 'love' },
+      { month: 6, title: 'Hedefe kalan farkı kapatmak için bir adım seçin.', category: 'love' },
+      { month: 7, title: 'Sonucu birlikte değerlendirin ve ilerlemenizi kutlayın.', category: 'love' },
+    ]
+  );
+
+  // Switching the same scenario to celebration ("relationship") generates a short 3-step joint celebration plan
+  const sec6Celebration = reconcileSteps({
+    boardId: 'sec6-board',
+    boardYear: 2027,
+    items: [{ ...section6Item, planKind: 'relationship' }],
+    existingSteps: [],
+    lang: 'tr',
+    today: fixedToday,
+  });
+  assert.equal(sec6Celebration.length, 3);
+  assert.equal(sec6Celebration[sec6Celebration.length - 1].month, 7);
+
+  // English version produces independent natural English sentences
+  const sec6StepsEn = reconcileSteps({
+    boardId: 'sec6-board',
+    boardYear: 2027,
+    items: [section6Item],
+    existingSteps: [],
+    lang: 'en',
+    today: fixedToday,
+  });
+  assert.equal(sec6StepsEn.length, 6);
+  assert.ok(sec6StepsEn.every((s) => !/[ğüşöçıİĞÜŞÖÇ]/.test(s.title)));
+});
+
+test('Monthly Plan V2 (3/6): Manual edit/move/delete/complete preservation, TR/EN localization, JSON round-trip & seal/unseal', async () => {
+  const { reconcileSteps, localizeTemplateStepTitle } = await import('../src/utils/planner.ts');
+  const { parseImportedBoardJson } = await import('../src/utils/storage.ts');
+
+  const fixedToday = new Date(2026, 11, 16);
+  const item = {
+    id: 'italy-1',
+    type: 'image' as const,
+    x: 40,
+    y: 40,
+    width: 200,
+    height: 240,
+    rotation: 0,
+    zIndex: 1,
+    src: 'https://images.pexels.com/photos/1234/pexels.jpeg',
+    goalTitle: 'İtalya seyahati',
+    goalCategory: 'travel' as const,
+    goalState: 'active' as const,
+    planKind: 'trip' as const,
+    kindSource: 'manual' as const,
+    targetMonth: 7,
+    monthSource: 'manual' as const,
+    planStartMonth: 1,
+  };
+
+  const initial = reconcileSteps({
+    boardId: 'b-man',
+    boardYear: 2027,
+    items: [item],
+    existingSteps: [],
+    lang: 'tr',
+    today: fixedToday,
+  });
+  assert.equal(initial.length, 5); // months 3, 4, 5, 6, 7
+
+  // User edits step[0] text, moves step[1] to month 9, completes step[2], deletes step[3], adds a custom step
+  const deletedStageKey = initial[3].stageKey!;
+  const customStep = {
+    id: 'custom-manual-1',
+    month: 2,
+    title: 'Pasaport yenileme randevusu al',
+    category: 'travel' as const,
+    completed: false,
+    source: 'custom' as const,
+    order: 0,
+  };
+  const userModified = [
+    customStep,
+    {
+      ...initial[0],
+      title: 'Roma ve Floransa tren saatlerini kaydet',
+      editedFields: ['title' as const],
+    },
+    {
+      ...initial[1],
+      month: 9,
+      editedFields: ['month' as const, 'order' as const],
+      order: 1,
+    },
+    {
+      ...initial[2],
+      completed: true,
+    },
+    initial[4],
+  ];
+
+  // Now move the goal's targetMonth from 7 -> 8 and reconcile
+  const movedGoal = { ...item, targetMonth: 8 };
+  const afterMove = reconcileSteps({
+    boardId: 'b-man',
+    boardYear: 2027,
+    items: [movedGoal],
+    existingSteps: userModified,
+    dismissedStageKeys: [deletedStageKey],
+    lang: 'tr',
+    today: fixedToday,
+  });
+
+  // 1) Custom step preserved untouched
+  assert.ok(afterMove.some((s) => s.id === 'custom-manual-1' && s.title === 'Pasaport yenileme randevusu al'));
+  // 2) Edited title preserved (while month updated cleanly because only 'title' was locked!)
+  const editedStep = afterMove.find((s) => s.stageKey === initial[0].stageKey);
+  assert.ok(editedStep);
+  assert.equal(editedStep.title, 'Roma ve Floransa tren saatlerini kaydet');
+  assert.equal(editedStep.month, 4, 'Unedited month should shift from 3->4 when goal moves 7->8');
+  // 3) Manually moved month preserved at month 9
+  const movedStep = afterMove.find((s) => s.stageKey === initial[1].stageKey);
+  assert.ok(movedStep);
+  assert.equal(movedStep.month, 9, 'Manually moved step must stay in month 9');
+  // 4) Completed step stays completed in its recorded month
+  const completedStep = afterMove.find((s) => s.stageKey === initial[2].stageKey);
+  assert.ok(completedStep);
+  assert.equal(completedStep.completed, true);
+  assert.equal(completedStep.month, initial[2].month, 'Completed step must keep its historical month');
+  // 5) Deleted stage stays suppressed
+  assert.equal(afterMove.some((s) => s.stageKey === deletedStageKey), false, 'Dismissed stage must not respawn');
+
+  // 6) TR -> EN localization only updates unedited template steps, NEVER user-edited or custom steps
+  const localizedEn = afterMove.map((s) => {
+    if (s.source === 'custom' || s.editedFields?.includes('title')) return s;
+    const enTitle = localizeTemplateStepTitle(s.templateKey, 'en');
+    return enTitle ? { ...s, title: enTitle } : s;
+  });
+  assert.equal(
+    localizedEn.find((s) => s.id === 'custom-manual-1')?.title,
+    'Pasaport yenileme randevusu al'
+  );
+  assert.equal(
+    localizedEn.find((s) => s.stageKey === initial[0].stageKey)?.title,
+    'Roma ve Floransa tren saatlerini kaydet'
+  );
+  assert.ok(
+    localizedEn.find((s) => s.stageKey === initial[4].stageKey)?.title &&
+      !/[ğüşöçıİĞÜŞÖÇ]/.test(localizedEn.find((s) => s.stageKey === initial[4].stageKey)!.title)
+  );
+
+  // 7) JSON export/import round-trip via parseImportedBoardJson preserves all V2 fields losslessly
+  const roundTripped = parseImportedBoardJson(
+    JSON.stringify({
+      id: 'b-man',
+      title: '2027 Planım',
+      year: 2027,
+      ratioId: 'desktop',
+      themeId: 'minimalist',
+      plannerVersion: 2,
+      dismissedStageKeys: [deletedStageKey],
+      items: [movedGoal],
+      monthlySteps: afterMove,
+    })
+  );
+  assert.ok(roundTripped);
+  assert.equal(roundTripped.plannerVersion, 2);
+  assert.deepEqual(roundTripped.dismissedStageKeys, [deletedStageKey]);
+  assert.equal(roundTripped.items[0].goalState, 'active');
+  assert.equal(roundTripped.items[0].planKind, 'trip');
+  assert.deepEqual(
+    roundTripped.monthlySteps.find((s) => s.stageKey === initial[0].stageKey)?.editedFields,
+    ['title']
+  );
+});
+
+test('Monthly Plan V2 (4/6): Edge cases — Jan/Dec/current/past dates, 8 same-month goals, long IDs, detach & photo delete', async () => {
+  const {
+    computeScheduleWindow,
+    reconcileSteps,
+    buildMonthView,
+    buildStableStepId,
+    buildStableStageKey,
+  } = await import('../src/utils/planner.ts');
+
+  const dec2026 = new Date(2026, 11, 16); // Dec 2026
+  const may2027 = new Date(2027, 4, 10); // May 2027
+
+  // 1) Future year Jan target -> stays in January (1 single actionable step, zero Dec spillover)
+  const janWin = computeScheduleWindow({
+    boardYear: 2027,
+    targetMonth: 1,
+    today: dec2026,
+  });
+  assert.equal(janWin.startMonth, 1);
+  assert.equal(janWin.targetMonth, 1);
+  assert.equal(janWin.isPastTarget, false);
+
+  const janSteps = reconcileSteps({
+    boardId: 'edge-b',
+    boardYear: 2027,
+    items: [
+      {
+        id: 'jan-goal',
+        type: 'image',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        rotation: 0,
+        zIndex: 1,
+        goalTitle: 'Trip to Tokyo',
+        goalCategory: 'travel',
+        goalState: 'active',
+        planKind: 'trip',
+        targetMonth: 1,
+        planStartMonth: 1,
+      },
+    ],
+    existingSteps: [],
+    lang: 'en',
+    today: dec2026,
+  });
+  assert.equal(janSteps.length, 1);
+  assert.equal(janSteps[0].month, 1);
+
+  // 2) Past month in current year -> flagged as isPastTarget, compressed to single month
+  const pastWin = computeScheduleWindow({
+    boardYear: 2027,
+    targetMonth: 3,
+    today: may2027,
+  });
+  assert.equal(pastWin.isPastTarget, true);
+
+  // 3) Past year board -> flagged as isPastTarget
+  const pastYearWin = computeScheduleWindow({
+    boardYear: 2025,
+    targetMonth: 7,
+    today: dec2026,
+  });
+  assert.equal(pastYearWin.isPastTarget, true);
+
+  // 4) 8 goals in the same target month (July) -> max 1 stage per month per goal, clean MonthView grouping, 0 div-by-zero
+  const eightItems = Array.from({ length: 8 }, (_, idx) => ({
+    id: `g8-${idx + 1}`,
+    type: 'image' as const,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 100,
+    rotation: 0,
+    zIndex: idx + 1,
+    goalTitle: `Hedef ${idx + 1} - İtalya seyahati`,
+    goalCategory: 'travel' as const,
+    goalState: 'active' as const,
+    planKind: 'trip' as const,
+    targetMonth: 7,
+    planStartMonth: 1,
+  }));
+  const eightSteps = reconcileSteps({
+    boardId: 'edge-8',
+    boardYear: 2027,
+    items: eightItems,
+    existingSteps: [],
+    lang: 'tr',
+    today: dec2026,
+  });
+  for (const it of eightItems) {
+    const perMonth = new Map<number, number>();
+    for (const s of eightSteps.filter((st) => st.linkedItemId === it.id)) {
+      perMonth.set(s.month, (perMonth.get(s.month) || 0) + 1);
+    }
+    for (const count of perMonth.values()) {
+      assert.ok(count <= 1, 'Same goal must not stack multiple auto stages in the same month');
+    }
+  }
+  const mv = buildMonthView({ items: eightItems, monthlySteps: eightSteps });
+  assert.equal(mv.length, 12);
+  assert.equal(mv[0].totalCount, 0);
+  assert.equal(mv[0].pct, 0, 'Empty month must yield pct=0 without NaN');
+  assert.equal(mv[6].groups.length, 8, 'July view should cleanly group all 8 goals');
+
+  // 5) Very long IDs (78 chars) stay <=80 chars and collision-free
+  const longA = 'a'.repeat(70) + '-alpha-1';
+  const longB = 'a'.repeat(70) + '-bravo-2';
+  const idA = buildStableStepId(longA, 'target', 'target');
+  const idB = buildStableStepId(longB, 'target', 'target');
+  const keyA = buildStableStageKey('board-long-id', longA, 'target');
+  const keyB = buildStableStageKey('board-long-id', longB, 'target');
+  assert.ok(idA.length <= 80 && idB.length <= 80);
+  assert.notEqual(idA, idB, 'Long item IDs with same prefix must not collide');
+  assert.notEqual(keyA, keyB);
+
+  // 6) Deleting a photo with a completed step detaches it cleanly instead of erasing history
+  const withDoneStep = eightSteps.map((s) =>
+    s.linkedItemId === 'g8-1' && s.month === 7 ? { ...s, completed: true } : s
+  );
+  const afterDeletePhoto = reconcileSteps({
+    boardId: 'edge-8',
+    boardYear: 2027,
+    items: eightItems.slice(1), // g8-1 deleted!
+    existingSteps: withDoneStep.map((s) =>
+      s.linkedItemId === 'g8-1' ? { ...s, detachedGoalTitle: 'Hedef 1 - İtalya seyahati' } : s
+    ),
+    lang: 'tr',
+    today: dec2026,
+  });
+  const orphanCompleted = afterDeletePhoto.find(
+    (s) => s.detachedGoalTitle === 'Hedef 1 - İtalya seyahati' && s.completed
+  );
+  assert.ok(orphanCompleted, 'Completed step from deleted photo must remain as detached record');
+  assert.equal(orphanCompleted.linkedItemId, undefined, 'Orphan step must clear broken linkedItemId');
+});
+
+test('Monthly Plan V2 (5/6): Legacy V1 board open, preview diff, reject, verified backup & lossless revert', async () => {
+  const {
+    previewLegacyToV2Migration,
+    applyLegacyToV2Migration,
+    restoreLegacyPlanFromBackup,
+  } = await import('../src/utils/planner.ts');
+  const {
+    saveLegacyPlanBackup,
+    loadLegacyPlanBackup,
+    deleteLegacyPlanBackup,
+  } = await import('../src/utils/storage.ts');
+  const { buildPreviewDemoBoard } = await import('../src/utils/previewDemos.ts');
+
+  const legacyBoard = buildPreviewDemoBoard('demo-legacy-v1', 'tr');
+  assert.notEqual(legacyBoard.plannerVersion, 2, 'Legacy fixture must represent a pre-V2 board');
+
+  // 1) Preview diff inspects every record without mutating the original legacy board
+  const snapshotBefore = JSON.stringify(legacyBoard);
+  const preview = previewLegacyToV2Migration(legacyBoard, 'tr', new Date(2026, 11, 16));
+  assert.equal(JSON.stringify(legacyBoard), snapshotBefore, 'Preview must be strictly pure');
+  assert.equal(preview.keptManualCount, 2, 'Manual custom + edited steps must be preserved');
+  assert.equal(preview.keptCompletedCount, 1, 'Completed legacy step must be preserved');
+  assert.equal(preview.keptAmbiguousCount, 1, 'Missing-source ambiguous legacy step must be preserved');
+  assert.equal(preview.removedRhythmCount, 1, 'Unchecked rhythm filler step must be removed');
+  assert.equal(preview.recordDiffs.length, legacyBoard.monthlySteps.length);
+
+  // 2) Backup write failure must return ok:false so migration can abort safely
+  const failingAdapter = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: () => {},
+  };
+  const failedBackup = saveLegacyPlanBackup(legacyBoard, failingAdapter);
+  assert.equal(failedBackup.ok, false, 'Failed storage write MUST report backup failure');
+
+  // 3) Working adapter -> verified backup write -> apply migration -> lossless revert
+  const map = new Map<string, string>();
+  const workingAdapter = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+    removeItem: (k: string) => {
+      map.delete(k);
+    },
+  };
+
+  const okBackup = saveLegacyPlanBackup(legacyBoard, workingAdapter);
+  assert.equal(okBackup.ok, true);
+  const loadedBackup = loadLegacyPlanBackup(legacyBoard.id, workingAdapter);
+  assert.ok(loadedBackup);
+
+  const migrated = applyLegacyToV2Migration(legacyBoard, 'tr', new Date(2026, 11, 16));
+  assert.equal(migrated.plannerVersion, 2);
+  assert.ok(
+    migrated.monthlySteps.some((s) => s.id === 'custom-legacy-manual-1'),
+    'Custom legacy step kept'
+  );
+  assert.ok(
+    migrated.monthlySteps.some((s) => s.id === 'board-target-legacy-item-studio'),
+    'Edited legacy step kept'
+  );
+  assert.ok(
+    migrated.monthlySteps.some((s) => s.id === 'rhythm-m1-career' && s.completed),
+    'Completed legacy step kept'
+  );
+  assert.ok(
+    migrated.monthlySteps.some((s) => s.id === 'legacy-unknown-source-1'),
+    'Ambiguous missing-source legacy step kept'
+  );
+  assert.equal(
+    migrated.monthlySteps.some((s) => s.id === 'rhythm-m2-travel'),
+    false,
+    'Unchecked rhythm filler removed on V2 upgrade'
+  );
+
+  // Lossless revert restores exact pre-migration steps and legacy plannerVersion
+  const reverted = restoreLegacyPlanFromBackup(migrated, loadedBackup);
+  assert.notEqual(reverted.plannerVersion, 2);
+  assert.deepEqual(reverted.monthlySteps, legacyBoard.monthlySteps);
+  deleteLegacyPlanBackup(legacyBoard.id, workingAdapter);
+  assert.equal(loadLegacyPlanBackup(legacyBoard.id, workingAdapter), null);
+});
+
+test('Monthly Plan V2 (6/6): Calendar ICS dedup & opt-in filter, #layout privacy, preview isolation & demo builders', async () => {
+  const {
+    buildMineCalendarIcsString,
+    buildMonthCalendarIcsString,
+    getCalendarExportSummary,
+  } = await import('../src/utils/icsExport.ts');
+  const { encodeBoardToShareUrl, decodeSharedLayoutFromHash, materializeSharedLayoutItems } = await import(
+    '../src/utils/shareLayout.ts'
+  );
+  const { buildPreviewDemoBoard } = await import('../src/utils/previewDemos.ts');
+  const { getOptionalMonthSuggestions } = await import('../src/utils/planner.ts');
+
+  const julyDemo = buildPreviewDemoBoard('demo-july-2027', 'tr');
+  assert.equal(julyDemo.plannerVersion, 2);
+
+  // Add an unapproved dream item + check optional suggestions -> NEITHER should appear in ICS!
+  const withUnapprovedDream = {
+    ...julyDemo,
+    items: [
+      ...julyDemo.items,
+      {
+        id: 'dream-only-1',
+        type: 'image' as const,
+        x: 300,
+        y: 80,
+        width: 180,
+        height: 220,
+        rotation: 0,
+        zIndex: 4,
+        goalTitle: 'GİZLİ ONAYSIZ HAYAL',
+        goalCategory: 'travel' as const,
+        goalState: 'dream' as const,
+        targetMonth: 9,
+      },
+    ],
+  };
+
+  const optSuggestions = getOptionalMonthSuggestions(1, 'tr', ['travel']);
+  assert.equal(optSuggestions.length, 2);
+
+  const summary = getCalendarExportSummary({
+    lang: 'tr',
+    items: withUnapprovedDream.items,
+    steps: withUnapprovedDream.monthlySteps,
+    plannerVersion: 2,
+  });
+  // Both active July goal checkpoints are deduplicated against July open board-target steps (0 duplicate goal events!)
+  // AND unapproved dreams ('Deniz kenarında villa' + 'GİZLİ ONAYSIZ HAYAL') produce 0 calendar events!
+  assert.equal(summary.goalCount, 0, 'Duplicate goal checkpoints & unapproved dreams must NOT inflate calendar count');
+  assert.equal(summary.stepCount, withUnapprovedDream.monthlySteps.length);
+
+  const fullIcs = buildMineCalendarIcsString({
+    lang: 'tr',
+    boardTitle: withUnapprovedDream.title,
+    year: 2027,
+    items: withUnapprovedDream.items,
+    steps: withUnapprovedDream.monthlySteps,
+    plannerVersion: 2,
+  });
+  assert.doesNotMatch(fullIcs, /GİZLİ ONAYSIZ HAYAL/, 'Unapproved dreams must NEVER leak into ICS');
+  assert.doesNotMatch(fullIcs, /Deniz kenarında villa/, 'Demo dream-only item must NEVER leak into ICS');
+  assert.match(fullIcs, /202707/, 'July 2027 target month must be present in ICS');
+
+  // July month ICS has 2 active July goals -> exactly 2 deduplicated VEVENTs (NOT 4!)
+  const julyIcs = buildMonthCalendarIcsString({
+    lang: 'tr',
+    boardTitle: withUnapprovedDream.title,
+    year: 2027,
+    month: 7,
+    items: withUnapprovedDream.items,
+    steps: withUnapprovedDream.monthlySteps,
+    plannerVersion: 2,
+  });
+  assert.match(julyIcs, /İlk kurduğumuz işte/);
+  assert.match(julyIcs, /Sonucu birlikte değerlendirin/);
+  assert.match(julyIcs, /İtalya seyahati/);
+  assert.equal(
+    (julyIcs.match(/BEGIN:VEVENT/g) || []).length,
+    2,
+    'July ICS should emit exactly 2 deduplicated events (1 per active July goal, not 4)'
+  );
+
+  // #layout= privacy: zero monthlySteps, goalWhy, or internal item IDs leak; materialized items default to dream/inspiration (0 tasks)
+  const { url: sharedUrl } = await encodeBoardToShareUrl(withUnapprovedDream, 'https://preview.local/');
+  const hashPart = sharedUrl.slice(sharedUrl.indexOf('#'));
+  assert.doesNotMatch(hashPart, /monthlySteps|demo-july-biz|Sonucu birlikte/);
+  const decoded = await decodeSharedLayoutFromHash(hashPart);
+  assert.ok(decoded);
+  const materialized = materializeSharedLayoutItems(decoded, 'tr', './');
+  assert.ok(
+    materialized.every((it) => it.goalState === 'inspiration' || it.goalState === 'dream'),
+    'Shared layout imports MUST default to inspiration/dream so they create 0 unsolicited tasks'
+  );
+
+  // Preview isolation guard check in launch.ts
+  const launchSrc = fs.readFileSync(path.resolve('src/config/launch.ts'), 'utf8');
+  assert.match(launchSrc, /PREVIEW_MODE_TAG === 'monthly-plan-v2'/);
+  assert.match(launchSrc, /posthogKey: isIsolatedPreviewMode\(\) \? '' :/);
+  assert.match(launchSrc, /supabaseUrl: isIsolatedPreviewMode\(\)\s*\?\s*''/);
+  assert.match(launchSrc, /edgeProxyUrl: isIsolatedPreviewMode\(\)\s*\?\s*''/);
+  assert.match(launchSrc, /feedbackFormKey: isIsolatedPreviewMode\(\) \? '' :/);
+
+  // 11-inspiration demo starts cleanly with 11 images & 0 steps
+  const demo11 = buildPreviewDemoBoard('demo-11-inspiration', 'tr');
+  assert.equal(demo11.items.length, 11);
+  assert.equal(demo11.monthlySteps.length, 0);
+
+  // Mock cloudSync round-trip: mergeCloudAndLocalWorkspaces + replaceMediaUrlsInWorkspace preserve all V2 fields
+  const { mergeCloudAndLocalWorkspaces, replaceMediaUrlsInWorkspace } = await import(
+    '../src/utils/cloudSync.ts'
+  );
+  const v2BoardWithMeta = {
+    ...withUnapprovedDream,
+    dismissedStageKeys: ['v2:demo-july:stage-1'],
+    monthlySteps: withUnapprovedDream.monthlySteps.map((s, idx) =>
+      idx === 0 ? { ...s, editedFields: ['title' as const] } : s
+    ),
+  };
+  const localWs = {
+    version: 2 as const,
+    activeBoardId: v2BoardWithMeta.id,
+    boards: [v2BoardWithMeta],
+  };
+  const cloudWs = {
+    version: 2 as const,
+    activeBoardId: demo11.id,
+    boards: [demo11],
+  };
+  const merged = mergeCloudAndLocalWorkspaces(localWs, cloudWs);
+  const rewritten = replaceMediaUrlsInWorkspace(merged, new Map());
+  const mergedJuly = rewritten.boards.find((b) => b.id === v2BoardWithMeta.id);
+  assert.ok(mergedJuly);
+  assert.equal(mergedJuly.plannerVersion, 2);
+  assert.deepEqual(mergedJuly.dismissedStageKeys, ['v2:demo-july:stage-1']);
+  assert.equal(mergedJuly.items.find((i) => i.id === 'demo-july-business')?.goalState, 'active');
+  assert.equal(mergedJuly.items.find((i) => i.id === 'demo-july-business')?.planKind, 'project');
+  assert.deepEqual(mergedJuly.monthlySteps[0].editedFields, ['title']);
+});
+

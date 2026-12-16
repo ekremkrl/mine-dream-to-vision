@@ -13,6 +13,7 @@ interface GoalNoteModalProps {
   lang: Language;
   year: number;
   theme: BoardTheme;
+  plannerVersion?: 1 | 2;
   onClose: () => void;
   onSave: (patch: Partial<BoardItem>) => void;
 }
@@ -32,9 +33,11 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   lang,
   year,
   theme,
+  plannerVersion = 1,
   onClose,
   onSave,
 }) => {
+  const isV2 = plannerVersion === 2;
   const [goalTitle, setGoalTitle] = useState(item.goalTitle || '');
   const [goalWhy, setGoalWhy] = useState(item.goalWhy || '');
   const [goalCategory, setGoalCategory] = useState<GoalCategory>(
@@ -48,8 +51,13 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
         item.goalCategory || classifyGoalCategory(item.goalTitle || '') || 'career'
       )
   );
-  const [manualCategory, setManualCategory] = useState<boolean>(Boolean(item.goalCategory));
-  const [manualMonth, setManualMonth] = useState<boolean>(Boolean(item.targetMonth));
+  const [includeInPlan, setIncludeInPlan] = useState<boolean>(item.goalState === 'active');
+  const [manualCategory, setManualCategory] = useState<boolean>(
+    Boolean(item.goalCategory && (!isV2 || item.categorySource === 'manual'))
+  );
+  const [manualMonth, setManualMonth] = useState<boolean>(
+    Boolean(item.targetMonth && (!isV2 || item.monthSource === 'manual'))
+  );
   const [achieved, setAchieved] = useState<boolean>(!!item.achieved);
   const [achievedPhotoSrc, setAchievedPhotoSrc] = useState<string>(item.achievedPhotoSrc || '');
   const [achievedDate, setAchievedDate] = useState<string>(
@@ -86,11 +94,31 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedTitle = goalTitle.trim();
+    const nextGoalState: BoardItem['goalState'] = isV2
+      ? !cleanedTitle
+        ? 'inspiration'
+        : includeInPlan
+        ? 'active'
+        : 'dream'
+      : item.goalState;
+
     const basePatch: Partial<BoardItem> = {
-      goalTitle: goalTitle.trim() || undefined,
+      goalTitle: cleanedTitle || undefined,
       goalWhy: goalWhy.trim() || undefined,
       goalCategory,
-      targetMonth,
+      targetMonth: isV2 && nextGoalState !== 'active' && !manualMonth ? item.targetMonth : targetMonth,
+      ...(isV2
+        ? {
+            goalState: nextGoalState,
+            categorySource: manualCategory ? 'manual' : item.categorySource || 'suggested',
+            monthSource: manualMonth || includeInPlan ? 'manual' : item.monthSource,
+            planStartMonth:
+              nextGoalState === 'active'
+                ? item.planStartMonth || (new Date().getMonth() + 1)
+                : item.planStartMonth,
+          }
+        : {}),
       achieved,
       achievedPhotoSrc: achievedPhotoSrc || undefined,
       achievedDate: achieved ? achievedDate : item.achievedDate,
@@ -388,6 +416,23 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
               </select>
             </div>
           </div>
+
+          {item.type === 'image' && isV2 && (
+            <label className="checkbox-row">
+              <input
+                id="goal-include-in-plan-checkbox"
+                type="checkbox"
+                checked={includeInPlan}
+                disabled={!goalTitle.trim()}
+                onChange={(e) => setIncludeInPlan(e.target.checked)}
+              />
+              <span>
+                {lang === 'tr'
+                  ? 'Aylık Plana dahil et (adım önerileri oluştur)'
+                  : 'Include in Monthly Plan (create step suggestions)'}
+              </span>
+            </label>
+          )}
 
           {item.type === 'image' && (
             <>

@@ -32,12 +32,20 @@ import {
   type BoardState,
   type GoalCategory,
   type Language,
+  type MetaSource,
+  type PlanKind,
   type QuadCorners,
 } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
 import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
-import { classifyGoalCategory, inferTargetMonth } from '../utils/goalClassifier';
+import {
+  classifyGoalCategory,
+  classifyGoalIntent,
+  extractExplicitMonth,
+  inferTargetMonth,
+} from '../utils/goalClassifier';
+import { computeScheduleWindow, PLAN_KIND_LABELS } from '../utils/planner';
 import {
   BOARD_EDGE_PADDING,
   buildStyledImageSurface,
@@ -259,6 +267,20 @@ interface BoardCanvasProps {
   onToggleFlipCard: (id: string | null) => void;
   onOpenBeforeAfter: (itemId: string) => void;
   onUpdateItem: (id: string, patch: Partial<BoardItem>, commitHistory?: boolean) => void;
+  onActivateItemInPlan?: (
+    itemId: string,
+    payload: {
+      goalTitle: string;
+      goalWhy?: string;
+      goalCategory: GoalCategory;
+      targetMonth: number;
+      planKind?: PlanKind;
+      kindSource?: MetaSource;
+      categorySource?: MetaSource;
+      planTone?: 'singular' | 'plural';
+    }
+  ) => void;
+  onRemoveItemFromPlan?: (itemId: string) => void;
   onUpdatePersonalMantra?: (mantra: string | undefined) => void;
   onDoubleClickItem: (item: BoardItem) => void;
   onDropFiles: (files: FileList) => void;
@@ -298,6 +320,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   onToggleFlipCard,
   onOpenBeforeAfter,
   onUpdateItem,
+  onActivateItemInPlan,
+  onRemoveItemFromPlan,
   onUpdatePersonalMantra,
   onDoubleClickItem,
   onDropFiles,
@@ -389,9 +413,13 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     why: string;
     month?: number;
     category?: GoalCategory;
+    planKind?: PlanKind;
+    planTone?: 'singular' | 'plural';
     manualMonth?: boolean;
     manualCategory?: boolean;
+    manualKind?: boolean;
   } | null>(null);
+  const [confirmRemovePlanId, setConfirmRemovePlanId] = useState<string | null>(null);
 
   // Magnetic Snap Alignment Guides & Physical Board Edge Contact Feedback
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
@@ -782,6 +810,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return release;
   };
 
+  const isV2Planner = state.plannerVersion === 2;
+
   const buildBackDraftPatch = (
     draft: NonNullable<typeof backDraft>,
     target: BoardItem
@@ -791,6 +821,51 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const prevTitle = (target.goalTitle || '').trim();
     const prevWhy = (target.goalWhy || '').trim();
 
+    if (isV2Planner) {
+      if (!cleanTitle) {
+        const patch: Partial<BoardItem> = {};
+        let changed = false;
+        if (prevTitle) {
+          patch.goalTitle = undefined;
+          patch.goalState = 'inspiration';
+          changed = true;
+        }
+        if (cleanWhy !== prevWhy) {
+          patch.goalWhy = cleanWhy || undefined;
+          changed = true;
+        }
+        return changed ? patch : null;
+      }
+
+      const isActive = target.goalState === 'active';
+      const nextCat = draft.manualCategory ? draft.category : target.goalCategory;
+      const nextMonth = isActive ? draft.month ?? target.targetMonth : draft.manualMonth ? draft.month : target.targetMonth;
+      const nextKind = draft.manualKind ? draft.planKind : target.planKind;
+      const nextTone = draft.planTone ?? target.planTone;
+      const nextGoalState = isActive ? 'active' : ('dream' as const);
+
+      const changed =
+        cleanTitle !== prevTitle ||
+        cleanWhy !== prevWhy ||
+        nextGoalState !== target.goalState ||
+        nextCat !== target.goalCategory ||
+        nextMonth !== target.targetMonth ||
+        nextKind !== target.planKind ||
+        nextTone !== target.planTone;
+
+      if (!changed) return null;
+      return {
+        goalTitle: cleanTitle,
+        goalWhy: cleanWhy || undefined,
+        goalState: nextGoalState,
+        ...(nextCat ? { goalCategory: nextCat, ...(draft.manualCategory ? { categorySource: 'manual' as const } : {}) } : {}),
+        ...(nextMonth ? { targetMonth: nextMonth, ...(draft.manualMonth ? { monthSource: 'manual' as const } : {}) } : {}),
+        ...(nextKind ? { planKind: nextKind, ...(draft.manualKind ? { kindSource: 'manual' as const } : {}) } : {}),
+        ...(nextTone ? { planTone: nextTone } : {}),
+      };
+    }
+
+    // Legacy V1 board path preserved unchanged
     if (cleanTitle) {
       const nextCat: GoalCategory =
         draft.category || target.goalCategory || classifyGoalCategory(cleanTitle) || 'growth';
@@ -844,83 +919,370 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const draft = backDraft?.id === item.id ? backDraft : null;
     const title = draft ? draft.title : item.goalTitle || '';
     const why = draft ? draft.why : item.goalWhy || '';
+    const manualCategory = draft?.manualCategory ?? item.categorySource === 'manual';
+    const manualMonth = draft?.manualMonth ?? (item.goalState === 'active' || item.monthSource === 'manual');
+    const manualKind = draft?.manualKind ?? item.kindSource === 'manual';
+    const intent = classifyGoalIntent({
+      title,
+      why,
+      manualCategory: draft?.category || item.goalCategory,
+      categorySource: manualCategory ? 'manual' : undefined,
+      manualPlanKind: draft?.planKind || item.planKind,
+      kindSource: manualKind ? 'manual' : undefined,
+    });
     const category: GoalCategory =
       draft?.category ||
       item.goalCategory ||
-      (title.trim() ? classifyGoalCategory(title) || 'growth' : 'growth');
-    const month: number =
-      draft?.month ||
-      item.targetMonth ||
-      (title.trim() ? inferTargetMonth(title, category) : 3);
-    return { title, why, category, month, draft };
+      intent.suggestedCategory ||
+      'growth';
+    const explicitMonth = extractExplicitMonth(`${title} ${why}`);
+    const selectedMonth: number | undefined = isV2Planner
+      ? draft?.month ?? (manualMonth ? item.targetMonth : undefined)
+      : draft?.month || item.targetMonth || (title.trim() ? inferTargetMonth(title, category) : 3);
+    const suggestedMonth: number =
+      selectedMonth ??
+      explicitMonth ??
+      (state.year > new Date().getFullYear()
+        ? inferTargetMonth(title, category)
+        : Math.max(new Date().getMonth() + 1, inferTargetMonth(title, category)));
+    const month: number = selectedMonth ?? suggestedMonth;
+    const planKind: PlanKind =
+      (manualKind && (draft?.planKind || item.planKind)) || intent.planKind;
+    const planTone: 'singular' | 'plural' =
+      draft?.planTone ?? item.planTone ?? (intent.isPluralWe ? 'plural' : 'singular');
+
+    return {
+      title,
+      why,
+      category,
+      month,
+      selectedMonth,
+      suggestedMonth,
+      planKind,
+      planTone,
+      intent,
+      manualCategory,
+      manualMonth,
+      manualKind,
+      draft,
+    };
   };
 
   const handleBackTitleChange = (item: BoardItem, nextTitle: string) => {
-    const { why, category, month, draft } = getActiveBackValues(item);
-    const manualCat = draft?.manualCategory ?? Boolean(item.goalCategory);
-    const manualMonth = draft?.manualMonth ?? Boolean(item.targetMonth);
+    const cur = getActiveBackValues(item);
     const detectedCat = classifyGoalCategory(nextTitle);
-    const nextCat: GoalCategory = !manualCat && detectedCat ? detectedCat : category;
-    const nextMonth = manualMonth ? month : inferTargetMonth(nextTitle, nextCat);
+    const nextCat: GoalCategory = !cur.manualCategory && detectedCat ? detectedCat : cur.category;
+    const nextMonth = isV2Planner
+      ? cur.manualMonth
+        ? cur.selectedMonth
+        : undefined
+      : cur.manualMonth
+      ? cur.month
+      : inferTargetMonth(nextTitle, nextCat);
     setBackDraft({
       id: item.id,
       title: nextTitle,
-      why,
+      why: cur.why,
       category: nextCat,
       month: nextMonth,
-      manualCategory: manualCat,
-      manualMonth,
+      planKind: cur.manualKind ? cur.planKind : undefined,
+      planTone: cur.manualKind ? cur.planTone : undefined,
+      manualCategory: cur.manualCategory,
+      manualMonth: cur.manualMonth,
+      manualKind: cur.manualKind,
     });
   };
 
   const handleBackWhyChange = (item: BoardItem, nextWhy: string) => {
-    const { title, category, month, draft } = getActiveBackValues(item);
+    const cur = getActiveBackValues(item);
     setBackDraft({
       id: item.id,
-      title,
+      title: cur.title,
       why: nextWhy,
-      category,
-      month,
-      manualCategory: draft?.manualCategory ?? Boolean(item.goalCategory),
-      manualMonth: draft?.manualMonth ?? Boolean(item.targetMonth),
+      category: cur.category,
+      month: isV2Planner ? cur.selectedMonth : cur.month,
+      planKind: cur.manualKind ? cur.planKind : undefined,
+      planTone: cur.manualKind ? cur.planTone : undefined,
+      manualCategory: cur.manualCategory,
+      manualMonth: cur.manualMonth,
+      manualKind: cur.manualKind,
     });
   };
 
-  const handleBackMonthChange = (item: BoardItem, nextMonth: number) => {
-    const { title, why, category, draft } = getActiveBackValues(item);
-    const safeMonth = Math.max(1, Math.min(12, Math.round(nextMonth)));
+  const handleBackMonthChange = (item: BoardItem, nextMonthRaw: number) => {
+    const cur = getActiveBackValues(item);
+    if (!nextMonthRaw || Number.isNaN(nextMonthRaw)) {
+      setBackDraft({
+        id: item.id,
+        title: cur.title,
+        why: cur.why,
+        category: cur.category,
+        month: undefined,
+        planKind: cur.manualKind ? cur.planKind : undefined,
+        planTone: cur.planTone,
+        manualCategory: cur.manualCategory,
+        manualMonth: false,
+        manualKind: cur.manualKind,
+      });
+      return;
+    }
+    const safeMonth = Math.max(1, Math.min(12, Math.round(nextMonthRaw)));
     const nextDraft = {
       id: item.id,
-      title,
-      why,
-      category,
+      title: cur.title,
+      why: cur.why,
+      category: cur.category,
       month: safeMonth,
-      manualCategory: draft?.manualCategory ?? Boolean(item.goalCategory),
+      planKind: cur.manualKind ? cur.planKind : undefined,
+      planTone: cur.planTone,
+      manualCategory: cur.manualCategory,
       manualMonth: true,
+      manualKind: cur.manualKind,
     };
     setBackDraft(nextDraft);
-    const patch = buildBackDraftPatch(nextDraft, item);
-    if (patch) {
-      onUpdateItem(item.id, patch, true);
+    // In V2: if already active in plan, immediately sync month change; if still a dream, wait for explicit "Planıma ekle" tap!
+    if (!isV2Planner || item.goalState === 'active') {
+      const patch = buildBackDraftPatch(nextDraft, item);
+      if (patch) {
+        onUpdateItem(item.id, patch, true);
+      }
     }
   };
 
   const handleBackCategoryChange = (item: BoardItem, nextCategory: GoalCategory) => {
-    const { title, why, month, draft } = getActiveBackValues(item);
+    const cur = getActiveBackValues(item);
     const nextDraft = {
       id: item.id,
-      title,
-      why,
+      title: cur.title,
+      why: cur.why,
       category: nextCategory,
-      month,
+      month: isV2Planner ? cur.selectedMonth : cur.month,
+      planKind: cur.manualKind ? cur.planKind : undefined,
+      planTone: cur.planTone,
       manualCategory: true,
-      manualMonth: draft?.manualMonth ?? Boolean(item.targetMonth),
+      manualMonth: cur.manualMonth,
+      manualKind: cur.manualKind,
     };
     setBackDraft(nextDraft);
-    const patch = buildBackDraftPatch(nextDraft, item);
-    if (patch) {
-      onUpdateItem(item.id, patch, true);
+    if (!isV2Planner || item.goalState === 'active') {
+      const patch = buildBackDraftPatch(nextDraft, item);
+      if (patch) {
+        onUpdateItem(item.id, patch, true);
+      }
     }
+  };
+
+  const handleBackPlanKindSelect = (
+    item: BoardItem,
+    nextKind: PlanKind,
+    tone?: 'singular' | 'plural'
+  ) => {
+    const cur = getActiveBackValues(item);
+    const nextDraft = {
+      id: item.id,
+      title: cur.title,
+      why: cur.why,
+      category: cur.category,
+      month: isV2Planner ? cur.selectedMonth : cur.month,
+      planKind: nextKind,
+      planTone: tone ?? cur.planTone,
+      manualCategory: cur.manualCategory,
+      manualMonth: cur.manualMonth,
+      manualKind: true,
+    };
+    setBackDraft(nextDraft);
+    if (isV2Planner && item.goalState === 'active') {
+      onUpdateItem(
+        item.id,
+        {
+          planKind: nextKind,
+          kindSource: 'manual',
+          planTone: tone ?? cur.planTone,
+        },
+        true
+      );
+    }
+  };
+
+  const handleBackConfirmAddToPlan = (item: BoardItem) => {
+    const cur = getActiveBackValues(item);
+    const cleanTitle = cur.title.trim();
+    if (!cleanTitle || !onActivateItemInPlan) return;
+    const chosenMonth = cur.selectedMonth ?? cur.suggestedMonth;
+    onActivateItemInPlan(item.id, {
+      goalTitle: cleanTitle,
+      goalWhy: cur.why,
+      goalCategory: cur.category,
+      targetMonth: chosenMonth,
+      planKind: cur.planKind,
+      kindSource: cur.manualKind ? 'manual' : 'suggested',
+      categorySource: cur.manualCategory ? 'manual' : 'suggested',
+      planTone: cur.planTone,
+    });
+    setBackDraft(null);
+    setConfirmRemovePlanId(null);
+  };
+
+  const renderBackPlanSection = (
+    item: BoardItem,
+    activeBack: ReturnType<typeof getActiveBackValues>,
+    prefix: 'flip' | 'mobile-flip'
+  ) => {
+    if (!isV2Planner) return null;
+    const hasTitle = Boolean(activeBack.title.trim());
+    const isActive = item.goalState === 'active';
+    const targetMonth = activeBack.selectedMonth ?? activeBack.suggestedMonth;
+    const targetMonthName = months[(targetMonth - 1) % 12];
+    const scheduleWin = computeScheduleWindow({
+      boardYear: state.year,
+      targetMonth,
+      planStartMonth: item.planStartMonth,
+    });
+
+    if (!hasTitle) {
+      return (
+        <div className="flip-v2-plan-hint">
+          {lang === 'tr'
+            ? 'Bu fotoğraf şu an ilham olarak duruyor. Başlık yazıp hayal olarak saklayabilir veya planına ekleyebilirsin.'
+            : 'Currently kept as inspiration. Write a dream title to save it or add it to your plan.'}
+        </div>
+      );
+    }
+
+    if (isActive) {
+      const linkedSteps = state.monthlySteps.filter((s) => s.linkedItemId === item.id);
+      const preservedSteps = linkedSteps.filter(
+        (s) => s.completed || s.source === 'custom' || (s.editedFields && s.editedFields.length > 0)
+      ).length;
+      const autoSteps = Math.max(0, linkedSteps.length - preservedSteps);
+      const confirmingRemove = confirmRemovePlanId === item.id;
+
+      return (
+        <div className="flip-v2-plan-box is-active">
+          <div className="flip-v2-plan-row">
+            <span className="flip-v2-active-badge">
+              {lang === 'tr'
+                ? `${targetMonthName} ${state.year} planında ✓`
+                : `In ${targetMonthName} ${state.year} plan ✓`}
+            </span>
+            <select
+              id={`${prefix}-kind-${item.id}`}
+              className="flip-back-select flip-v2-kind-select"
+              value={activeBack.planKind}
+              onChange={(e) => handleBackPlanKindSelect(item, e.target.value as PlanKind)}
+              aria-label={lang === 'tr' ? 'Plan türü' : 'Plan type'}
+            >
+              {(Object.keys(PLAN_KIND_LABELS) as PlanKind[]).map((k) => (
+                <option key={k} value={k}>
+                  {PLAN_KIND_LABELS[k][lang]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!confirmingRemove ? (
+            <button
+              id={`${prefix}-remove-plan-${item.id}`}
+              type="button"
+              className="flip-v2-remove-btn"
+              onClick={() => setConfirmRemovePlanId(item.id)}
+            >
+              {lang === 'tr' ? 'Plandan çıkar' : 'Remove from plan'}
+            </button>
+          ) : (
+            <div className="flip-v2-confirm-box">
+              <p className="flip-v2-confirm-copy">
+                {lang === 'tr'
+                  ? `Fotoğrafın ve hayal notun kalır. ${autoSteps} otomatik adım silinir${preservedSteps > 0 ? `, ${preservedSteps} tamamlanan/özel adım korunur` : ''}.`
+                  : `Your photo and dream note stay. ${autoSteps} auto step(s) will be removed${preservedSteps > 0 ? ` while ${preservedSteps} completed/custom step(s) stay` : ''}.`}
+              </p>
+              <div className="flip-v2-confirm-actions">
+                <button
+                  type="button"
+                  className="flip-v2-mini-btn"
+                  onClick={() => setConfirmRemovePlanId(null)}
+                >
+                  {t(lang, 'cancelBtn')}
+                </button>
+                <button
+                  id={`${prefix}-confirm-remove-plan-${item.id}`}
+                  type="button"
+                  className="flip-v2-mini-btn danger"
+                  onClick={() => {
+                    setConfirmRemovePlanId(null);
+                    onRemoveItemFromPlan?.(item.id);
+                  }}
+                >
+                  {lang === 'tr' ? 'Evet, çıkar' : 'Yes, remove'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Dream state (saved title, not yet in Monthly Plan) -> explicit opt-in activation!
+    const showIntentOptions =
+      activeBack.intent.isAmbiguous &&
+      activeBack.intent.options &&
+      activeBack.intent.options.length > 0;
+
+    return (
+      <div className="flip-v2-plan-box">
+        {showIntentOptions && (
+          <div className="flip-v2-intent-wrap">
+            <span className="flip-v2-intent-q">
+              {lang === 'tr'
+                ? activeBack.intent.clarificationPromptTr
+                : activeBack.intent.clarificationPromptEn}
+            </span>
+            <div className="flip-v2-intent-pills">
+              {activeBack.intent.options!.map((opt) => {
+                const picked = activeBack.manualKind && activeBack.planKind === opt.planKind;
+                return (
+                  <button
+                    key={opt.id}
+                    id={`${prefix}-intent-${opt.id}`}
+                    type="button"
+                    className={`flip-v2-intent-pill ${picked ? 'active' : ''}`}
+                    onClick={() => handleBackPlanKindSelect(item, opt.planKind, opt.tone)}
+                  >
+                    {lang === 'tr' ? opt.labelTr : opt.labelEn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {scheduleWin.isPastTarget && (
+          <p className="flip-v2-past-warn">
+            {lang === 'tr'
+              ? `${targetMonthName} ${state.year} geçmişte kalıyor — istersen önümüzdeki bir ayı seç.`
+              : `${targetMonthName} ${state.year} is in the past — consider picking an upcoming month.`}
+          </p>
+        )}
+
+        <button
+          id={`${prefix}-add-to-plan-${item.id}`}
+          type="button"
+          className="flip-v2-add-btn"
+          onClick={() => handleBackConfirmAddToPlan(item)}
+        >
+          <Plus size={13} />
+          <span>
+            {activeBack.selectedMonth
+              ? lang === 'tr'
+                ? `${targetMonthName} planına ekle`
+                : `Add to ${targetMonthName}`
+              : lang === 'tr'
+              ? `Planıma ekle (${targetMonthName} önerisi)`
+              : `Add to Plan (${targetMonthName} suggested)`}
+          </span>
+        </button>
+      </div>
+    );
   };
 
   // Auto-flush unsaved backside draft if flipped card is closed externally (Escape, canvas click, OR tab switch unmount!)
@@ -2373,7 +2735,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       >
                         <div className="flip-back-head">
                           <span>
-                            {activeBack.title.trim()
+                            {isV2Planner
+                              ? item.goalState === 'active' && activeBack.selectedMonth
+                                ? `${months[(activeBack.selectedMonth - 1) % 12]} ${state.year}`
+                                : activeBack.title.trim()
+                                ? lang === 'tr'
+                                  ? `HAYAL · ${getBoardPeriodLabel(state)}`
+                                  : `DREAM · ${getBoardPeriodLabel(state)}`
+                                : lang === 'tr'
+                                ? `İLHAM · ${getBoardPeriodLabel(state)}`
+                                : `INSPIRATION · ${getBoardPeriodLabel(state)}`
+                              : activeBack.title.trim()
                               ? `${months[(activeBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
                               : lang === 'tr'
                               ? `HEDEF · ${getBoardPeriodLabel(state)}`
@@ -2412,10 +2784,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           <select
                             id={`flip-back-month-${item.id}`}
                             className="flip-back-select"
-                            value={activeBack.month}
+                            value={isV2Planner ? activeBack.selectedMonth ?? '' : activeBack.month}
                             onChange={(e) => handleBackMonthChange(item, Number(e.target.value))}
                             aria-label={t(lang, 'goalMonthLabel')}
                           >
+                            {isV2Planner && item.goalState !== 'active' && (
+                              <option value="">
+                                {lang === 'tr'
+                                  ? `Ay seç (öneri: ${months[(activeBack.suggestedMonth - 1) % 12]})`
+                                  : `Pick month (sugg: ${months[(activeBack.suggestedMonth - 1) % 12]})`}
+                              </option>
+                            )}
                             {months.map((mName, mIdx) => (
                               <option key={mName} value={mIdx + 1}>
                                 {mName}
@@ -2448,6 +2827,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           onChange={(e) => handleBackWhyChange(item, e.target.value)}
                           onBlur={() => commitBackDraft(item)}
                         />
+
+                        {renderBackPlanSection(item, activeBack, 'flip')}
 
                         <div className="flip-back-actions-row">
                           <button
@@ -2875,7 +3256,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
           >
             <div className="flip-back-head">
               <span>
-                {activeMobileBack.title.trim()
+                {isV2Planner
+                  ? mobileFlippedItem.goalState === 'active' && activeMobileBack.selectedMonth
+                    ? `${months[(activeMobileBack.selectedMonth - 1) % 12]} ${state.year}`
+                    : activeMobileBack.title.trim()
+                    ? lang === 'tr'
+                      ? `HAYAL · ${getBoardPeriodLabel(state)}`
+                      : `DREAM · ${getBoardPeriodLabel(state)}`
+                    : lang === 'tr'
+                    ? `İLHAM · ${getBoardPeriodLabel(state)}`
+                    : `INSPIRATION · ${getBoardPeriodLabel(state)}`
+                  : activeMobileBack.title.trim()
                   ? `${months[(activeMobileBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
                   : lang === 'tr'
                   ? `HEDEF · ${getBoardPeriodLabel(state)}`
@@ -2915,10 +3306,17 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               <select
                 id={`mobile-flip-month-${mobileFlippedItem.id}`}
                 className="flip-back-select"
-                value={activeMobileBack.month}
+                value={isV2Planner ? activeMobileBack.selectedMonth ?? '' : activeMobileBack.month}
                 onChange={(e) => handleBackMonthChange(mobileFlippedItem, Number(e.target.value))}
                 aria-label={t(lang, 'goalMonthLabel')}
               >
+                {isV2Planner && mobileFlippedItem.goalState !== 'active' && (
+                  <option value="">
+                    {lang === 'tr'
+                      ? `Ay seç (öneri: ${months[(activeMobileBack.suggestedMonth - 1) % 12]})`
+                      : `Pick month (sugg: ${months[(activeMobileBack.suggestedMonth - 1) % 12]})`}
+                  </option>
+                )}
                 {months.map((mName, mIdx) => (
                   <option key={mName} value={mIdx + 1}>
                     {mName}
@@ -2952,6 +3350,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               onChange={(e) => handleBackWhyChange(mobileFlippedItem, e.target.value)}
               onBlur={() => commitBackDraft(mobileFlippedItem)}
             />
+
+            {renderBackPlanSection(mobileFlippedItem, activeMobileBack, 'mobile-flip')}
 
             <div className="flip-back-actions-row">
               <button
