@@ -158,7 +158,7 @@ export const translations = {
 
     // Astrology View
     astroHeaderTitle: 'Astroloji & Doğum Haritası',
-    astroHeaderSub: 'Doğum haritan ve güncel gezegen konumlarına göre panondaki hedefler için günlük odak önerileri.',
+    astroHeaderSub: 'Doğum haritan ve günün gökyüzüyle hayallerine yakın hissetmen için sıcak, günlük ilham notları.',
     astroToggleLabel: 'Astroloji',
     astroHiddenTitle: 'Minimalist Mod Aktif',
     astroHiddenDesc: 'Astroloji sekmesini kapattın. Yalnızca Vizyon Panosu ve Aylık Eylem Planı ile sade şekilde ilerleyebilir veya istediğin zaman tekrar açabilirsin.',
@@ -175,9 +175,9 @@ export const translations = {
     astroIllumination: 'Aydınlanma',
     astroNextNewMoon: 'Sonraki Yeni Ay',
     astroNextFullMoon: 'Sonraki Dolunay',
-    astroLuckyWindow: 'Bugünün Odak Alanı',
-    astroActionTip: 'Bugün Atabileceğin Adım',
-    astroDisclaimer: 'Astroloji hesaplamaları gerçek astronomi matematiğine (astronomy-engine) dayanır; kişisel farkındalık ve planlama amaçlıdır.',
+    astroLuckyWindow: 'Günün Teması',
+    astroActionTip: 'Bugün İçin Küçük Bir Davet',
+    astroDisclaimer: 'Gezegen konumları gerçek astronomi matematiğiyle (astronomy-engine) hesaplanır. Gökyüzü uyumu yüzdesi ve günlük yorumlar semboliktir; kesin öngörü değil, kişisel farkındalık ve ilham amaçlıdır.',
 
     // Export Modal
     exportTitle: 'Panonu Dışa Aktar',
@@ -293,7 +293,7 @@ export const translations = {
     astroBirthTime: 'Doğum Saati (Ops.)',
     astroBirthCity: 'Doğum Şehri',
     astroAscendantLabel: 'Yükselen Burcun',
-    astroAlignmentScore: 'Günün Uyumu',
+    astroAlignmentScore: 'Sembolik Uyum',
     calendarExportIcsToast: 'Takvim dosyası (.ics) indirildi!',
     planToggleAchievedHint: 'Tıkla: Panoda GERÇEKLEŞTİ mührünü aç/kapat',
 
@@ -316,7 +316,7 @@ export const translations = {
     planBadgeBoardPrep: 'Hazırlık',
     planBadgeRhythm: 'Mevsimsel Ritim',
     planBadgeCustom: 'Kişisel',
-    astroHouseSystemSun: 'Güneş Burcuna Göre Ev Transiti',
+    astroHouseSystemSun: 'Güneş Burcuna Göre Genel Ev Yorumu (yaklaşık)',
     astroHouseSystemRising: 'Yükselen Burca Göre Ev Transiti',
     exportVideoPacingFast: 'Hızlı (8 sn)',
     exportVideoPacingCinematic: 'Sinematik (14 sn)',
@@ -568,7 +568,7 @@ export const translations = {
 
     // Astrology View
     astroHeaderTitle: 'Astrology & Natal Chart',
-    astroHeaderSub: 'Daily timing matched to your board goals using real planetary transits and lunar phases.',
+    astroHeaderSub: 'Warm daily sky notes tuned to your birth chart so you stay emotionally close to your dreams.',
     astroToggleLabel: 'Astrology',
     astroHiddenTitle: 'Pure Minimalist Mode Active',
     astroHiddenDesc: 'Astrology is hidden. Stay focused purely on your Vision Board and Monthly Plan, or turn Astrology back on anytime.',
@@ -585,9 +585,9 @@ export const translations = {
     astroIllumination: 'Illumination',
     astroNextNewMoon: 'Next New Moon',
     astroNextFullMoon: 'Next Full Moon',
-    astroLuckyWindow: 'Today’s Focus Area',
-    astroActionTip: 'Recommended Move Today',
-    astroDisclaimer: 'Powered by real astronomical ephemeris math (astronomy-engine). Designed for self-reflection and planning.',
+    astroLuckyWindow: 'Today’s Theme',
+    astroActionTip: 'A Small Invitation for Today',
+    astroDisclaimer: 'Planetary positions use real astronomical ephemeris math (astronomy-engine). The harmony percentage and daily notes are symbolic — designed for gentle inspiration and self-reflection, not prediction.',
 
     // Export Modal
     exportTitle: 'Export Your Vision Board',
@@ -703,7 +703,7 @@ export const translations = {
     astroBirthTime: 'Birth Time (Opt.)',
     astroBirthCity: 'Birth City',
     astroAscendantLabel: 'Your Rising Sign',
-    astroAlignmentScore: 'Daily Alignment',
+    astroAlignmentScore: 'Symbolic Harmony',
     calendarExportIcsToast: 'Calendar file (.ics) downloaded!',
     planToggleAchievedHint: 'Click to toggle ACHIEVED stamp on your board',
 
@@ -726,7 +726,7 @@ export const translations = {
     planBadgeBoardPrep: 'Prep',
     planBadgeRhythm: 'Seasonal Rhythm',
     planBadgeCustom: 'Personal',
-    astroHouseSystemSun: 'Whole-Sign Sun Transit',
+    astroHouseSystemSun: 'Solar-Sign House Overview (approximate)',
     astroHouseSystemRising: 'Whole-Sign Rising Transit',
     exportVideoPacingFast: 'Fast (8s)',
     exportVideoPacingCinematic: 'Cinematic (14s)',

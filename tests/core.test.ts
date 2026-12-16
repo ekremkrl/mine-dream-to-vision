@@ -6490,5 +6490,204 @@ test('Monthly Plan V2 Content & Classification Audit: 60 diverse global TR/EN go
   }
 });
 
+test('MINE Astrology Experience: 12 signs, 12 houses, 8 lunar phases, sign+house retrogrades, eligibility guards, birth-time honesty & determinism', async () => {
+  const {
+    computeDailySky,
+    computeNatalChart,
+    generatePersonalizedGuidance,
+  } = await import('../src/utils/astronomy.ts');
+
+  const decSky = computeDailySky(new Date('2026-12-16T12:00:00Z'));
+
+  // 1) Determinism: same user + same day returns byte-identical output across repeated calls
+  const d1 = generatePersonalizedGuidance(decSky, 'taurus', [], 'tr', 'libra', []);
+  const d2 = generatePersonalizedGuidance(decSky, 'taurus', [], 'tr', 'libra', []);
+  assert.deepEqual(d1, d2, 'Same day + same user must produce strictly deterministic guidance');
+
+  // 2) True personalization across all 12 signs: every Sun sign yields a distinct daily body (zero generic clones!)
+  const signs = [
+    'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo',
+    'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces',
+  ] as const;
+  const bodiesTr = new Set(
+    signs.map((s) => generatePersonalizedGuidance(decSky, s, [], 'tr', null, []).body)
+  );
+  const bodiesEn = new Set(
+    signs.map((s) => generatePersonalizedGuidance(decSky, s, [], 'en', null, []).body)
+  );
+  assert.equal(bodiesTr.size, 12, 'All 12 Sun signs must produce genuinely distinct Turkish daily reflections');
+  assert.equal(bodiesEn.size, 12, 'All 12 Sun signs must produce genuinely distinct English daily reflections');
+
+  // 3) All 8 Moon phases produce distinct lunar atmospheres & invitations
+  const phaseDegs = [5, 45, 90, 135, 180, 225, 270, 315];
+  const phaseBodies = new Set(
+    phaseDegs.map((deg) =>
+      generatePersonalizedGuidance(
+        { ...decSky, moonPhaseDeg: deg, retrogradePlanets: [], mercury: { ...decSky.mercury, isRetrograde: false }, venus: { ...decSky.venus, isRetrograde: false }, mars: { ...decSky.mars, isRetrograde: false }, jupiter: { ...decSky.jupiter, isRetrograde: false } },
+        'leo',
+        [],
+        'tr',
+        'sagittarius',
+        []
+      ).actionTip
+    )
+  );
+  assert.equal(phaseBodies.size, 8, 'All 8 lunar phases must produce distinct invitations');
+
+  // 4) Planet + Sign + House Retrograde differentiation: Mercury vs Venus vs Mars vs Jupiter Rx MUST NOT repeat identical generic copy,
+  //    AND the same planet retrograde in different signs/houses produces distinct messages!
+  const makeRetroSky = (
+    planet: 'mercury' | 'venus' | 'mars' | 'jupiter',
+    sign: (typeof signs)[number]
+  ) => ({
+    ...decSky,
+    mercury: { ...decSky.mercury, isRetrograde: planet === 'mercury', sign: planet === 'mercury' ? sign : decSky.mercury.sign },
+    venus: { ...decSky.venus, isRetrograde: planet === 'venus', sign: planet === 'venus' ? sign : decSky.venus.sign },
+    mars: { ...decSky.mars, isRetrograde: planet === 'mars', sign: planet === 'mars' ? sign : decSky.mars.sign },
+    jupiter: { ...decSky.jupiter, isRetrograde: planet === 'jupiter', sign: planet === 'jupiter' ? sign : decSky.jupiter.sign },
+    retrogradePlanets: [planet],
+  });
+
+  const retroMercury = generatePersonalizedGuidance(makeRetroSky('mercury', 'gemini'), 'aries', [], 'tr', 'cancer', []).retroNote!;
+  const retroVenus = generatePersonalizedGuidance(makeRetroSky('venus', 'libra'), 'aries', [], 'tr', 'cancer', []).retroNote!;
+  const retroMars = generatePersonalizedGuidance(makeRetroSky('mars', 'leo'), 'aries', [], 'tr', 'cancer', []).retroNote!;
+  const retroJupiter = generatePersonalizedGuidance(makeRetroSky('jupiter', 'pisces'), 'aries', [], 'tr', 'cancer', []).retroNote!;
+  const retroMercuryDifferentHouse = generatePersonalizedGuidance(makeRetroSky('mercury', 'scorpio'), 'aries', [], 'tr', 'virgo', []).retroNote!;
+
+  assert.equal(new Set([retroMercury, retroVenus, retroMars, retroJupiter]).size, 4, 'Each retrograde planet must have a distinct theme');
+  assert.notEqual(retroMercury, retroMercuryDifferentHouse, 'Same retrograde planet in different sign & house must produce a distinct message');
+
+  // 5) Bug guard #1: Future-month (July) and future-year (2027) steps MUST NEVER be suggested as today's task (Dec 2026)
+  const probeCat = generatePersonalizedGuidance(decSky, 'virgo', [], 'tr', 'pisces', []).luckyCategory;
+  const futureMonthGuidance = generatePersonalizedGuidance(
+    decSky,
+    'virgo',
+    [],
+    'tr',
+    'pisces',
+    [
+      {
+        id: 'future-july-step',
+        month: 7,
+        category: probeCat,
+        title: 'Temmuz uçuşlarını incele',
+        completed: false,
+        source: 'board-target',
+      },
+    ],
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  assert.equal(futureMonthGuidance.actionPlanStepId, undefined, 'Future-month step MUST NOT be suggested as today’s step');
+  assert.equal(futureMonthGuidance.actionTip.includes('Temmuz uçuşlarını'), false);
+
+  const futureYearGuidance = generatePersonalizedGuidance(
+    decSky,
+    'virgo',
+    [],
+    'tr',
+    'pisces',
+    [
+      {
+        id: 'future-2027-dec-step',
+        month: 12,
+        category: probeCat,
+        title: '2027 Aralık hedefi',
+        completed: false,
+        source: 'board-target',
+      },
+    ],
+    { boardYear: 2027, plannerVersion: 2 }
+  );
+  assert.equal(futureYearGuidance.actionPlanStepId, undefined, 'Future-year board step MUST NOT be suggested as today’s step');
+  assert.equal(futureYearGuidance.actionTip.includes('2027 Aralık hedefi'), false);
+
+  // 6) Bug guard #2: Completed/achieved board goals MUST NEVER be treated as active goals
+  const achievedOnlyGuidance = generatePersonalizedGuidance(
+    decSky,
+    'virgo',
+    [
+      {
+        id: 'done-goal-1',
+        type: 'image',
+        src: './samples/travel.jpg',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        rotation: 0,
+        zIndex: 1,
+        goalTitle: 'Tamamlanmış Eski Hedef',
+        goalCategory: probeCat,
+        goalState: 'active',
+        achieved: true,
+      },
+    ],
+    'tr',
+    'pisces',
+    [],
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  assert.equal(achievedOnlyGuidance.matchedGoalTitle, undefined, 'Achieved goals must NEVER be surfaced as active focus');
+  assert.equal(achievedOnlyGuidance.body.includes('Tamamlanmış Eski Hedef'), false);
+
+  // 7) Bug guard #3: Unplanned V2 dreams (goalState='dream') are warmly acknowledged WITHOUT becoming mandatory tasks
+  const dreamOnlyGuidance = generatePersonalizedGuidance(
+    decSky,
+    'virgo',
+    [
+      {
+        id: 'dream-only-v2',
+        type: 'image',
+        src: './samples/travel.jpg',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+        rotation: 0,
+        zIndex: 1,
+        goalTitle: 'Amalfi kıyısında sakin günler',
+        goalCategory: probeCat,
+        goalState: 'dream',
+      },
+    ],
+    'tr',
+    'pisces',
+    [],
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  assert.equal(dreamOnlyGuidance.actionPlanStepId, undefined, 'Unplanned dream MUST NOT turn into a Monthly Plan task');
+  assert.ok(dreamOnlyGuidance.body.includes('Amalfi kıyısında sakin günler'));
+
+  // 8) Bug guard #4: When NO matching goal exists on the board, never nag or force a connection
+  const noGoalGuidance = generatePersonalizedGuidance(decSky, 'capricorn', [], 'tr', null, [], {
+    boardYear: 2026,
+    plannerVersion: 2,
+  });
+  assert.equal(noGoalGuidance.matchedGoalTitle, undefined);
+  assert.doesNotMatch(noGoalGuidance.body, /yeni bir hedef fotoğrafı/i, 'Must not nag user to add photos when no goal matches');
+  assert.match(noGoalGuidance.aspectBadge, /Güneş Haritası/, 'Without birth time, must explicitly label Solar Chart rather than claiming rising-house precision');
+
+  // 9) Bug guard #5: Birth-time uncertainty on a Sun-cusp day (2000-03-20) marks sunReliable=false
+  const cuspNatal = computeNatalChart('2000-03-20', '', 'istanbul');
+  assert.ok(cuspNatal);
+  assert.equal(cuspNatal.hasBirthTime, false);
+  assert.equal(cuspNatal.sunReliable, false, 'Sun-cusp birth date without birth time must flag sunReliable=false');
+  assert.ok(cuspNatal.sunSignsOfDay && cuspNatal.sunSignsOfDay[0] !== cuspNatal.sunSignsOfDay[1]);
+
+  // 10) Day-rollover auto-refresh guard in AstrologyView.tsx & pressure-free tone check
+  const astroViewSrc = fs.readFileSync(path.resolve('src/components/AstrologyView.tsx'), 'utf8');
+  assert.match(astroViewSrc, /visibilitychange/);
+  assert.match(astroViewSrc, /nextMidnight/);
+  assert.match(astroViewSrc, /boardYear:\s*year/);
+
+  const bannedAstroPressure = /gelir-gider tablonu|gereksiz bir harcamayı kes|en yüksek getirili kariyer hamlesi|vize\/bütçe notunu|30 dakikalık kesintisiz|büyük sözleşmelerden/i;
+  for (const s of signs) {
+    const gTr = generatePersonalizedGuidance(decSky, s, [], 'tr', null, []);
+    assert.doesNotMatch(gTr.body, bannedAstroPressure);
+    assert.doesNotMatch(gTr.actionTip, bannedAstroPressure);
+  }
+});
+
+
 
 

@@ -89,13 +89,50 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   onOpenNotificationSettings,
   onExportIcsToast,
 }) => {
-  const [nowDate] = useState(() => new Date());
+  const [nowDate, setNowDate] = useState(() => new Date());
+  const [completedFeedback, setCompletedFeedback] = useState<{
+    stepId: string;
+    stepTitle: string;
+  } | null>(null);
   const todayIso = useMemo(() => {
     const y = nowDate.getFullYear();
     const m = String(nowDate.getMonth() + 1).padStart(2, '0');
     const d = String(nowDate.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }, [nowDate]);
+
+  // Automatically refresh daily sky & personalized reading when the local calendar day rolls over
+  useEffect(() => {
+    const checkRollover = () => {
+      const fresh = new Date();
+      const freshIso = `${fresh.getFullYear()}-${String(fresh.getMonth() + 1).padStart(2, '0')}-${String(fresh.getDate()).padStart(2, '0')}`;
+      if (freshIso !== todayIso) {
+        setNowDate(fresh);
+        setCompletedFeedback(null);
+      }
+    };
+    const nextMidnight = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() + 1,
+      0,
+      0,
+      2
+    );
+    const delayMs = Math.max(1000, nextMidnight.getTime() - Date.now());
+    const midnightTimer = window.setTimeout(checkRollover, delayMs);
+    const onVisChange = () => {
+      if (document.visibilityState === 'visible') checkRollover();
+    };
+    window.addEventListener('focus', checkRollover);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.removeEventListener('focus', checkRollover);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [nowDate, todayIso]);
+
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
   const upcomingSkyEvent = useMemo(
     () =>
@@ -139,10 +176,6 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
     birthCityId: string;
     zodiacSign: ZodiacSignId;
   } | null>(null);
-  const [completedFeedback, setCompletedFeedback] = useState<{
-    stepId: string;
-    stepTitle: string;
-  } | null>(null);
 
   useEffect(() => {
     if (!confirmingReset) return;
@@ -178,9 +211,16 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
       items,
       lang,
       natal.ascendant?.sign,
-      monthlySteps
+      monthlySteps,
+      {
+        boardYear: year,
+        plannerVersion,
+        hasBirthTime: natal.hasBirthTime,
+        natalMoonSign: natal.moonReliable ? natal.moon.sign : null,
+        moonReliable: natal.moonReliable,
+      }
     );
-  }, [sky, natal, items, lang, monthlySteps]);
+  }, [sky, natal, items, lang, monthlySteps, year, plannerVersion]);
 
   // Keep lightweight sign codes synced for automatic morning Web Push (zero birth date transmitted)
   useEffect(() => {
@@ -621,13 +661,29 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 </div>
 
                 <div className="natal-summary-box" id="ascendant-result-box" style={{ marginTop: 4 }}>
-                  <div className="natal-summary-row highlight">
-                    <span>☉ {t(lang, 'astroYourSign')}</span>
-                    <strong id="natal-sun-value">
-                      {ZODIAC_META[natal.sun.sign].symbol}{' '}
-                      {ZODIAC_META[natal.sun.sign][lang]} {natal.sun.degreeInSign}°
-                    </strong>
-                  </div>
+                  {natal.sunReliable !== false ? (
+                    <div className="natal-summary-row highlight">
+                      <span>☉ {t(lang, 'astroYourSign')}</span>
+                      <strong id="natal-sun-value">
+                        {ZODIAC_META[natal.sun.sign].symbol}{' '}
+                        {ZODIAC_META[natal.sun.sign][lang]}
+                        {natal.hasBirthTime ? ` ${natal.sun.degreeInSign}°` : ''}
+                      </strong>
+                    </div>
+                  ) : (
+                    <div className="natal-summary-row muted" id="natal-sun-transition-hint">
+                      <span>☉ {t(lang, 'astroYourSign')}</span>
+                      <button
+                        type="button"
+                        className="natal-hint-pill clickable"
+                        onClick={openEditor}
+                      >
+                        {natal.sunSignsOfDay
+                          ? `${ZODIAC_META[natal.sunSignsOfDay[0]][lang]} / ${ZODIAC_META[natal.sunSignsOfDay[1]][lang]}`
+                          : ZODIAC_META[natal.sun.sign][lang]}
+                      </button>
+                    </div>
+                  )}
 
                   {natal.moonReliable ? (
                     <div className="natal-summary-row">
@@ -673,6 +729,14 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                         + {t(lang, 'astroNeedTimeForRising')}
                       </button>
                     </div>
+                  )}
+
+                  {natal.sunReliable === false && (
+                    <p className="natal-transition-note">
+                      {lang === 'tr'
+                        ? 'O gün Güneş burç değiştiriyor — kesin Güneş burcun için doğum saatini ekleyebilirsin.'
+                        : 'The Sun changed sign on this day — add your birth time for your exact Sun sign.'}
+                    </p>
                   )}
 
                   {!natal.moonReliable && (
@@ -782,7 +846,15 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 <section className="astro-hero-card">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                     <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
-                    <div className="cosmic-score-pill" id="cosmic-alignment-score">
+                    <div
+                      className="cosmic-score-pill"
+                      id="cosmic-alignment-score"
+                      title={
+                        lang === 'tr'
+                          ? 'Sembolik gökyüzü uyumu göstergesi — kesin öngörü değil, ilham amaçlıdır.'
+                          : 'Symbolic sky harmony indicator — poetic reflection, not a prediction.'
+                      }
+                    >
                       <span>{t(lang, 'astroAlignmentScore')}:</span>
                       <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
                     </div>
