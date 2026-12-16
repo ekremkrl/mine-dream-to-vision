@@ -833,7 +833,7 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
       explicitMonth,
       isPluralWe,
       isAmbiguous: true,
-      clarificationPromptTr: 'Bu hedefte hangisine odaklanmak istersin?',
+      clarificationPromptTr: 'Bu hayalde hangisine odaklanmak istersin?',
       clarificationPromptEn: 'Which angle would you like to focus on?',
       options: [
         {
@@ -1013,7 +1013,7 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
       clarificationPromptEn: 'How should this appear in your plan?',
       options: [
         { id: 'pet-adopt', planKind: 'pet', labelTr: 'Sahiplenmek', labelEn: 'Adopt a pet' },
-        { id: 'pet-general', planKind: 'general', labelTr: 'Genel hedef', labelEn: 'General goal' },
+        { id: 'pet-general', planKind: 'general', labelTr: 'Genel hayal', labelEn: 'General dream' },
       ],
     };
   }
@@ -1063,8 +1063,8 @@ export function classifyGoalIntent(input: ClassifyGoalIntentInput): GoalIntentCl
     explicitMonth,
     isPluralWe,
     isAmbiguous: true,
-    clarificationPromptTr: 'Bu hedefe en yakın plan türü hangisi?',
-    clarificationPromptEn: 'Which plan style fits this goal best?',
+    clarificationPromptTr: 'Bu hayale en yakın plan türü hangisi?',
+    clarificationPromptEn: 'Which plan style fits this dream best?',
     options: [
       { id: 'gen-simple', planKind: 'general', labelTr: 'Genel ilk adım', labelEn: 'Simple first step' },
       { id: 'gen-project', planKind: 'project', labelTr: 'Proje / iş', labelEn: 'Project' },

@@ -139,14 +139,14 @@ const TOUR_STEPS: TourStepDef[] = [
   {
     id: 'goal',
     icon: Target,
-    titleTr: 'Fotoğrafın Arkasına Hedefini Yaz',
-    titleEn: 'Write Your Goal Behind Any Photo',
+    titleTr: 'Fotoğrafın Arkasına Hayalini Yaz',
+    titleEn: 'Write Your Dream Behind Any Photo',
     bodyTr:
-      'Herhangi bir fotoğrafa çift dokun — kart arkasına döner. Hedefini ve ayını yaz; yazdığın her hedef Aylık Plan’ına otomatik işlenir.',
+      'Herhangi bir fotoğrafa çift dokun — kart arkasına döner. Hayalini ve ayını yaz; yazdığın her hayal Aylık Plan’ına otomatik işlenir.',
     bodyEn:
-      'Double-tap any photo to flip it. Write your goal and target month on the back — it automatically syncs to your Monthly Plan.',
-    doneNoteTr: 'Kartın arkasına yazdığın her hedef Aylık Plan’ına otomatik bağlanır.',
-    doneNoteEn: 'Every goal written on the back flows straight into your Monthly Plan.',
+      'Double-tap any photo to flip it. Write your dream and month on the back — it automatically syncs to your Monthly Plan.',
+    doneNoteTr: 'Kartın arkasına yazdığın her hayal Aylık Plan’ına otomatik bağlanır.',
+    doneNoteEn: 'Every dream written on the back flows straight into your Monthly Plan.',
     spotlightSelectors: () => ['.board-item'],
     anchorSelectors: (_sel, flipped) =>
       flipped ? ['.mobile-flip-sheet', '.board-item-back', '.board-item'] : ['.board-item'],
@@ -157,9 +157,9 @@ const TOUR_STEPS: TourStepDef[] = [
     titleTr: 'Aylık Plan, Astroloji & Geleceğe Mektup',
     titleEn: 'Monthly Plan, Astrology & Future Letter',
     bodyTr:
-      'Panon sadece bir kolaj değil: hedeflerin Aylık Plan’da 12 aylık adımlara dönüşür, Astroloji’den günlük odak alabilir ve Mektup’ta 2028’e şifreli mektup mühürleyebilirsin.',
+      'Panon sadece bir kolaj değil: hayallerin Aylık Plan’da 12 aylık küçük adımlara dönüşür, Astroloji’den günlük ilham alabilir ve Mektup’ta 2028’e şifreli mektup mühürleyebilirsin.',
     bodyEn:
-      'Your board goes beyond a collage: goals become a 12-month roadmap, Astrology offers daily focus, and Letter seals an encrypted time capsule.',
+      'Your board goes beyond a collage: dreams unfold into gentle monthly steps, Astrology offers daily inspiration, and Letter seals an encrypted time capsule.',
     doneNoteTr: 'Sekmeleri inceledin — hazır olunca son adıma geçelim.',
     doneNoteEn: 'You explored the spaces — ready for the final step!',
     spotlightSelectors: () => [

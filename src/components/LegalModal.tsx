@@ -94,7 +94,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <p>
                 {isTr
                   ? 'MINE — Dream to Vision (visionbymine.com) herhangi bir üyelik, kullanıcı hesabı, reklam ağı veya takip çerezi kullanmaz. Panoların, yüklediğin fotoğraflar, kesimlerin, aylık planların, doğum haritası bilgilerin ve günlük odak serin yalnızca kendi tarayıcının yerel depolama alanında (IndexedDB / localStorage) saklanır.'
-                  : 'MINE — Dream to Vision (visionbymine.com) requires no account, login, ad network, or tracking cookies. Your boards, uploaded photos, cutouts, monthly action plans, birth details, and daily focus streaks stay inside your browser’s local storage (IndexedDB / localStorage).'}
+                  : 'MINE — Dream to Vision (visionbymine.com) requires no account, login, ad network, or tracking cookies. Your boards, uploaded photos, cutouts, monthly plans, birth details, and daily focus streaks stay inside your browser’s local storage (IndexedDB / localStorage).'}
               </p>
 
               <h3>{isTr ? '2. Zaman Kapsülü Şifrelemesi ve Yaşam Döngüsü' : '2. Time Capsule Cryptography & Lifecycle'}</h3>
@@ -142,8 +142,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 <li>
                   <strong>Web3Forms (api.web3forms.com):</strong>{' '}
                   {isTr
-                    ? 'Yalnızca kendi isteğinle “Öneri Bırak” formunu (mesajın, kategori seçimin, uygulama dilin, ekran ölçün ve yazdıysan iletişim bilgin) veya opsiyonel Bulut Senkron erken erişim listesini (e-posta adresin, seçtiğin plan tercihi, dil ve kaynak) gönderdiğinde iletim için kullanılır. Panon, hedeflerin veya fotoğrafların asla gönderilmez.'
-                    : 'Contacted only when you explicitly submit the optional Feedback form (your message, category, app language, viewport size, and optional contact) or join the optional Cloud Sync Early-Access list (your email, selected plan interest, language, and source). Your boards, goals, and photos are never included.'}
+                    ? 'Yalnızca kendi isteğinle “Öneri Bırak” formunu (mesajın, kategori seçimin, uygulama dilin, ekran ölçün ve yazdıysan iletişim bilgin) veya opsiyonel Bulut Senkron erken erişim listesini (e-posta adresin, seçtiğin plan tercihi, dil ve kaynak) gönderdiğinde iletim için kullanılır. Panon, hayallerin veya fotoğrafların asla gönderilmez.'
+                    : 'Contacted only when you explicitly submit the optional Feedback form (your message, category, app language, viewport size, and optional contact) or join the optional Cloud Sync Early-Access list (your email, selected plan interest, language, and source). Your boards, dreams, and photos are never included.'}
                 </li>
                 <li>
                   <strong>PostHog Cloud EU (eu.i.posthog.com — {isTr ? 'Çerezsiz, IP Gizli Anonim Ölçüm' : 'Cookieless, Zero-IP Anonymous Analytics'}):</strong>{' '}
@@ -200,8 +200,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <h3>{isTr ? '1. Kullanım Kapsamı ve Yaş Sınırı' : '1. Scope of Service & Age Eligibility'}</h3>
               <p>
                 {isTr
-                  ? 'MINE — Dream to Vision; kişisel vizyon panosu tasarlama, aylık eylem planı oluşturma, görselleştirme videoları üretme ve geleceğe mektup mühürleme amacıyla “olduğu gibi” (AS IS) ücretsiz sunulan kişisel bir üretkenlik stüdyosudur. Uygulama genel kullanıcılar için en az 13 yaş (Avrupa Ekonomik Alanı’nda 16 yaş veya veli onayı) gerektirir.'
-                  : 'MINE — Dream to Vision is provided “as is” as a free personal creativity studio for composing vision boards, monthly roadmaps, visual videos, and time capsule letters. You must be at least 13 years old (or 16 in the EEA, or have parental consent) to use the service.'}
+                  ? 'MINE — Dream to Vision; kişisel vizyon panosu tasarlama, aylık plan oluşturma, görselleştirme videoları üretme ve geleceğe mektup mühürleme amacıyla “olduğu gibi” (AS IS) ücretsiz sunulan kişisel bir yaratıcılık stüdyosudur. Uygulama genel kullanıcılar için en az 13 yaş (Avrupa Ekonomik Alanı’nda 16 yaş veya veli onayı) gerektirir.'
+                  : 'MINE — Dream to Vision is provided “as is” as a free personal creativity studio for composing vision boards, monthly plans, visual videos, and time capsule letters. You must be at least 13 years old (or 16 in the EEA, or have parental consent) to use the service.'}
               </p>
 
               <h3>{isTr ? '2. Görseller, Pinterest Linkleri ve Telif/DMCA' : '2. User Media, External Links & Copyright / DMCA'}</h3>

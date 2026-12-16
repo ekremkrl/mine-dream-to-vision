@@ -1371,8 +1371,8 @@ export async function renderWrappedStoryCard(
     const mantraText =
       state.personalMantra ||
       (lang === 'tr'
-        ? 'Hedeflerimi adım adım gerçeğe dönüştürüyorum.'
-        : 'Turning my board into steady real-world steps.');
+        ? 'Hayallerime küçük adımlarla her gün biraz daha yaklaşıyorum.'
+        : 'Stepping gently closer to my dreams each month.');
     ctx.fillStyle = theme.inkColor;
     ctx.font = 'italic 42px "Instrument Serif", Georgia, serif';
     ctx.textAlign = 'center';
@@ -1579,7 +1579,7 @@ export async function renderBeforeAfterStoryCard(options: {
         angleDeg: -3.2,
         badgeText: lang === 'tr' ? 'PANOMA KOYDUĞUM' : 'ON MY BOARD',
         badgeDark: true,
-        caption: item.goalTitle || item.caption || (lang === 'tr' ? 'Panodaki Hedefim' : 'My Vision Goal'),
+        caption: item.goalTitle || item.caption || (lang === 'tr' ? 'Panodaki Hayalim' : 'My Vision Dream'),
         tapeColor: item.tapeColor || 'cream',
         cssFilter: boardFilterCss,
       });

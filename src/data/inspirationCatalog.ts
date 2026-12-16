@@ -242,7 +242,7 @@ export const INSPIRATION_CATALOG: InspirationPhoto[] = [
   pexels(40535771, 'Güneşli Minimalist Mimari Merdiven', 'Sculptural Sunlit Travertine Staircase', 'mimari merdiven minimal beton ışık ev architecture', 'homes', 'love', 6, 0.67),
 
   // === 3. WEALTH, CARS & FREEDOM (54 Unique Pexels + 1 Local = 55) ===
-  pexels(29112745, 'Spor Araba & Özgürlük Hedefi', 'Sports Car & Aviation Freedom', 'spor araba özel jet lüks başarı özgürlük supercar', 'wealth', 'finance', 12, 0.62),
+  pexels(29112745, 'Spor Araba & Özgürlük Hayali', 'Sports Car & Aviation Freedom', 'spor araba özel jet lüks başarı özgürlük supercar', 'wealth', 'finance', 12, 0.62),
   pexels(29964445, 'Marbella Yat Limanı & Marina', 'Marbella Marina Yachts & Lifestyle', 'yat tekne liman marbella lüks zenginlik yacht', 'wealth', 'finance', 7, 0.67),
   pexels(30454754, 'Sahil Yolunda Cabrio Gün Batımı', 'Coastal Convertible Drive at Sunset', 'cabrio üstü açık araba sahil deniz özgürlük convertible', 'wealth', 'travel', 7, 0.67),
   pexels(6770609, 'Yatırım, Borsa & Portföy Takibi', 'Investment Portfolio & Market Charts', 'borsa yatırım hisse finans grafik para investing', 'wealth', 'finance', 2, 1.5),

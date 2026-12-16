@@ -72,7 +72,7 @@ export function buildPreviewDemoBoard(
     });
     return {
       id: PREVIEW_DEMO_BOARD_IDS['demo-11-inspiration'],
-      title: lang === 'tr' ? 'Demo 1 · 11 Görselli Pano (0 Görev)' : 'Demo 1 · 11-Photo Board (0 Tasks)',
+      title: lang === 'tr' ? 'Demo 1 · 11 Görselli Pano (0 Adım)' : 'Demo 1 · 11-Photo Board (0 Steps)',
       year: 2027,
       periodLabel: '2027',
       updatedAt: nowIso,
@@ -203,7 +203,7 @@ export function buildPreviewDemoBoard(
     });
     return {
       id: PREVIEW_DEMO_BOARD_IDS['demo-july-2027'],
-      title: lang === 'tr' ? 'Demo 2 · Temmuz 2027 Hedefli Pano' : 'Demo 2 · July 2027 Goals Board',
+      title: lang === 'tr' ? 'Demo 2 · Temmuz 2027 Hayalli Pano' : 'Demo 2 · July 2027 Dreams Board',
       year: 2027,
       periodLabel: '2027',
       updatedAt: nowIso,

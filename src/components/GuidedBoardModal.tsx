@@ -315,7 +315,7 @@ export const GuidedBoardModal: React.FC<GuidedBoardModalProps> = ({
                     type="text"
                     className="text-input guided-custom-input"
                     maxLength={40}
-                    placeholder={isTr ? 'Örn: Yaz Hedeflerim, Yeni Evim...' : 'e.g. Summer Reset, New Chapter...'}
+                    placeholder={isTr ? 'Örn: Yaz Hayallerim, Yeni Evim...' : 'e.g. Summer Reset, New Chapter...'}
                     value={customTitle}
                     onChange={(e) => setCustomTitle(e.target.value)}
                   />

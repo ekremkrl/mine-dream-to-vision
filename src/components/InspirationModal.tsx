@@ -732,8 +732,8 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
             <p className="control-hint" style={{ marginTop: 3 }}>
               {replaceMode
                 ? isTr
-                  ? 'Yeni bir fotoğraf seç — mevcut konumun, çerçeven, döndürmen ve hedefin korunur.'
-                  : 'Pick a new photo — your current position, frame, rotation & goal stay intact.'
+                  ? 'Yeni bir fotoğraf seç — mevcut konumun, çerçeven, döndürmen ve hayalin korunur.'
+                  : 'Pick a new photo — your current position, frame, rotation & dream stay intact.'
                 : collection === 'pinterest'
                 ? isTr
                   ? 'Kendi Pinterest panondan veya pin linkinden fotoğrafları çevrimdışı kalıcı olarak aktar.'

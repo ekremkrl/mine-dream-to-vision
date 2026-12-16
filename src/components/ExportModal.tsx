@@ -786,8 +786,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     </strong>
                     <span>
                       {lang === 'tr'
-                        ? 'Özel fotoğrafların, kişisel notların ve hedeflerin varsayılan olarak gizli kalır — arkadaşın yalnızca aynı tema ve düzende kendi panosunu başlatır.'
-                        : 'Private photos, personal notes & goals stay hidden by default — friends start their own board with your theme & layout in 1 click.'}
+                        ? 'Özel fotoğrafların, kişisel notların ve hayallerin varsayılan olarak gizli kalır — arkadaşın yalnızca aynı tema ve düzende kendi panosunu başlatır.'
+                        : 'Private photos, personal notes & dreams stay hidden by default — friends start their own board with your theme & layout in 1 click.'}
                     </span>
                     <label
                       className="share-layout-privacy-toggle"
@@ -809,8 +809,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       />
                       <span>
                         {lang === 'tr'
-                          ? 'Kişisel notlarımı, mantramı ve hedef başlıklarımı da linke dahil et'
-                          : 'Also include my personal notes, mantra & goal titles in this link'}
+                          ? 'Kişisel notlarımı, mantramı ve hayal başlıklarımı da linke dahil et'
+                          : 'Also include my personal notes, mantra & dream titles in this link'}
                       </span>
                     </label>
                   </div>
@@ -1526,8 +1526,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </strong>
                   <span>
                     {lang === 'tr'
-                      ? 'Panondaki hedeflerle kilit ekranına tekrarlayan hatırlatıcı ekle.'
-                      : 'Get calm lock-screen reminders featuring your own board goals.'}
+                      ? 'Panondaki hayallerle kilit ekranına tekrarlayan hatırlatıcı ekle.'
+                      : 'Get calm lock-screen reminders featuring your own board dreams.'}
                   </span>
                 </div>
               </div>

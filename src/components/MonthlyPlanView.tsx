@@ -733,7 +733,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
               </div>
               <p className="plan-v2-legacy-desc">
                 {lang === 'tr'
-                  ? 'Mevcut görevlerine dokunulmadı. İstersen tüm manuel ve tamamlanan kayıtlarını koruyarak yeni plana geçebilirsin.'
+                  ? 'Mevcut adımlarına dokunulmadı. İstersen tüm manuel ve tamamlanan kayıtlarını koruyarak yeni plana geçebilirsin.'
                   : 'Your existing steps were left untouched. You can inspect a safe upgrade to the new plan while keeping all manual and completed records.'}
               </p>
             </div>
@@ -860,7 +860,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   placeholder={
                     lang === 'tr'
                       ? 'Bu fotoğraf hangi hayalini temsil ediyor? (ör. İtalya seyahati, sabah pilates...)'
-                      : 'What goal does this photo represent? (e.g. Trip to Tokyo, morning run...)'
+                      : 'What dream does this photo represent? (e.g. Trip to Tokyo, morning run...)'
                   }
                   onChange={(e) => {
                     const nextText = e.target.value;
@@ -1036,11 +1036,11 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
 
         {/* Active V2 Goals compact strip with 1-click jump & remove from plan */}
         {isV2 && activeGoalItems.length > 0 && (
-          <div className="plan-v2-active-goals-strip" aria-label={lang === 'tr' ? 'Plandaki hedefler' : 'Active goals'}>
+          <div className="plan-v2-active-goals-strip" aria-label={lang === 'tr' ? 'Plandaki hayaller' : 'Active dreams'}>
             <span className="plan-v2-active-goals-label">
               {lang === 'tr'
-                ? `Plandaki hedeflerin (${activeGoalItems.length})`
-                : `Active goals (${activeGoalItems.length})`}
+                ? `Plandaki hayallerin (${activeGoalItems.length})`
+                : `Active dreams (${activeGoalItems.length})`}
             </span>
             <div className="plan-v2-active-goals-list">
               {activeGoalItems.map((it) => {
@@ -1654,7 +1654,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   }}
                 >
                   {lang === 'tr'
-                    ? 'Bu panoda eski plana dön (yeni fotoğraf ve görevleri koru)'
+                    ? 'Bu panoda eski plana dön (yeni fotoğraf ve adımları koru)'
                     : 'Revert this board (preserve new photos & manual steps)'}
                 </button>
               </div>

@@ -253,8 +253,8 @@ export function pickDailyFocus(
           : `Add your first visual to anchor your ${state.year} vision`),
       why:
         lang === 'tr'
-          ? 'Panondaki her görsele bir hedef başlığı eklediğinde sabah odağın otomatik olarak senin hedeflerinden seçilir.'
-          : 'Tag any visual on your board with a goal title so your daily focus pulls straight from your own dreams.',
+          ? 'Panondaki her görsele bir hayal başlığı eklediğinde sabah odağın otomatik olarak senin hayallerinden seçilir.'
+          : 'Tag any visual on your board with a dream title so your daily focus pulls straight from your own dreams.',
       mantra: state.personalMantra,
       skyNote,
       achieved: false,
@@ -269,12 +269,12 @@ export function pickDailyFocus(
     title:
       chosen.goalTitle ||
       chosen.caption ||
-      (lang === 'tr' ? `${state.title} · Günün Hedef Karesi` : `${state.title} · Today’s Focus Frame`),
+      (lang === 'tr' ? `${state.title} · Günün Hayal Karesi` : `${state.title} · Today’s Focus Frame`),
     why:
       chosen.goalWhy ||
       (lang === 'tr'
-        ? '15 sn göz at, bu hedefi neden seçtiğini hatırla ve bugün tek bir küçük adım at.'
-        : 'Take 15 seconds to remember why this goal matters, then make one small move today.'),
+        ? '15 sn göz at, bu hayali neden seçtiğini hatırla ve bugün tek bir küçük adım at.'
+        : 'Take 15 seconds to remember why this dream matters, then take one small step today.'),
     category: chosen.goalCategory,
     targetMonth: chosen.targetMonth,
     imageSrc: chosen.src,
@@ -300,7 +300,7 @@ export function buildRitualNotificationCopy(
       : `✦ MINE · ${state.title} Günlük 15 sn Odak`;
     const body = focus.item
       ? `${focus.why || '15 sn göz at ve bugün tek küçük adım at.'}${mantraPart}`.slice(0, 170)
-      : `Panona 15 sn göz at ve hedeflerini tazele.${mantraPart}`.slice(0, 170);
+      : `Panona 15 sn göz at ve hayallerini tazele.${mantraPart}`.slice(0, 170);
     return { title, body, tag: `mine-ritual-${state.id}` };
   }
 
@@ -308,7 +308,7 @@ export function buildRitualNotificationCopy(
     ? `☀️ Today’s Focus: ${focus.title}`
     : `✦ MINE · ${state.title} Daily 15s Focus`;
   const body = focus.item
-    ? `${focus.why || 'Take 15 seconds to review this goal and make one small move today.'}${mantraPart}`.slice(0, 170)
+    ? `${focus.why || 'Take 15 seconds to revisit this dream and take one small step today.'}${mantraPart}`.slice(0, 170)
     : `Spend 15 calm seconds with your board.${mantraPart}`.slice(0, 170);
   return { title, body, tag: `mine-ritual-${state.id}` };
 }

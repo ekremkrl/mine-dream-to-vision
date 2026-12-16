@@ -15,6 +15,7 @@ import type { AstroProfile, BoardItem, Language, MonthlyActionStep, ZodiacSignId
 import { CATEGORY_LABELS, ZODIAC_META, t } from '../i18n/translations';
 import {
   ASTRO_COUNTRIES,
+  completeAstrologyDailyStep,
   computeDailySky,
   computeNatalChart,
   detectDefaultCityId,
@@ -23,6 +24,7 @@ import {
   getCityById,
   getCountryByCode,
   getZodiacFromBirthDate,
+  undoAstrologyDailyStep,
 } from '../utils/astronomy';
 import {
   downloadMineCalendarIcs,
@@ -46,6 +48,10 @@ interface AstrologyViewProps {
   capsuleUnlockDate?: string;
   onChangeAstro: (patch: Partial<AstroProfile>) => void;
   onTogglePlanStep: (stepId: string) => void;
+  onSyncAstroPlanSteps?: (
+    updater: (prevSteps: MonthlyActionStep[]) => MonthlyActionStep[],
+    options?: { completed?: boolean; toastMessage?: string }
+  ) => void;
   onOpenMonthlyPlan: () => void;
   onOpenInstall?: () => void;
   onOpenNotificationSettings?: () => void;
@@ -84,6 +90,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   capsuleUnlockDate,
   onChangeAstro,
   onTogglePlanStep,
+  onSyncAstroPlanSteps,
   onOpenMonthlyPlan,
   onOpenInstall,
   onOpenNotificationSettings,
@@ -91,8 +98,11 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
 }) => {
   const [nowDate, setNowDate] = useState(() => new Date());
   const [completedFeedback, setCompletedFeedback] = useState<{
-    stepId: string;
+    stepId: string | null;
     stepTitle: string;
+    createdStandalone: boolean;
+    yearMismatch: boolean;
+    dateIso: string;
   } | null>(null);
   const todayIso = useMemo(() => {
     const y = nowDate.getFullYear();
@@ -893,99 +903,162 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     </span>
                   </div>
 
-                  <div className={`astro-action-box ${completedFeedback ? 'is-completed' : ''}`}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: completedFeedback ? '#9EE4B8' : '#D8C7A6', marginBottom: 6 }}>
-                      {completedFeedback ? <Check size={14} strokeWidth={2.6} /> : <Compass size={14} />}
-                      <span>
-                        {completedFeedback
-                          ? lang === 'tr'
-                            ? 'Bugünkü Adım Tamamlandı ✓'
-                            : 'Today’s Step Completed ✓'
-                          : t(lang, 'astroActionTip')}
-                      </span>
-                    </div>
+                  {(() => {
+                    const persistedDailyStep = monthlySteps.find(
+                      (s) => s.id === guidance.dailyStepKey && s.completed
+                    );
+                    const verifiedFeedback =
+                      completedFeedback && completedFeedback.dateIso === sky.dateIso
+                        ? completedFeedback.yearMismatch ||
+                          (completedFeedback.stepId &&
+                            monthlySteps.some(
+                              (s) => s.id === completedFeedback.stepId && s.completed
+                            ))
+                          ? completedFeedback
+                          : null
+                        : null;
+                    const activeCompleted =
+                      verifiedFeedback ||
+                      (!guidance.actionPlanStepId && persistedDailyStep
+                        ? {
+                            stepId: persistedDailyStep.id,
+                            stepTitle: persistedDailyStep.title,
+                            createdStandalone: true,
+                            yearMismatch: false,
+                            dateIso: sky.dateIso,
+                          }
+                        : null);
 
-                    {completedFeedback ? (
-                      <div id="astro-step-done-banner" className="astro-step-done-banner">
-                        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
-                          “{completedFeedback.stepTitle}”{' '}
-                          <span style={{ color: '#C6EBD4' }}>
-                            {lang === 'tr'
-                              ? 'tamamlandı olarak işaretlendi ve Aylık Planın güncellendi.'
-                              : 'marked done and synced with your Monthly Plan.'}
+                    return (
+                      <div className={`astro-action-box ${activeCompleted ? 'is-completed' : ''}`}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, fontWeight: 600, color: activeCompleted ? '#9EE4B8' : '#D8C7A6', marginBottom: 6 }}>
+                          {activeCompleted ? <Check size={14} strokeWidth={2.6} /> : <Compass size={14} />}
+                          <span>
+                            {activeCompleted
+                              ? lang === 'tr'
+                                ? 'Bugünün Küçük Adımı Tamamlandı ✓'
+                                : 'Today’s Small Step Completed ✓'
+                              : t(lang, 'astroActionTip')}
                           </span>
-                        </p>
-                      </div>
-                    ) : (
-                      <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
-                        {guidance.actionTip}
-                      </p>
-                    )}
+                        </div>
 
-                    <div className="astro-action-footer">
-                      {completedFeedback ? (
-                        <>
-                          {guidance.actionPlanStepId &&
-                            guidance.actionPlanStepId !== completedFeedback.stepId && (
+                        {activeCompleted ? (
+                          <div id="astro-step-done-banner" className="astro-step-done-banner">
+                            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                              “{activeCompleted.stepTitle}”{' '}
+                              <span style={{ color: '#C6EBD4' }}>
+                                {activeCompleted.yearMismatch
+                                  ? lang === 'tr'
+                                    ? `bugün için tamamlandı ✓ (Bu pano ${year} yılına ait olduğu için ${year} Aylık Planına eklenmedi.)`
+                                    : `completed for today ✓ (Not added to this board’s ${year} Monthly Plan since today is ${guidance.dailyStepYear}.)`
+                                  : lang === 'tr'
+                                  ? 'tamamlandı olarak işaretlendi ve Aylık Planına kaydedildi.'
+                                  : 'marked done and saved to your Monthly Plan.'}
+                              </span>
+                            </p>
+                          </div>
+                        ) : (
+                          <p id="astro-action-tip" style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: '#FAF6EE' }}>
+                            {guidance.actionTip}
+                          </p>
+                        )}
+
+                        <div className="astro-action-footer">
+                          {activeCompleted ? (
+                            <>
+                              {guidance.actionPlanStepId &&
+                                guidance.actionPlanStepId !== activeCompleted.stepId && (
+                                  <button
+                                    id="btn-astro-next-step"
+                                    type="button"
+                                    className="astro-complete-step-btn"
+                                    onClick={() => setCompletedFeedback(null)}
+                                  >
+                                    <span>{lang === 'tr' ? 'Sıradaki Adımı Gör' : 'See Next Step'}</span>
+                                    <ArrowRight size={13} />
+                                  </button>
+                                )}
                               <button
-                                id="btn-astro-next-step"
+                                id="btn-astro-undo-step"
                                 type="button"
-                                className="astro-complete-step-btn"
-                                onClick={() => setCompletedFeedback(null)}
+                                className="astro-goto-plan-btn"
+                                onClick={() => {
+                                  const target = activeCompleted;
+                                  setCompletedFeedback(null);
+                                  if (!target.stepId || target.yearMismatch) return;
+                                  if (onSyncAstroPlanSteps) {
+                                    onSyncAstroPlanSteps(
+                                      (prevSteps) =>
+                                        undoAstrologyDailyStep(
+                                          prevSteps,
+                                          target.stepId!,
+                                          target.createdStandalone
+                                        ),
+                                      { completed: false }
+                                    );
+                                  } else {
+                                    onTogglePlanStep(target.stepId);
+                                  }
+                                }}
                               >
-                                <span>{lang === 'tr' ? 'Sıradaki Adımı Gör' : 'See Next Step'}</span>
-                                <ArrowRight size={13} />
+                                <RotateCcw size={13} />
+                                <span>{lang === 'tr' ? 'Geri Al' : 'Undo'}</span>
                               </button>
-                            )}
+                            </>
+                          ) : (
+                            <button
+                              id="btn-astro-complete-step"
+                              type="button"
+                              className="astro-complete-step-btn"
+                              onClick={() => {
+                                const res = completeAstrologyDailyStep(monthlySteps, guidance, year);
+                                setCompletedFeedback({
+                                  stepId: res.stepId,
+                                  stepTitle: res.stepTitle,
+                                  createdStandalone: res.createdStandalone,
+                                  yearMismatch: res.mode === 'year_mismatch',
+                                  dateIso: sky.dateIso,
+                                });
+                                if (res.mode === 'year_mismatch') {
+                                  return;
+                                }
+                                if (onSyncAstroPlanSteps) {
+                                  onSyncAstroPlanSteps(
+                                    (prevSteps) =>
+                                      completeAstrologyDailyStep(prevSteps, guidance, year).steps,
+                                    {
+                                      completed: true,
+                                      toastMessage:
+                                        lang === 'tr'
+                                          ? 'Adım tamamlandı ✓ Aylık Planına kaydedildi.'
+                                          : 'Step completed ✓ Saved to your Monthly Plan.',
+                                    }
+                                  );
+                                } else if (res.stepId) {
+                                  onTogglePlanStep(res.stepId);
+                                }
+                              }}
+                            >
+                              <Check size={14} strokeWidth={2.4} />
+                              <span>
+                                {lang === 'tr' ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
+                              </span>
+                            </button>
+                          )}
+
                           <button
-                            id="btn-astro-undo-step"
+                            id="btn-astro-goto-plan"
                             type="button"
                             className="astro-goto-plan-btn"
-                            onClick={() => {
-                              const undoId = completedFeedback.stepId;
-                              setCompletedFeedback(null);
-                              onTogglePlanStep(undoId);
-                            }}
+                            onClick={onOpenMonthlyPlan}
                           >
-                            <RotateCcw size={13} />
-                            <span>{lang === 'tr' ? 'Geri Al' : 'Undo'}</span>
+                            <span>{lang === 'tr' ? 'Aylık Plan' : 'Monthly Plan'}</span>
+                            <ArrowRight size={13} />
                           </button>
-                        </>
-                      ) : (
-                        guidance.actionPlanStepId && (
-                          <button
-                            id="btn-astro-complete-step"
-                            type="button"
-                            className="astro-complete-step-btn"
-                            onClick={() => {
-                              const targetId = guidance.actionPlanStepId!;
-                              const matchedStep = monthlySteps.find((s) => s.id === targetId);
-                              setCompletedFeedback({
-                                stepId: targetId,
-                                stepTitle: matchedStep?.title || guidance.actionTip,
-                              });
-                              onTogglePlanStep(targetId);
-                            }}
-                          >
-                            <Check size={14} strokeWidth={2.4} />
-                            <span>
-                              {lang === 'tr' ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
-                            </span>
-                          </button>
-                        )
-                      )}
-
-                      <button
-                        id="btn-astro-goto-plan"
-                        type="button"
-                        className="astro-goto-plan-btn"
-                        onClick={onOpenMonthlyPlan}
-                      >
-                        <span>{lang === 'tr' ? 'Aylık Plan' : 'Monthly Plan'}</span>
-                        <ArrowRight size={13} />
-                      </button>
-                    </div>
-                  </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   <PushNotificationsPanel
                     lang={lang}

@@ -312,8 +312,8 @@ export const CalendarAddMenu: React.FC<CalendarAddMenuProps> = ({
                       </strong>
                       <small>
                         {isTr
-                          ? 'Tek dosyada tüm hedefler & adımlar + 09:00 alarm'
-                          : 'All goals & steps in 1 file + 09:00 reminders'}
+                          ? 'Tek dosyada tüm hayaller & adımlar + 09:00 alarm'
+                          : 'All dreams & steps in 1 file + 09:00 reminders'}
                       </small>
                     </span>
                     <Download size={13} className="cal-ext-icon" />

@@ -3162,7 +3162,7 @@ test('v3.20.0 Goal-to-Monthly-Plan Sync & End-to-End Calendar Export Reliability
   assert.equal(summary.stepCount, syncedSteps.length);
   assert.equal(summary.hasCapsule, true);
   assert.equal(summary.totalEvents, 2 + syncedSteps.length + 1);
-  assert.match(summary.breakdownLabel, /2 hedef/);
+  assert.match(summary.breakdownLabel, /2 hayal/);
 
   // 4. getUpcomingBoardCalendarEvent prioritizes double-clicked board goals AND falls back to open plan steps (not empty kickoff!)
   const upcomingWithGoals = getUpcomingBoardCalendarEvent({
@@ -8330,6 +8330,283 @@ test('Pre-Release Data Safety Invariants: getAllKeys failure never returns empty
     } finally {
       h.restore();
     }
+  }
+});
+
+test('63) Astrology Completed Step -> Monthly Plan Sync (all 7 requirements + reload) & TR/EN Terminology Standardization', async () => {
+  const {
+    computeDailySky,
+    computeNatalChart,
+    generatePersonalizedGuidance,
+    completeAstrologyDailyStep,
+    undoAstrologyDailyStep,
+  } = await import('../src/utils/astronomy.ts');
+  const { translations } = await import('../src/i18n/translations.ts');
+  const {
+    saveWorkspaceToDB,
+    loadWorkspaceWithStatus,
+    resetStorageRuntimeStateForTests,
+  } = await import('../src/utils/storage.ts');
+
+  const testDate = new Date(Date.UTC(2026, 11, 16, 12, 0, 0)); // 2026-12-16 (Dec 2026)
+  const sky = computeDailySky(testDate);
+  const natal = computeNatalChart('1995-07-14', '09:30', 'istanbul');
+  assert.ok(natal, 'Natal chart should compute');
+
+  // Req 7: Simply generating guidance NEVER mutates or auto-adds steps to monthlySteps
+  const emptySteps: MonthlyActionStep[] = [];
+  const emptyGuidanceTr = generatePersonalizedGuidance(
+    sky,
+    natal.sun.sign,
+    [],
+    'tr',
+    natal.ascendant?.sign,
+    emptySteps,
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  assert.equal(emptySteps.length, 0, 'Generating guidance must never auto-add steps to Monthly Plan');
+  assert.equal(emptyGuidanceTr.actionPlanStepId, undefined);
+  assert.equal(emptyGuidanceTr.dailyStepKey, `astro-daily-${sky.dateIso}`);
+  assert.equal(emptyGuidanceTr.dailyStepMonth, 12);
+  assert.equal(emptyGuidanceTr.dailyStepYear, 2026);
+  assert.equal(emptyGuidanceTr.canSaveToBoardPlan, true);
+
+  // Req 2 & 3: Independent astrological daily suggestion can be completed -> saved to current month with a short, natural title (NOT full astrological reading!)
+  const standaloneRes = completeAstrologyDailyStep(emptySteps, emptyGuidanceTr, 2026);
+  assert.equal(standaloneRes.mode, 'created_standalone');
+  assert.equal(standaloneRes.createdStandalone, true);
+  assert.equal(standaloneRes.steps.length, 1);
+  const createdStep = standaloneRes.steps[0];
+  assert.equal(createdStep.id, `astro-daily-${sky.dateIso}`);
+  assert.equal(createdStep.month, 12);
+  assert.equal(createdStep.completed, true);
+  assert.equal(createdStep.source, 'custom');
+  assert.ok(createdStep.title.length >= 8 && createdStep.title.length <= 80, `Saved title must be short & natural: "${createdStep.title}"`);
+  assert.ok(!createdStep.title.includes(emptyGuidanceTr.body), 'Saved title must NEVER contain full astrological body');
+  assert.ok(!createdStep.title.includes('Evinde Ay'), 'Saved title must NOT dump house prefix/reading into title');
+
+  // Req 4: Strictly idempotent — completing again NEVER creates a duplicate activity
+  const dupRes = completeAstrologyDailyStep(standaloneRes.steps, emptyGuidanceTr, 2026);
+  assert.equal(dupRes.mode, 'already_completed');
+  assert.equal(dupRes.steps.length, 1, 'Repeated completion must never create duplicate activities');
+
+  // Unchecking in Monthly Plan and re-completing in Astrology reuses the same step without duplicating
+  const uncheckedInPlan = standaloneRes.steps.map((s) => ({ ...s, completed: false }));
+  const reCompleteRes = completeAstrologyDailyStep(uncheckedInPlan, emptyGuidanceTr, 2026);
+  assert.equal(reCompleteRes.mode, 'toggled_existing');
+  assert.equal(reCompleteRes.steps.length, 1);
+  assert.equal(reCompleteRes.steps[0].completed, true);
+
+  // Req 5 (Undo for standalone): removes standalone astro-daily-* step completely (no uncompleted astro prompt left behind)
+  const undoneStandalone = undoAstrologyDailyStep(standaloneRes.steps, createdStep.id, true);
+  assert.equal(undoneStandalone.length, 0, 'Undoing a standalone astro step must remove it cleanly');
+
+  // Req 1: Completing an astrological suggestion linked to an existing Monthly Plan step marks THAT exact step completed (no second step)
+  const dreamItem: BoardItem = {
+    id: 'item-italy-2026',
+    type: 'image',
+    src: 'data:image/png;base64,iVBORw0KGgo=',
+    x: 10,
+    y: 10,
+    width: 24,
+    height: 36,
+    rotation: 0,
+    zIndex: 1,
+    goalTitle: 'İtalya seyahati',
+    goalCategory: emptyGuidanceTr.luckyCategory,
+    targetMonth: 12,
+    goalState: 'active',
+  };
+  const existingPlanStep: MonthlyActionStep = {
+    id: 'step-dec-italy',
+    month: 12,
+    title: 'Rota ve konaklama seçeneklerini kaydet',
+    category: emptyGuidanceTr.luckyCategory,
+    completed: false,
+    source: 'board-target',
+    linkedItemId: dreamItem.id,
+  };
+  const linkedGuidance = generatePersonalizedGuidance(
+    sky,
+    natal.sun.sign,
+    [dreamItem],
+    'tr',
+    natal.ascendant?.sign,
+    [existingPlanStep],
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  assert.equal(linkedGuidance.actionPlanStepId, 'step-dec-italy');
+  const linkedRes = completeAstrologyDailyStep([existingPlanStep], linkedGuidance, 2026);
+  assert.equal(linkedRes.mode, 'toggled_existing');
+  assert.equal(linkedRes.createdStandalone, false);
+  assert.equal(linkedRes.steps.length, 1, 'Completing linked Monthly Plan step must not create a second step');
+  assert.equal(linkedRes.steps[0].id, 'step-dec-italy');
+  assert.equal(linkedRes.steps[0].completed, true);
+
+  // Idempotent on linked step too
+  const linkedDup = completeAstrologyDailyStep(linkedRes.steps, linkedGuidance, 2026);
+  assert.equal(linkedDup.mode, 'already_completed');
+  assert.equal(linkedDup.steps.length, 1);
+
+  // Undo on linked existing Monthly Plan step keeps the step and resets completed -> false
+  const undoneLinked = undoAstrologyDailyStep(linkedRes.steps, 'step-dec-italy', false);
+  assert.equal(undoneLinked.length, 1);
+  assert.equal(undoneLinked[0].id, 'step-dec-italy');
+  assert.equal(undoneLinked[0].completed, false);
+
+  // Req 6: Year mismatch (boardYear=2027, today is Dec 2026) NEVER saves into 2027's Monthly Plan
+  const guidance2027 = generatePersonalizedGuidance(
+    sky,
+    natal.sun.sign,
+    [],
+    'tr',
+    natal.ascendant?.sign,
+    [],
+    { boardYear: 2027, plannerVersion: 2 }
+  );
+  assert.equal(guidance2027.canSaveToBoardPlan, false);
+  const mismatchRes = completeAstrologyDailyStep([], guidance2027, 2027);
+  assert.equal(mismatchRes.mode, 'year_mismatch');
+  assert.equal(mismatchRes.stepId, null);
+  assert.equal(mismatchRes.steps.length, 0, 'Year mismatch must NEVER write 2026 activity into a 2027 board');
+
+  // Also test EN short dream-only standalone step title
+  const dreamOnlyEn: BoardItem = {
+    ...dreamItem,
+    id: 'item-en-dream',
+    goalTitle: 'Morning pottery studio',
+    goalState: 'dream',
+  };
+  const dreamOnlyGuidanceEn = generatePersonalizedGuidance(
+    sky,
+    natal.sun.sign,
+    [dreamOnlyEn],
+    'en',
+    natal.ascendant?.sign,
+    [],
+    { boardYear: 2026, plannerVersion: 2 }
+  );
+  const enStandaloneRes = completeAstrologyDailyStep([], dreamOnlyGuidanceEn, 2026);
+  assert.equal(enStandaloneRes.mode, 'created_standalone');
+  assert.ok(enStandaloneRes.steps[0].title.length <= 80);
+  assert.ok(!enStandaloneRes.steps[0].title.includes(dreamOnlyGuidanceEn.body));
+
+  // Req 5 (Reload persistence): save completed standalone astro step to IndexedDB -> reload -> verify exact persistence
+  const prevIdb = (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const store = new Map<string, unknown>();
+  const fakeDb = {
+    objectStoreNames: { contains: () => true },
+    onversionchange: null as null | (() => void),
+    onclose: null as null | (() => void),
+    close() {},
+    transaction(_name: string, _mode: string) {
+      const tx: Record<string, unknown> = {
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+        error: null,
+        objectStore() {
+          return {
+            get(k: string) {
+              const req: Record<string, unknown> = { result: undefined, onsuccess: null, onerror: null };
+              queueMicrotask(() => {
+                req.result = store.get(k);
+                (req.onsuccess as (() => void) | null)?.();
+              });
+              return req;
+            },
+            put(v: unknown, k: string) {
+              store.set(k, JSON.parse(JSON.stringify(v)));
+              const req: Record<string, unknown> = { result: k, onsuccess: null, onerror: null };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+            delete(k: string) {
+              store.delete(k);
+              const req: Record<string, unknown> = { result: undefined, onsuccess: null, onerror: null };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+            getAllKeys() {
+              const req: Record<string, unknown> = { result: Array.from(store.keys()), onsuccess: null, onerror: null };
+              queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+              return req;
+            },
+          };
+        },
+      };
+      setTimeout(() => (tx.oncomplete as (() => void) | null)?.(), 0);
+      return tx;
+    },
+  };
+  const fakeIdb = {
+    open() {
+      const req: Record<string, unknown> = { result: fakeDb, onsuccess: null, onerror: null, onupgradeneeded: null };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+  (globalThis as unknown as { indexedDB: unknown }).indexedDB = fakeIdb;
+  (globalThis as unknown as { window: unknown }).window = { indexedDB: fakeIdb };
+  resetStorageRuntimeStateForTests();
+  try {
+    const board2026: BoardState = {
+      id: 'board-astro-2026',
+      title: '2026 Panom',
+      year: 2026,
+      updatedAt: '2026-12-16T12:00:00.000Z',
+      themeId: 'warm-paper',
+      aspectRatio: '16:10',
+      soundEnabled: true,
+      showClockSafeZone: false,
+      astrologyEnabled: true,
+      plannerVersion: 2,
+      items: [dreamItem],
+      monthlySteps: standaloneRes.steps,
+    };
+    const saveRes = await saveWorkspaceToDB(
+      { activeBoardId: board2026.id, boards: [board2026] },
+      { retryDelayMs: 0 }
+    );
+    assert.equal(saveRes.ok, true);
+    resetStorageRuntimeStateForTests();
+    const reloadRes = await loadWorkspaceWithStatus({ retryDelayMs: 0 });
+    assert.equal(reloadRes.status, 'ok');
+    const reloadedBoard = reloadRes.workspace.boards.find((b) => b.id === board2026.id);
+    assert.ok(reloadedBoard);
+    assert.equal(reloadedBoard.monthlySteps.length, 1);
+    assert.equal(reloadedBoard.monthlySteps[0].id, `astro-daily-${sky.dateIso}`);
+    assert.equal(reloadedBoard.monthlySteps[0].completed, true);
+    assert.equal(reloadedBoard.monthlySteps[0].month, 12);
+    assert.equal(reloadedBoard.monthlySteps[0].title, createdStep.title);
+  } finally {
+    resetStorageRuntimeStateForTests();
+    (globalThis as unknown as { indexedDB?: unknown }).indexedDB = prevIdb;
+    (globalThis as unknown as { window?: unknown }).window = prevWindow;
+  }
+
+  // Part B: Terminology standardization verification (TR & EN)
+  assert.equal(translations.tr.tabPlan, 'Aylık Plan');
+  assert.equal(translations.en.tabPlan, 'Monthly Plan');
+  assert.equal(translations.tr.astroActionTip, 'Bugünün Küçük Adımı');
+  assert.equal(translations.en.astroActionTip, 'Today’s Small Step');
+  assert.equal(translations.tr.planHeaderTitle, 'Aylık Planın');
+  assert.equal(translations.en.planHeaderTitle, 'Your Monthly Plan');
+  assert.equal(translations.tr.goalTagBtn, 'Hayal & Mühür');
+  assert.equal(translations.en.goalTagBtn, 'Dream & Stamp');
+  assert.equal(translations.tr.planBadgeBoardTarget, 'Pano Hayali');
+  assert.equal(translations.en.planBadgeBoardTarget, 'Board Dream');
+  assert.equal(translations.tr.capsuleDeskGoalsLabel, 'Panondaki Hayaller');
+  assert.equal(translations.en.capsuleDeskGoalsLabel, 'Dreams On Your Board');
+
+  // Ensure zero leftover Görev/Hedef/Task/Goal in any TR or EN translation value
+  const forbiddenTermRe = /(görev|hedef|\btask\b|\btasks\b|\bgoal\b|\bgoals\b|eylem plan|action plan)/i;
+  for (const [key, val] of Object.entries(translations.tr)) {
+    assert.ok(!forbiddenTermRe.test(val), `TR translation "${key}" still contains legacy term: "${val}"`);
+  }
+  for (const [key, val] of Object.entries(translations.en)) {
+    assert.ok(!forbiddenTermRe.test(val), `EN translation "${key}" still contains legacy term: "${val}"`);
   }
 });
 

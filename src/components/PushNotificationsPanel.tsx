@@ -460,8 +460,8 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
             </span>
             <span className="push-toggle-hint">
               {isTr
-                ? 'Ayda 2 kez — Yeni Ay’da yeni hedef ekleme, Dolunay’da ay içi ilerlemeni gözden geçirme.'
-                : 'Twice a month — add fresh goals on New Moon, review your progress on Full Moon.'}
+                ? 'Ayda 2 kez — Yeni Ay’da yeni hayal ekleme, Dolunay’da ay içi adımlarını gözden geçirme.'
+                : 'Twice a month — add fresh dreams on New Moon, reflect on your steps on Full Moon.'}
             </span>
           </div>
           <input
@@ -475,11 +475,11 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
         <label className="push-toggle-row">
           <div className="push-toggle-info">
             <span className="push-toggle-name">
-              🗓️ {isTr ? 'Ay Başı Plan Hatırlatıcısı' : 'Monthly Start Roadmap'}
+              🗓️ {isTr ? 'Ay Başı Plan Hatırlatıcısı' : 'Monthly Start Check-in'}
             </span>
             <span className="push-toggle-hint">
               {isTr
-                ? 'Her ayın 1’inde yeni ayın hedeflerine 1 dakikalık bakış.'
+                ? 'Her ayın 1’inde yeni ayın hayallerine ve adımlarına 1 dakikalık bakış.'
                 : 'On the 1st of every month — a 1-minute check-in on your upcoming steps.'}
             </span>
           </div>

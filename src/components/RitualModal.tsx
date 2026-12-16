@@ -508,8 +508,8 @@ export const RitualModal: React.FC<RitualModalProps> = ({
                 <h3>{isTr ? 'Kişisel Hatırlatıcı Ritmini Kur' : 'Set Your Reminder Rhythm'}</h3>
                 <p>
                   {isTr
-                    ? 'Jenerik sözler değil — kendi panondaki hedef ve mantranla seçtiğin saatte kilit ekranında belirir.'
-                    : 'Never generic quotes — shows your own board goal and mantra on your lock screen at your chosen time.'}
+                    ? 'Jenerik sözler değil — kendi panondaki hayal ve mantranla seçtiğin saatte kilit ekranında belirir.'
+                    : 'Never generic quotes — shows your own board dream and mantra on your lock screen at your chosen time.'}
                 </p>
               </div>
               <div className="ritual-time-picker">

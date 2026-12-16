@@ -150,8 +150,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
               <div className="guide-hero-banner">
                 <p className="guide-hero-lead">
                   {isTr
-                    ? 'Görselleştir, planla, gerçekleştir. MINE; hedeflediğin hayatı kendi estetiğinle kurguladığın, her ay somut adımlarla ilerlediğin ve yıl sonunda dönüp baktığın kişisel stüdyondur.'
-                    : 'Visualize, plan, realize. MINE is your personal studio for composing the life you envision, moving forward with concrete monthly steps, and looking back at everything you achieved.'}
+                    ? 'Hayal et, görselleştir, yakın hisset. MINE; hayal ettiğin hayatı kendi estetiğinle kurguladığın, her ay küçük adımlarla yakınlaştığın ve yıl sonunda dönüp baktığın kişisel stüdyondur.'
+                    : 'Imagine, visualize, stay close. MINE is your personal studio for composing the life you dream of, moving closer with small monthly steps, and looking back at every moment you lived.'}
                 </p>
                 <div className="guide-trust-pills">
                   <span className="guide-trust-pill">
@@ -196,11 +196,11 @@ export const GuideModal: React.FC<GuideModalProps> = ({
 
                 <div className="guide-step-card">
                   <span className="guide-step-num">03</span>
-                  <strong>{isTr ? 'Hedeflerini Yıla Yay' : 'Map Your Year'}</strong>
+                  <strong>{isTr ? 'Hayallerini Yıla Yay' : 'Map Your Year'}</strong>
                   <p>
                     {isTr
-                      ? 'Görsellerine çift tıklayıp hedef başlığı, niyet notu ve hedef ay belirle. 12 aylık planın otomatik kurulsun; Google, Apple veya Outlook takvimine tek tıkla aktar.'
-                      : 'Double-click any visual to set its goal title, intention note, and target month. Your 12-month roadmap builds automatically and exports seamlessly to Google, Apple, or Outlook Calendar.'}
+                      ? 'Görsellerine çift tıklayıp hayal başlığı, niyet notu ve ay belirle. 12 aylık planın sakin adımlarla kurulsun; Google, Apple veya Outlook takvimine tek tıkla aktar.'
+                      : 'Double-click any visual to set its dream title, intention note, and month. Your 12-month flow builds gently and exports seamlessly to Google, Apple, or Outlook Calendar.'}
                   </p>
                 </div>
 
@@ -255,8 +255,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '2. Aylık Plan' : '2. Monthly Plan'}</h3>
                   <p>
                     {isTr
-                      ? 'Panondaki hayalleri 12 aya yayılmış küçük adımlara çevirir. Hedeflerini aylar arasında taşı, tamamladıklarını işaretle ve tek tıkla takvimine ekle.'
-                      : 'Turns your board dreams into simple monthly steps across the year. Move goals between months, check off progress, and add reminders to your calendar.'}
+                      ? 'Panondaki hayalleri 12 aya yayılmış küçük adımlara çevirir. Hayallerini aylar arasında taşı, tamamladıklarını işaretle ve tek tıkla takvimine ekle.'
+                      : 'Turns your board dreams into simple monthly steps across the year. Move dreams between months, check off steps, and add reminders to your calendar.'}
                   </p>
                   <button
                     id="guide-jump-plan"
@@ -276,8 +276,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <h3>{isTr ? '3. Astroloji' : '3. Astrology'}</h3>
                   <p>
                     {isTr
-                      ? 'Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu hesaplar; güncel Ay fazı ve günlük gökyüzü notlarını panondaki hedeflerinle buluşturur.'
-                      : 'Calculates your Sun, Moon, and Rising signs from your birth details and pairs daily sky notes and lunar phases with the goals on your board.'}
+                      ? 'Doğum bilgilerinle Güneş, Ay ve Yükselen burcunu hesaplar; güncel Ay fazı ve günlük gökyüzü notlarını panondaki hayallerinle buluşturur.'
+                      : 'Calculates your Sun, Moon, and Rising signs from your birth details and pairs daily sky notes and lunar phases with the dreams on your board.'}
                   </p>
                   <button
                     id="guide-jump-astrology"
@@ -391,8 +391,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   </div>
                   <p className="guide-card-copy">
                     {isTr
-                      ? 'Her görselin arkasına çift tıklayarak hedef başlığı ve “Neden Önemli?” notu ekleyebilirsin. Hedefin gerçekleştiğinde GERÇEKLEŞTİ mührünü bas ve yaşadığın anın fotoğrafını yükleyerek Hayal → Gerçek kartını hazırla.'
-                      : 'Double-click any visual to reveal its back for goal titles and intention notes. When a dream comes true, stamp it ACHIEVED and attach your real-life photo to build a Dream → Real story card.'}
+                      ? 'Her görselin arkasına çift tıklayarak hayal başlığı ve “Neden Önemli?” notu ekleyebilirsin. Hayalin gerçekleştiğinde GERÇEKLEŞTİ mührünü bas ve yaşadığın anın fotoğrafını yükleyerek Hayal → Gerçek kartını hazırla.'
+                      : 'Double-click any visual to reveal its back for dream titles and intention notes. When a dream comes true, stamp it ACHIEVED and attach your real-life photo to build a Dream → Real story card.'}
                   </p>
                 </div>
 
@@ -463,8 +463,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <strong>{isTr ? 'Hayal → Gerçek (Önce / Sonra)' : 'Dream → Real (Before / After)'}</strong>
                     <p>
                       {isTr
-                        ? 'Panondaki hedef görselini gerçekleşen anı fotoğrafın, tarih ve kısa notunla tek Story kartında birleştir.'
-                        : 'Pair your original goal visual with your real-life moment, date, and reflection note in one Story card.'}
+                        ? 'Panondaki hayal görselini gerçekleşen anı fotoğrafın, tarih ve kısa notunla tek Story kartında birleştir.'
+                        : 'Pair your original dream visual with your real-life moment, date, and reflection note in one Story card.'}
                     </p>
                   </div>
                 </div>
@@ -566,8 +566,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                     <li>
                       <strong>{isTr ? 'Çift Dokunuş (Mobil Kart Arkası):' : 'Double-Tap Back Sheet:'}</strong>{' '}
                       {isTr
-                        ? 'Görsele çift dokunarak tam ekran uyumlu alt panelden hedef ve kanıt fotoğrafı düzenle.'
-                        : 'Double-tap any visual to edit goals and proof photos in a crisp mobile bottom sheet.'}
+                        ? 'Görsele çift dokunarak tam ekran uyumlu alt panelden hayal notu ve kanıt fotoğrafı düzenle.'
+                        : 'Double-tap any visual to edit dream notes and proof photos in a crisp mobile bottom sheet.'}
                     </li>
                     <li>
                       <strong>{isTr ? 'Hızlı Ay Taşıma:' : 'Quick Month Switch:'}</strong>{' '}

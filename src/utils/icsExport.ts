@@ -220,7 +220,7 @@ export function getTimeCapsuleCalendarEvent(
         : `💌 Open Your MINE Time Capsule — ${boardTitle}`,
     description:
       lang === 'tr'
-        ? `Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hedeflerini kutla ve balmumu mührü kır.\n\n${MINE_APP_URL}`
+        ? `Mühürlediğin gelecek mektubunu açma günü geldi. MINE stüdyonu aç, gerçekleşen hayallerini kutla ve balmumu mührü kır.\n\n${MINE_APP_URL}`
         : `Today is the unlock day for your sealed letter in MINE. Open your board, celebrate what came true, and break the wax seal.\n\n${MINE_APP_URL}`,
   };
 }
@@ -305,13 +305,13 @@ export function getUpcomingBoardCalendarEvent(options: {
       dateIso: `${safeYear}-${m}-01`,
       title:
         lang === 'tr'
-          ? `✦ MINE Hedef: ${resolved.goalTitle}`
-          : `✦ MINE Goal: ${resolved.goalTitle}`,
+          ? `✦ MINE Hayal: ${resolved.goalTitle}`
+          : `✦ MINE Dream: ${resolved.goalTitle}`,
       description:
         (item.goalWhy?.trim() ? `${item.goalWhy.trim()}\n\n` : '') +
         (lang === 'tr'
-          ? `${boardTitle} panondaki bu hedef için aylık adımlarını gözden geçir.\n\n${MINE_APP_URL}`
-          : `Review your monthly steps for this goal on your ${boardTitle} board.\n\n${MINE_APP_URL}`),
+          ? `${boardTitle} panondaki bu hayal için aylık adımlarını gözden geçir.\n\n${MINE_APP_URL}`
+          : `Review your monthly steps for this dream on your ${boardTitle} board.\n\n${MINE_APP_URL}`),
     });
   }
   goalEvents.sort((a, b) => a.dateIso.localeCompare(b.dateIso));
@@ -332,8 +332,8 @@ export function getUpcomingBoardCalendarEvent(options: {
         description:
           whyLine +
           (lang === 'tr'
-            ? `${boardTitle} · Aylık Eylem Planı adımı.\n\n${MINE_APP_URL}`
-            : `${boardTitle} · Monthly Action Plan step.\n\n${MINE_APP_URL}`),
+            ? `${boardTitle} · Aylık Plan adımı.\n\n${MINE_APP_URL}`
+            : `${boardTitle} · Monthly Plan step.\n\n${MINE_APP_URL}`),
       };
     })
     .sort((a, b) => a.dateIso.localeCompare(b.dateIso));
@@ -389,7 +389,7 @@ export function buildMonthCalendarEvent(options: {
       ? `✦ MINE · ${monthName}: ${monthGoals[0].title}`
       : monthGoals.length > 1
       ? lang === 'tr'
-        ? `✦ MINE · ${monthName}: ${monthGoals[0].title} (+${monthGoals.length - 1} hedef)`
+        ? `✦ MINE · ${monthName}: ${monthGoals[0].title} (+${monthGoals.length - 1} hayal)`
         : `✦ MINE · ${monthName}: ${monthGoals[0].title} (+${monthGoals.length - 1} more)`
       : lang === 'tr'
       ? `✦ MINE · ${monthName} ${safeYear} Planı`
@@ -397,14 +397,14 @@ export function buildMonthCalendarEvent(options: {
 
   const descParts: string[] = [];
   if (monthGoals.length > 0) {
-    descParts.push(lang === 'tr' ? 'Panodaki Hedeflerin:' : 'Board Goals:');
+    descParts.push(lang === 'tr' ? 'Panodaki Hayallerin:' : 'Board Dreams:');
     for (const g of monthGoals) {
       descParts.push(g.why ? `• ${g.title} — ${g.why}` : `• ${g.title}`);
     }
   }
   if (monthSteps.length > 0) {
     if (descParts.length > 0) descParts.push('');
-    descParts.push(lang === 'tr' ? 'Aylık Eylem Adımları:' : 'Monthly Action Steps:');
+    descParts.push(lang === 'tr' ? 'Aylık Plan Adımları:' : 'Monthly Plan Steps:');
     for (const s of monthSteps) {
       const linked = s.linkedItemId ? itemById.get(s.linkedItemId) : undefined;
       const ctx = linked?.goalTitle?.trim() || s.detachedGoalTitle?.trim() || '';
@@ -418,8 +418,8 @@ export function buildMonthCalendarEvent(options: {
   if (descParts.length === 0) {
     descParts.push(
       lang === 'tr'
-        ? `${boardTitle} panona göz at ve ${monthName} ayının ana adımını seç.`
-        : `Review your ${boardTitle} board and choose your key move for ${monthName}.`
+        ? `${boardTitle} panona göz at ve ${monthName} ayının küçük adımını seç.`
+        : `Review your ${boardTitle} board and choose a small step for ${monthName}.`
     );
   }
   descParts.push('', MINE_APP_URL);
@@ -473,12 +473,12 @@ export function buildMonthCalendarIcsString(options: {
         nowStamp,
         `goal-${item.id}`,
         `${safeYear}-${mm}-01`,
-        lang === 'tr' ? `✦ MINE Hedef: ${resolved.goalTitle}` : `✦ MINE Goal: ${resolved.goalTitle}`,
+        lang === 'tr' ? `✦ MINE Hayal: ${resolved.goalTitle}` : `✦ MINE Dream: ${resolved.goalTitle}`,
         item.goalWhy?.trim()
           ? `${item.goalWhy.trim()}\n\n${MINE_APP_URL}`
           : lang === 'tr'
-          ? `${boardTitle} panondaki bu hedef için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
-          : `Review your monthly steps for this goal on your ${boardTitle} board.\n\n${MINE_APP_URL}`
+          ? `${boardTitle} panondaki bu hayal için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
+          : `Review your monthly steps for this dream on your ${boardTitle} board.\n\n${MINE_APP_URL}`
       )
     ) {
       count += 1;
@@ -501,8 +501,8 @@ export function buildMonthCalendarIcsString(options: {
         formatStepCalendarSummary(step, itemById, lang),
         whyPrefix +
           (lang === 'tr'
-            ? `${boardTitle} · ${monthName} Eylem Planı adımı.\n\n${MINE_APP_URL}`
-            : `${boardTitle} · ${monthName} Action Plan step.\n\n${MINE_APP_URL}`)
+            ? `${boardTitle} · ${monthName} Aylık Plan adımı.\n\n${MINE_APP_URL}`
+            : `${boardTitle} · ${monthName} Monthly Plan step.\n\n${MINE_APP_URL}`)
       )
     ) {
       count += 1;
@@ -568,7 +568,7 @@ export function getCalendarExportSummary(options: {
 
   const parts: string[] = [];
   if (goalCount > 0) {
-    parts.push(lang === 'tr' ? `${goalCount} hedef` : `${goalCount} ${goalCount === 1 ? 'goal' : 'goals'}`);
+    parts.push(lang === 'tr' ? `${goalCount} hayal` : `${goalCount} ${goalCount === 1 ? 'dream' : 'dreams'}`);
   }
   if (stepCount > 0) {
     parts.push(lang === 'tr' ? `${stepCount} adım` : `${stepCount} ${stepCount === 1 ? 'step' : 'steps'}`);
@@ -655,8 +655,8 @@ export function buildMineCalendarIcsString(options: {
       sky.nextFullMoonDate,
       lang === 'tr' ? `🌕 Dolunay Değerlendirme — ${boardTitle}` : `🌕 Full Moon Reflection — ${boardTitle}`,
       lang === 'tr'
-        ? `Gerçekleşen hedeflerine MINE üzerinde GERÇEKLEŞTİ mührü bas ve ilerlemeni kutla.\n\n${MINE_APP_URL}`
-        : `Celebrate your progress and stamp ACHIEVED on completed goals inside MINE.\n\n${MINE_APP_URL}`
+        ? `Gerçekleşen hayallerine MINE üzerinde GERÇEKLEŞTİ mührü bas ve adımlarını kutla.\n\n${MINE_APP_URL}`
+        : `Celebrate your steps and stamp ACHIEVED on realized dreams inside MINE.\n\n${MINE_APP_URL}`
     );
   }
 
@@ -674,12 +674,12 @@ export function buildMineCalendarIcsString(options: {
     pushAllDayEvent(
       `goal-${item.id}`,
       dateIso,
-      lang === 'tr' ? `✦ MINE Hedef Kontrolü: ${resolved.goalTitle}` : `✦ MINE Goal Check-in: ${resolved.goalTitle}`,
+      lang === 'tr' ? `✦ MINE Hayal Notu: ${resolved.goalTitle}` : `✦ MINE Dream Check-in: ${resolved.goalTitle}`,
       item.goalWhy?.trim()
         ? `${item.goalWhy.trim()}\n\n${MINE_APP_URL}`
         : lang === 'tr'
-        ? `${boardTitle} panondaki bu hedef için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
-        : `Review your monthly steps for this goal on your ${boardTitle} vision board.\n\n${MINE_APP_URL}`
+        ? `${boardTitle} panondaki bu hayal için bu ayki adımlarını kontrol et.\n\n${MINE_APP_URL}`
+        : `Review your monthly steps for this dream on your ${boardTitle} vision board.\n\n${MINE_APP_URL}`
     );
   }
 
@@ -699,8 +699,8 @@ export function buildMineCalendarIcsString(options: {
       formatStepCalendarSummary(step, itemById, lang),
       whyPrefix +
         (lang === 'tr'
-          ? `${boardTitle} · Aylık Eylem Planı adımı.\n\n${MINE_APP_URL}`
-          : `${boardTitle} · Monthly Action Plan step.\n\n${MINE_APP_URL}`)
+          ? `${boardTitle} · Aylık Plan adımı.\n\n${MINE_APP_URL}`
+          : `${boardTitle} · Monthly Plan step.\n\n${MINE_APP_URL}`)
     );
   }
 
@@ -710,8 +710,8 @@ export function buildMineCalendarIcsString(options: {
       `${safeYear}-01-01`,
       lang === 'tr' ? `✦ ${boardTitle} Başlangıç Günü` : `✦ ${boardTitle} Kickoff Day`,
       lang === 'tr'
-        ? `${safeYear} Vision Board hedeflerini gözden geçir.\n\n${MINE_APP_URL}`
-        : `Review your ${safeYear} Vision Board goals.\n\n${MINE_APP_URL}`
+        ? `${safeYear} Vision Board hayallerini gözden geçir.\n\n${MINE_APP_URL}`
+        : `Review your ${safeYear} Vision Board dreams.\n\n${MINE_APP_URL}`
     );
   }
 

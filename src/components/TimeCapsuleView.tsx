@@ -818,7 +818,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                     <Award size={15} />
                     <span>
                       {isTr
-                        ? `Panonda şu ana kadar ${achievedCount} / ${visuals.length} hedef GERÇEKLEŞTİ mührü aldı.`
+                        ? `Panonda şu ana kadar ${achievedCount} / ${visuals.length} hayal GERÇEKLEŞTİ mührü aldı.`
                         : `${achievedCount} of ${visuals.length} visuals on your board are stamped ACHIEVED.`}
                     </span>
                   </div>

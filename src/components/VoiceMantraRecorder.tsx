@@ -356,7 +356,7 @@ export const VoiceMantraRecorder: React.FC<VoiceMantraRecorderProps> = ({
               ? `İpucu: “${mantraText}” cümleni sakin bir sesle oku — Sinema modunda kendi sesinle dinle.`
               : `Prompt: Read “${mantraText}” in a calm voice — play it back during Slideshow mode.`
             : isTr
-            ? '20–30 sn boyunca hedeflerini kendi sesinle kaydet. Sinema modunda ve Günlük 15 sn Odak içinde dinle.'
+            ? '20–30 sn boyunca hayallerini kendi sesinle kaydet. Sinema modunda ve Günlük 15 sn Odak içinde dinle.'
             : 'Record a 20–30s note in your own voice. Listen back during Slideshow mode and Daily 15s Focus.'}
         </p>
       )}

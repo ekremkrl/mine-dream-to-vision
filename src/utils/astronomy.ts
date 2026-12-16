@@ -108,6 +108,16 @@ export interface PersonalizedBoardGuidance {
   actionPlanStepTitle?: string;
   actionPlanStepCompleted?: boolean;
   matchedGoalTitle?: string;
+  /** Deterministic daily key (`astro-daily-YYYY-MM-DD`) preventing duplicate standalone completions */
+  dailyStepKey: string;
+  /** Short, natural step title saved when completing an independent astrological daily suggestion */
+  dailyStepTitle: string;
+  /** Calendar month (1..12) of this daily reading */
+  dailyStepMonth: number;
+  /** Calendar year (e.g. 2026) of this daily reading */
+  dailyStepYear: number;
+  /** True only when the active board year matches today's calendar year (prevents writing into wrong year) */
+  canSaveToBoardPlan: boolean;
 }
 
 function lonToPlanetPosition(lon: number, isRetrograde?: boolean): PlanetPosition {
@@ -1125,8 +1135,12 @@ export function generatePersonalizedGuidance(
         .sort((a, b) => rankStep(a) - rankStep(b))
     : [];
 
+  const linkedMatchedStep = matchedActiveGoal
+    ? currentMonthOpenSteps.find((s) => s.linkedItemId === matchedActiveGoal.id)
+    : undefined;
   const catCurrentStep = currentMonthOpenSteps.find((s) => s.category === luckyCategory);
-  const activeStep: MonthlyActionStep | undefined = catCurrentStep || currentMonthOpenSteps[0];
+  const activeStep: MonthlyActionStep | undefined =
+    linkedMatchedStep || catCurrentStep || currentMonthOpenSteps[0];
 
   // Symbolic harmony indicator (72..98) — deterministic, reflective, never predictive
   let score = 77;
@@ -1176,6 +1190,11 @@ export function generatePersonalizedGuidance(
     : '';
   const cleanStepTitle = activeStep?.title ? stripOuterQuotes(activeStep.title) : '';
 
+  const dailyStepKey = `astro-daily-${sky.dateIso}`;
+  const houseDailyTitle = HOUSE_DAILY_STEP_TITLES[moonHouse] || HOUSE_DAILY_STEP_TITLES[1];
+  const shortDreamLabel =
+    cleanGoalTitle.length > 36 ? `${cleanGoalTitle.slice(0, 35).trimEnd()}…` : cleanGoalTitle;
+
   if (lang === 'tr') {
     const aspectBadge = usedRisingAnchor
       ? `Yükselen ${anchorSignLabel} · Ay ${moonHouse}. Evde (${moonSignLabel})`
@@ -1216,17 +1235,23 @@ export function generatePersonalizedGuidance(
 
     let actionTip: string;
     let referencedStep: MonthlyActionStep | undefined;
-    if (activeStep && cleanStepTitle && activeStep.category === luckyCategory) {
+    let dailyStepTitle: string;
+    if (activeStep && cleanStepTitle && (activeStep === linkedMatchedStep || activeStep.category === luckyCategory)) {
       referencedStep = activeStep;
+      dailyStepTitle = cleanStepTitle;
       actionTip = `${housePrefix}: İstersen bu ayki planından “${cleanStepTitle}” için 10 dakikalık hafif bir zaman ayır — ${timingCueTr}.`;
     } else if (matchedActiveGoal && cleanGoalTitle) {
+      dailyStepTitle = `“${shortDreamLabel}” hayaline küçük bir dokunuş`;
       actionTip = `${housePrefix}: Panondaki “${cleanGoalTitle}” hayaline bugün küçük ve keyifli bir dokunuş yap — ${timingCueTr}.`;
     } else if (matchedDreamOnly && cleanGoalTitle) {
+      dailyStepTitle = `“${shortDreamLabel}” hayaliyle kısa bir keyif molası`;
       actionTip = `${housePrefix}: “${cleanGoalTitle}” hayalinle sadece keyif için birkaç dakika vakit geçir; bir görsele bakmak ya da hissini düşünmek bile yeter — ${timingCueTr}.`;
     } else if (activeStep && cleanStepTitle) {
       referencedStep = activeStep;
+      dailyStepTitle = cleanStepTitle;
       actionTip = `${housePrefix}: ${houseProfile.gentleInviteTr} İçinden gelirse bu ayki planından “${cleanStepTitle}” adımına da göz atabilirsin.`;
     } else {
+      dailyStepTitle = houseDailyTitle.tr;
       actionTip = `${housePrefix}: ${houseProfile.gentleInviteTr} ${timingCueTr.charAt(0).toUpperCase()}${timingCueTr.slice(1)}.`;
     }
 
@@ -1246,6 +1271,11 @@ export function generatePersonalizedGuidance(
       actionPlanStepTitle: referencedStep?.title,
       actionPlanStepCompleted: referencedStep?.completed,
       matchedGoalTitle: matchedBoardItem?.goalTitle,
+      dailyStepKey,
+      dailyStepTitle,
+      dailyStepMonth: skyMonthNum,
+      dailyStepYear: skyYearNum,
+      canSaveToBoardPlan: isBoardInCurrentYear,
     };
   }
 
@@ -1289,17 +1319,23 @@ export function generatePersonalizedGuidance(
 
   let actionTip: string;
   let referencedStep: MonthlyActionStep | undefined;
-  if (activeStep && cleanStepTitle && activeStep.category === luckyCategory) {
+  let dailyStepTitle: string;
+  if (activeStep && cleanStepTitle && (activeStep === linkedMatchedStep || activeStep.category === luckyCategory)) {
     referencedStep = activeStep;
+    dailyStepTitle = cleanStepTitle;
     actionTip = `${housePrefixEn}: If it feels inviting, give 10 easy minutes to this month’s step “${cleanStepTitle}” — ${timingCueEn}.`;
   } else if (matchedActiveGoal && cleanGoalTitle) {
+    dailyStepTitle = `A light touchpoint with “${shortDreamLabel}”`;
     actionTip = `${housePrefixEn}: Enjoy one light, unhurried touchpoint with your dream “${cleanGoalTitle}” today — ${timingCueEn}.`;
   } else if (matchedDreamOnly && cleanGoalTitle) {
+    dailyStepTitle = `A quiet daydream moment for “${shortDreamLabel}”`;
     actionTip = `${housePrefixEn}: Spend a few gentle minutes simply enjoying the feeling of “${cleanGoalTitle}” — no pressure to plan anything yet, ${timingCueEn}.`;
   } else if (activeStep && cleanStepTitle) {
     referencedStep = activeStep;
+    dailyStepTitle = cleanStepTitle;
     actionTip = `${housePrefixEn}: ${houseProfile.gentleInviteEn} Whenever you feel like it, you can also glance at “${cleanStepTitle}” from this month’s plan.`;
   } else {
+    dailyStepTitle = houseDailyTitle.en;
     actionTip = `${housePrefixEn}: ${houseProfile.gentleInviteEn} ${timingCueEn.charAt(0).toUpperCase()}${timingCueEn.slice(1)}.`;
   }
 
@@ -1319,5 +1355,189 @@ export function generatePersonalizedGuidance(
     actionPlanStepTitle: referencedStep?.title,
     actionPlanStepCompleted: referencedStep?.completed,
     matchedGoalTitle: matchedBoardItem?.goalTitle,
+    dailyStepKey,
+    dailyStepTitle,
+    dailyStepMonth: skyMonthNum,
+    dailyStepYear: skyYearNum,
+    canSaveToBoardPlan: isBoardInCurrentYear,
   };
+}
+
+const HOUSE_DAILY_STEP_TITLES: Record<number, { tr: string; en: string }> = {
+  1: {
+    tr: 'Kendin için 10 dakikalık keyifli bir mola ver',
+    en: 'Take a 10-minute break just for yourself',
+  },
+  2: {
+    tr: 'Hayatında konfor veren küçük bir detayı fark et',
+    en: 'Savor one small detail that brings comfort today',
+  },
+  3: {
+    tr: 'Merak ettiğin bir konuda kısa bir ilham notu al',
+    en: 'Jot down a short note on something you’re curious about',
+  },
+  4: {
+    tr: 'Yaşam alanında küçük bir köşeyi ferahlat',
+    en: 'Refresh one cozy corner in your living space',
+  },
+  5: {
+    tr: 'Sadece keyif için 10 dakika yaratıcı bir şey dene',
+    en: 'Spend 10 minutes on something purely creative and fun',
+  },
+  6: {
+    tr: 'Bedenine iyi gelen 10 dakikalık sakin bir yürüyüş yap',
+    en: 'Take a gentle 10-minute walk to refresh your body',
+  },
+  7: {
+    tr: 'Sevdiğin birine sıcak bir mesaj gönder',
+    en: 'Send a warm message to someone you care about',
+  },
+  8: {
+    tr: 'Seni yoran bir düşünceyi kağıda bırakıp hafifle',
+    en: 'Write down one lingering worry and let it go',
+  },
+  9: {
+    tr: 'Görmek istediğin bir yerden ilham karelerine bak',
+    en: 'Browse inspiring photos of a place you’d love to visit',
+  },
+  10: {
+    tr: 'Gurur duyduğun bir hayalini tek cümleyle yaz',
+    en: 'Write one calm sentence about a dream you feel proud of',
+  },
+  11: {
+    tr: 'Vizyon panona 5 dakika sakince göz at',
+    en: 'Spend 5 quiet minutes revisiting your vision board',
+  },
+  12: {
+    tr: 'Ekranı bırakıp 10 dakika sessizce dinlen',
+    en: 'Step away from screens for 10 quiet minutes of rest',
+  },
+};
+
+export interface CompleteAstrologyStepResult {
+  steps: MonthlyActionStep[];
+  stepId: string | null;
+  stepTitle: string;
+  createdStandalone: boolean;
+  mode: 'toggled_existing' | 'created_standalone' | 'already_completed' | 'year_mismatch';
+}
+
+/**
+ * Pure Monthly Plan synchronization handler when the user explicitly completes today's
+ * astrological small step:
+ * 1. If linked to an existing Monthly Plan step (`actionPlanStepId`), marks that exact step completed.
+ * 2. If independent, records ONE concise completed activity under the current calendar month — ONLY
+ *    when `boardYear === guidance.dailyStepYear` (never writes into a different year's board!).
+ * 3. Strictly idempotent: never creates duplicate activities for the same day/step.
+ */
+export function completeAstrologyDailyStep(
+  monthlySteps: MonthlyActionStep[],
+  guidance: PersonalizedBoardGuidance,
+  boardYear: number
+): CompleteAstrologyStepResult {
+  // Case 1: Linked to an existing Monthly Plan step
+  if (guidance.actionPlanStepId) {
+    const existing = monthlySteps.find((s) => s.id === guidance.actionPlanStepId);
+    if (existing) {
+      if (existing.completed) {
+        return {
+          steps: monthlySteps,
+          stepId: existing.id,
+          stepTitle: existing.title,
+          createdStandalone: false,
+          mode: 'already_completed',
+        };
+      }
+      return {
+        steps: monthlySteps.map((s) =>
+          s.id === existing.id ? { ...s, completed: true, autoCompletedBySeal: undefined } : s
+        ),
+        stepId: existing.id,
+        stepTitle: existing.title,
+        createdStandalone: false,
+        mode: 'toggled_existing',
+      };
+    }
+  }
+
+  // Case 2: Independent daily astrological suggestion — NEVER write into a different year's board!
+  if (boardYear !== guidance.dailyStepYear) {
+    return {
+      steps: monthlySteps,
+      stepId: null,
+      stepTitle: guidance.dailyStepTitle,
+      createdStandalone: false,
+      mode: 'year_mismatch',
+    };
+  }
+
+  const normalizedTitle = guidance.dailyStepTitle.trim().toLowerCase();
+  const existingStandalone = monthlySteps.find(
+    (s) =>
+      s.id === guidance.dailyStepKey ||
+      (s.month === guidance.dailyStepMonth &&
+        s.source === 'custom' &&
+        s.title.trim().toLowerCase() === normalizedTitle)
+  );
+
+  if (existingStandalone) {
+    if (existingStandalone.completed) {
+      return {
+        steps: monthlySteps,
+        stepId: existingStandalone.id,
+        stepTitle: existingStandalone.title,
+        createdStandalone: existingStandalone.id === guidance.dailyStepKey,
+        mode: 'already_completed',
+      };
+    }
+    return {
+      steps: monthlySteps.map((s) =>
+        s.id === existingStandalone.id
+          ? { ...s, completed: true, autoCompletedBySeal: undefined }
+          : s
+      ),
+      stepId: existingStandalone.id,
+      stepTitle: existingStandalone.title,
+      createdStandalone: existingStandalone.id === guidance.dailyStepKey,
+      mode: 'toggled_existing',
+    };
+  }
+
+  const safeMonth = Math.max(1, Math.min(12, Math.round(guidance.dailyStepMonth)));
+  const monthOrder = monthlySteps.filter((s) => s.month === safeMonth).length;
+  const created: MonthlyActionStep = {
+    id: guidance.dailyStepKey,
+    month: safeMonth,
+    category: guidance.luckyCategory,
+    title: guidance.dailyStepTitle.trim().slice(0, 120),
+    completed: true,
+    source: 'custom',
+    order: monthOrder,
+  };
+
+  return {
+    steps: [...monthlySteps, created],
+    stepId: created.id,
+    stepTitle: created.title,
+    createdStandalone: true,
+    mode: 'created_standalone',
+  };
+}
+
+/**
+ * Pure Undo handler for a completed astrological step:
+ * - Removes a standalone astrological activity (so uncompleted astro prompts never linger in Monthly Plan).
+ * - Unchecks an existing Monthly Plan step without deleting it.
+ */
+export function undoAstrologyDailyStep(
+  monthlySteps: MonthlyActionStep[],
+  stepId: string,
+  createdStandalone: boolean
+): MonthlyActionStep[] {
+  if (createdStandalone || stepId.startsWith('astro-daily-')) {
+    return monthlySteps.filter((s) => s.id !== stepId);
+  }
+  return monthlySteps.map((s) =>
+    s.id === stepId ? { ...s, completed: false, autoCompletedBySeal: undefined } : s
+  );
 }

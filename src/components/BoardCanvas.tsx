@@ -2748,8 +2748,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                               : activeBack.title.trim()
                               ? `${months[(activeBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
                               : lang === 'tr'
-                              ? `HEDEF · ${getBoardPeriodLabel(state)}`
-                              : `GOAL · ${getBoardPeriodLabel(state)}`}
+                              ? `HAYAL · ${getBoardPeriodLabel(state)}`
+                              : `DREAM · ${getBoardPeriodLabel(state)}`}
                           </span>
                           <button
                             type="button"
@@ -3269,8 +3269,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   : activeMobileBack.title.trim()
                   ? `${months[(activeMobileBack.month - 1) % 12]} ${getBoardPeriodLabel(state)}`
                   : lang === 'tr'
-                  ? `HEDEF · ${getBoardPeriodLabel(state)}`
-                  : `GOAL · ${getBoardPeriodLabel(state)}`}
+                  ? `HAYAL · ${getBoardPeriodLabel(state)}`
+                  : `DREAM · ${getBoardPeriodLabel(state)}`}
               </span>
               <button
                 type="button"

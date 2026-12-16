@@ -171,9 +171,9 @@ export const MindMovieModal: React.FC<MindMovieModalProps> = ({ state, lang, onC
         title:
           state.personalMantra ||
           (lang === 'tr'
-            ? 'Hedeflerin netleştikçe adımlar kolaylaşır.'
-            : 'Clear goals make the next step obvious.'),
-        subtitle: lang === 'tr' ? 'Kısa bir mola ver, panona bak ve sıradaki adımını seç.' : 'Pause for a moment, review your board, and pick your next move.',
+            ? 'Hayallerine yaklaştıkça her küçük adım daha doğal gelir.'
+            : 'The closer you feel to your dreams, the lighter every step becomes.'),
+        subtitle: lang === 'tr' ? 'Kısa bir mola ver, panona bak ve bugün için küçük bir adım seç.' : 'Pause for a moment, look at your board, and choose one small step for today.',
         isFinale: true,
       });
     }

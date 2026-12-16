@@ -53,22 +53,22 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
   finance: {
     prepTr: [
       (t) => `“${t}” için aylık gelir-gider fotoğrafını çıkar ve sabit birikim/yatırım oranı belirle`,
-      (t) => `“${t}” hedefini aylık dilimlere böl, gereksiz sabit giderleri sadeleştir`,
+      (t) => `“${t}” hayalini küçük aylık dilimlere böl, gereksiz sabit giderleri sadeleştir`,
     ],
     targetTr: [
       (t) => `“${t}” için otomatik birikim/yatırım kuralını veya yeni gelir kanalını devreye al`,
-      (t) => `“${t}” hedefine uygun somut finansal hamleni tamamla ve takip tablosunu güncelle`,
+      (t) => `“${t}” hayaline uygun finansal adımını at ve kendi notlarını güncelle`,
     ],
     reviewTr: [
-      (t) => `“${t}” tarafındaki nakit akışı ve birikim büyümesini gözden geçirip bir sonraki hedefe ayarla`,
+      (t) => `“${t}” tarafındaki nakit akışı ve birikim büyümesini gözden geçirip sıradaki adıma ayarla`,
     ],
     prepEn: [
       (t) => `Audit your cash flow for “${t}” and define a fixed monthly savings/investment rate`,
-      (t) => `Break “${t}” into monthly targets and trim recurring leaks`,
+      (t) => `Break “${t}” into monthly steps and trim recurring leaks`,
     ],
     targetEn: [
       (t) => `Activate your automated saving, investment, or income move for “${t}”`,
-      (t) => `Execute your core wealth milestone for “${t}” and review your numbers`,
+      (t) => `Take your key financial step for “${t}” and review your numbers`,
     ],
     reviewEn: [
       (t) => `Review net progress on “${t}” and calibrate next quarter’s allocation`,
@@ -77,14 +77,14 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
   career: {
     prepTr: [
       (t) => `“${t}” için portföy/teklif materyallerini yenile ve 2 güvenilir kişiden geri bildirim al`,
-      (t) => `“${t}” hedefine giden 3 kritik beceri veya bağlantıyı listele ve ilk mesajları at`,
+      (t) => `“${t}” hayaline giden 3 beceri veya bağlantıyı listele ve ilk mesajları at`,
     ],
     targetTr: [
-      (t) => `“${t}” için ana başvuruyu, lansmanı veya kritik görüşmeyi somut olarak tamamla`,
+      (t) => `“${t}” için ana başvuruyu, lansmanı veya görüşmeyi adım adım tamamla`,
       (t) => `“${t}” projeni görünür kıl — ilk gerçek çıktıyı yayınla veya müşteriye sun`,
     ],
     reviewTr: [
-      (t) => `“${t}” sonuçlarını ölç, neyin en çok değer ürettiğini çıkar ve bir üst seviyeyi planla`,
+      (t) => `“${t}” sonuçlarını gözden geçir, neyin en çok değer ürettiğini çıkar ve sıradaki adımı seç`,
     ],
     prepEn: [
       (t) => `Refresh your portfolio/pitch for “${t}” and ask 2 trusted peers for sharp feedback`,
@@ -125,11 +125,11 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
   love: {
     prepTr: [
       (t) => `“${t}” için yaşam alanını sadeleştir, seni yoran fazlalıkları çıkar ve niyetini netleştir`,
-      (t) => `“${t}” hedefine uygun alan, zaman veya bütçe koşullarını araştırıp planla`,
+      (t) => `“${t}” hayaline uygun alan, zaman veya koşullar için küçük bir keşif yap`,
     ],
     targetTr: [
-      (t) => `“${t}” için beklediğin somut adımı at — kaliteli zaman veya mekan dönüşümünü gerçekleştir`,
-      (t) => `“${t}” vizyonunu somut bir jest, düzenleme veya paylaşım anıyla hayata geçir`,
+      (t) => `“${t}” için beklediğin adımı at — kaliteli zaman veya mekan dönüşümünü gerçekleştir`,
+      (t) => `“${t}” vizyonunu güzel bir jest, düzenleme veya paylaşım anıyla hayata geçir`,
     ],
     reviewTr: [
       (t) => `“${t}” alanındaki huzur ve bağı besleyen küçük ritüelleri aylık takvimine sabitle`,
@@ -139,7 +139,7 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
       (t) => `Research and map the practical pieces needed to welcome “${t}”`,
     ],
     targetEn: [
-      (t) => `Take the heartfelt concrete move for “${t}” — host, transform your space, or connect deeply`,
+      (t) => `Take the heartfelt move for “${t}” — host, transform your space, or connect deeply`,
       (t) => `Bring “${t}” to life through an intentional upgrade or meaningful shared moment`,
     ],
     reviewEn: [
@@ -152,15 +152,15 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
       (t) => `“${t}” konusunda nereden başlayacağını 3 net alt başlığa böl`,
     ],
     targetTr: [
-      (t) => `“${t}” için seçtiğin pratiği tamamla ve öğrendiklerini somut bir çıktıya dönüştür`,
-      (t) => `“${t}” hedefinde görünür bir eşiği geç — tamamla, paylaş veya uygula`,
+      (t) => `“${t}” için seçtiğin pratiği tamamla ve öğrendiklerini küçük bir çıktıya dönüştür`,
+      (t) => `“${t}” hayalinde görünür bir eşiği geç — tamamla, paylaş veya uygula`,
     ],
     reviewTr: [
       (t) => `“${t}” ile kazandığın yeni perspektifi 5 dakikada özetle ve bir sonraki eşiği seç`,
     ],
     prepEn: [
       (t) => `Pick 1 focused book, course, or mentor for “${t}” and protect 2 weekly study hours`,
-      (t) => `Break “${t}” into 3 concrete skill sub-milestones`,
+      (t) => `Break “${t}” into 3 approachable skill steps`,
     ],
     targetEn: [
       (t) => `Complete your core practice for “${t}” and produce one tangible artifact or result`,
@@ -175,32 +175,32 @@ const LEGACY_CATEGORY_STAGE_COPY: Record<GoalCategory, CategoryStageCopy> = {
 // Optional on-demand seasonal ideas (used on Legacy boards automatically; in V2 ONLY when user taps "Öneri al"!)
 const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: string }>> = {
   1: {
-    career: { tr: 'Ocak: Yıllık kariyer odak cümleni yaz ve ilk 90 gün çıktını netleştir', en: 'January: Define your one-line career focus and first 90-day output' },
-    finance: { tr: 'Ocak: Yıllık bütçe çerçevesini ve otomatik birikim yüzdesini başlat', en: 'January: Set your annual budget baseline and automated savings rate' },
+    career: { tr: 'Ocak: Yıllık kariyer niyet cümleni yaz ve ilk sakin adımını seç', en: 'January: Write your one-line career intention and pick a gentle first step' },
+    finance: { tr: 'Ocak: Yıllık bütçe çerçevesini ve rahat bir birikim ritmini başlat', en: 'January: Set a comfortable annual budget baseline and steady savings rhythm' },
     wellness: { tr: 'Ocak: Sabah ilk 20 dakikayı telefonsuz geçirerek sakin yıl ritmi kur', en: 'January: Protect the first 20 morning minutes phone-free to anchor calm' },
     travel: { tr: 'Ocak: Bu yıl görmek istediğin 2 rotayı seç ve tatil günlerini işaretle', en: 'January: Pick your top 2 destinations and block vacation dates early' },
     love: { tr: 'Ocak: Evinde seni yoran 10 eşyayı sadeleştirip ferah bir köşe aç', en: 'January: Declutter 10 distracting items and style one calm home corner' },
-    growth: { tr: 'Ocak: Yılın ana becerisini seç ve ilk okuma/öğrenme listeni oluştur', en: 'January: Choose your signature skill of the year and first reading list' },
+    growth: { tr: 'Ocak: Yılın merak ettiğin becerisini seç ve ilk okuma/öğrenme listeni oluştur', en: 'January: Choose a skill you feel curious about and start a first reading list' },
   },
   2: {
     career: { tr: 'Şubat: Portföyünü veya proje vitrinini güncelleyip görünürlüğünü artır', en: 'February: Refresh your portfolio or flagship showcase for visibility' },
-    finance: { tr: 'Şubat: Gereksiz abonelikleri temizle, yıllık finans hedefini gözden geçir', en: 'February: Audit recurring subscriptions and tune your monthly savings' },
+    finance: { tr: 'Şubat: Kullanmadığın abonelikleri sadeleştir, yıllık finans niyetine göz at', en: 'February: Trim unused subscriptions and check in on your monthly savings rhythm' },
     wellness: { tr: 'Şubat: Haftada 3 gün 30 dakikalık sürdürülebilir hareket bloğunu koru', en: 'February: Sustain 3 weekly 30-minute movement sessions on your calendar' },
-    travel: { tr: 'Şubat: Seyahat fonunu ayrı bir hesaba ayır ve erken rezervasyon bak', en: 'February: Separate your travel fund and watch early-bird fares' },
+    travel: { tr: 'Şubat: Seyahat köşeni ayrı bir notta topla ve ilham veren rotalara bak', en: 'February: Keep a dedicated travel note and browse early-bird inspiration' },
     love: { tr: 'Şubat: Değer verdiğin 2 kişiyle kaliteli, telefonsuz buluşma planla', en: 'February: Host an unhurried, phone-free catch-up with people you love' },
-    growth: { tr: 'Şubat: İlk ay öğrendiklerini pratiğe dökecek küçük bir mini proje üret', en: 'February: Turn last month’s learning into one tiny practical experiment' },
+    growth: { tr: 'Şubat: İlk ay öğrendiklerini pratiğe dökecek küçük bir mini deneme yap', en: 'February: Turn last month’s learning into one tiny practical experiment' },
   },
   3: {
-    career: { tr: 'Mart (Q1 Finali): İlk çeyrek çıktılarını özetle ve 2 yeni iş birliği mesajı at', en: 'March (Q1 Close): Review Q1 wins and send 2 high-value outreach notes' },
-    finance: { tr: 'Mart (Q1 Kontrol): İlk çeyrek birikim ve harcama dengesini netleştir', en: 'March (Q1 Audit): Review Q1 savings velocity and rebalance categories' },
+    career: { tr: 'Mart: İlk 3 ayın güzel kazanımlarını not et ve 2 ilham veren mesaj at', en: 'March: Note your favorite early-year wins and send 2 warm outreach notes' },
+    finance: { tr: 'Mart: İlk çeyrek birikim ve harcama dengesini sakin bir gözle incele', en: 'March: Take a calm look at your Q1 savings and spending balance' },
     wellness: { tr: 'Mart (Bahar Tazeleme): Uyku saatini sabitle ve yıllık sağlık kontrollerini planla', en: 'March (Spring Reset): Anchor your sleep window and schedule check-ups' },
-    travel: { tr: 'Mart: Bahar/yaz kaçamağı için rota ve konaklama opsiyonlarını kesinleştir', en: 'March: Finalize routes and stays for your upcoming spring/summer escape' },
+    travel: { tr: 'Mart: Bahar/yaz kaçamağı için rota ve konaklama fikirlerini netleştir', en: 'March: Shape routes and stays for your upcoming spring/summer escape' },
     love: { tr: 'Mart: Evine bahar enerjisi katacak küçük bir düzenleme veya yenilik yap', en: 'March: Refresh one room with spring light, plants, or calm styling' },
-    growth: { tr: 'Mart: Vision Board’una 10 dakika dönüp ilk çeyrekte nelerin değiştiğini not et', en: 'March: Spend 10 minutes reviewing your Vision Board and logging Q1 shifts' },
+    growth: { tr: 'Mart: Panona 10 dakika dönüp ilk çeyrekte nelerin değiştiğini not et', en: 'March: Spend 10 minutes revisiting your board and noting what shifted' },
   },
   4: {
-    career: { tr: 'Nisan: Q2’de en büyük etkiyi yaratacak tek ana projeye odaklan', en: 'April: Commit to the single Q2 project with the highest leverage' },
-    finance: { tr: 'Nisan: Ek gelir veya yatırım bilgin için 1 derin araştırma/görüşme yap', en: 'April: Research one new income lever or long-term investment vehicle' },
+    career: { tr: 'Nisan: Bahar döneminde sana en çok heyecan veren tek bir projeye alan aç', en: 'April: Make room for the single spring project that excites you most' },
+    finance: { tr: 'Nisan: Yeni bir gelir fikri veya birikim yöntemi hakkında 10 dk araştırma yap', en: 'April: Spend 10 minutes exploring a fresh income idea or calm savings habit' },
     wellness: { tr: 'Nisan: Açık hava yürüyüşü veya yeni bir spor rutiniyle tempoyu tazele', en: 'April: Refresh your energy with outdoor walks or a new movement habit' },
     travel: { tr: 'Nisan: Yakın bir hafta sonu keşfiyle seyahat enerjini canlı tut', en: 'April: Keep travel momentum alive with a refreshing weekend getaway' },
     love: { tr: 'Nisan: Sosyal çevrende sana iyi gelen insanlarla bir akşam sofrası kur', en: 'April: Gather energizing friends around a simple, intentional dinner' },
@@ -208,22 +208,22 @@ const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: str
   },
   5: {
     career: { tr: 'Mayıs: Ürettiğin bir çalışmayı paylaş ve alanından geri bildirim topla', en: 'May: Publish a piece of work publicly and gather real-world feedback' },
-    finance: { tr: 'Mayıs: Yaz dönemi harcamalarını önceden bütçele, sürpriz baskıyı sıfırla', en: 'May: Pre-budget summer plans so leisure stays completely stress-free' },
+    finance: { tr: 'Mayıs: Yaz dönemi planlarına küçük bir kenar bütçesi ayırıp rahatla', en: 'May: Set a gentle summer cushion so leisure stays completely stress-free' },
     wellness: { tr: 'Mayıs: Beslenme ve su dengeni yaz ritmine göre hafifletip yenile', en: 'May: Lighten your hydration and nutrition rhythm ahead of summer' },
-    travel: { tr: 'Mayıs: Yaz seyahatinin eksik bilet/transfer ve liste detaylarını kapat', en: 'May: Wrap up bookings, transfers, and packing checklists for summer' },
+    travel: { tr: 'Mayıs: Yaz seyahatinin eksik bilet/transfer ve liste detaylarını kapat', en: 'May: Wrap up bookings, transfers, and packing lists for summer' },
     love: { tr: 'Mayıs: Sevdiğin birine hiç sebepsiz sıcak bir not veya küçük sürpriz yap', en: 'May: Share an unexpected warm note or thoughtful gesture with someone dear' },
-    growth: { tr: 'Mayıs: İlham verici 1 kitap veya atölyeyi tamamlayıp 3 aksiyon çıkar', en: 'May: Finish 1 inspiring book or workshop and extract 3 concrete moves' },
+    growth: { tr: 'Mayıs: İlham verici 1 kitap veya atölyeyi tamamlayıp 3 küçük not çıkar', en: 'May: Finish 1 inspiring book or workshop and jot down 3 gentle takeaways' },
   },
   6: {
-    career: { tr: 'Haziran (Yarıyıl): İlk 6 ayın en güçlü başarılarını CV/portföyüne işle', en: 'June (Mid-Year): Add your strongest H1 milestones to your portfolio' },
-    finance: { tr: 'Haziran (Yarıyıl): İlk 6 ay birikim hedefini ölç ve ikinci yarıyı güncelle', en: 'June (Mid-Year): Measure H1 wealth progress and adjust H2 targets' },
+    career: { tr: 'Haziran (Yarıyıl): İlk 6 ayın en güçlü başarılarını CV/portföyüne işle', en: 'June (Mid-Year): Add your strongest H1 highlights to your portfolio' },
+    finance: { tr: 'Haziran (Yarıyıl): İlk 6 ay birikim ritmine bak ve ikinci yarı için niyetini tazele', en: 'June (Mid-Year): Check in on your first-half rhythm and refresh your H2 intention' },
     wellness: { tr: 'Haziran (Yarıyıl): Bedenini ve zihnini dinlendiren gerçek bir mola ver', en: 'June (Mid-Year): Take an intentional restorative break to recharge' },
     travel: { tr: 'Haziran: Yazın ilk büyük keşfini yaşa ve bolca fotoğraf/anı biriktir', en: 'June: Enjoy your first big summer escape and savor being present' },
     love: { tr: 'Haziran: Yaşam alanında yılın ilk yarısında neyin sana iyi geldiğini kutla', en: 'June: Celebrate the relationships and habits that brought the most peace' },
-    growth: { tr: 'Haziran: Yarıyıl pano revizyonu yap — gerçekleşen hedeflerine mühür bas!', en: 'June: Do a mid-year board check-in and stamp achieved goals!' },
+    growth: { tr: 'Haziran: Yarıyıl pano revizyonu yap — gerçekleşen hayallerine mühür bas!', en: 'June: Do a mid-year board check-in and stamp dreams that came true!' },
   },
   7: {
-    career: { tr: 'Temmuz: Sakin tempoda sonbahar lansmanı veya terfi adımı için zemin hazırla', en: 'July: Quietly prepare the groundwork for an autumn leap or launch' },
+    career: { tr: 'Temmuz: Sakin tempoda sonbahar projesi veya yeni adımın için zemin hazırla', en: 'July: Quietly prepare the groundwork for an autumn leap or launch' },
     finance: { tr: 'Temmuz: Otomatik transferlerin aksamadan işlediğini 5 dakikada kontrol et', en: 'July: Run a 5-minute check that automated savings are humming smoothly' },
     wellness: { tr: 'Temmuz: Güneş, yüzme veya doğa yürüyüşüyle zihinsel esnekliğini artır', en: 'July: Prioritize sunlight, swimming, or nature time for mental clarity' },
     travel: { tr: 'Temmuz: Yeni bir şehir/sahil deneyiminde rutin dışına çıkıp ilham topla', en: 'July: Step outside routine in a fresh setting to spark new ideas' },
@@ -231,44 +231,44 @@ const SEASONAL_RHYTHM: Record<number, Record<GoalCategory, { tr: string; en: str
     growth: { tr: 'Temmuz: Merak ettiğin ama hiç denemediğin 1 yaratıcı hobiyi test et', en: 'July: Experiment playfully with 1 creative hobby you’ve been curious about' },
   },
   8: {
-    career: { tr: 'Ağustos: Eylül atağı öncesi en kritik 3 hedefini ve haftalık planını netleştir', en: 'August: Define your top 3 September priorities before autumn momentum hits' },
-    finance: { tr: 'Ağustos: Yıl sonu finansal eşiğine kalan farkı hesapla ve stratejini keskinleştir', en: 'August: Calculate the gap to your year-end wealth goal and sharpen strategy' },
+    career: { tr: 'Ağustos: Eylül öncesi sana en çok anlam veren 3 hayalini ve sakin haftalık ritmini seç', en: 'August: Choose the 3 dreams that matter most to you ahead of autumn' },
+    finance: { tr: 'Ağustos: Yıl sonu finansal niyetine sakince bak ve rahat bir adım seç', en: 'August: Check in calmly on your year-end money dream and pick one easy step' },
     wellness: { tr: 'Ağustos: Sonbahar uyku ve egzersiz düzenine yumuşak geçiş başlat', en: 'August: Ease back into your structured autumn sleep and movement rhythm' },
     travel: { tr: 'Ağustos: Sonbahar kültür/şehir kaçamağı için sakin dönem fırsatlarına bak', en: 'August: Scout off-peak autumn city or nature getaways' },
     love: { tr: 'Ağustos: Evinde sonbahar için sıcak ve üretken bir çalışma/dinlenme köşesi kur', en: 'August: Style a cozy, inspiring corner at home for the autumn season' },
     growth: { tr: 'Ağustos: İlham aldığın bir mentordan veya topluluktan yeni fikirler edin', en: 'August: Connect with an inspiring peer group or mentor for fresh perspective' },
   },
   9: {
-    career: { tr: 'Eylül (Yeni Sezon): Yılın en yüksek odak dönemini aç — ana hedefini hızlandır', en: 'September (Fresh Season): Launch your highest-focus sprint of the year' },
-    finance: { tr: 'Eylül: Gelir artışı, fiyat güncellemesi veya yatırım çeşitlendirmesi adımını at', en: 'September: Make a deliberate income, pricing, or diversification move' },
-    wellness: { tr: 'Eylül: Sonbahar enerjisini destekleyen 4 haftalık istikrar meydan okuması başlat', en: 'September: Start a gentle 4-week consistency challenge for autumn vitality' },
+    career: { tr: 'Eylül (Yeni Sezon): Taze bir odak dönemi aç — ana hayaline küçük bir ivme kat', en: 'September (Fresh Season): Open a fresh chapter and give your main dream gentle momentum' },
+    finance: { tr: 'Eylül: Gelir artışı, fiyat güncellemesi veya birikim çeşitlendirmesi adımını at', en: 'September: Make a deliberate income, pricing, or diversification move' },
+    wellness: { tr: 'Eylül: Sonbahar enerjisini destekleyen 4 haftalık sakin bir ritim başlat', en: 'September: Start a gentle 4-week consistency rhythm for autumn vitality' },
     travel: { tr: 'Eylül: Yeni bir kültür veya şehir yürüyüşüyle yaratıcı vizyonunu besle', en: 'September: Feed your creative eye with a weekend cultural escape' },
     love: { tr: 'Eylül: Sınırlarını ve önceliklerini koruyarak sevdiklerine net zaman ayır', en: 'September: Protect healthy boundaries while carving out warm quality time' },
-    growth: { tr: 'Eylül: Seçtiğin bir beceride derinleşme ayı — haftalık pratiği aksatma', en: 'September: Go deep on your signature craft with unbroken weekly practice' },
+    growth: { tr: 'Eylül: Seçtiğin bir beceride derinleşme ayı — haftalık pratiğine keyifle devam et', en: 'September: Enjoy going deeper on your signature craft with steady weekly practice' },
   },
   10: {
-    career: { tr: 'Ekim (Q4 Başlangıcı): Yıl bitmeden bitirmek istediğin 1 imza projeyi takvime kilitle', en: 'October (Q4 Kickoff): Lock the 1 signature project you want shipped before year-end' },
-    finance: { tr: 'Ekim: Yıl sonu vergi/birikim/hedef kontrolünü erkenden yaparak rahatla', en: 'October: Get ahead of year-end financial planning and savings milestones' },
+    career: { tr: 'Ekim: Yıl bitmeden tamamlamak istediğin 1 imza projen için sakin bir ritim kur', en: 'October: Pick 1 signature project you’d love to shape before year-end' },
+    finance: { tr: 'Ekim: Yıl sonu birikim ve harcama düzenine erkenden bakıp rahatla', en: 'October: Get ahead of year-end financial calm at an unhurried pace' },
     wellness: { tr: 'Ekim: Akşam dijital detoks ritüeliyle sonbahar yorgunluğunu önle', en: 'October: Prevent autumn burnout with a calm evening digital sunset' },
     travel: { tr: 'Ekim: Kış veya yılbaşı dönemi seyahat planı varsa erken rezervasyonunu kapat', en: 'October: Book winter or New Year travel early before prices spike' },
     love: { tr: 'Ekim: Evinde sıcaklık ve huzur veren küçük bir sonbahar ritüeli başlat', en: 'October: Start a cozy autumn ritual that makes home feel restorative' },
-    growth: { tr: 'Ekim: Yıl boyunca öğrendiklerinden 1 şeyi başkasına anlat veya paylaş', en: 'October: Teach or share one hard-won lesson from this year' },
+    growth: { tr: 'Ekim: Yıl boyunca öğrendiklerinden 1 şeyi başkasına anlat veya paylaş', en: 'October: Teach or share one meaningful lesson from this year' },
   },
   11: {
-    career: { tr: 'Kasım: Yılın öne çıkan başarılarını toparla, bir sonraki yılın vizyonunu taslakla', en: 'November: Document this year’s biggest wins and sketch next year’s leap' },
-    finance: { tr: 'Kasım: İndirim tuzaklarına kapılmadan yalnızca panonla uyumlu harcamalar yap', en: 'November: Skip impulse deals and spend strictly in alignment with your board' },
+    career: { tr: 'Kasım: Yılın öne çıkan başarılarını toparla, bir sonraki yılın vizyonunu taslakla', en: 'November: Document this year’s favorite moments and sketch next year’s vision' },
+    finance: { tr: 'Kasım: İndirim telaşına kapılmadan yalnızca panonla uyumlu seçimlere yönel', en: 'November: Skip impulse deals and spend in alignment with what you truly want' },
     wellness: { tr: 'Kasım: Kış bağışıklığını ve zihinsel dinginliğini destekleyen rutinlere özen göster', en: 'November: Nourish winter resilience with steady sleep, warmth, and calm' },
     travel: { tr: 'Kasım: Yılın seyahat anılarını albümleştir ve gelecek yılın hayal haritasını çiz', en: 'November: Curate this year’s travel memories and pin next year’s map' },
     love: { tr: 'Kasım: Bu yıl yanında olan 3 kişiye içten bir teşekkür mesajı gönder', en: 'November: Send sincere gratitude notes to 3 people who uplifted your year' },
-    growth: { tr: 'Kasım: Yarım kalan 1 önemli hedefini sadeleştirip bitiş çizgisine taşı', en: 'November: Simplify and cross the finish line on 1 meaningful open goal' },
+    growth: { tr: 'Kasım: Kalbinde yer eden 1 hayalini sadeleştirip huzurla bir adım daha yaklaştır', en: 'November: Gently bring 1 meaningful open dream a step closer' },
   },
   12: {
     career: { tr: 'Aralık (Yıl Sonu): Yılın en gurur duyduğun işlerini gözden geçir ve kapanışını yap', en: 'December (Year-End): Review your proudest work and close out the year cleanly' },
-    finance: { tr: 'Aralık (Yıl Sonu): Yıl sonu bütçe özetini çıkar, bir sonraki yılın planını netleştir', en: 'December (Year-End): Close your annual financial review and map next year’s budget' },
+    finance: { tr: 'Aralık (Yıl Sonu): Yıl sonu bütçe özetini çıkar, bir sonraki yılın planını netleştir', en: 'December (Year-End): Close your annual financial review and map next year’s vision' },
     wellness: { tr: 'Aralık: Yılı telaşsız, dinlenmiş ve şükran dolu bir zihinle kapat', en: 'December: Close the year unhurried, rested, and grounded in gratitude' },
     travel: { tr: 'Aralık: Yılbaşı dönemini kendine ve sevdiklerine özel bir atmosferle kutla', en: 'December: Celebrate the year-end season with a memorable atmosphere' },
     love: { tr: 'Aralık: Sevdiklerinle yılı kutla ve yeni yıl dileklerini paylaş', en: 'December: Gather with loved ones to toast the year and share hopes ahead' },
-    growth: { tr: 'Aralık (Kapanış): Panondaki gerçekleşen tüm hedeflere GERÇEKLEŞTİ mührünü bas!', en: 'December (Closing): Stamp ACHIEVED on every dream you brought to life!' },
+    growth: { tr: 'Aralık (Kapanış): Panondaki gerçekleşen tüm hayallere GERÇEKLEŞTİ mührünü bas!', en: 'December (Closing): Stamp ACHIEVED on every dream you brought to life!' },
   },
 };
 

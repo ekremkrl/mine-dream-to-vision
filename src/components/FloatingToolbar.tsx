@@ -540,8 +540,8 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               </div>
               <p className="inspector-replace-hint">
                 {lang === 'tr'
-                  ? 'Konumun, çerçeven, döndürmen ve hedefin korunur.'
-                  : 'Position, frame, rotation & goal stay intact.'}
+                  ? 'Konumun, çerçeven, döndürmen ve hayalin korunur.'
+                  : 'Position, frame, rotation & dream stay intact.'}
               </p>
               <div className="inspector-replace-actions">
                 {onReplaceFromDevice && (
@@ -644,7 +644,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
               disabled={isLocked}
             >
               <Type size={14} strokeWidth={1.9} />
-              <span>{lang === 'tr' ? 'Yazı Stili & Hedef' : 'Text Style & Goal'}</span>
+              <span>{lang === 'tr' ? 'Yazı Stili & Hayal' : 'Text Style & Dream'}</span>
             </button>
           )}
 

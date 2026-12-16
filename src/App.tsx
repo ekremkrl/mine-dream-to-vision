@@ -3634,7 +3634,7 @@ export function App() {
           ? { ...s, completed: !s.completed, autoCompletedBySeal: undefined }
           : s
       ),
-    }));
+    }), true);
     if (becomingCompleted) {
       playStampSound(state.soundEnabled);
       trackFunnelEvent('plan_step_completed');
@@ -3644,6 +3644,26 @@ export function App() {
             ? 'Adım tamamlandı ✓ Aylık Planın güncellendi.'
             : 'Step completed ✓ Monthly Plan updated.'
         );
+      }
+    }
+  };
+
+  const handleSyncAstroPlanSteps = (
+    updater: (prevSteps: MonthlyActionStep[]) => MonthlyActionStep[],
+    options?: { completed?: boolean; toastMessage?: string }
+  ) => {
+    updateActiveBoard(
+      (prev) => ({
+        ...prev,
+        monthlySteps: updater(prev.monthlySteps),
+      }),
+      true
+    );
+    if (options?.completed) {
+      playStampSound(state.soundEnabled);
+      trackFunnelEvent('plan_step_completed');
+      if (options.toastMessage) {
+        triggerToast(options.toastMessage);
       }
     }
   };
@@ -3976,18 +3996,18 @@ export function App() {
     if (goalCount > 0) {
       triggerToast(
         lang === 'tr'
-          ? `Planındaki ${goalCount} aktif hedef güncellendi ✓`
-          : `${goalCount} active ${goalCount === 1 ? 'goal' : 'goals'} synced ✓`
+          ? `Planındaki ${goalCount} aktif hayal güncellendi ✓`
+          : `${goalCount} active ${goalCount === 1 ? 'dream' : 'dreams'} synced ✓`
       );
     } else {
       triggerToast(
         isV2
           ? lang === 'tr'
-            ? 'Planına eklenmiş hedef yok — bir fotoğrafı çevirip “Planıma ekle”ye basabilirsin.'
-            : 'No active plan goals yet — flip any photo and tap “Add to Plan”.'
+            ? 'Planına eklenmiş hayal yok — bir fotoğrafı çevirip “Planıma ekle”ye basabilirsin.'
+            : 'No active plan dreams yet — flip any photo and tap “Add to Plan”.'
           : lang === 'tr'
-          ? 'Panonda hedef yazılı fotoğraf yok — fotoğrafa çift tıklayıp hedef yazabilirsin.'
-          : 'No board photos have a goal yet — double-click any photo to add one.'
+          ? 'Panonda hayal yazılı fotoğraf yok — fotoğrafa çift tıklayıp hayalini yazabilirsin.'
+          : 'No board photos have a dream yet — double-click any photo to add one.'
       );
     }
   };
@@ -4121,8 +4141,8 @@ export function App() {
     playPasteSound(state.soundEnabled);
     triggerToast(
       lang === 'tr'
-        ? 'Eski plan geri yüklendi (yeni fotoğrafların ve manuel görevlerin korundu) ✓'
-        : 'Legacy plan restored (new photos and manual tasks preserved) ✓'
+        ? 'Eski plan geri yüklendi (yeni fotoğrafların ve manuel adımların korundu) ✓'
+        : 'Legacy plan restored (new photos and manual steps preserved) ✓'
     );
     return true;
   };
@@ -5184,6 +5204,7 @@ export function App() {
             }
             onChangeAstro={handleChangeAstro}
             onTogglePlanStep={handleTogglePlanStep}
+            onSyncAstroPlanSteps={handleSyncAstroPlanSteps}
             onOpenMonthlyPlan={() => setActiveTab('plan')}
             onOpenInstall={openInstallModal}
             onOpenNotificationSettings={() => setShowRitual(true)}
