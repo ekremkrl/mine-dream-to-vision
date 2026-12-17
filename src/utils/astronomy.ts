@@ -1438,7 +1438,7 @@ export interface CompleteAstrologyStepResult {
   stepId: string | null;
   stepTitle: string;
   createdStandalone: boolean;
-  mode: 'toggled_existing' | 'created_standalone' | 'already_completed' | 'year_mismatch';
+  mode: 'toggled_existing' | 'created_standalone' | 'already_completed' | 'year_mismatch' | 'stale';
 }
 
 /**
@@ -1454,6 +1454,10 @@ export function completeAstrologyDailyStep(
   guidance: PersonalizedBoardGuidance,
   boardYear: number
 ): CompleteAstrologyStepResult {
+  if (boardYear !== guidance.dailyStepYear || (guidance.actionPlanStepId && !monthlySteps.some(s => s.id === guidance.actionPlanStepId && s.month === guidance.dailyStepMonth))) {
+    return {steps:monthlySteps,stepId:null,stepTitle:guidance.dailyStepTitle,createdStandalone:false,
+      mode:boardYear !== guidance.dailyStepYear ? 'year_mismatch' : 'stale'};
+  }
   // Case 1: Linked to an existing Monthly Plan step
   if (guidance.actionPlanStepId) {
     const existing = monthlySteps.find((s) => s.id === guidance.actionPlanStepId);
@@ -1479,26 +1483,7 @@ export function completeAstrologyDailyStep(
     }
   }
 
-  // Case 2: Independent daily astrological suggestion — NEVER write into a different year's board!
-  if (boardYear !== guidance.dailyStepYear) {
-    return {
-      steps: monthlySteps,
-      stepId: null,
-      stepTitle: guidance.dailyStepTitle,
-      createdStandalone: false,
-      mode: 'year_mismatch',
-    };
-  }
-
-  const normalizedTitle = guidance.dailyStepTitle.trim().toLowerCase();
-  const existingStandalone = monthlySteps.find(
-    (s) =>
-      s.id === guidance.dailyStepKey ||
-      (s.month === guidance.dailyStepMonth &&
-        s.source === 'custom' &&
-        s.title.trim().toLowerCase() === normalizedTitle)
-  );
-
+  const existingStandalone = monthlySteps.find(s=>s.id===guidance.dailyStepKey);
   if (existingStandalone) {
     if (existingStandalone.completed) {
       return {

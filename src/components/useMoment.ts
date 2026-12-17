@@ -13,7 +13,7 @@ export type Request = {
   title: string;
   image?: string;
   stepId?: string;
-  onComplete?: (liveLang?: Language) => void;
+  onComplete?: (liveLang?: Language) => void | boolean;
   dateIso?: string;
   dailyId?: string;
 };

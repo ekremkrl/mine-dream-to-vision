@@ -1,0 +1,151 @@
+case_id	input	expected_route	allowed_topics	expected_kind	rule
+C001	Her gün 3 saat derin çalışma	match	focus	habit	focus.B_first
+C002	Kesintisiz çalışmak	match	focus	habit	topic
+C003	Deep work every day	match	focus	habit	topic
+C004	Bildirimleri kapatıp çalışmak	match	focus	habit	topic
+C005	Her gün kitap okumak	match	reading	habit	topic
+C006	Her akşam birkaç sayfa okumak	match	reading	habit	topic
+C007	Read daily	match	reading	habit	topic
+C008	Düzenli kitap okuma alışkanlığı	match	reading	habit	topic
+C009	Düzenli spor yapmak	match	movement	habit	topic
+C010	Her sabah yürümek	match	movement	habit	topic
+C011	Exercise regularly	match	movement	habit	topic
+C012	Sporu alışkanlık haline getirmek	match	movement	habit	topic
+C013	Daha huzurlu bir hayat	match	calm	general	topic
+C014	Her gün kendime zaman ayırmak	match	calm	habit	topic
+C015	A calmer life	match	calm	general	topic
+C016	Gün içinde sessiz bir mola	match	calm	general	topic
+C017	5 km koşmak	match	run	performance	topic
+C018	Yarı maraton koşmak	match	run	performance	topic
+C019	Run a 10K	match	run	performance	topic
+C020	Koşu süremi geliştirmek	match	run	performance	topic
+C021	İlk muscle-up	match	strength	performance	topic
+C022	İlk barfiksimi çekmek	match	strength	performance	topic
+C023	My first pull-up	match	strength	performance	topic
+C024	Amut öğrenmek	match	strength	performance	topic
+C025	İtalya seyahati	match	travel	trip	topic
+C026	Paris'e gitmek	match	travel	trip	topic
+C027	Visit Japan	match	travel	trip	topic
+C028	Roma tatili	match	travel	trip	topic
+C029	Deniz kenarında yaşamak	match	relocate	home	topic
+C030	İzmir'e taşınmak	match	relocate	home	topic
+C031	Move to London	match	relocate	home	topic
+C032	Kendi evime çıkmak	match	relocate	home	topic
+C033	Salonumu yenilemek	match	decor	home	topic
+C034	Çalışma odamı düzenlemek	match	decor	home	topic
+C035	Redecorate my bedroom	match	decor	home	topic
+C036	Mutfağımı düzenlemek	match	decor	home	topic
+C037	Golden Retriever sahiplenmek	match	pet	pet	topic
+C038	Kedi sahiplenmek	match	pet	pet	topic
+C039	Adopt a dog	match	pet	pet	topic
+C040	Barınaktan köpek sahiplenmek	match	pet	pet	topic
+C041	Piyano almak	match	buy	purchase	topic
+C042	Koşu ayakkabısı almak	match	buy	purchase	topic
+C043	Buy a camera	match	buy	purchase	topic
+C044	Yeni telefon satın almak	match	buy	purchase	topic
+C045	Porsche 911 satın almak	match	car	purchase	topic
+C046	Araba almak	match	car	purchase	topic
+C047	Buy a Mustang	match	car	purchase	topic
+C048	İlk arabamı almak	match	car	purchase	topic
+C049	Ev satın almak	match	property	purchase	topic
+C050	Yazlık almak	match	property	purchase	topic
+C051	Buy an apartment	match	property	purchase	topic
+C052	Satılık villa almak	match	property	purchase	topic
+C053	Ev için para biriktirmek	match	savings	savings	topic
+C054	Her ay birikim yapmak	match	savings	savings	topic
+C055	Save for a trip	match	savings	savings	topic
+C056	100 bin TL biriktirmek	match	savings	savings	topic
+C057	Kendi işimi kurmak	match	startup	project	topic
+C058	Markamı başlatmak	match	startup	project	topic
+C059	Start my business	match	startup	project	topic
+C060	İlk girişimimi hayata geçirmek	match	startup	project	topic
+C061	İlk şarkımı yayınlamak	match	music	project	topic
+C062	Albüm çıkarmak	match	music	project	topic
+C063	Release a single	match	music	project	topic
+C064	Yeni bir şarkı yazmak	match	music	project	topic
+C065	Instagram'da büyümek	match	content	project	topic
+C066	YouTube kanalı açmak	match	content	project	topic
+C067	Grow my audience	match	content	project	topic
+C068	Reels üretmek	match	content	project	topic
+C069	Yeni iş bulmak	match	career	project	topic
+C070	İş değiştirmek	match	career	project	topic
+C071	Find a new job	match	career	project	topic
+C072	İlk işime başvurmak	match	career	project	topic
+C073	İngilizce öğrenmek	match	language	skill	topic
+C074	İspanyolcamı geliştirmek	match	language	skill	topic
+C075	Learn French	match	language	skill	topic
+C076	Her gün Almanca çalışmak	match	language	habit	topic
+C077	Piyano öğrenmek	match	instrument	skill	topic
+C078	Her gün gitar çalmak	match	instrument	habit	topic
+C079	Learn to play piano	match	instrument	skill	topic
+C080	Keman çalmayı öğrenmek	match	instrument	skill	topic
+C081	Excel öğrenmek	match	study	skill	topic
+C082	Veri analizi öğrenmek	match	study	skill	topic
+C083	Study statistics	match	study	skill	topic
+C084	Her gün ders çalışmak	match	study	habit	topic
+C085	Fotoğraf çekmeyi öğrenmek	match	photo	skill	topic
+C086	Sokak fotoğrafçılığımı geliştirmek	match	photo	skill	topic
+C087	Learn photography	match	photo	skill	topic
+C088	Her gün fotoğraf çekmek	match	photo	habit	topic
+C089	Kitap yazmak	match	writing	project	topic
+C090	Romanımı bitirmek	match	writing	project	topic
+C091	Write a novel	match	writing	project	topic
+C092	Her gün yazı yazmak	match	writing	habit	topic
+C093	Sevgilimle daha çok vakit geçirmek	match	partner	relationship	topic
+C094	Eşimle daha çok anı biriktirmek	match	partner	relationship	topic
+C095	Spend time with my partner	match	partner	relationship	topic
+C096	Partnerimle baş başa zaman geçirmek	match	partner	relationship	topic
+C097	Ailemle daha çok zaman geçirmek	match	family	relationship	topic
+C098	Annemle daha sık görüşmek	match	family	relationship	topic
+C099	Spend time with family	match	family	relationship	topic
+C100	Babamla vakit geçirmek	match	family	relationship	topic
+C101	Arkadaşlarımla daha sık buluşmak	match	friends	relationship	topic
+C102	Dostlarımla daha çok zaman geçirmek	match	friends	relationship	topic
+C103	See my friends more	match	friends	relationship	topic
+C104	Eski arkadaşlarımla yeniden görüşmek	match	friends	relationship	topic
+C105	Yeni insanlarla tanışmak	match	social	relationship	topic
+C106	Sosyal çevremi genişletmek	match	social	relationship	topic
+C107	Make new friends	match	social	relationship	topic
+C108	Yeni arkadaşlar edinmek	match	social	relationship	topic
+C109	Birlikte iş kurmak	match	shared	project	topic
+C110	İlk kurduğumuz işte başarıyı yakalayıp kutlayacağız	match	shared	project	shared.A_only
+C111	Launch our first project together	match	shared	project	topic
+C112	Ortak markamızı kuracağız	match	shared	project	topic
+C113	İlk uygulamamı yapmak	match	project	project	topic
+C114	Kısa film projemi tamamlamak	match	project	project	topic
+C115	Build my portfolio	match	project	project	topic
+C116	Yeni projemi hayata geçirmek	match	project	project	topic
+C117	Yeni bir hayat	reflect	explore	general	no_action_claim
+C118	Daha özgür hissetmek	reflect	explore	general	no_action_claim
+C119	A fresh start	reflect	explore	general	no_action_claim
+C120	Kendimi keşfetmek	reflect	explore	general	no_action_claim
+C121	Piyano	ask	instrument,buy,explore	-	scope
+C122	Golden Retriever	ask	pet,explore	-	pet_context
+C123	Deniz kenarında villa	ask	travel,relocate,property	-	scope
+C124	Ev almak için para biriktiriyorum	match	savings	savings	no_purchase
+C125	Piyano almak istiyorum ama önce para biriktireceğim	match	savings	savings	no_purchase
+C126	Gitar satın almak	match	buy	purchase	no_skill
+C127	Her gün piyano çalmak	match	instrument	habit	no_purchase
+C128	Piyano dersi almak	match	instrument	skill	no_purchase
+C129	İtalya'ya gitmek istiyorum	match	travel	trip	no_title_insertion
+C130	İtalya'ya taşınmak	match	relocate	home	no_trip
+C131	Koşu bandı almak	match	buy	purchase	no_run
+C132	Bir ev almak istemiyorum	reflect	explore	-	no_purchase
+C133	Nefes almak	reflect	explore	-	no_purchase
+C134	Biraz nefes almak istiyorum	match	calm	general	no_purchase
+C135	Satın almak	ask	explore	-	no_product_guess
+C136	old money summer outfit	reflect	explore	-	no_purchase
+C137	IMG_9871	skip	-	-	no_intent
+C138	https://example.org/pin/1	skip	-	-	no_intent
+C139	💫	skip	-	-	no_intent
+C140	Köpeğimle daha çok vakit geçirmek	reflect	explore	-	no_adoption
+C141	Evde çalışmak için masa almak	match	buy	purchase	no_decor
+C142	Kendi işimi kurmak için para biriktirmek	match	savings	savings	no_startup
+C143	İNGİLİZCE ÖĞRENMEK	match	language	skill	case_tr
+C144	I want to save up for a piano	match	savings	savings	no_purchase
+C145	Buy a keyboard	match	buy	purchase	no_skill
+C146	Travel or move to Paris?	ask	travel,relocate	-	scope
+C147	Ev almak ve İtalya'ya gitmek	ask	property,travel	-	two_goals
+C148	Şarkımı yayınladım	skip	-	-	no_restart
+C149	Bahçeli ev	ask	relocate,property,explore	-	scope
+C150	Daha iyi biri olmak	reflect	explore	-	no_skill

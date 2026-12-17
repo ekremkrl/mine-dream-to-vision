@@ -1,3 +1,5 @@
+import {useLayoutEffect} from 'react';
+import {clearDaily} from './utils/dailyActions/history';
 import { FocusHost } from './components/FocusMoment';
 import { noteMinHeight } from './utils/geometry';
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
@@ -3653,17 +3655,17 @@ export function App() {
     }
   };
 
+  const dailyBoard = useRef(state);
+  useLayoutEffect(() => { dailyBoard.current = state }, [state]);
   const handleSyncAstroPlanSteps = (
     updater: (prevSteps: MonthlyActionStep[]) => MonthlyActionStep[],
-    options?: { completed?: boolean; toastMessage?: string }
+    options?: { completed?: boolean; toastMessage?: string }, item?: BoardItem
   ) => {
-    updateActiveBoard(
-      (prev) => ({
-        ...prev,
-        monthlySteps: updater(prev.monthlySteps),
-      }),
-      true
-    );
+    const board = dailyBoard.current;
+    if (board.id !== state.id || board.year !== state.year || (item && !board.items.includes(item))) return false;
+    const next = updater(board.monthlySteps);
+    if (next === board.monthlySteps) return false;
+    updateActiveBoard(prev => prev.id === board.id && prev.monthlySteps === board.monthlySteps ? {...prev, monthlySteps: next} : prev, true);
     if (options?.completed) {
       playStampSound(state.soundEnabled);
       trackFunnelEvent('plan_step_completed');
@@ -3671,6 +3673,7 @@ export function App() {
         triggerToast(options.toastMessage);
       }
     }
+    return true;
   };
 
   const handleActivateItemInPlan = (
@@ -4479,6 +4482,7 @@ export function App() {
   const handleDeleteBoard = (boardId: string) => {
     if (workspace.boards.length <= 1) return;
     deletedBoardIdsRef.current.add(boardId);
+    clearDaily(boardId);
     void deleteLegacyPlanBackup(boardId);
     try {
       broadcastChannelRef.current?.postMessage({
@@ -5209,7 +5213,7 @@ export function App() {
               state.timeCapsule && !state.timeCapsule.openedAt ? state.timeCapsule.unlockDate : undefined
             }
             onChangeAstro={handleChangeAstro}
-            onTogglePlanStep={handleTogglePlanStep}
+            boardId={state.id}
             onSyncAstroPlanSteps={handleSyncAstroPlanSteps}
             onOpenMonthlyPlan={() => setActiveTab('plan')}
             onOpenInstall={openInstallModal}

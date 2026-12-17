@@ -81,7 +81,7 @@ export function FocusHost({
       if (steps.some((s) => s.id === current.dailyId && s.completed)) {
         return { saved: false, reason: 'already_done' };
       }
-      current.onComplete?.(lang);
+      if (current.onComplete?.(lang) === false) return {saved:false,reason:'already_done'};
       return { saved: true };
     }
     return { saved: false };
@@ -126,7 +126,7 @@ function localDate(now: Date = new Date()) {
 }
 
 export function FocusMoment(
-  props: Omit<Request, 'minutes'> & { lang: Language; minutes?: number; onLaunch?: () => void },
+  props: Omit<Request, 'minutes'> & { lang: Language; minutes?: number; onMinutes?: (n:number)=>void; onLaunch?: () => void },
 ) {
   const { launch, running } = useMoment();
   const [duration, setDuration] = useState(10);
@@ -136,10 +136,10 @@ export function FocusMoment(
   return (
     <div className={'mine-focus-entry' + (free ? ' free-session' : '')}>
       {free && <strong>{tr ? 'Kendine Bir An' : 'A Moment for You'}</strong>}
-      {!props.minutes && !running && (
+      {(!props.minutes || props.onMinutes) && !running && (
         <div role="group" aria-label={tr ? 'Odak süresi' : 'Focus duration'}>
           {(free ? [5, 10, 15, 20, 25, 30, 45, 60] : [5, 10, 15]).map((n) => (
-            <button type="button" key={n} onClick={() => setDuration(n)} aria-pressed={n === minutes}>
+            <button type="button" key={n} onClick={() => props.onMinutes ? props.onMinutes(n) : setDuration(n)} aria-pressed={n === minutes}>
               {n} {tr ? 'dk' : 'min'}
             </button>
           ))}
