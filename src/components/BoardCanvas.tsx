@@ -2570,6 +2570,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                   else itemElRefs.current.delete(item.id);
                 }}
                 id={`board-item-${item.id}`}
+                data-item-id={item.id}
                 data-clip-shape={item.clipShape || 'none'}
                 data-elevated={isTemporarilyElevated ? 'true' : undefined}
                 className={`board-item ${isSelected ? 'selected' : ''} ${showWarpHandles ? 'warp-active' : ''} ${item.locked ? 'locked' : ''} ${isFlipped ? 'is-flipped-item' : ''}`}

@@ -569,3 +569,97 @@ test('Focus Paket C: History 1..180 persistence, completion proof preservation &
   clearDaily();
   assert.equal(historyFor('board-b', '2027-06-10').length, 0);
 });
+
+import {
+  computeInspectorDesktopPos,
+  computeInspectorPopoverPos,
+  computeTourCardPos,
+  rectOverlapArea,
+  resolveTourTargetPhotoId,
+} from '../src/utils/studioOverlayPosition.ts';
+
+test('Onboarding & Inspector Regression (BUG-01, BUG-02, BUG-03): safe positioning, ID targeting & zero overlap', () => {
+  // BUG-01: Photo near top chrome (TopBar + preview banner -> safeTop = 112) must NEVER clip behind top chrome
+  const nearTop = computeInspectorDesktopPos({
+    viewport: { width: 1366, height: 768 },
+    bar: { width: 420, height: 46 },
+    itemRect: { left: 200, top: 120, right: 460, bottom: 320 },
+    safeTop: 112,
+    safeBottom: 688,
+  });
+  assert.ok(nearTop.top >= 112, `Expected top >= 112, got ${nearTop.top}`);
+  assert.equal(nearTop.placement, 'below');
+  assert.equal(nearTop.top, 332);
+
+  // BUG-01: Photo in middle of canvas -> places above photo cleanly above safeTop
+  const midCanvas = computeInspectorDesktopPos({
+    viewport: { width: 1366, height: 768 },
+    bar: { width: 420, height: 46 },
+    itemRect: { left: 500, top: 300, right: 760, bottom: 520 },
+    safeTop: 112,
+    safeBottom: 688,
+  });
+  assert.equal(midCanvas.placement, 'above');
+  assert.equal(midCanvas.top, 300 - 12 - 46);
+  assert.ok(midCanvas.left >= 12 && midCanvas.left + 420 <= 1366 - 12);
+
+  // BUG-01: Tall photo spanning entire vertical viewport -> falls back to safe top band (still >= safeTop)
+  const tallPhoto = computeInspectorDesktopPos({
+    viewport: { width: 1366, height: 768 },
+    bar: { width: 420, height: 46 },
+    itemRect: { left: 400, top: 90, right: 900, bottom: 710 },
+    safeTop: 112,
+    safeBottom: 688,
+  });
+  assert.equal(tallPhoto.placement, 'top-safe');
+  assert.equal(tallPhoto.top, 112);
+
+  // Popover stays inside [safeTop, safeBottom]
+  const popTop = computeInspectorPopoverPos({
+    barRect: { left: 400, top: 630, right: 820, bottom: 676 },
+    popoverHeight: 220,
+    safeTop: 112,
+    safeBottom: 688,
+  });
+  assert.ok(popTop >= 112 && popTop + 220 <= 688);
+
+  // BUG-02: Single-source photo ID survives Shuffle/Arrange reordering and handles lock/delete fallback
+  const photos = [
+    { id: 'photo-balcony', type: 'image' as const, locked: false },
+    { id: 'photo-bridge', type: 'image' as const, locked: false },
+    { id: 'note-1', type: 'text' as const, locked: false },
+  ];
+  const initialTarget = resolveTourTargetPhotoId(photos, null, null, null);
+  assert.equal(initialTarget, 'photo-balcony');
+  // Reorder array (simulating Shuffle/Arrange zIndex reorder) -> keeps exact same pinned target ID!
+  const reordered = [photos[1], photos[2], photos[0]];
+  assert.equal(resolveTourTargetPhotoId(reordered, initialTarget, null, null), 'photo-balcony');
+  // If user flips a different photo, flippedItemId takes precedence so card anchors to flipped photo
+  assert.equal(resolveTourTargetPhotoId(reordered, initialTarget, 'photo-bridge', 'photo-bridge'), 'photo-bridge');
+  // If pinned target is deleted or locked -> falls back to next valid unlocked photo
+  const afterDelete = [photos[1], photos[2]];
+  assert.equal(resolveTourTargetPhotoId(afterDelete, 'photo-balcony', null, null), 'photo-bridge');
+  const afterLock = [{ ...photos[0], locked: true }, photos[1]];
+  assert.equal(resolveTourTargetPhotoId(afterLock, 'photo-balcony', null, null), 'photo-bridge');
+
+  // BUG-03: Flipped photo back face -> onboarding card anchors beside it with 0 overlap on back face and inspector
+  const flippedRect = { left: 160, top: 150, right: 420, bottom: 470 };
+  const inspectorRect = { left: 480, top: 112, right: 900, bottom: 158 };
+  const cardPos = computeTourCardPos({
+    viewport: { width: 1366, height: 768 },
+    card: { width: 376, height: 170 },
+    targetRect: flippedRect,
+    safeTop: 112,
+    avoidRects: [inspectorRect],
+    preferSide: true,
+  });
+  const cardBox = {
+    left: cardPos.left,
+    top: cardPos.top,
+    right: cardPos.left + cardPos.width,
+    bottom: cardPos.top + 170,
+  };
+  assert.equal(rectOverlapArea(cardBox, flippedRect), 0, 'Tour card must not overlap flipped photo back');
+  assert.equal(rectOverlapArea(cardBox, inspectorRect), 0, 'Tour card must not overlap inspector bar');
+  assert.ok(cardPos.top >= 112, 'Tour card must stay below top chrome');
+});

@@ -16,7 +16,14 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import type { ActiveTab, Language } from '../types/board';
+import type { ActiveTab, BoardItem, Language } from '../types/board';
+import {
+  computeTourCardPos,
+  measureSafeTopChrome,
+  resolveTourTargetPhotoId,
+  type BoxRect,
+  type TourCardPos,
+} from '../utils/studioOverlayPosition';
 
 export interface TourCompletionFlags {
   selectedPhoto: boolean;
@@ -31,17 +38,20 @@ interface StudioNextStepsBarProps {
   /** 'invite' shows the gentle opt-in card; 'tour' runs the live 8-step spotlight walkthrough */
   mode: 'invite' | 'tour';
   activeTab: ActiveTab;
+  items: readonly BoardItem[];
+  selectedItemId: string | null;
+  flippedItemId: string | null;
   hasSelectedItem: boolean;
   hasFlippedItem: boolean;
   flags: TourCompletionFlags;
   onStartTour: () => void;
   onDismiss: () => void;
   onCompleteTour: () => void;
-  onSelectFirstPhoto: () => void;
+  onSelectPhoto: (photoId: string) => void;
   onDeselectItem: () => void;
   onEnsureStudioTab: () => void;
   onTriggerShuffle: () => void;
-  onFlipFirstPhoto: () => void;
+  onFlipPhoto: (photoId: string) => void;
   onCloseFlippedCard: () => void;
   onOpenSelfFinale: () => void;
   onOpenExport: () => void;
@@ -58,9 +68,13 @@ interface TourStepDef {
   doneNoteTr?: string;
   doneNoteEn?: string;
   /** Elements that receive the subtle spotlight pulse halo */
-  spotlightSelectors: (hasSelectedItem: boolean) => string[];
+  spotlightSelectors: (hasSelectedItem: boolean, targetPhotoId: string | null) => string[];
   /** Focused target(s) that the popover card anchors to and points its arrow at */
-  anchorSelectors: (hasSelectedItem: boolean, hasFlippedItem: boolean) => string[];
+  anchorSelectors: (
+    hasSelectedItem: boolean,
+    flippedItemId: string | null,
+    targetPhotoId: string | null,
+  ) => { mode: 'union' | 'first'; selectors: string[] };
 }
 
 interface GhostPointerState {
@@ -71,14 +85,9 @@ interface GhostPointerState {
   key: number;
 }
 
-type CardPlacement = 'below' | 'above' | 'right' | 'left' | 'floating';
-
-interface CardAnchorPos {
-  left: number;
-  top: number;
-  width: number;
-  placement: CardPlacement;
-  arrowOffset: number;
+function boardItemSelector(id: string | null): string | null {
+  if (!id) return null;
+  return `#board-item-${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id}`;
 }
 
 const TOUR_STEPS: TourStepDef[] = [
@@ -93,10 +102,16 @@ const TOUR_STEPS: TourStepDef[] = [
       'Tap any photo to drag, resize, or rotate it. Use Shape, Frame, and Tape on the toolbar to style it.',
     doneNoteTr: 'Harika! Buradaki araçları dene, hazır olunca sonraki adıma geç.',
     doneNoteEn: 'Nice! Try these tools, then continue when ready.',
-    spotlightSelectors: (sel) =>
-      sel ? ['#btn-cutout-item', '#btn-cycle-border', '#btn-cycle-deco'] : ['.board-item'],
-    anchorSelectors: (sel) =>
-      sel ? ['#btn-cutout-item', '#btn-cycle-border', '#btn-cycle-deco'] : ['.board-item'],
+    spotlightSelectors: (sel, targetId) => {
+      if (sel) return ['#btn-cutout-item', '#btn-cycle-border', '#btn-cycle-deco'];
+      const itemSel = boardItemSelector(targetId);
+      return itemSel ? [itemSel] : [];
+    },
+    anchorSelectors: (sel, _flippedId, targetId) => {
+      if (sel) return { mode: 'union', selectors: ['#item-inspector', '#btn-cutout-item', '#btn-cycle-border', '#btn-cycle-deco'] };
+      const itemSel = boardItemSelector(targetId);
+      return { mode: 'first', selectors: itemSel ? [itemSel] : [] };
+    },
   },
   {
     id: 'add',
@@ -108,7 +123,7 @@ const TOUR_STEPS: TourStepDef[] = [
     bodyEn:
       'Use this dock to upload your own photos, pull visuals from Inspiration or Pinterest, or add text notes.',
     spotlightSelectors: () => ['#dock-upload-btn', '#dock-gallery-btn', '#dock-pinterest-btn', '#dock-text-btn'],
-    anchorSelectors: () => ['#studio-floating-dock', '#dock-gallery-btn'],
+    anchorSelectors: () => ({ mode: 'union', selectors: ['#studio-floating-dock', '#dock-gallery-btn'] }),
   },
   {
     id: 'arrange',
@@ -122,7 +137,7 @@ const TOUR_STEPS: TourStepDef[] = [
     doneNoteTr: 'Süper! Beğendiğin yerleşimi bulana kadar istediğin kadar karıştırabilirsin.',
     doneNoteEn: 'Awesome! Shuffle as many times as you like until it clicks.',
     spotlightSelectors: () => ['#btn-auto-arrange', '#btn-shuffle-arrange'],
-    anchorSelectors: () => ['#btn-auto-arrange', '#btn-shuffle-arrange'],
+    anchorSelectors: () => ({ mode: 'union', selectors: ['#btn-auto-arrange', '#btn-shuffle-arrange'] }),
   },
   {
     id: 'theme',
@@ -134,7 +149,7 @@ const TOUR_STEPS: TourStepDef[] = [
     bodyEn:
       'Change your board paper texture and film filter here, and tap the bottom-left mantra on the board to make it yours.',
     spotlightSelectors: () => ['#btn-open-theme-picker', '#btn-mobile-settings', '.board-mantra-bar'],
-    anchorSelectors: () => ['#btn-open-theme-picker', '#btn-mobile-settings'],
+    anchorSelectors: () => ({ mode: 'union', selectors: ['#btn-open-theme-picker', '#btn-mobile-settings'] }),
   },
   {
     id: 'goal',
@@ -147,9 +162,21 @@ const TOUR_STEPS: TourStepDef[] = [
       'Double-tap any photo to flip it. Write your dream and month on the back — it automatically syncs to your Monthly Plan.',
     doneNoteTr: 'Kartın arkasına yazdığın her hayal Aylık Plan’ına otomatik bağlanır.',
     doneNoteEn: 'Every dream written on the back flows straight into your Monthly Plan.',
-    spotlightSelectors: () => ['.board-item'],
-    anchorSelectors: (_sel, flipped) =>
-      flipped ? ['.mobile-flip-sheet', '.board-item-back', '.board-item'] : ['.board-item'],
+    spotlightSelectors: (_sel, targetId) => {
+      const itemSel = boardItemSelector(targetId);
+      return itemSel ? [itemSel] : [];
+    },
+    anchorSelectors: (_sel, flippedId, targetId) => {
+      const activeId = flippedId || targetId;
+      const itemSel = boardItemSelector(activeId);
+      if (flippedId && itemSel) {
+        return {
+          mode: 'first',
+          selectors: ['.mobile-flip-sheet', `${itemSel} .board-item-back`, itemSel],
+        };
+      }
+      return { mode: 'first', selectors: itemSel ? [itemSel] : [] };
+    },
   },
   {
     id: 'tabs',
@@ -170,14 +197,17 @@ const TOUR_STEPS: TourStepDef[] = [
       '#mobile-nav-astrology',
       '#mobile-nav-capsule',
     ],
-    anchorSelectors: () => [
-      '#nav-plan',
-      '#nav-astrology',
-      '#nav-capsule',
-      '#mobile-nav-plan',
-      '#mobile-nav-astrology',
-      '#mobile-nav-capsule',
-    ],
+    anchorSelectors: () => ({
+      mode: 'union',
+      selectors: [
+        '#nav-plan',
+        '#nav-astrology',
+        '#nav-capsule',
+        '#mobile-nav-plan',
+        '#mobile-nav-astrology',
+        '#mobile-nav-capsule',
+      ],
+    }),
   },
   {
     id: 'export',
@@ -189,7 +219,7 @@ const TOUR_STEPS: TourStepDef[] = [
     bodyEn:
       'Export as a phone wallpaper, 2× high-res board, or 9:16 creation video here. You can also add your own cutout portrait with Add Yourself!',
     spotlightSelectors: () => ['#btn-export-open', '#dock-self-finale-btn'],
-    anchorSelectors: () => ['#btn-export-open'],
+    anchorSelectors: () => ({ mode: 'union', selectors: ['#btn-export-open'] }),
   },
   {
     id: 'feedback',
@@ -202,8 +232,10 @@ const TOUR_STEPS: TourStepDef[] = [
       'MINE grows with you. If you spot a detail to improve or have an idea in mind, you can send it straight to us anytime via Feedback.',
     spotlightSelectors: () =>
       getUnionRect(['#btn-studio-feedback']) ? ['#btn-studio-feedback'] : ['#btn-open-guide'],
-    anchorSelectors: () =>
-      getUnionRect(['#btn-studio-feedback']) ? ['#btn-studio-feedback'] : ['#btn-open-guide'],
+    anchorSelectors: () => ({
+      mode: 'first',
+      selectors: ['#btn-studio-feedback', '#btn-open-guide'],
+    }),
   },
 ];
 
@@ -212,27 +244,21 @@ function getVisibleRects(selectors: string[]): DOMRect[] {
   const vh = window.innerHeight;
   const rects: DOMRect[] = [];
   for (const sel of selectors) {
-    if (sel === '.board-item') {
-      const first = document.querySelector('.board-item') as HTMLElement | null;
-      if (first) {
-        const r = first.getBoundingClientRect();
+    try {
+      document.querySelectorAll(sel).forEach((node) => {
+        const r = (node as HTMLElement).getBoundingClientRect();
         if (r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw) {
           rects.push(r);
         }
-      }
-      continue;
+      });
+    } catch {
+      // Ignore malformed selectors
     }
-    document.querySelectorAll(sel).forEach((node) => {
-      const r = (node as HTMLElement).getBoundingClientRect();
-      if (r.width > 4 && r.height > 4 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw) {
-        rects.push(r);
-      }
-    });
   }
   return rects;
 }
 
-function getUnionRect(selectors: string[]): { left: number; top: number; right: number; bottom: number } | null {
+function getUnionRect(selectors: string[]): BoxRect | null {
   const rects = getVisibleRects(selectors);
   if (rects.length === 0) return null;
   let left = Infinity;
@@ -248,34 +274,41 @@ function getUnionRect(selectors: string[]): { left: number; top: number; right: 
   return { left, top, right, bottom };
 }
 
-function getVisibleCenter(selectors: string[]): { x: number; y: number } | null {
+function getFirstVisibleRect(selectors: string[]): BoxRect | null {
   for (const sel of selectors) {
     const rect = getUnionRect([sel]);
-    if (rect) {
-      return {
-        x: Math.round((rect.left + rect.right) / 2),
-        y: Math.round((rect.top + rect.bottom) / 2),
-      };
-    }
+    if (rect) return rect;
   }
   return null;
+}
+
+function getVisibleCenter(selectors: string[]): { x: number; y: number } | null {
+  const rect = getFirstVisibleRect(selectors);
+  if (!rect) return null;
+  return {
+    x: Math.round((rect.left + rect.right) / 2),
+    y: Math.round((rect.top + rect.bottom) / 2),
+  };
 }
 
 export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
   lang,
   mode,
   activeTab,
+  items,
+  selectedItemId,
+  flippedItemId,
   hasSelectedItem,
   hasFlippedItem,
   flags,
   onStartTour,
   onDismiss,
   onCompleteTour,
-  onSelectFirstPhoto,
+  onSelectPhoto,
   onDeselectItem,
   onEnsureStudioTab,
   onTriggerShuffle,
-  onFlipFirstPhoto,
+  onFlipPhoto,
   onCloseFlippedCard,
   onOpenSelfFinale,
   onOpenExport,
@@ -285,15 +318,28 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [ghost, setGhost] = useState<GhostPointerState | null>(null);
   const [flipDemoNonce, setFlipDemoNonce] = useState(0);
-  const [anchorPos, setAnchorPos] = useState<CardAnchorPos | null>(null);
+  const [anchorPos, setAnchorPos] = useState<TourCardPos | null>(null);
+  const [pinnedTargetId, setPinnedTargetId] = useState<string | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const demoTimersRef = useRef<number[]>([]);
   const userInteractedDuringDemoRef = useRef(false);
-  const flipCallbacksRef = useRef({ onFlipFirstPhoto, onCloseFlippedCard });
+  const flipCallbacksRef = useRef({ onFlipPhoto, onCloseFlippedCard });
+
+  // Single source of truth for the unique photo ID targeted by animation, spotlight, and flip actions.
+  const targetPhotoId = resolveTourTargetPhotoId(items, pinnedTargetId, selectedItemId, flippedItemId);
+  const targetPhotoIdRef = useRef<string | null>(targetPhotoId);
+  const targetPhoto = targetPhotoId ? items.find((i) => i.id === targetPhotoId) : undefined;
+  const targetGeomKey = targetPhoto
+    ? `${targetPhoto.id}:${Math.round(targetPhoto.x)}:${Math.round(targetPhoto.y)}:${Math.round(targetPhoto.width)}:${Math.round(targetPhoto.height)}:${Math.round(targetPhoto.rotation)}`
+    : '';
 
   useEffect(() => {
-    flipCallbacksRef.current = { onFlipFirstPhoto, onCloseFlippedCard };
-  }, [onFlipFirstPhoto, onCloseFlippedCard]);
+    flipCallbacksRef.current = { onFlipPhoto, onCloseFlippedCard };
+  }, [onFlipPhoto, onCloseFlippedCard]);
+
+  useEffect(() => {
+    targetPhotoIdRef.current = targetPhotoId;
+  }, [targetPhotoId]);
 
   const clearDemoTimers = useCallback(() => {
     for (const id of demoTimersRef.current) {
@@ -313,112 +359,77 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
     return false;
   };
 
-  // Compute exact anchored coordinates + arrow beak offset next to the real target element(s)
+  // Compute exact anchored coordinates + arrow beak offset next to the real target element(s),
+  // strictly clear of top chrome, inspector bar, and flipped card controls.
   const recomputeAnchor = useCallback(() => {
     if (mode !== 'tour') return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const margin = 12;
-    const gap = 14;
-    const cardW = Math.min(376, vw - margin * 2);
+    const cardW = Math.min(376, vw - 24);
     const cardH = Math.max(136, cardRef.current?.offsetHeight || 162);
 
-    const anchorSels = currentStep.anchorSelectors(hasSelectedItem, hasFlippedItem);
-    const rect = getUnionRect(anchorSels);
+    const anchorSpec = currentStep.anchorSelectors(hasSelectedItem, flippedItemId, targetPhotoId);
+    const rect =
+      anchorSpec.mode === 'first'
+        ? getFirstVisibleRect(anchorSpec.selectors)
+        : getUnionRect(anchorSpec.selectors);
 
-    if (!rect) {
-      setAnchorPos({
-        left: Math.round((vw - cardW) / 2),
-        top: Math.max(margin, vh - cardH - 86),
-        width: cardW,
-        placement: 'floating',
-        arrowOffset: Math.round(cardW / 2),
-      });
-      return;
+    const safeTop = measureSafeTopChrome(72, 10);
+    const avoidRects: BoxRect[] = [];
+    const inspectorRect = getFirstVisibleRect(['#item-inspector']);
+    if (inspectorRect && !(currentStep.id === 'edit' && hasSelectedItem)) {
+      avoidRects.push(inspectorRect);
     }
 
-    const cx = (rect.left + rect.right) / 2;
-    const cy = (rect.top + rect.bottom) / 2;
-    const spaceBelow = vh - rect.bottom - gap - margin;
-    const spaceAbove = rect.top - gap - margin;
-    const spaceRight = vw - rect.right - gap - margin;
-    const spaceLeft = rect.left - gap - margin;
+    const nextPos = computeTourCardPos({
+      viewport: { width: vw, height: vh },
+      card: { width: cardW, height: cardH },
+      targetRect: rect,
+      safeTop,
+      avoidRects,
+      preferSide: Boolean(flippedItemId),
+      margin: 12,
+      gap: 14,
+    });
 
-    let placement: CardPlacement = 'below';
-    let left = Math.max(margin, Math.min(vw - cardW - margin, Math.round(cx - cardW / 2)));
-    let top = Math.round(rect.bottom + gap);
-    let arrowOffset = Math.max(24, Math.min(cardW - 24, Math.round(cx - left)));
-
-    const fitsBelow = spaceBelow >= cardH;
-    const fitsAbove = spaceAbove >= cardH;
-    const fitsRight = vw >= 860 && spaceRight >= cardW;
-    const fitsLeft = vw >= 860 && spaceLeft >= cardW;
-
-    if (cy < vh * 0.48 && fitsBelow) {
-      placement = 'below';
-      top = Math.round(rect.bottom + gap);
-    } else if (cy >= vh * 0.48 && fitsAbove) {
-      placement = 'above';
-      top = Math.round(rect.top - gap - cardH);
-    } else if (fitsRight) {
-      placement = 'right';
-      left = Math.round(rect.right + gap);
-      top = Math.max(margin, Math.min(vh - cardH - margin, Math.round(cy - cardH / 2)));
-      arrowOffset = Math.max(22, Math.min(cardH - 22, Math.round(cy - top)));
-    } else if (fitsLeft) {
-      placement = 'left';
-      left = Math.round(rect.left - gap - cardW);
-      top = Math.max(margin, Math.min(vh - cardH - margin, Math.round(cy - cardH / 2)));
-      arrowOffset = Math.max(22, Math.min(cardH - 22, Math.round(cy - top)));
-    } else if (fitsBelow) {
-      placement = 'below';
-      top = Math.round(rect.bottom + gap);
-    } else if (fitsAbove) {
-      placement = 'above';
-      top = Math.round(rect.top - gap - cardH);
-    } else if (spaceBelow >= spaceAbove) {
-      placement = 'below';
-      top = Math.max(margin, Math.min(vh - cardH - margin, Math.round(rect.bottom + gap)));
-    } else {
-      placement = 'above';
-      top = Math.max(margin, Math.min(vh - cardH - margin, Math.round(rect.top - gap - cardH)));
-    }
-
-    setAnchorPos({ left, top, width: cardW, placement, arrowOffset });
-  }, [mode, currentStep, hasSelectedItem, hasFlippedItem]);
+    setAnchorPos(nextPos);
+  }, [mode, currentStep, hasSelectedItem, flippedItemId, targetPhotoId]);
 
   useLayoutEffect(() => {
     if (mode !== 'tour') return;
     const rafId = window.requestAnimationFrame(() => recomputeAnchor());
-    const settleId = window.setTimeout(() => recomputeAnchor(), 140);
+    const settleId = window.setTimeout(() => recomputeAnchor(), 160);
     const onReflow = () => recomputeAnchor();
     window.addEventListener('resize', onReflow);
     window.addEventListener('scroll', onReflow, true);
+    window.addEventListener('mine:inspector-layout', onReflow);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', onReflow);
+    vv?.addEventListener('scroll', onReflow);
     return () => {
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(settleId);
       window.removeEventListener('resize', onReflow);
       window.removeEventListener('scroll', onReflow, true);
+      window.removeEventListener('mine:inspector-layout', onReflow);
+      vv?.removeEventListener('resize', onReflow);
+      vv?.removeEventListener('scroll', onReflow);
     };
-  }, [mode, stepIdx, activeTab, hasSelectedItem, hasFlippedItem, recomputeAnchor]);
+  }, [mode, stepIdx, activeTab, hasSelectedItem, flippedItemId, targetGeomKey, recomputeAnchor]);
 
-  // Apply live spotlight halo to the real DOM targets of the active step
+  // Apply live spotlight halo to the exact DOM targets of the active step (by unique ID for photos)
   useEffect(() => {
     if (mode !== 'tour') return;
-    const selectors = currentStep.spotlightSelectors(hasSelectedItem);
+    const selectors = currentStep.spotlightSelectors(hasSelectedItem, targetPhotoId);
     const highlighted: Element[] = [];
     for (const sel of selectors) {
-      if (sel === '.board-item') {
-        const first = document.querySelector('.board-item');
-        if (first) {
-          first.classList.add('tour-spotlight-target');
-          highlighted.push(first);
-        }
-      } else {
+      try {
         document.querySelectorAll(sel).forEach((el) => {
           el.classList.add('tour-spotlight-target');
           highlighted.push(el);
         });
+      } catch {
+        // Ignore malformed selector
       }
     }
     return () => {
@@ -426,7 +437,7 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
         el.classList.remove('tour-spotlight-target');
       }
     };
-  }, [mode, stepIdx, currentStep, hasSelectedItem, activeTab]);
+  }, [mode, stepIdx, currentStep, hasSelectedItem, targetPhotoId, activeTab]);
 
   const hasSelectedItemRef = useRef(hasSelectedItem);
   useEffect(() => {
@@ -466,7 +477,8 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
     if (currentStep.id === 'edit' && !hasSelectedItemRef.current) {
       schedule(() => {
         if (hasSelectedItemRef.current) return;
-        const pt = getVisibleCenter(['.board-item']);
+        const sel = boardItemSelector(targetPhotoIdRef.current);
+        const pt = sel ? getVisibleCenter([sel]) : null;
         if (pt) {
           setGhost({
             x: pt.x,
@@ -493,51 +505,59 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       }, 260);
       schedule(() => setGhost(null), 2600);
     } else if (currentStep.id === 'goal') {
-      schedule(() => {
-        const pt = getVisibleCenter(['.board-item']);
-        if (pt) {
-          setGhost({
-            x: pt.x,
-            y: pt.y,
-            kind: 'double-tap',
-            label: isTr ? 'Çift dokun' : 'Double-tap',
-            key: Date.now(),
-          });
-        }
-      }, 260);
-      schedule(() => {
-        if (!userInteractedDuringDemoRef.current) {
-          flipCallbacksRef.current.onFlipFirstPhoto();
-        }
-      }, 1050);
-      schedule(() => {
-        if (!userInteractedDuringDemoRef.current) {
-          setGhost(null);
-        }
-      }, 1350);
-      schedule(() => {
-        if (userInteractedDuringDemoRef.current) return;
-        const pt = getVisibleCenter([
-          '.mobile-flip-sheet .icon-btn',
-          '.board-item-back',
-          '.board-item',
-        ]);
-        if (pt) {
-          setGhost({
-            x: pt.x,
-            y: pt.y,
-            kind: 'tap',
-            label: isTr ? 'Kapat' : 'Close',
-            key: Date.now() + 1,
-          });
-        }
-      }, 3350);
-      schedule(() => {
-        if (!userInteractedDuringDemoRef.current) {
-          flipCallbacksRef.current.onCloseFlippedCard();
-          setGhost(null);
-        }
-      }, 3950);
+      const demoId = targetPhotoIdRef.current;
+      if (demoId) {
+        schedule(() => {
+          const activeId = targetPhotoIdRef.current;
+          const sel = boardItemSelector(activeId);
+          const pt = sel ? getVisibleCenter([sel]) : null;
+          if (pt) {
+            setGhost({
+              x: pt.x,
+              y: pt.y,
+              kind: 'double-tap',
+              label: isTr ? 'Çift dokun' : 'Double-tap',
+              key: Date.now(),
+            });
+          }
+        }, 260);
+        schedule(() => {
+          const activeId = targetPhotoIdRef.current;
+          if (!userInteractedDuringDemoRef.current && activeId) {
+            flipCallbacksRef.current.onFlipPhoto(activeId);
+          }
+        }, 1050);
+        schedule(() => {
+          if (!userInteractedDuringDemoRef.current) {
+            setGhost(null);
+          }
+        }, 1350);
+        schedule(() => {
+          if (userInteractedDuringDemoRef.current) return;
+          const activeId = targetPhotoIdRef.current;
+          const sel = boardItemSelector(activeId);
+          const closeTargets = [
+            '.mobile-flip-sheet .icon-btn',
+            ...(sel ? [`${sel} .board-item-back`, sel] : []),
+          ];
+          const pt = getVisibleCenter(closeTargets);
+          if (pt) {
+            setGhost({
+              x: pt.x,
+              y: pt.y,
+              kind: 'tap',
+              label: isTr ? 'Kapat' : 'Close',
+              key: Date.now() + 1,
+            });
+          }
+        }, 3350);
+        schedule(() => {
+          if (!userInteractedDuringDemoRef.current) {
+            flipCallbacksRef.current.onCloseFlippedCard();
+            setGhost(null);
+          }
+        }, 3950);
+      }
     } else if (currentStep.id === 'tabs') {
       const tabTargets = [
         ['#nav-plan', '#mobile-nav-plan'],
@@ -576,19 +596,21 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
       document.removeEventListener('pointerdown', onUserInteract, true);
       document.removeEventListener('keydown', onUserInteract, true);
     };
-  }, [mode, stepIdx, currentStep.id, flipDemoNonce, isTr, clearDemoTimers]);
+  }, [mode, stepIdx, currentStep.id, flipDemoNonce, isTr, clearDemoTimers, targetPhotoId]);
 
   // Escape exits tour cleanly
   useEffect(() => {
     if (mode !== 'tour') return;
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape' && !hasFlippedItem) {
+        clearDemoTimers();
+        setGhost(null);
         onDismiss();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, hasFlippedItem, onDismiss]);
+  }, [mode, hasFlippedItem, clearDemoTimers, onDismiss]);
 
   if (mode === 'invite') {
     return (
@@ -777,12 +799,15 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
 
         <div className="studio-tour-actions">
           <div className="studio-tour-quick-slot">
-            {currentStep.id === 'edit' && !hasSelectedItem && (
+            {currentStep.id === 'edit' && !hasSelectedItem && targetPhotoId && (
               <button
                 id="btn-tour-try-edit"
                 type="button"
                 className="studio-tour-try-btn"
-                onClick={onSelectFirstPhoto}
+                onClick={() => {
+                  setPinnedTargetId(targetPhotoId);
+                  onSelectPhoto(targetPhotoId);
+                }}
               >
                 <Hand size={12} />
                 <span>{isTr ? 'İlk Fotoğrafı Seç' : 'Select First Photo'}</span>
@@ -799,13 +824,16 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
                 <span>{isTr ? 'Şimdi Karıştır' : 'Shuffle Now'}</span>
               </button>
             )}
-            {currentStep.id === 'goal' && (
+            {currentStep.id === 'goal' && targetPhotoId && (
               <>
                 <button
                   id="btn-tour-replay-flip"
                   type="button"
                   className="studio-tour-try-btn"
                   onClick={() => {
+                    clearDemoTimers();
+                    setGhost(null);
+                    setPinnedTargetId(targetPhotoId);
                     onCloseFlippedCard();
                     setFlipDemoNonce((n) => n + 1);
                   }}
@@ -822,7 +850,8 @@ export const StudioNextStepsBar: React.FC<StudioNextStepsBarProps> = ({
                       userInteractedDuringDemoRef.current = true;
                       clearDemoTimers();
                       setGhost(null);
-                      onFlipFirstPhoto();
+                      setPinnedTargetId(targetPhotoId);
+                      onFlipPhoto(targetPhotoId);
                     }}
                   >
                     <Target size={12} />

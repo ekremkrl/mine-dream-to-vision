@@ -5576,6 +5576,9 @@ export function App() {
             lang={lang}
             mode={showTour ? 'tour' : 'invite'}
             activeTab={activeTab}
+            items={state.items}
+            selectedItemId={selectedId}
+            flippedItemId={flippedId}
             hasSelectedItem={Boolean(selectedId)}
             hasFlippedItem={Boolean(flippedId)}
             flags={{
@@ -5595,11 +5598,13 @@ export function App() {
                   : 'You’re all set! The studio is all yours.'
               );
             }}
-            onSelectFirstPhoto={() => {
-              const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
-              if (firstPhoto) {
+            onSelectPhoto={(photoId) => {
+              const targetPhoto = state.items.find(
+                (i) => i.id === photoId && i.type === 'image' && !i.locked
+              );
+              if (targetPhoto) {
                 setHasSelectedPhotoOnce(true);
-                setSelectedId(firstPhoto.id);
+                setSelectedId(targetPhoto.id);
                 setFlippedId(null);
                 setWarpMode(false);
               }
@@ -5614,13 +5619,15 @@ export function App() {
               setFocusMode(false);
             }}
             onTriggerShuffle={handleShuffleArrange}
-            onFlipFirstPhoto={() => {
-              const firstPhoto = state.items.find((i) => i.type === 'image' && !i.locked);
-              if (firstPhoto) {
+            onFlipPhoto={(photoId) => {
+              const targetPhoto = state.items.find(
+                (i) => i.id === photoId && i.type === 'image' && !i.locked
+              );
+              if (targetPhoto) {
                 setHasSelectedPhotoOnce(true);
                 setOnboardingGoalFlipped(true);
-                setSelectedId(firstPhoto.id);
-                setFlippedId(firstPhoto.id);
+                setSelectedId(targetPhoto.id);
+                setFlippedId(targetPhoto.id);
                 setWarpMode(false);
               }
             }}

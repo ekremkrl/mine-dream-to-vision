@@ -1,4 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  computeInspectorDesktopPos,
+  computeInspectorPopoverPos,
+  measureSafeBottomChrome,
+  measureSafeTopChrome,
+} from '../utils/studioOverlayPosition';
 import {
   ArrowDownToLine,
   ArrowUpToLine,
@@ -120,12 +126,122 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   const opacityStartRef = useRef<number>(1);
   const opacityLatestRef = useRef<number>(1);
   const inspectorRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (inspectorRef.current) {
       inspectorRef.current.scrollLeft = 0;
     }
   }, [warpMode, selectedItem?.id]);
+
+  // Dynamically position desktop inspector bar from the selected item's live screen rect,
+  // guaranteed clear of TopBar, preview banner, minimized focus timer, and bottom dock.
+  useLayoutEffect(() => {
+    const barEl = inspectorRef.current;
+    if (!selectedItem || !barEl) return;
+
+    const reposition = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (vw <= 768) {
+        barEl.style.left = '';
+        barEl.style.top = '';
+        barEl.style.transform = '';
+        if (popoverRef.current) {
+          popoverRef.current.style.top = '';
+        }
+        window.dispatchEvent(new Event('mine:inspector-layout'));
+        return;
+      }
+
+      const itemEl = document.getElementById(`board-item-${selectedItem.id}`);
+      const rawItemRect = itemEl ? itemEl.getBoundingClientRect() : null;
+      const itemRect =
+        rawItemRect && rawItemRect.width > 4 && rawItemRect.height > 4
+          ? {
+              left: rawItemRect.left,
+              top: rawItemRect.top,
+              right: rawItemRect.right,
+              bottom: rawItemRect.bottom,
+            }
+          : null;
+
+      const barW = Math.min(barEl.offsetWidth || 360, vw - 24);
+      const barH = barEl.offsetHeight || 46;
+      const safeTop = measureSafeTopChrome(72, 10);
+      const safeBottom = measureSafeBottomChrome(vh, 10);
+
+      const pos = computeInspectorDesktopPos({
+        viewport: { width: vw, height: vh },
+        bar: { width: barW, height: barH },
+        itemRect,
+        safeTop,
+        safeBottom,
+        margin: 12,
+        gap: 12,
+      });
+
+      barEl.style.left = `${pos.left}px`;
+      barEl.style.top = `${pos.top}px`;
+      barEl.style.transform = 'none';
+
+      if (popoverRef.current) {
+        const popH = popoverRef.current.offsetHeight || 220;
+        const popTop = computeInspectorPopoverPos({
+          barRect: {
+            left: pos.left,
+            top: pos.top,
+            right: pos.left + barW,
+            bottom: pos.top + barH,
+          },
+          popoverHeight: popH,
+          safeTop,
+          safeBottom,
+        });
+        popoverRef.current.style.top = `${popTop}px`;
+      }
+
+      window.dispatchEvent(new Event('mine:inspector-layout'));
+    };
+
+    reposition();
+    const rafId = window.requestAnimationFrame(reposition);
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', reposition);
+    vv?.addEventListener('scroll', reposition);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(reposition);
+      ro.observe(barEl);
+      const itemEl = document.getElementById(`board-item-${selectedItem.id}`);
+      if (itemEl) ro.observe(itemEl);
+      document
+        .querySelectorAll('header.top-bar, .top-bar, #mpv2-preview-banner, .moment-mini')
+        .forEach((node) => ro?.observe(node));
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+      vv?.removeEventListener('resize', reposition);
+      vv?.removeEventListener('scroll', reposition);
+      ro?.disconnect();
+    };
+  }, [
+    selectedItem,
+    selectedItem?.id,
+    selectedItem?.x,
+    selectedItem?.y,
+    selectedItem?.width,
+    selectedItem?.height,
+    selectedItem?.rotation,
+    warpMode,
+    popoverState,
+  ]);
 
   const activePopover: InspectorPopoverKind | null =
     selectedItem && popoverState?.itemId === selectedItem.id
@@ -223,6 +339,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       {/* Compact Floating Popover: Pro "More" Grid, Opacity Slider, or Precision Nudge D-Pad */}
       {selectedItem && activePopover && (
         <div
+          ref={popoverRef}
           id="inspector-popover-card"
           className={`inspector-popover-card ${activePopover === 'more' || activePopover === 'replace' ? 'inspector-more-card' : ''}`}
           onPointerDown={(e) => e.stopPropagation()}
