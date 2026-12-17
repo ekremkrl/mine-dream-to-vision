@@ -599,8 +599,8 @@ export const TopBar: React.FC<TopBarProps> = ({
                 type="button"
                 className="icon-btn hide-mobile ritual-bell-btn"
                 onClick={onOpenRitual}
-                title={lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
-                aria-label={lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
+                title={lang === 'tr' ? 'Ritüeller' : 'Rituals'}
+                aria-label={lang === 'tr' ? 'Ritüeller' : 'Rituals'}
               >
                 <Bell size={15} strokeWidth={1.85} />
                 {ritualNeedsCheckIn && <span className="ritual-bell-dot" aria-hidden="true" />}
@@ -780,7 +780,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       }}
                     >
                       <Bell size={13} />
-                      <span>{lang === 'tr' ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}</span>
+                      <span>{lang === 'tr' ? 'Ritüeller' : 'Rituals'}</span>
                     </button>
 
                     <button

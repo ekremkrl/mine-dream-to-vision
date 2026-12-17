@@ -1,3 +1,5 @@
+import { useMoment } from './useMoment';
+import { Timer } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -130,6 +132,7 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onRegeneratePlan,
   onExportIcsToast,
 }) => {
+  const {launch,running}=useMoment();
   const plannerVersion: 1 | 2 = board?.plannerVersion === 2 ? 2 : 1;
   const isV2 = plannerVersion === 2;
   const isLegacy = Boolean(board && board.plannerVersion !== 2);
@@ -624,6 +627,11 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
         </div>
 
         <div className="step-row-actions">
+          {!step.completed && <button type="button" className="plan-focus-button"
+            aria-label={running?(lang==='tr'?'Sayaca dön':'Return to timer'):(lang==='tr'?'Bu adıma 15 dakika odaklan':'Focus on this step for 15 minutes')}
+            onClick={()=>launch({kind:'plan',title:step.title,stepId:step.id,image:linkedItem?.src,minutes:15})}>
+            <Timer size={15}/>{running?(lang==='tr'?'Sayaca dön':'Timer'):(lang==='tr'?'15 dk':'15 min')}
+          </button>}
           <button
             id={`step-edit-btn-${step.id}`}
             type="button"

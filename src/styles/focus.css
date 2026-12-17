@@ -1,43 +1,474 @@
-.mine-focus-entry, .mine-focus-entry > div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.mine-focus-entry { margin-top:14px; }
-.mine-focus-entry button, .mine-moment button {
-  display:inline-flex; align-items:center; justify-content:center; gap:7px;
-  padding:0 14px; min-height:40px; border-radius:40px; font: inherit; font-size:13px;
-  background:transparent; color:inherit; border:0; cursor:pointer;
+.mine-focus-entry,
+.mine-focus-entry > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.mine-focus-entry button { background:#f9e6bd10; border:1px solid #f9e6bd45; color:#faefda; }
-.mine-focus-entry button[aria-pressed=true] { background:#faefda; color:#161920; }
-.mine-focus-entry > div button { padding:0 10px; min-height:34px; }
+.mine-focus-entry {
+  margin-top: 14px;
+}
+.mine-focus-entry button,
+.mine-moment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  min-height: 40px;
+  border-radius: 40px;
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+}
+.mine-focus-entry button {
+  background: #f9e6bd10;
+  border: 1px solid #f9e6bd45;
+  color: #faefda;
+}
+.mine-focus-entry button[aria-pressed='true'] {
+  background: #faefda;
+  color: #161920;
+}
+.mine-focus-entry > div button {
+  padding: 0 10px;
+  min-height: 34px;
+}
 .mine-moment[open] {
-  position:fixed; inset:0; margin:0; padding:0; border:none; max-width:none; max-height:none;
-  width:100%; height:100%; height:100dvh; isolation:isolate; overflow:auto; overscroll-behavior:contain;
-  background:radial-gradient(ellipse at 50% 34%,#384051,#1f2330 48%,#12141b); color:#faf6ee;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  isolation: isolate;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(ellipse at 50% 34%, #384051, #1f2330 48%, #12141b);
+  color: #faf6ee;
 }
-.mine-moment::backdrop { background:#161920; }
-.moment-image { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; opacity:.26; filter:blur(16px); z-index:-1; }
+.mine-moment::backdrop {
+  background: #161920;
+}
+.moment-image {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.26;
+  filter: blur(16px);
+  z-index: -1;
+}
 .moment-content {
-  display:flex; flex-direction:column; min-height:100%; max-width:600px; margin:auto; text-align:center;
-  padding: max(16px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 600px;
+  margin: auto;
+  text-align: center;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(14px, env(safe-area-inset-bottom));
 }
-.moment-content header { display:flex; align-items:center; justify-content:space-between; font:24px var(--font-serif); letter-spacing:3px; }
-.moment-content header button { width:42px; padding:0; background:#ffffff12; }
-.moment-main { display:grid; justify-items:center; gap:clamp(18px,4vh,48px); margin:auto 0; padding:20px 0; }
-.moment-eyebrow { text-transform:uppercase; font-size:11px; letter-spacing:2.5px; color:#f9e6bd; }
-.moment-ring { display:grid; place-items:center; position:relative; width:clamp(145px,min(59vw,31dvh),320px); aspect-ratio:1; }
-.moment-ring svg:first-child,.moment-ring::before { position:absolute; inset:0; width:100%; height:100%; }
+.moment-content header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 24px var(--font-serif);
+  letter-spacing: 3px;
+}
+.moment-content header button {
+  width: 42px;
+  padding: 0;
+  background: #ffffff12;
+}
+.moment-main {
+  display: grid;
+  justify-items: center;
+  gap: clamp(18px, 4vh, 48px);
+  margin: auto 0;
+  padding: 20px 0;
+}
+.moment-eyebrow {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  color: #f9e6bd;
+}
+.moment-ring {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: clamp(145px, min(59vw, 31dvh), 320px);
+  aspect-ratio: 1;
+}
+.moment-ring svg:first-child,
 .moment-ring::before {
-  content:''; border-radius:50%; background:radial-gradient(#faeed51c,#f9e6bd06);
-  box-shadow:0 0 65px #f2cf8929,inset 0 0 35px #faeed528; animation:moment-breathe 9s ease-in-out infinite;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
-.moment-ring.motion-off::before { animation-play-state:paused; }
-@keyframes moment-breathe { 0%,100% {transform:scale(.82)} 47% {transform:scale(.97)} }
-@media(prefers-reduced-motion:reduce) { .moment-ring::before { animation:none; } }
-.moment-ring span { font:clamp(48px,min(16vw,9dvh),94px) var(--font-serif); font-variant-numeric:tabular-nums; }
-.moment-main h2 { font:400 clamp(24px,3.9dvh,36px)/1.18 var(--font-serif); text-wrap:balance; margin:0; max-width:98%; overflow-wrap:anywhere; color:inherit; }
-.mine-moment p { font-size:14px; margin:0; color:#eee3d6; }
-.moment-content footer { display:grid; gap:10px; justify-items:center; }
-.moment-sounds { display:flex; justify-content:center; margin-bottom:10px; gap:4px; }
-.moment-sounds button { padding:0 10px; font-size:12px; }
-.moment-sounds button[aria-pressed=true] { background:#fdf2d91a; box-shadow:0 0 0 1px #f9e6bd75; color:#f9e6bd; }
-.mine-moment .moment-primary { background:#faf6ee; color:#1c1917; min-height:50px; font-size:15px; font-weight:600; width:min(100%,320px); }
-body:has(.mine-moment[open]) {overflow:hidden;}
+.moment-ring::before {
+  content: '';
+  border-radius: 50%;
+  background: radial-gradient(#faeed51c, #f9e6bd06);
+  box-shadow:
+    0 0 65px #f2cf8929,
+    inset 0 0 35px #faeed528;
+  animation: moment-breathe 9s ease-in-out infinite;
+}
+.moment-ring.motion-off::before {
+  animation-play-state: paused;
+}
+@keyframes moment-breathe {
+  0%,
+  100% {
+    transform: scale(0.82);
+  }
+  47% {
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moment-ring::before {
+    animation: none;
+  }
+}
+.moment-ring span {
+  font: clamp(48px, min(16vw, 9dvh), 94px) var(--font-serif);
+  font-variant-numeric: tabular-nums;
+}
+.moment-main h2 {
+  font: 400 clamp(24px, 3.9dvh, 36px) / 1.18 var(--font-serif);
+  text-wrap: balance;
+  margin: 0;
+  max-width: 98%;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.mine-moment p {
+  font-size: 14px;
+  margin: 0;
+  color: #eee3d6;
+}
+.moment-content footer {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.moment-sounds {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+  gap: 4px;
+}
+.moment-sounds button {
+  padding: 0 10px;
+  font-size: 12px;
+}
+.moment-sounds button[aria-pressed='true'] {
+  background: #fdf2d91a;
+  box-shadow: 0 0 0 1px #f9e6bd75;
+  color: #f9e6bd;
+}
+.mine-moment .moment-primary {
+  background: #faf6ee;
+  color: #1c1917;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 600;
+  width: min(100%, 320px);
+}
+body:has(.mine-moment[open]) {
+  overflow: hidden;
+}
+.mine-moment:not([open]),
+.mix-panel:not([open]) {
+  display: none;
+}
+.moment-content header div,
+.mix-panel header,
+.mix-tabs,
+.mix-track,
+.mix-master,
+.mix-favorite,
+.mix-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mine-moment .moment-sounds button {
+  background: #ffffff0d;
+  border: 1px solid #f9e6bd42;
+  font-size: 14px;
+  padding: 0 15px;
+  min-height: 44px;
+}
+.mine-moment .mix-panel {
+  margin: auto auto 0;
+  width: min(100%, 540px);
+  max-width: 100%;
+  max-height: 95dvh;
+  padding: 0;
+  border: 1px solid #f9e6bd28;
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  color: #faf6ee;
+  background: #20232c;
+  overflow: hidden;
+  box-shadow: 0 -20px 70px #0003;
+}
+.mix-panel::backdrop {
+  background: #10111799;
+  backdrop-filter: blur(6px);
+}
+.mix-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px max(14px, env(safe-area-inset-bottom));
+  height: min(735px, 87dvh);
+  box-sizing: border-box;
+}
+.mix-inner header,
+.mix-count {
+  justify-content: space-between;
+}
+.mix-inner header h3 {
+  font: 400 29px var(--font-serif);
+  margin: 0;
+  color: inherit;
+}
+.mix-inner header button,
+.mix-master button,
+.mix-favorite > button:last-child {
+  padding: 0;
+  width: 42px;
+  flex-shrink: 0;
+}
+.mix-inner button[aria-pressed='true'],
+.mix-count,
+.mix-inner button[aria-pressed='true'] small {
+  color: #f5d39c;
+}
+.mix-inner button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mix-tabs {
+  gap: 2px;
+  padding: 4px;
+  background: #14161d99;
+  border-radius: 14px;
+  margin: 12px 0 6px;
+}
+.mix-tabs button {
+  flex: 1 1 auto;
+  font-size: clamp(11px, 3vw, 13px);
+  padding: 0 5px;
+  border-radius: 11px;
+}
+.mix-tabs button[aria-pressed='true'] {
+  background: #f9e6bd18;
+}
+.mix-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.mix-scroll a {
+  color: #d9d2c9;
+  font-size: 12px;
+  display: block;
+  text-align: center;
+  margin: 18px 0;
+}
+.mix-inner .mix-row,
+.mix-track button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 6px;
+  gap: 12px;
+  border-radius: 0;
+}
+.mix-inner .mix-row {
+  width: 100%;
+  min-height: 63px;
+  font-size: 15px;
+  border-bottom: 1px solid #ffffff12;
+}
+.mix-row svg,
+.mix-track svg {
+  flex-shrink: 0;
+}
+.mix-row span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.mix-inner small,
+.mix-inner p,
+.mix-count {
+  font-size: 12px;
+  line-height: 1.5;
+  display: block;
+  color: #c9c6c4;
+  margin: 4px 0;
+}
+.mix-inner .mix-count {
+  display: flex;
+  margin: 10px 6px;
+}
+.mix-track {
+  border-top: 1px solid #ffffff10;
+  min-height: 49px;
+}
+.mix-track button {
+  flex: 1;
+  min-height: 48px;
+  font-size: 14px;
+}
+.mix-inner input[type='range'] {
+  accent-color: #f2cf94;
+  min-width: 0;
+  width: 38%;
+  height: 36px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.mix-master {
+  border-top: 1px solid #ffffff20;
+  padding-top: 10px;
+}
+.mix-master input[type='range'] {
+  flex: 1;
+}
+.mix-master .mix-done,
+.mix-save button {
+  color: #1c1917;
+  background: #f9e6bd;
+  width: auto;
+  padding: 0 18px;
+}
+.mix-save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0 20px;
+}
+.mix-save small {
+  width: 100%;
+}
+.mix-save input {
+  border: 1px solid #f9e6bd55;
+  background: #ffffff08;
+  color: inherit;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 16px;
+  flex: 1;
+  min-width: 0;
+}
+.mix-save input::placeholder {
+  color: #c9c6c4;
+}
+.ritual-modal-body .free-session {
+  padding: 20px;
+  border-radius: 18px;
+  margin: 0 0 16px;
+  background: linear-gradient(135deg, #353947, #161920);
+  color: #faf6ee;
+}
+.free-session strong {
+  font: 400 28px var(--font-serif);
+}
+.free-session > div {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 4px 0;
+}
+.free-session > div button {
+  padding: 0 2px;
+  min-height: 39px;
+  font-size: 12px;
+}
+.free-session #btn-free-focus {
+  background: #faf6ee;
+  color: #1c1917;
+  width: 100%;
+  font-weight: 600;
+}
+.step-row-actions .plan-focus-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  background: #78624a12;
+  color: var(--ink-primary);
+  border-radius: 20px;
+  min-height: 34px;
+  font-size: 12px;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.moment-mini {
+  position: fixed;
+  top: max(env(safe-area-inset-top), 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  background: #20232c;
+  border-radius: 30px;
+  box-shadow: 0 3px 12px #0002;
+  z-index: 125;
+}
+.moment-mini button {
+  min-width: 40px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: #f9e6bd;
+  padding: 0 10px;
+  cursor: pointer;
+  height: 38px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.moment-mini button:last-child {
+  padding-right: 16px;
+}
+body:has(.moment-mini) .app-shell {
+  padding-top: calc(48px + env(safe-area-inset-top));
+}
+@media (max-width: 360px) {
+  .mix-inner {
+    padding-inline: 12px;
+  }
+  .mix-tabs button {
+    padding: 0 3px;
+  }
+  .mix-inner header h3 {
+    font-size: 25px;
+  }
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  .mine-moment .mix-panel {
+    margin: auto;
+    border-radius: 26px;
+    border-bottom: 1px solid #f9e6bd28;
+  }
+}

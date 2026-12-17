@@ -1,3 +1,4 @@
+import { FocusHost } from './components/FocusMoment';
 import { noteMinHeight } from './utils/geometry';
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { MessageSquarePlus, Smartphone, X } from 'lucide-react';
@@ -2827,6 +2828,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('.mine-moment[open]')) return;
       const h = shortcutHandlersRef.current;
       if (e.key === 'Escape') {
         setFocusMode(false);
@@ -4649,6 +4651,7 @@ export function App() {
   ]);
 
   return (
+    <FocusHost boardId={state.id} year={state.year} steps={state.monthlySteps} lang={lang} onPlanDone={handleTogglePlanStep}>
     <div className={`app-shell ${focusMode && activeTab === 'studio' ? 'studio-focus-mode' : ''}`}>
       {!isAppInstalled && !installBannerDismissed && !focusMode && !isCalmEmptyStudio && (
         <div
@@ -5664,6 +5667,7 @@ export function App() {
 
       {toast && <div className="toast-pill">{toast}</div>}
     </div>
+    </FocusHost>
   );
 }
 

@@ -1,3 +1,4 @@
+import { FocusMoment } from './FocusMoment';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
@@ -279,7 +280,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isTr ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
+      aria-label={isTr ? 'Ritüeller' : 'Rituals'}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} className="modal-card ritual-modal" id="ritual-modal">
@@ -287,10 +288,10 @@ export const RitualModal: React.FC<RitualModalProps> = ({
           <div>
             <span className="guide-head-eyebrow">
               <Bell size={12} />
-              <span>{isTr ? 'GÜNLÜK 15 SN ODAK & BİLDİRİMLER' : 'DAILY 15S FOCUS & ALERTS'}</span>
+              <span>{isTr ? 'ODAK & BİLDİRİMLER' : 'FOCUS & ALERTS'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'Günlük 15 sn Odak & Bildirimler' : 'Daily 15s Focus & Alerts'}
+              {isTr ? 'Ritüeller' : 'Rituals'}
             </h2>
           </div>
           <button
@@ -305,6 +306,7 @@ export const RitualModal: React.FC<RitualModalProps> = ({
         </div>
 
         <div className="modal-body ritual-modal-body">
+          <FocusMoment kind="free" lang={lang} title={isTr?'Bu zaman senin.':'This time is yours.'} onLaunch={onClose}/>
           {/* Smart Anti-Spam Fatigue Brake Banner */}
           {fatigue.shouldStepDown && (
             <div className="ritual-fatigue-banner" id="ritual-fatigue-banner">

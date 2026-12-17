@@ -1,0 +1,21 @@
+MINE • Ses kaynakları / Sound credits
+
+Field recordings via Blanket, trimmed, downmixed, levelled, crossfaded and encoded as MP3.
+https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md
+
+CC0 • https://creativecommons.org/publicdomain/zero/1.0/
+Birds • kvgarlic, edited by Porrumentzio • https://freesound.org/people/kvgarlic/sounds/156826/
+Wind • felix.blume, edited by Porrumentzio • https://freesound.org/people/felix.blume/sounds/217506/
+Stream • gluckose • https://freesound.org/people/gluckose/sounds/333987/
+
+Public domain (as listed by Blanket)
+Coffee shop • stephan • https://soundbible.com/1664-Restaurant-Ambiance.html
+Fireplace • ezwa • https://soundbible.com/1543-Fireplace.html
+Summer night • Lisa Redfern • https://soundbible.com/2083-Crickets-Chirping-At-Night.html
+
+Piano • Original MINE arrangement using Salamander Grand Piano V3 by Alexander Holm.
+C3, C4, C5 samples resampled, sequenced, filtered and mixed with reverb.
+CC BY 3.0 • https://creativecommons.org/licenses/by/3.0/
+https://github.com/Tonejs/audio/tree/master/salamander
+
+Waves, rain, thunder, ambient tones and brown noise synthesized locally.

@@ -575,7 +575,7 @@ test('v3.3.1 Launch-Lock: CWS-ready extension hardening, periodLabel propagation
   assert.match(monthlyIcs, /DTEND:20270102T001000/); // Clean midnight rollover (never zero-duration!)
 });
 
-test('v3.4.0 editorial bleed & Canva mobile studio: photos bleed halfway off edges while text/stickers stay strictly inside', async () => {
+test('v3.4.0 editorial bleed & Canva mobile studio: photos and text bleed while stickers stay strictly inside', async () => {
   const {
     BOARD_EDGE_PADDING,
     clampItemResizeToBoard,
@@ -633,7 +633,7 @@ test('v3.4.0 editorial bleed & Canva mobile studio: photos bleed halfway off edg
   assert.equal(resizedPhoto.width, 320);
   assert.ok(resizedPhoto.x + resizedPhoto.width > 1200, 'Resized photo may bleed past right edge');
 
-  // Text note MUST stay strictly inside [8, boardW - 8] (never negative, never clipped!)
+  // Notes can bleed while keeping a recoverable portion visible.
   const textNote = {
     type: 'text' as const,
     x: -60,
@@ -646,13 +646,13 @@ test('v3.4.0 editorial bleed & Canva mobile studio: photos bleed halfway off edg
   };
   assert.equal(isEditorialBleedPhoto(textNote), false);
   const clampedText = clampItemToBoardBounds(textNote, 1200, 750, BOARD_EDGE_PADDING);
-  assert.equal(clampedText.x, BOARD_EDGE_PADDING);
-  assert.equal(clampedText.y, BOARD_EDGE_PADDING);
+  assert.equal(clampedText.x, -60);
+  assert.equal(clampedText.y, -34);
   assert.equal(clampedText.hitEdge, true);
 
   const clampedTextRight = clampItemToBoardBounds({ ...textNote, x: 1100, y: 720 }, 1200, 750, BOARD_EDGE_PADDING);
-  assert.equal(clampedTextRight.x + textNote.width, 1200 - BOARD_EDGE_PADDING);
-  assert.equal(clampedTextRight.y + textNote.height, 750 - BOARD_EDGE_PADDING);
+  assert.equal(clampedTextRight.x, 1091);
+  assert.equal(clampedTextRight.y, 694);
 
   // Sticker MUST stay strictly inside [8, boardW - 8]
   const sticker = { ...photo, isSticker: true, x: -50, y: -50, width: 120, height: 120 };
@@ -8628,7 +8628,7 @@ test('Note edges preserve the opposite anchor and never stretch the perpendicula
     assert.equal(box.y, edge==='n' ? 90 : 120);
   }
   const tilted = resizeNoteEdge({...note, rotation:90},'e',999,600,600,68);
-  assert.equal(tilted.y + tilted.height/2 + tilted.width/2,592);
+  assert.equal(tilted.y + tilted.height/2 + tilted.width/2,860);
   assert.equal(tilted.y + tilted.height/2 - tilted.width/2,50);
   assert.equal(resizeNoteEdge(note,'w',300,600,600,68).width,68);
 });
@@ -8679,4 +8679,62 @@ test('All 12 astrology houses provide consistent, optional TR/EN focus duration 
     }
   }
   assert.equal(seen.size,12);
+});
+
+test('Atmospheres limit simultaneous layers, preserve zero levels and sanitize saved mixes', async ()=>{
+  const {cleanLayers,toggleLayer,readSettings,presets,sounds}=await import('../src/utils/atmospheres.ts');
+  assert.equal(sounds.length,12);
+  assert.equal(presets.length,6);
+  for(const {layers} of presets) assert.deepEqual(cleanLayers(layers),layers);
+  const full=toggleLayer(presets[0].layers,'birds');
+  assert.equal(Object.keys(full).length,4);
+  assert.deepEqual(toggleLayer(full,'sea'),full);
+  assert.deepEqual(toggleLayer(full,'birds'),presets[0].layers);
+  assert.deepEqual(cleanLayers({sea:111,night:-1,brown:NaN,fire:15.5}),{sea:100,night:0,fire:16});
+  const prefs={mix:{volume:0,muted:true,layers:full},favorites:[{name:'Akşam',layers:full}]};
+  assert.deepEqual(readSettings(JSON.stringify(prefs)),prefs);
+  assert.deepEqual(readSettings('invalid'),readSettings(null));
+  const v=readSettings('{"favorites":[null,{"name":"test","layers":{"other":100}}],"mix":{"layers":{"other":4,"sea":"loud"},"volume":900}}');
+  assert.deepEqual(v,{mix:{volume:100,layers:{},muted:false},favorites:[]});
+});
+
+test('Bleeding notes keep all four edge grips and rotation reachable with a visible patch at every corner',async()=>{
+  const {clampItemToBoardBounds,computeVisibleTransformHandles,clampItemResizeToBoard}=await import('../src/utils/boardBounds.ts');
+  const corners:[{x:number;y:number},{x:number;y:number},{x:number;y:number},{x:number;y:number}]=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
+  for(const rotation of [0,15,45,90,135,-50]) for(const x of [-1500,1500]) for(const y of [-1500,1500]){
+    const note={type:'text' as const,x,y,width:600,height:64,rotation,borderStyle:'none' as const,corners};
+    const box={...note,...clampItemToBoardBounds(note,630,1120)};
+    const handles=computeVisibleTransformHandles(box,630,1120,.33);
+    assert.equal(handles.edgeHandles.length,4);
+    assert.ok(handles.resizeHandles.length>=1);
+    const c=Math.cos(rotation*Math.PI/180),s=Math.sin(rotation*Math.PI/180);
+    const cx=box.x+300, cy=box.y+32;
+    for(const {lx,ly} of [...handles.edgeHandles,handles.rotateHandle,...handles.resizeHandles]){
+      const wx=cx+(lx-300)*c-(ly-32)*s,wy=cy+(lx-300)*s+(ly-32)*c;
+      assert.ok(wx>0 && wx<630 && wy>0 && wy<1120);
+    }
+    let visible=false;
+    for(let i=-290;i<=290;i+=5)for(let j=-22;j<=22;j+=4){
+      const px=cx+i*c-j*s,py=cy+i*s+j*c;
+      if(px>=8&&py>=8&&px<=622&&py<=1112) visible=true;
+    }
+    assert.ok(visible);
+    assert.deepEqual(clampItemToBoardBounds(box,630,1120),{x:box.x,y:box.y,hitEdge:false});
+  }
+  const grown=clampItemResizeToBoard({type:'text',borderStyle:'none',x:420,y:100,width:200,height:80,rotation:0,corners},350,120,630,1120,false);
+  assert.equal(grown.x,420);
+  assert.equal(grown.width,350);
+});
+
+test('Opt-in text layout link preserves large edge crops without losing the note',async()=>{
+  const {normalizeBoard}=await import('../src/utils/storage.ts');
+  const {encodeBoardToShareUrl,decodeSharedLayoutFromHash,materializeSharedLayoutItems}=await import('../src/utils/shareLayout.ts');
+  const board=normalizeBoard({ratioId:'desktop',items:[{id:'n',type:'text',text:'test',rotation:0,
+    x:-603,y:40,width:1320,height:100}] as BoardState['items']},'test');
+  const {url}=await encodeBoardToShareUrl(board,'https://example.test/',{includePersonalText:true});
+  const parsed=await decodeSharedLayoutFromHash(url.slice(url.indexOf('#')));
+  assert.ok(parsed);
+  const note=materializeSharedLayoutItems(parsed,'en','/')[0];
+  assert.equal(note.width,1320);
+  assert.equal(note.x,-603);
 });

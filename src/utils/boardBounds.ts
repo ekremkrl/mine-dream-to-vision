@@ -62,9 +62,9 @@ export function getRotatedCornerExtents(
 
 /**
  * Editorial collage rule:
- * - Photos (`type === 'image' && !isSticker`) may bleed up to ~58% past any board edge
+ * - Photos and notes may bleed up to ~58% past any board edge
  *   (cleanly cropped by the frame) while keeping at least 42% (min 56px) visible & grabbable.
- * - Text notes & stickers stay strictly inside the board with `pad` margin so copy never clips.
+ * - Stickers retain the inset margin. Only photos support warp.
  */
 export function isEditorialBleedPhoto(item: Pick<BoardItem, 'type' | 'isSticker'>): boolean {
   return item.type === 'image' && !item.isSticker;
@@ -92,7 +92,7 @@ export function clampItemToBoardBounds(
   let minY: number;
   let maxY: number;
 
-  if (isEditorialBleedPhoto(item)) {
+  if (isEditorialBleedPhoto(item) || item.type === "text") {
     const bboxW = Math.max(1, maxRx - minRx);
     const bboxH = Math.max(1, maxRy - minRy);
     // Keep at least 42% (and at least 56px) of the photo inside the board so it can never be lost off-canvas
@@ -109,10 +109,25 @@ export function clampItemToBoardBounds(
     maxY = boardH - pad - (visualH / 2 + maxRy);
   }
 
-  const clampedX =
+  let clampedX =
     minX <= maxX ? Math.max(minX, Math.min(maxX, item.x)) : (minX + maxX) / 2;
-  const clampedY =
+  let clampedY =
     minY <= maxY ? Math.max(minY, Math.min(maxY, item.y)) : (minY + maxY) / 2;
+
+  // A long, tilted note can miss a board corner even when its bounding box overlaps.
+  // Project onto the two note axes as well, reserving a draggable inner patch.
+  if (item.type === 'text' && item.rotation % 90 !== 0) {
+    const angle = item.rotation * Math.PI / 180;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const dx = clampedX + (item.width - boardW) / 2;
+    const dy = clampedY + (visualH - boardH) / 2;
+    const limit = (a:number, b:number, size:number) =>
+      (Math.abs(a)*(boardW-32) + Math.abs(b)*(boardH-32) + Math.max(0,size-32))/2 /
+      Math.max(1, Math.abs(dx*a + dy*b));
+    const k = Math.min(1,limit(c,s,item.width),limit(-s,c,visualH));
+    clampedX -= dx*(1-k);
+    clampedY -= dy*(1-k);
+  }
 
   const finalX = Math.round(clampedX);
   const finalY = Math.round(clampedY);
@@ -124,14 +139,14 @@ export function clampItemToBoardBounds(
 
 /**
  * Clamps interactive resize dimensions:
- * - Photos may grow freely past board edges (up to 1.35× board size) for editorial bleed collages.
- * - Text notes & stickers stop strictly against the physical board wall.
+ * - Photos and notes may grow freely past board edges (up to 1.35× board size) for editorial bleed collages.
+ * - Stickers stop strictly against the physical board wall.
  */
 export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
 
 export type NoteEdge = 'n' | 'e' | 's' | 'w';
 
-// Project the moving edge onto the board and cap travel at the first boundary.
+// Limit the projected dimensions without stretching the perpendicular axis.
 // The opposite edge stays fixed even when the note is rotated.
 export function resizeNoteEdge(
   item: Pick<BoardItem,'width'|'height'|'rotation'|'x'|'y'>, edge: NoteEdge,
@@ -143,21 +158,21 @@ export function resizeNoteEdge(
   const c = Math.cos(rad), s = Math.sin(rad);
   const vx = sign * (horizontal ? c : -s), vy = sign * (horizontal ? s : c);
   const size = horizontal ? item.width : item.height;
-  const halfOther = (horizontal ? item.height : item.width) / 2;
-  const limit = (pos: number, v: number, extent: number, bound: number) =>
-    Math.abs(v) < 1e-8 ? Infinity :
-      ((v > 0 ? bound - pos : pos) - extent - pad) / Math.abs(v) - size / 2;
+  const ext = getRotatedCornerExtents(item.width,item.height,item.rotation);
   const cap = Math.max(0, Math.floor(Math.min(
-    limit(item.x + item.width / 2, vx, Math.abs(vy) * halfOther, boardW),
-    limit(item.y + item.height / 2, vy, Math.abs(vx) * halfOther, boardH)
+    (boardW*1.35 - (ext.maxRx-ext.minRx))/Math.max(1e-8,Math.abs(vx)),
+    (boardH*1.35 - (ext.maxRy-ext.minRy))/Math.max(1e-8,Math.abs(vy))
   )));
   const d = Math.min(cap, Math.max(Math.min(0, minSize - size), Math.round(delta * sign)));
-  return {
+  const box = {
     width: item.width + (horizontal ? d : 0),
     height: item.height + (horizontal ? 0 : d),
     x: item.x + (vx - (horizontal ? 1 : 0)) * d / 2,
     y: item.y + (vy - (horizontal ? 0 : 1)) * d / 2,
   };
+  const pos = clampItemToBoardBounds({...box, rotation:item.rotation, type:'text',
+    borderStyle:'none',corners:UNIT_CORNERS}, boardW, boardH, pad);
+  return pos.hitEdge ? {...box,x:pos.x,y:pos.y} : box;
 }
 
 export function clampItemResizeToBoard(
@@ -178,7 +193,7 @@ export function clampItemResizeToBoard(
   const absCos = Math.abs(Math.cos(rad));
   const absSin = Math.abs(Math.sin(rad));
 
-  const allowBleed = isEditorialBleedPhoto(item);
+  const allowBleed = isEditorialBleedPhoto(item) || item.type === 'text';
   const maxAvailW = allowBleed ? Math.round(boardW * 1.35) : Math.max(80, boardW - pad * 2);
   const maxAvailH = allowBleed ? Math.round(boardH * 1.35) : Math.max(80, boardH - pad * 2);
   const aspect = Math.max(0.2, item.width / Math.max(1, item.height));
@@ -202,7 +217,7 @@ export function clampItemResizeToBoard(
     h = preserveAspect ? Math.max(48, Math.round(w / aspect)) : Math.max(48, Math.floor(h * shrink));
   }
 
-  // Strictly bound anchored growth for text notes & stickers; photos may grow off-edge cleanly
+  // Strictly bound anchored growth for stickers; photos may grow off-edge cleanly
   if (!allowBleed) {
     const availFromAnchorW = anchorLeft
       ? Math.max(68, boardW - pad - item.x)
@@ -332,6 +347,7 @@ export function computeVisibleTransformHandles(
   boardH: number,
   scale = 1
 ): {
+  edgeHandles: { edge:NoteEdge; lx:number; ly:number }[];
   resizeHandles: VisibleResizeHandle[];
   rotateHandle: VisibleRotateHandle;
 } {
@@ -464,7 +480,19 @@ export function computeVisibleTransformHandles(
     }
   }
 
-  return { resizeHandles, rotateHandle };
+  const edgeHandles = item.type !== 'text' ? [] : (['w','e','n','s'] as const).map(edge => {
+    const vertical = edge === 'w' || edge === 'e';
+    const x = edge === 'e' ? item.width : 0, y = edge === 's' ? visualH : 0;
+    const a = localToWorld(x,y);
+    const b = localToWorld(vertical ? x : item.width,vertical ? visualH : y);
+    // Center on the visible part, including a proxy grip for an off-board edge.
+    const mid = (lo:number, hi:number, limit:number) => {
+      const bound = (n:number) => Math.max(edgeSafe, Math.min(limit-edgeSafe,n));
+      return (bound(lo)+bound(hi))/2;
+    };
+    return {edge,...worldToLocal(mid(a.wx,b.wx,boardW),mid(a.wy,b.wy,boardH))};
+  });
+  return { resizeHandles, rotateHandle, edgeHandles };
 }
 
 /**

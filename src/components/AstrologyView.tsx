@@ -1,3 +1,4 @@
+import {useMoment} from './useMoment';
 import { FocusMoment } from './FocusMoment';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -98,13 +99,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   onExportIcsToast,
 }) => {
   const [nowDate, setNowDate] = useState(() => new Date());
-  const [completedFeedback, setCompletedFeedback] = useState<{
-    stepId: string | null;
-    stepTitle: string;
-    createdStandalone: boolean;
-    yearMismatch: boolean;
-    dateIso: string;
-  } | null>(null);
+  const {completedFeedback, setCompletedFeedback} = useMoment();
   const todayIso = useMemo(() => {
     const y = nowDate.getFullYear();
     const m = String(nowDate.getMonth() + 1).padStart(2, '0');
@@ -142,7 +137,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
       window.removeEventListener('focus', checkRollover);
       document.removeEventListener('visibilitychange', onVisChange);
     };
-  }, [nowDate, todayIso]);
+  }, [nowDate, todayIso,setCompletedFeedback]);
 
   const sky = useMemo(() => computeDailySky(nowDate), [nowDate]);
   const upcomingSkyEvent = useMemo(
@@ -996,6 +991,9 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                           <FocusMoment
                             key={guidance.dailyStepKey + (guidance.actionPlanStepId ?? '')}
                             lang={lang}
+                            kind="astro" dateIso={sky.dateIso}
+                            stepId={guidance.actionPlanStepId ?? undefined}
+                            dailyId={guidance.actionPlanStepId ? undefined : guidance.dailyStepKey}
                             minutes={guidance.durationMinutes}
                             title={guidance.dailyStepTitle}
                             image={items.find(item => item.id === guidance.focusItemId)?.src}

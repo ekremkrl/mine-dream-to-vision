@@ -1,3 +1,5 @@
+import { BOARD_RATIOS } from '../types/board.ts';
+import { clampItemToBoardBounds } from './boardBounds.ts';
 import type {
   BoardClipShape,
   BoardFilterId,
@@ -396,12 +398,15 @@ export async function decodeSharedLayoutFromHash(
           ? Math.max(1, Math.min(12, Math.round(raw.tm)))
           : undefined;
 
+      // Notes can be as wide as 1.35× the desktop canvas. Re-clamp on import below.
+      const low = k === 'tx' ? -1800 : -400;
+      const maxSize = k === 'tx' ? 1800 : 1200;
       const base: CompactSharedItem = {
         k,
-        x: Math.round(clampNum(raw.x, -400, 1400, 80)),
-        y: Math.round(clampNum(raw.y, -400, 1400, 80)),
-        w: Math.round(clampNum(raw.w, 60, 1200, 220)),
-        h: Math.round(clampNum(raw.h, 48, 1200, 220)),
+        x: Math.round(clampNum(raw.x, low, 1400, 80)),
+        y: Math.round(clampNum(raw.y, low, 1400, 80)),
+        w: Math.round(clampNum(raw.w, 60, maxSize, 220)),
+        h: Math.round(clampNum(raw.h, 48, maxSize, 220)),
         z: Math.max(1, Math.min(100, Math.round(clampNum(raw.z, 1, 100, safeItems.length + 1)))),
         ...(raw.r !== undefined ? { r: +clampNum(raw.r, -180, 180, 0).toFixed(1) } : {}),
         ...(raw.op !== undefined ? { op: +clampNum(raw.op, 0.15, 1, 1).toFixed(2) } : {}),
@@ -504,8 +509,10 @@ export function materializeSharedLayoutItems(
     };
 
     if (entry.k === 'tx') {
+      const dims = BOARD_RATIOS[payload.rt] ?? BOARD_RATIOS.desktop;
+      const {x,y} = clampItemToBoardBounds({...common,type:'text'},dims.width,dims.height);
       items.push({
-        ...common,
+        ...common, x, y,
         type: 'text',
         shadow: entry.sh === 0 ? false : entry.tb !== 'none',
         text: entry.tx || '',

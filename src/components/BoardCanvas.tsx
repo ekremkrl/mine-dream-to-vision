@@ -473,7 +473,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     live: { x: number; y: number; width: number; height: number; rotation: number }
   ) => {
     if (!node) return;
-    const { resizeHandles, rotateHandle } = computeVisibleTransformHandles(
+    const { resizeHandles, rotateHandle, edgeHandles } = computeVisibleTransformHandles(
       {
         ...baseItem,
         x: live.x,
@@ -486,6 +486,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       dims.height,
       scaleRef.current * viewZoomRef.current
     );
+    for (const h of edgeHandles) {
+      const el = node.querySelector<HTMLElement>(`.note-edge[data-edge="${h.edge}"]`);
+      if (el) { el.style.left = h.lx+'px'; el.style.top = h.ly+'px'; }
+    }
     for (const rh of resizeHandles) {
       const hEl = node.querySelector<HTMLElement>(`.handle-resize[data-corner="${rh.corner}"]`);
       if (hEl) {
@@ -2960,7 +2964,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
 
                 {/* Canva-Grade Visible 4-Corner Transform Handles (never clipped by editorial photo bleed!) */}
                 {isSelected && !showWarpHandles && !item.locked && !isFlipped && (() => {
-                  const { resizeHandles, rotateHandle } = computeVisibleTransformHandles(
+                  const { resizeHandles, rotateHandle, edgeHandles } = computeVisibleTransformHandles(
                     item,
                     dims.width,
                     dims.height,
@@ -2979,9 +2983,9 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       >
                         <RotateCw size={11} strokeWidth={2.2} />
                       </div>
-                      {item.type === 'text' && (['w','e','n','s'] as const).map(edge => (
+                      {edgeHandles.map(({edge,lx,ly}) => (
                         <div key={edge} className={`handle-resize note-edge note-edge-${edge}`}
-                          data-edge={edge} onPointerDown={e => startResize(e, item, edge)}
+                          data-edge={edge} style={{left:lx,top:ly}} onPointerDown={e => startResize(e, item, edge)}
                           onDoubleClick={e => e.stopPropagation()}
                           title={t(lang,'resizeHandleTitle')} />
                       ))}
