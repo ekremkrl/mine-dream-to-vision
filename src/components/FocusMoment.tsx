@@ -1,22 +1,53 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Pause, Play, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, ChevronDown, Pause, Play, Plus, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import type { Language, MonthlyActionStep } from '../types/board';
 import { createMixer } from '../utils/focusAudio';
 import { loadMix, labels, settingsKey, type Mix, type Favorite } from '../utils/atmospheres';
-import { type FocusClock, focusTimeLabel, remainingTime, toggleFocus } from '../utils/focusClock';
+import {
+  MAX_FOCUS_MINUTES,
+  createOpenClock,
+  createTimedClock,
+  elapsedTime,
+  extendClock,
+  focusTimeLabel,
+  formatFocusStartLabel,
+  isValidMinutes,
+  remainingTime,
+  toggleFocus,
+  type FocusClock,
+} from '../utils/focusClock';
+import { loadFocusPref, saveFocusPref, type FocusChoice } from '../utils/focusPrefs';
 import { trackFunnelEvent } from '../utils/telemetry';
 import AtmosphereMixer from './AtmosphereMixer';
+import { DurationPicker } from './DurationPicker';
 import '../styles/focus.css';
 
-import { Context, useMoment, type Feedback, type Request } from './useMoment';
-type Run = Request & {
+import { Context, useMoment, type Feedback, type OpenRequest, type Request, type TimedRequest } from './useMoment';
+
+type RunBase = {
+  sessionId: string;
   boardId: string;
   year: number;
+  startedAt: number;
   audio: ReturnType<typeof createMixer>;
   settings: ReturnType<typeof loadMix>;
-  until: number;
 };
+
+type TimedRun = RunBase & TimedRequest & { mode: 'timed'; minutes: number };
+type OpenRun = RunBase & OpenRequest & { mode: 'open' };
+type Run = TimedRun | OpenRun;
+
+let nextSessionSeq = 1;
+
+function localDate(now: Date = new Date()) {
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
 export function FocusHost({
   children,
   boardId,
@@ -37,6 +68,7 @@ export function FocusHost({
   const [feedback, setFeedback] = useState<{ boardId: string; value: Feedback | null } | null>(null);
   const current =
     run && (run.kind === 'free' || (boardId === run.boardId && year === run.year)) ? run : null;
+
   useEffect(() => {
     if (run && !current) {
       run.audio.close();
@@ -46,31 +78,73 @@ export function FocusHost({
       });
     }
   }, [run, current]);
-  useEffect(() => () => run?.audio.close(), [run]);
+
   const setCompletedFeedback = useCallback(
     (value: Feedback | null) => setFeedback({ boardId, value }),
     [boardId],
   );
+
+  const openTimer = useCallback(() => {
+    setMini(false);
+  }, []);
+
   function launch(req: Request) {
     setMini(false);
     if (current) return;
-    const audio = createMixer(),
-      settings = loadMix();
-    const ms = req.minutes * 60000;
+
+    const isOpen = req.mode === 'open';
+    if (isOpen) {
+      if (req.kind !== 'free') return;
+    } else {
+      if (!isValidMinutes(req.minutes)) return;
+    }
+
+    const audio = createMixer();
+    const settings = loadMix();
+    const now = Date.now();
+    const ms = isOpen ? null : req.minutes * 60000;
     // Start in the initiating click, including when resuming a saved mix on mobile.
     audio.update(settings.mix, ms);
-    setRun({ ...req, boardId, year, audio, settings, until: Date.now() + ms });
+    const sessionId = `mine-focus-${now}-${nextSessionSeq++}`;
+
+    if (isOpen) {
+      setRun({
+        ...req,
+        mode: 'open',
+        sessionId,
+        boardId,
+        year,
+        startedAt: now,
+        audio,
+        settings,
+      });
+    } else {
+      setRun({
+        ...req,
+        mode: 'timed',
+        minutes: req.minutes,
+        sessionId,
+        boardId,
+        year,
+        startedAt: now,
+        audio,
+        settings,
+      });
+    }
     trackFunnelEvent('focus_started');
   }
+
   function confirm(): { saved: boolean; reason?: 'day_changed' | 'already_done' } {
     if (!current) return { saved: false };
-    if (current.kind !== 'free' && (boardId !== current.boardId || year !== current.year)) {
+    if (current.mode === 'open' || current.kind === 'free') return { saved: false };
+    if (boardId !== current.boardId || year !== current.year) {
       return { saved: false };
     }
     if (current.stepId && !steps.some((s) => s.id === current.stepId && !s.completed)) {
       return { saved: false, reason: 'already_done' };
     }
     if (current.kind === 'plan' && current.stepId) {
+      if (current.partialNote) return { saved: false };
       onPlanDone(current.stepId);
       return { saved: true };
     }
@@ -81,16 +155,27 @@ export function FocusHost({
       if (steps.some((s) => s.id === current.dailyId && s.completed)) {
         return { saved: false, reason: 'already_done' };
       }
-      if (current.onComplete?.(lang) === false) return {saved:false,reason:'already_done'};
+      if (current.onComplete?.(lang) === false) return { saved: false, reason: 'already_done' };
       return { saved: true };
     }
     return { saved: false };
   }
+
+  const canConfirm = Boolean(
+    current &&
+      current.mode === 'timed' &&
+      current.kind !== 'free' &&
+      !(current.kind === 'plan' && current.partialNote) &&
+      (!current.stepId || steps.some((s) => s.id === current.stepId && !s.completed)) &&
+      !steps.some((s) => s.id === current.dailyId && s.completed),
+  );
+
   return (
     <Context.Provider
       value={{
         launch,
         running: !!current,
+        openTimer,
         completedFeedback: feedback?.boardId === boardId ? feedback.value : null,
         setCompletedFeedback,
       }}
@@ -99,15 +184,12 @@ export function FocusHost({
       {current &&
         createPortal(
           <Session
+            key={current.sessionId}
             run={current}
             lang={lang}
             mini={mini}
             minimize={setMini}
-            canConfirm={
-              current.kind !== 'free' &&
-              (!current.stepId || steps.some((s) => s.id === current.stepId && !s.completed)) &&
-              !steps.some((s) => s.id === current.dailyId && s.completed)
-            }
+            canConfirm={canConfirm}
             dismiss={() => setRun(null)}
             onComplete={confirm}
           />,
@@ -117,50 +199,104 @@ export function FocusHost({
   );
 }
 
-function localDate(now: Date = new Date()) {
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0'),
-  ].join('-');
-}
-
 export function FocusMoment(
-  props: Omit<Request, 'minutes'> & { lang: Language; minutes?: number; onMinutes?: (n:number)=>void; onLaunch?: () => void },
+  props: Omit<TimedRequest, 'minutes' | 'mode'> & {
+    lang: Language;
+    minutes?: number;
+    onMinutes?: (n: number) => void;
+    onLaunch?: () => void;
+  },
 ) {
-  const { launch, running } = useMoment();
-  const [duration, setDuration] = useState(10);
-  const tr = props.lang === 'tr',
-    free = props.kind === 'free';
-  const minutes = props.minutes ?? duration;
+  const { launch, running, openTimer } = useMoment();
+  const free = props.kind === 'free';
+  const [choice, setChoice] = useState<FocusChoice>(() =>
+    free
+      ? loadFocusPref('free')
+      : { mode: 'timed', minutes: isValidMinutes(props.minutes) ? props.minutes : 10 },
+  );
+  const tr = props.lang === 'tr';
+
+  const activeChoice: FocusChoice = free
+    ? choice
+    : { mode: 'timed', minutes: isValidMinutes(props.minutes) ? props.minutes : 10 };
+
+  function handleChoiceChange(next: FocusChoice) {
+    if (free) {
+      setChoice(next);
+      saveFocusPref('free', next);
+    } else if (next.mode === 'timed') {
+      if (props.onMinutes) props.onMinutes(next.minutes);
+      else setChoice(next);
+    }
+  }
+
+  function handleStart() {
+    if (running) {
+      openTimer();
+      props.onLaunch?.();
+      return;
+    }
+    if (free && activeChoice.mode === 'open') {
+      launch({
+        kind: 'free',
+        mode: 'open',
+        title: props.title,
+        image: props.image,
+      });
+    } else {
+      const mins = activeChoice.mode === 'timed' ? activeChoice.minutes : 10;
+      if (!isValidMinutes(mins)) return;
+      launch({
+        kind: props.kind,
+        mode: 'timed',
+        minutes: mins,
+        title: props.title,
+        image: props.image,
+        itemId: props.itemId,
+        stepId: props.stepId,
+        actionId: props.actionId,
+        stepMode: props.stepMode,
+        contentStamp: props.contentStamp,
+        partialNote: props.partialNote,
+        fullStepTitle: props.fullStepTitle,
+        onComplete: props.onComplete,
+        onReturnToPlan: props.onReturnToPlan,
+        dateIso: props.dateIso,
+        dailyId: props.dailyId,
+      });
+    }
+    props.onLaunch?.();
+  }
+
+  const startLabel = running
+    ? tr
+      ? 'Sayaca dön'
+      : 'Back to timer'
+    : activeChoice.mode === 'open'
+      ? tr
+        ? 'Süresiz başlat'
+        : 'Start without a time limit'
+      : formatFocusStartLabel(activeChoice.minutes, props.lang);
+
   return (
     <div className={'mine-focus-entry' + (free ? ' free-session' : '')}>
       {free && <strong>{tr ? 'Kendine Bir An' : 'A Moment for You'}</strong>}
-      {(!props.minutes || props.onMinutes) && !running && (
-        <div role="group" aria-label={tr ? 'Odak süresi' : 'Focus duration'}>
-          {(free ? [5, 10, 15, 20, 25, 30, 45, 60] : [5, 10, 15]).map((n) => (
-            <button type="button" key={n} onClick={() => props.onMinutes ? props.onMinutes(n) : setDuration(n)} aria-pressed={n === minutes}>
-              {n} {tr ? 'dk' : 'min'}
-            </button>
-          ))}
-        </div>
+      {(!props.minutes || props.onMinutes || free) && !running && (
+        <DurationPicker
+          entry={free ? 'free' : 'astro'}
+          value={activeChoice}
+          onChange={handleChoiceChange}
+          lang={props.lang}
+        />
       )}
       <button
         id={free ? 'btn-free-focus' : 'btn-start-focus'}
         type="button"
-        onClick={() => {
-          launch({ ...props, minutes });
-          props.onLaunch?.();
-        }}
+        className="mine-focus-start-btn"
+        onClick={handleStart}
       >
         <Play size={14} fill="currentColor" />
-        {running
-          ? tr
-            ? 'Sayaca dön'
-            : 'Return to timer'
-          : tr
-            ? minutes + ' dakika odaklan'
-            : 'Focus for ' + minutes + ' minutes'}
+        {startLabel}
       </button>
     </div>
   );
@@ -183,11 +319,20 @@ function Session({
   dismiss: () => void;
   onComplete: () => { saved: boolean; reason?: 'day_changed' | 'already_done' };
 }) {
-  const { title, image, minutes, audio, settings } = run;
+  const { title, image, settings } = run;
+  const isOpen = run.mode === 'open';
   const tr = lang === 'tr';
-  const total = minutes * 60000;
-  const clock = useRef<FocusClock>({ until: run.until, remaining: total });
-  const [left, setLeft] = useState(total);
+
+  const audioRef = useRef<ReturnType<typeof createMixer>>(run.audio);
+  const [audioRev, setAudioRev] = useState(0);
+
+  const clock = useRef<FocusClock>(
+    isOpen ? createOpenClock(run.startedAt) : createTimedClock(run.minutes, run.startedAt),
+  );
+  const [displayMs, setDisplayMs] = useState(() =>
+    isOpen ? 0 : run.minutes * 60000,
+  );
+  const [totalMs, setTotalMs] = useState(() => (isOpen ? 0 : run.minutes * 60000));
   const [paused, setPaused] = useState(false);
   const [mix, setMix] = useState(settings.mix);
   const [favorites, setFavorites] = useState(settings.favorites);
@@ -199,6 +344,7 @@ function Session({
   const finished = useRef(false);
   const mixRef = useRef(mix);
   const pausedRef = useRef(paused);
+
   useEffect(() => {
     mixRef.current = mix;
   }, [mix]);
@@ -206,19 +352,28 @@ function Session({
     pausedRef.current = paused;
   }, [paused]);
 
-  const done = left === 0;
+  // Close active mixer only when the Session unmounts (never mid-session on ticks).
+  useEffect(() => {
+    return () => {
+      audioRef.current.close();
+    };
+  }, []);
+
+  const done = !isOpen && displayMs === 0;
   const dayChanged = Boolean(run.kind === 'astro' && run.dateIso && run.dateIso !== todayIso);
   const linked = canConfirm && !dayChanged;
 
   useEffect(() => {
-    audio.onError((key) =>
+    const activeAudio = audioRef.current;
+    activeAudio.onError((key) =>
       setError(
         (key ? labels[key][tr ? 0 : 1] + ' · ' : '') +
           (tr ? 'Ses açılamadı. Sayaç devam ediyor.' : 'Audio unavailable. Timer still running.'),
       ),
     );
-    audio.onBlocked((blocked) => setAudioBlocked(blocked));
-  }, [audio, tr]);
+    activeAudio.onBlocked((blocked) => setAudioBlocked(blocked));
+  }, [audioRev, tr]);
+
   useEffect(() => {
     const el = dialog.current!;
     if (!mini && !el.open) el.showModal();
@@ -226,38 +381,46 @@ function Session({
       if (el.open) el.close();
     };
   }, [mini]);
+
   const sync = useCallback(() => {
-    const ms = remainingTime(clock.current, Date.now());
-    setLeft(ms);
-    const nowDate = localDate();
+    const now = Date.now();
+    const nowDate = localDate(new Date(now));
     setTodayIso((prev) => (prev === nowDate ? prev : nowDate));
+
+    if (clock.current.mode === 'open') {
+      const elapsed = elapsedTime(clock.current, now);
+      setDisplayMs(elapsed);
+      return null;
+    }
+    const ms = remainingTime(clock.current, now);
+    setDisplayMs(ms);
     if (ms === 0 && !finished.current) {
       finished.current = true;
       setAudioBlocked(false);
-      audio.close(true);
+      audioRef.current.close(true);
       setSheet(false);
       trackFunnelEvent('focus_completed');
     }
     return ms;
-  }, [audio]);
+  }, []);
 
   const handleForegroundReturn = useCallback(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const ms = sync();
-    if (pausedRef.current || finished.current || ms <= 0) return;
+    if (pausedRef.current || finished.current) return;
+    if (ms !== null && ms <= 0) return;
     const curMix = mixRef.current;
     const hasAudio = !curMix.muted && curMix.volume > 0 && Object.keys(curMix.layers).length > 0;
     if (!hasAudio) return;
-    void audio.resume(ms).then((ok) => {
+    void audioRef.current.resume(ms).then((ok) => {
       if (!ok && !finished.current && !pausedRef.current) setAudioBlocked(true);
     });
-  }, [audio, sync]);
+  }, [sync]);
 
   useEffect(() => {
     document.addEventListener('visibilitychange', handleForegroundReturn);
     window.addEventListener('pageshow', handleForegroundReturn);
     if (paused || done) {
-      // Even when done or paused, periodically check if calendar day rolled over past midnight
       const dayCheckId = window.setInterval(() => {
         const nowDate = localDate();
         setTodayIso((prev) => (prev === nowDate ? prev : nowDate));
@@ -283,38 +446,94 @@ function Session({
       setError(tr ? 'Ayarlar bu cihaza kaydedilemedi.' : 'Could not save settings on this device.');
     }
   }
+
   function change(value: Mix) {
     setError('');
     setAudioBlocked(false);
     setMix(value);
-    audio.update(value, paused ? 0 : sync());
+    const ms = sync();
+    audioRef.current.update(value, paused ? 0 : ms);
     persist(value, favorites);
   }
+
   function resumeAudioNow() {
     const ms = sync();
-    if (paused || finished.current || ms <= 0) return;
+    if (paused || finished.current) return;
+    if (ms !== null && ms <= 0) return;
     setError('');
-    audio.update(mix, ms);
-    void audio.resume(ms).then((ok) => {
+    audioRef.current.update(mix, ms);
+    void audioRef.current.resume(ms).then((ok) => {
       setAudioBlocked(!ok);
     });
   }
+
   function pauseOrResume() {
-    if (!sync()) return;
-    clock.current = toggleFocus(clock.current, Date.now());
-    const stopped = clock.current.until == null;
-    setPaused(stopped);
-    if (stopped) setAudioBlocked(false);
-    audio.update(mix, stopped ? 0 : clock.current.remaining);
+    const now = Date.now();
+    if (clock.current.mode === 'timed') {
+      const rem = remainingTime(clock.current, now);
+      if (rem <= 0) {
+        sync();
+        return;
+      }
+      clock.current = toggleFocus(clock.current, now);
+      const stopped = clock.current.until == null;
+      setPaused(stopped);
+      if (stopped) setAudioBlocked(false);
+      audioRef.current.update(mix, stopped ? 0 : clock.current.remaining);
+      setDisplayMs(clock.current.remaining);
+    } else {
+      clock.current = toggleFocus(clock.current, now);
+      const stopped = clock.current.startedAt == null;
+      setPaused(stopped);
+      if (stopped) setAudioBlocked(false);
+      audioRef.current.update(mix, stopped ? 0 : null);
+      setDisplayMs(elapsedTime(clock.current, now));
+    }
   }
+
+  function extendSession(extraMinutes: number, fromFinished = false) {
+    if (clock.current.mode !== 'timed') return;
+    const now = Date.now();
+    const next = extendClock(clock.current, extraMinutes, now, fromFinished);
+    if (!next) return;
+    clock.current = next;
+    setTotalMs(next.totalMs);
+    setDisplayMs(next.remaining);
+
+    if (fromFinished) {
+      // Previous mixer was closed after chime; create a fresh mixer inside this explicit user gesture.
+      finished.current = false;
+      setPaused(false);
+      setError('');
+      setAudioBlocked(false);
+      const freshAudio = createMixer();
+      audioRef.current = freshAudio;
+      setAudioRev((r) => r + 1);
+      freshAudio.update(mix, next.remaining);
+    } else if (!paused) {
+      // Seamlessly move end fade without re-fetching or interrupting active voices.
+      audioRef.current.setDuration(next.remaining);
+    }
+  }
+
   function leave() {
-    if (sync() > 0) trackFunnelEvent('focus_abandoned');
+    if (clock.current.mode === 'timed') {
+      const ms = sync();
+      if (ms !== null && ms > 0) trackFunnelEvent('focus_abandoned');
+    }
+    audioRef.current.close();
     dismiss();
   }
+
   const label = tr ? 'Kendine Bir An' : 'A Moment for You';
   const pauseLabel = paused ? (tr ? 'Devam et' : 'Resume') : tr ? 'Duraklat' : 'Pause';
   const count = Object.keys(mix.layers).length;
   const showResumeAudio = audioBlocked && !paused && !done && !mix.muted && mix.volume > 0 && count > 0;
+  const canAdd5 = !isOpen && totalMs + 5 * 60000 <= MAX_FOCUS_MINUTES * 60000;
+  const canAdd10 = !isOpen && totalMs + 10 * 60000 <= MAX_FOCUS_MINUTES * 60000;
+  const ringProgress =
+    !isOpen && totalMs > 0 ? Math.max(0, Math.min(1, (totalMs - displayMs) / totalMs)) : 0;
+
   return (
     <>
       {mini && (
@@ -342,7 +561,7 @@ function Session({
                 {tr ? 'Süre doldu' : 'Time’s up'}
               </>
             ) : (
-              focusTimeLabel(left)
+              focusTimeLabel(displayMs, isOpen ? 'open' : 'timed')
             )}
           </button>
         </aside>
@@ -372,39 +591,67 @@ function Session({
           </header>
           <div className="moment-main">
             <div className="moment-eyebrow">✦　{label}　✦</div>
-            <div className={'moment-ring' + (paused || done ? ' motion-off' : '')}>
-              <svg viewBox="0 0 240 240" aria-hidden="true">
-                <circle cx="120" cy="120" r="117" fill="none" stroke="#f9e6bd38" />
-                <circle
-                  cx="120"
-                  cy="120"
-                  r="117"
-                  fill="none"
-                  stroke="#f9e6bd"
-                  strokeWidth="2"
-                  pathLength="1"
-                  strokeDasharray="1"
-                  strokeDashoffset={1 - left / total}
-                  transform="rotate(-90 120 120)"
-                />
-              </svg>
-              {done ? (
-                <Check size={64} strokeWidth={1.2} />
-              ) : (
-                <span role="timer">{focusTimeLabel(left)}</span>
-              )}
-            </div>
-            <h2 aria-live="polite">
+            {isOpen ? (
+              <div className={'moment-open-clock' + (paused ? ' motion-off' : '')}>
+                <span className="moment-open-label">
+                  {tr ? 'Geçen süre' : 'Elapsed time'}
+                </span>
+                <span className="moment-open-digits" role="timer" aria-live="off">
+                  {focusTimeLabel(displayMs, 'open')}
+                </span>
+                <span className="moment-open-status">
+                  {paused
+                    ? tr
+                      ? 'Duraklatıldı'
+                      : 'Paused'
+                    : tr
+                      ? 'Süresiz oturum'
+                      : 'Open-ended session'}
+                </span>
+              </div>
+            ) : (
+              <div className={'moment-ring' + (paused || done ? ' motion-off' : '')}>
+                <svg viewBox="0 0 240 240" aria-hidden="true">
+                  <circle cx="120" cy="120" r="117" fill="none" stroke="#f9e6bd38" />
+                  <circle
+                    cx="120"
+                    cy="120"
+                    r="117"
+                    fill="none"
+                    stroke="#f9e6bd"
+                    strokeWidth="2"
+                    pathLength="1"
+                    strokeDasharray="1"
+                    strokeDashoffset={ringProgress}
+                    transform="rotate(-90 120 120)"
+                  />
+                </svg>
+                {done ? (
+                  <Check size={64} strokeWidth={1.2} />
+                ) : (
+                  <span role="timer" aria-live="off">
+                    {focusTimeLabel(displayMs, 'timed')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <h2>
               {done
-                ? tr
-                  ? 'Bugün hayaline biraz daha yaklaştın.'
-                  : 'A little closer to your dream.'
+                ? linked
+                  ? tr
+                    ? 'Süre doldu. Bu adımı tamamladın mı?'
+                    : 'Time’s up. Did you finish this step?'
+                  : tr
+                    ? 'Bugün hayaline biraz daha yaklaştın.'
+                    : 'A little closer to your dream.'
                 : paused
                   ? tr
                     ? 'Mola verdin.'
                     : 'On pause.'
                   : title}
             </h2>
+
             {done && (
               <p>
                 {tr
@@ -412,6 +659,15 @@ function Session({
                   : 'This time you made for yourself matters.'}
               </p>
             )}
+
+            {run.partialNote && (
+              <p className="moment-partial-notice" role="status">
+                {tr
+                  ? 'Bu çalışma ana adımı tamamlamaz.'
+                  : 'This session leaves the larger step open.'}
+              </p>
+            )}
+
             {done && dayChanged && canConfirm && (
               <p className="moment-day-notice" role="status">
                 {tr
@@ -437,15 +693,68 @@ function Session({
                   }}
                 >
                   <Check size={17} />
-                  {tr ? 'Bu Adımı Tamamladım' : 'Mark Step Done'}
+                  {tr ? 'Bu adımı tamamladım' : 'Mark step done'}
                 </button>
               )}
-              <button type="button" className={linked ? '' : 'moment-primary'} onClick={dismiss}>
-                {linked ? (tr ? 'Şimdilik kapat' : 'Close for now') : tr ? 'Bitir' : 'Finish'}
+              {run.kind === 'plan' && run.partialNote && run.onReturnToPlan && (
+                <button
+                  type="button"
+                  className="moment-primary"
+                  onClick={() => {
+                    dismiss();
+                    run.onReturnToPlan?.();
+                  }}
+                >
+                  {tr ? 'Aylık Plan’a dön' : 'Return to Monthly Plan'}
+                </button>
+              )}
+              {canAdd5 && (
+                <button
+                  type="button"
+                  id="btn-moment-add-5-done"
+                  className="moment-extend-done"
+                  onClick={() => extendSession(5, true)}
+                >
+                  <Plus size={15} />
+                  {tr ? '5 dk daha' : '5 more minutes'}
+                </button>
+              )}
+              <button
+                type="button"
+                className={linked || (run.kind === 'plan' && run.partialNote) ? '' : 'moment-primary'}
+                onClick={dismiss}
+              >
+                {linked || (run.kind === 'plan' && run.partialNote)
+                  ? tr
+                    ? 'Şimdilik kapat'
+                    : 'Close for now'
+                  : tr
+                    ? 'Bitir'
+                    : 'Finish'}
               </button>
             </footer>
           ) : (
             <footer>
+              {!isOpen && (
+                <div className="moment-extend-row" role="group" aria-label={tr ? 'Süre uzat' : 'Extend time'}>
+                  <button
+                    type="button"
+                    id="btn-moment-add-5"
+                    disabled={!canAdd5}
+                    onClick={() => extendSession(5, false)}
+                  >
+                    +5 {tr ? 'dk' : 'min'}
+                  </button>
+                  <button
+                    type="button"
+                    id="btn-moment-add-10"
+                    disabled={!canAdd10}
+                    onClick={() => extendSession(10, false)}
+                  >
+                    +10 {tr ? 'dk' : 'min'}
+                  </button>
+                </div>
+              )}
               <div className="moment-sounds">
                 <button type="button" id="moment-mixer" onClick={() => setSheet(true)}>
                   <SlidersHorizontal size={17} />
@@ -482,6 +791,11 @@ function Session({
               <button type="button" onClick={leave}>
                 {tr ? 'Odağı bitir' : 'End session'}
               </button>
+              <small className="moment-bg-hint">
+                {tr
+                  ? 'Arka planda veya ekran kilitliyken işletim sistemi sesi durdurabilir.'
+                  : 'Your device may pause audio in the background or while locked.'}
+              </small>
             </footer>
           )}
         </div>

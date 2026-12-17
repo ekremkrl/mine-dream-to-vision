@@ -1,8 +1,27 @@
-import {select} from '../utils/dailyActions/select'
-import {historyFor,save,stamp,type Entry} from '../utils/dailyActions/history'
-import {useMoment} from './useMoment';
+import {
+  findCompletedEntryForDay,
+  historyFor,
+  save,
+  stamp,
+  type Entry,
+} from '../utils/dailyActions/history';
+import { resolveActionText, resolveEmptyBoardText } from '../utils/dailyActions/copy';
+import {
+  formatReasonText,
+  getThemeDisplay,
+  rankDailyDecision,
+  type DailyDecision,
+} from '../utils/dailyActions/rank';
+import {
+  buildSkyContext,
+  computeOuterPlanets,
+  isSunSignCuspUncertain,
+  type SkyContext,
+} from '../utils/dailyActions/skyTheme';
+import { loadTimedFocusPref, saveFocusPref } from '../utils/focusPrefs';
+import { useMoment } from './useMoment';
 import { FocusMoment } from './FocusMoment';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -205,6 +224,16 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   const natal = useMemo(
     () => computeNatalChart(astro.birthDate, astro.birthTime, resolvedSavedCityId),
     [astro.birthDate, astro.birthTime, resolvedSavedCityId]
+  );
+
+  const outerLongitudes = useMemo(() => computeOuterPlanets(nowDate), [nowDate]);
+  const sunUncertain = useMemo(
+    () => isSunSignCuspUncertain(astro.birthDate, Boolean(astro.birthTime)),
+    [astro.birthDate, astro.birthTime]
+  );
+  const skyContext = useMemo(
+    () => buildSkyContext(sky, natal, { outerLongitudes, sunUncertain }),
+    [sky, natal, outerLongitudes, sunUncertain]
   );
 
   const guidance = useMemo(() => {
@@ -842,6 +871,48 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                     <strong className="lunar-date-val">{sky.nextFullMoonDate}</strong>
                   </div>
                 </div>
+
+                {skyContext && (
+                  <details className="astro-sky-details">
+                    <summary>{lang === 'tr' ? 'Gökyüzü ayrıntıları' : 'Sky details'}</summary>
+                    <div className="astro-sky-details-body">
+                      {skyContext.aspect && (
+                        <div className="lunar-date-row">
+                          <span className="lunar-date-label">
+                            {lang === 'tr' ? 'Yakın Ay açısı' : 'Close Moon aspect'}
+                          </span>
+                          <strong className="lunar-date-val">
+                            {skyContext.aspect.body.toUpperCase()} · {skyContext.aspect.angle}° ({skyContext.aspect.orb.toFixed(1)}°)
+                          </strong>
+                        </div>
+                      )}
+                      {(['saturn', 'uranus', 'neptune', 'pluto'] as const).map((outerKey) => {
+                        const lon = skyContext.outerLongitudes[outerKey];
+                        if (typeof lon !== 'number') return null;
+                        const signIdx = Math.floor((((lon % 360) + 360) % 360) / 30);
+                        const signOrder: ZodiacSignId[] = [
+                          'aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo',
+                          'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces',
+                        ];
+                        const sign = signOrder[signIdx];
+                        const outerLabel: Record<typeof outerKey, [string, string]> = {
+                          saturn: ['Satürn', 'Saturn'],
+                          uranus: ['Uranüs', 'Uranus'],
+                          neptune: ['Neptün', 'Neptune'],
+                          pluto: ['Plüton', 'Pluto'],
+                        };
+                        return (
+                          <div className="lunar-date-row" key={outerKey}>
+                            <span className="lunar-date-label">{outerLabel[outerKey][lang === 'tr' ? 0 : 1]}</span>
+                            <strong className="lunar-date-val">
+                              {ZODIAC_META[sign].symbol} {ZODIAC_META[sign][lang]}
+                            </strong>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
               </section>
             </div>
 
@@ -850,54 +921,52 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 <section className="astro-hero-card">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                     <div className="astro-eyebrow" id="astro-aspect-badge">{guidance.aspectBadge}</div>
-                    <div
-                      className="cosmic-score-pill"
-                      id="cosmic-alignment-score"
-                      title={
-                        lang === 'tr'
-                          ? 'Sembolik gökyüzü uyumu göstergesi — kesin öngörü değil, ilham amaçlıdır.'
-                          : 'Symbolic sky harmony indicator — poetic reflection, not a prediction.'
-                      }
-                    >
-                      <span>{t(lang, 'astroAlignmentScore')}:</span>
-                      <strong>{lang === 'tr' ? `%${guidance.alignmentScore}` : `${guidance.alignmentScore}%`}</strong>
-                    </div>
                   </div>
 
-                  <div className="astro-house-strip" id="astro-house-strip">
-                    <span className="astro-house-pill">{guidance.houseThemeLabel}</span>
-                    <span className="astro-house-system">
-                      {guidance.usedRisingAnchor ? t(lang, 'astroHouseSystemRising') : t(lang, 'astroHouseSystemSun')}
-                    </span>
-                  </div>
-
-                  <h2 className="astro-headline" id="astro-headline">{guidance.headline}</h2>
-                  <p className="astro-body" id="astro-body">{guidance.body}</p>
-
-                  {guidance.retroNote && (
-                    <div className="astro-retro-banner" id="astro-retro-banner">
-                      {guidance.retroNote}
+                  {skyContext && skyContext.houseAnchor !== 'none' && (
+                    <div className="astro-house-strip" id="astro-house-strip">
+                      <span className="astro-house-pill">{guidance.houseThemeLabel}</span>
+                      <span className="astro-house-system">
+                        {skyContext.houseAnchor === 'rising'
+                          ? t(lang, 'astroHouseSystemRising')
+                          : t(lang, 'astroHouseSystemSun')}
+                      </span>
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>
-                    <span
-                      id="astro-lucky-category"
-                      style={{
-                        padding: '4px 12px',
-                        borderRadius: 999,
-                        background: 'rgba(243, 238, 227, 0.14)',
-                        color: '#FAF6EE',
-                        fontSize: 12.5,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {CATEGORY_LABELS[guidance.luckyCategory][lang]}
-                    </span>
-                  </div>
+                  {skyContext?.moonHouseCategory && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 12, color: '#c8b89a' }}>{t(lang, 'astroLuckyWindow')}:</span>
+                      <span
+                        id="astro-lucky-category"
+                        style={{
+                          padding: '4px 12px',
+                          borderRadius: 999,
+                          background: 'rgba(243, 238, 227, 0.14)',
+                          color: '#FAF6EE',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {CATEGORY_LABELS[skyContext.moonHouseCategory][lang]}
+                      </span>
+                    </div>
+                  )}
 
-                  <DailyCard key={boardId+sky.dateIso} board={boardId} day={sky.dateIso} year={year} items={items} steps={monthlySteps} v2={plannerVersion===2} lang={lang} lucky={guidance.luckyCategory} sync={onSyncAstroPlanSteps} open={onOpenMonthlyPlan}/>
+                  <DailyCard
+                    key={boardId + sky.dateIso}
+                    board={boardId}
+                    day={sky.dateIso}
+                    year={year}
+                    items={items}
+                    steps={monthlySteps}
+                    v2={plannerVersion === 2}
+                    lang={lang}
+                    skyContext={skyContext}
+                    fallbackCategory={skyContext?.moonHouseCategory ?? guidance.luckyCategory}
+                    sync={onSyncAstroPlanSteps}
+                    open={onOpenMonthlyPlan}
+                  />
 
                   <PushNotificationsPanel
                     lang={lang}
@@ -916,7 +985,9 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                 </section>
 
                 <p className="control-hint" style={{ fontSize: 12 }}>
-                  {t(lang, 'astroDisclaimer')}
+                  {lang === 'tr'
+                    ? 'Astrolojik temalar kişisel düşünme ve ilham içindir.'
+                    : 'Astrological themes are for reflection and inspiration.'}
                 </p>
               </div>
             )}
@@ -927,79 +998,434 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
   );
 };
 
-function DailyCard({board,day,year,items,steps,v2,lang,lucky,sync,open}:{
- board:string;day:string;year:number;items:BoardItem[];steps:MonthlyActionStep[];v2:boolean;lang:Language;
- lucky:MonthlyActionStep['category'];sync:AstrologyViewProps['onSyncAstroPlanSteps'];open:()=>void
-}){
- const tr=lang==='tr'
- const {running,setCompletedFeedback}=useMoment()
- const history=historyFor(board,day)
- const last=history.at(-1)
- const saved=last?.day===day?last:undefined
- const [chosen,setChosen]=useState<Entry|undefined>(saved)
- const [message,tell]=useState('')
- const pick=useMemo(()=>select(items,steps,board,day,year,v2,lucky,historyFor(board,day),chosen),
- [items,steps,board,day,year,v2,lucky,chosen])
- const {id,item,exact,action,pool,ask,choice,reflect,step}=pick
- const minutes=chosen?.minutes??10
- const row:Entry={day,item:id,action:exact?'exact.'+exact.id:action.action_id,minutes,choice}
- const daily='astro-daily-'+day
- const done=steps.find(s=>s.completed&&(s.id===daily||s.id===saved?.done))
- const local=saved?.done==='reflect'
- const proof=(s:MonthlyActionStep)=>stamp([s.id,s.month,s.title,s.category,s.completed,s.linkedItemId,s.order,s.editedFields])
- const undoable=local||!!(done&&saved?.proof===proof(done))
- const empty=!item&&!exact
- const index=minutes===5?0:minutes===10?1:2
- const tip=exact?.title??(empty?(tr?['Bu yıl hayatında daha çok yer vermek istediğin bir şeyi yaz.','Bu yıl yaşamak istediğin üç anı yaz. İçlerinden birini seç.','Bu yıl yaşamak istediğin bir anı seç. Onu hatırlatacak bir fotoğraf bul.']:['Write down one thing you want more of this year.','Write down three moments you want to experience this year. Pick one.','Choose a moment you want to experience this year. Find a photo that captures it.'])[index]:(tr?[action.tr_5,action.tr_10,action.tr_15]:[action.en_5,action.en_10,action.en_15])[index])
- const title=exact?.title??(empty?(tr?'Yıla bakış':'Looking ahead'):tr?action.title_tr:action.title_en)
- const options:Record<string,string[]>={buy:['Satın almak','Buy'],instrument:['Çalmayı öğrenmek','Learn to play'],pet:['Sahiplenmek','Adopt'],explore:['Sadece ilham','Just inspiration'],travel:['Tatil','Travel'],relocate:['Yaşamak','Move'],property:['Satın almak','Buy a home']}
- useEffect(()=>{
- if(!done&&!local&&document.visibilityState==='visible')save(board,{day,item:id,action:exact?'exact.'+exact.id:action.action_id,minutes,choice})
- },[board,day,id,exact,action,minutes,choice,done,local])
- function change(next:Entry){save(board,next);setChosen(next);tell('')}
- function complete(live=lang){
- const now=new Date()
- if(day!==[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-'))return false
- if(historyFor(board,day).some(h=>h.day===day&&h.done==='reflect'))return false
- if(reflect){
- save(board,{...row,done:'reflect'})
- setCompletedFeedback(null)
- setChosen({...row})
- return true
- }
- const target=exact?.id??daily
- const before=steps.find(s=>s.id===target)
- if(before?.completed)return false
- const after:MonthlyActionStep=before?{...before,completed:true}:{id:target,month:now.getMonth()+1,source:'custom',category:item?.goalCategory??lucky,title:live==='tr'?action.title_tr:action.title_en,completed:true,order:steps.filter(s=>s.month===now.getMonth()+1).length}
- const ok=sync(prev=>{
- if(prev.find(s=>s.id===target)!==before||step&&prev.find(s=>s.id===step.id)!==step)return prev
- return before?prev.map(s=>s===before?after:s):[...prev,after]
- },{completed:true,toastMessage:live==='tr'?'Adım tamamlandı ✓':'Step completed ✓'},item)
- if(!ok){tell(tr?'Bu adım değişti. Aylık Plan’dan kontrol edebilirsin.':'This step has changed. Check your monthly plan.');return false}
- save(board,{...row,done:target,proof:proof(after),created:!before})
- return true
- }
- function undo(){
- if(!saved||!undoable)return
- if(!local&&done&&!sync(prev=>prev.includes(done)?saved.created?prev.filter(s=>s!==done):prev.map(s=>s===done?{...s,completed:false}:s):prev,{}))return
- change({...saved,done:undefined,proof:undefined,created:undefined})
- setCompletedFeedback(null)
- }
- const other=pool.find(a=>a!==action)
- return <div className="astro-action-box">
- <strong style={{color:'#D8C7A6'}}>{tr?'Bugünün Küçük Adımı':'Today’s Small Step'}</strong>
- {done||local?<p id="astro-step-done-banner">{done?.title} ✓ {tr?'Bugünlük tamamlandı':'Done for today'}</p>:<>
- {item&&(item.goalTitle?.length??0)<=72?<p style={{overflowWrap:'anywhere'}}>{item.goalTitle}</p>:item?<details style={{overflowWrap:'anywhere',marginBlock:8}}><summary style={{cursor:'pointer'}}>{(item.goalTitle??'').slice(0,72)}{(item.goalTitle?.length??0)>72?'…':''}</summary>{item.goalTitle}</details>:exact&&<p>{tr?'Aylık Planından':'From your monthly plan'}</p>}
- {!!ask.length&&!running&&<div className="astro-action-footer">{tr?'Hangisi aklındakine daha yakın?':'Which is closer to your idea?'}{ask.map(key=><button type="button" className="astro-goto-plan-btn" key={key} onClick={()=>change({...row,choice:key})}>{options[key][tr?0:1]}</button>)}</div>}
- <p id="astro-action-tip" aria-live="polite" style={{overflowWrap:'anywhere',lineHeight:1.55}}>{tip}</p>
- {reflect&&<small>{year!==Number(day.slice(0,4))?(tr?'Bu pano başka bir yıla ait. ':'This board is for a different year. '):''}{tr?'Bu çalışma Aylık Plan’a eklenmeyecek.':'This session won’t be added to your monthly plan.'}</small>}
- <FocusMoment lang={lang} kind="astro" dateIso={day} minutes={minutes} onMinutes={n=>change({...row,minutes:n})} title={title} image={item?.src} stepId={exact?.id} dailyId={exact?undefined:daily} onComplete={complete}/>
- {!running&&other&&!exact&&!empty&&<button id="btn-astro-next-step" className="astro-goto-plan-btn" type="button" onClick={()=>change({...row,action:other.action_id})}>{tr?'Başka bir öneri':'Another idea'}</button>}
- </>}
- <div role="status">{message}</div>
- <div className="astro-action-footer">
- {undoable&&<button id="btn-astro-undo-step" className="astro-goto-plan-btn" type="button" onClick={undo}>{tr?'Geri al':'Undo'}</button>}
- {!done&&!local&&!running&&<button id="btn-astro-complete-step" className="astro-complete-step-btn" type="button" onClick={()=>complete()}>{reflect?(tr?'Bugünlük bu kadar':'Done for today'):(tr?'Bu adımı tamamladım':'Mark step done')}</button>}
- <button id="btn-astro-goto-plan" className="astro-goto-plan-btn" type="button" onClick={open}>{tr?'Aylık Plan':'Monthly Plan'} →</button>
- </div></div>
+function DailyCard({
+  board,
+  day,
+  year,
+  items,
+  steps,
+  v2,
+  lang,
+  skyContext,
+  fallbackCategory,
+  sync,
+  open,
+}: {
+  board: string;
+  day: string;
+  year: number;
+  items: BoardItem[];
+  steps: MonthlyActionStep[];
+  v2: boolean;
+  lang: Language;
+  skyContext: SkyContext | null;
+  fallbackCategory: MonthlyActionStep['category'];
+  sync: AstrologyViewProps['onSyncAstroPlanSteps'];
+  open: () => void;
+}) {
+  const tr = lang === 'tr';
+  const { running, setCompletedFeedback } = useMoment();
+  const initialHistory = historyFor(board, day);
+  const lastToday = initialHistory.filter((h) => h.day === day).at(-1);
+  const completedToday = findCompletedEntryForDay(board, day);
+
+  const [chosen, setChosen] = useState<Entry | undefined>(lastToday);
+  const [minutes, setMinutes] = useState<number>(
+    () => lastToday?.minutes ?? loadTimedFocusPref('astro'),
+  );
+  const [message, tell] = useState('');
+  const [showWhy, setShowWhy] = useState(false);
+  const completingRef = useRef(false);
+
+  const decision: DailyDecision = useMemo(
+    () =>
+      rankDailyDecision({
+        items,
+        steps,
+        boardId: board,
+        day,
+        year,
+        v2,
+        sky: skyContext,
+        history: historyFor(board, day),
+        current: chosen,
+        minutes,
+        snapshotAt: chosen?.snapshotAt ?? lastToday?.snapshotAt,
+      }),
+    [items, steps, board, day, year, v2, skyContext, chosen, minutes, lastToday?.snapshotAt],
+  );
+
+  const { item, exact, step, action, ask, choice, reflect, partial, alternatives, themeKey, themeMatched, reasonKey } = decision;
+  const id = decision.itemId;
+  const daily = 'astro-daily-' + day;
+  const completedEntry = completedToday ?? (chosen?.done ? chosen : undefined);
+  const done = steps.find((s) => s.completed && (s.id === daily || (completedEntry?.done && s.id === completedEntry.done)));
+  const local = completedEntry?.done === 'reflect';
+
+  const proof = (s: MonthlyActionStep) =>
+    stamp([s.id, s.month, s.title, s.category, s.completed, s.linkedItemId, s.order, s.editedFields]);
+  const undoable = Boolean(local || (done && completedEntry?.proof && completedEntry.proof === proof(done)));
+  const empty = !item && !exact && !step;
+
+  const currentRow: Entry = useMemo(
+    () => ({
+      day,
+      item: id,
+      action: decision.actionId,
+      minutes,
+      choice,
+      stepId: decision.stepId || undefined,
+      mode: decision.mode,
+      themeKey,
+      reasonKey,
+      snapshotAt: decision.snapshotAt,
+      alternative: chosen?.alternative,
+      // Preserve completion proof across preference updates!
+      done: completedEntry?.done,
+      proof: completedEntry?.proof,
+      created: completedEntry?.created,
+    }),
+    [
+      day,
+      id,
+      decision.actionId,
+      minutes,
+      choice,
+      decision.stepId,
+      decision.mode,
+      themeKey,
+      reasonKey,
+      decision.snapshotAt,
+      chosen?.alternative,
+      completedEntry?.done,
+      completedEntry?.proof,
+      completedEntry?.created,
+    ],
+  );
+
+  const tip = exact?.title
+    ?? (step && partial ? step.title : undefined)
+    ?? (empty
+      ? resolveEmptyBoardText(minutes, lang)
+      : action
+        ? resolveActionText(action, minutes, lang)
+        : resolveEmptyBoardText(minutes, lang));
+
+  const title = exact?.title
+    ?? (step && partial ? step.title : undefined)
+    ?? (empty
+      ? tr
+        ? 'Yıla bakış'
+        : 'Looking ahead'
+      : action
+        ? tr
+          ? action.title_tr
+          : action.title_en
+        : tr
+          ? 'Yıla bakış'
+          : 'Looking ahead');
+
+  const theme = getThemeDisplay(themeKey);
+  const reasonText = formatReasonText(reasonKey, lang, decision.actionId, themeKey);
+
+  const options: Record<string, string[]> = {
+    buy: ['Satın almak', 'Buy'],
+    instrument: ['Çalmayı öğrenmek', 'Learn to play'],
+    pet: ['Sahiplenmek', 'Adopt'],
+    explore: ['Sadece ilham', 'Just inspiration'],
+    travel: ['Tatil', 'Travel'],
+    relocate: ['Yaşamak', 'Move'],
+    property: ['Satın almak', 'Buy a home'],
+  };
+
+  useEffect(() => {
+    if (!done && !local && document.visibilityState === 'visible') {
+      save(board, currentRow);
+    }
+  }, [board, currentRow, done, local]);
+
+  function changeSelection(next: Entry) {
+    save(board, next);
+    setChosen(next);
+    tell('');
+  }
+
+  function handleMinutesChange(n: number) {
+    setMinutes(n);
+    saveFocusPref('astro', { mode: 'timed', minutes: n });
+    const next: Entry = { ...currentRow, minutes: n };
+    save(board, next);
+    setChosen(next);
+    tell('');
+  }
+
+  function complete(live: Language = lang): boolean {
+    if (completingRef.current) return false;
+    const now = new Date();
+    const todayStr = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    if (day !== todayStr) return false;
+    if (findCompletedEntryForDay(board, day)?.done === 'reflect') return false;
+
+    completingRef.current = true;
+    try {
+      if (reflect) {
+        const next = { ...currentRow, done: 'reflect' };
+        save(board, next);
+        setCompletedFeedback(null);
+        setChosen(next);
+        return true;
+      }
+      const target = exact?.id ?? daily;
+      const before = steps.find((s) => s.id === target);
+      if (before?.completed) return false;
+      const after: MonthlyActionStep = before
+        ? { ...before, completed: true }
+        : {
+            id: target,
+            month: now.getMonth() + 1,
+            source: 'custom',
+            category: item?.goalCategory ?? fallbackCategory,
+            title: action ? (live === 'tr' ? action.title_tr : action.title_en) : title,
+            completed: true,
+            order: steps.filter((s) => s.month === now.getMonth() + 1).length,
+          };
+      const ok = sync(
+        (prev) => {
+          if (
+            prev.find((s) => s.id === target) !== before ||
+            (step && prev.find((s) => s.id === step.id) !== step)
+          ) {
+            return prev;
+          }
+          return before ? prev.map((s) => (s === before ? after : s)) : [...prev, after];
+        },
+        {
+          completed: true,
+          toastMessage: live === 'tr' ? 'Adım tamamlandı ✓' : 'Step completed ✓',
+        },
+        item,
+      );
+      if (!ok) {
+        tell(
+          tr
+            ? 'Bu adım değişti. Aylık Plan’dan kontrol edebilirsin.'
+            : 'This step has changed. Check your monthly plan.',
+        );
+        return false;
+      }
+      const savedDone: Entry = {
+        ...currentRow,
+        done: target,
+        proof: proof(after),
+        created: !before,
+      };
+      save(board, savedDone);
+      setChosen(savedDone);
+      return true;
+    } finally {
+      completingRef.current = false;
+    }
+  }
+
+  function undo() {
+    if (!completedEntry || !undoable) return;
+    if (
+      !local &&
+      done &&
+      !sync(
+        (prev) =>
+          prev.includes(done)
+            ? completedEntry.created
+              ? prev.filter((s) => s !== done)
+              : prev.map((s) => (s === done ? { ...s, completed: false } : s))
+            : prev,
+        {},
+      )
+    ) {
+      return;
+    }
+    const cleared: Entry = {
+      ...currentRow,
+      done: undefined,
+      proof: undefined,
+      created: undefined,
+    };
+    changeSelection(cleared);
+    setCompletedFeedback(null);
+  }
+
+  const nextAlt = alternatives[0];
+
+  return (
+    <div className="astro-unified-daily">
+      {theme && (
+        <div className="astro-theme-block" id="astro-theme-block">
+          <div className="astro-theme-heading">
+            {themeMatched
+              ? tr
+                ? `Bugünün teması · ${theme.title_tr}`
+                : `Today’s theme · ${theme.title_en}`
+              : tr
+                ? `Bugünün gökyüzü · ${theme.title_tr}`
+                : `Today’s sky · ${theme.title_en}`}
+          </div>
+          <p className="astro-body" id="astro-body">
+            {tr ? theme.text_tr : theme.text_en}
+          </p>
+        </div>
+      )}
+
+      <div className="astro-action-box">
+        <strong style={{ color: '#D8C7A6' }}>
+          {tr ? 'Bugünün küçük adımı' : 'Today’s small step'}
+        </strong>
+        {done || local ? (
+          <p id="astro-step-done-banner">
+            {done?.title ?? title} ✓ {tr ? 'Bugünlük tamamlandı' : 'Done for today'}
+          </p>
+        ) : (
+          <>
+            {item && (item.goalTitle?.length ?? 0) <= 72 ? (
+              <p className="astro-dream-title" style={{ overflowWrap: 'anywhere' }}>
+                <em>{item.goalTitle}</em>
+              </p>
+            ) : item ? (
+              <details style={{ overflowWrap: 'anywhere', marginBlock: 8 }}>
+                <summary style={{ cursor: 'pointer' }}>
+                  {(item.goalTitle ?? '').slice(0, 72)}
+                  {(item.goalTitle?.length ?? 0) > 72 ? '…' : ''}
+                </summary>
+                {item.goalTitle}
+              </details>
+            ) : (
+              (exact || step) && <p>{tr ? 'Aylık Planından' : 'From your monthly plan'}</p>
+            )}
+
+            {!!ask.length && !running && (
+              <div className="astro-action-footer">
+                <span>{tr ? 'Hangisi aklındakine daha yakın?' : 'Which is closer to your idea?'}</span>
+                {ask.map((key) => (
+                  <button
+                    type="button"
+                    className="astro-goto-plan-btn"
+                    key={key}
+                    onClick={() => changeSelection({ ...currentRow, choice: key, alternative: false })}
+                  >
+                    {options[key]?.[tr ? 0 : 1] ?? key}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <p id="astro-action-tip" aria-live="polite" style={{ overflowWrap: 'anywhere', lineHeight: 1.55 }}>
+              {tip}
+            </p>
+
+            {partial && (
+              <small className="astro-partial-hint">
+                {tr ? 'Bu çalışma ana adımı tamamlamaz.' : 'This session leaves the larger step open.'}
+              </small>
+            )}
+
+            {reflect && (
+              <small>
+                {year !== Number(day.slice(0, 4))
+                  ? tr
+                    ? 'Bu pano başka bir yıla ait. '
+                    : 'This board is for a different year. '
+                  : ''}
+                {tr
+                  ? 'Bu çalışma Aylık Plan’a eklenmeyecek.'
+                  : 'This session won’t be added to your monthly plan.'}
+              </small>
+            )}
+
+            <FocusMoment
+              lang={lang}
+              kind="astro"
+              dateIso={day}
+              minutes={minutes}
+              onMinutes={handleMinutesChange}
+              title={title}
+              image={item?.src}
+              itemId={id || undefined}
+              stepId={exact?.id}
+              actionId={decision.actionId}
+              stepMode={decision.mode}
+              partialNote={partial}
+              dailyId={exact ? undefined : daily}
+              onComplete={complete}
+            />
+
+            <div className="astro-secondary-links">
+              {!running && nextAlt?.action && !exact && !empty && (
+                <button
+                  id="btn-astro-next-step"
+                  className="astro-goto-plan-btn"
+                  type="button"
+                  onClick={() =>
+                    changeSelection({
+                      ...currentRow,
+                      action: nextAlt.action!.action_id,
+                      alternative: true,
+                    })
+                  }
+                >
+                  {tr ? 'Başka bir öneri' : 'Another idea'}
+                </button>
+              )}
+              <button
+                id="btn-astro-why-step"
+                className="astro-goto-plan-btn"
+                type="button"
+                aria-expanded={showWhy}
+                onClick={() => setShowWhy((v) => !v)}
+              >
+                {tr ? 'Neden bu adım?' : 'Why this step?'}
+              </button>
+            </div>
+
+            {showWhy && (
+              <p className="astro-why-text" id="astro-why-text" role="status">
+                {reasonText}
+              </p>
+            )}
+          </>
+        )}
+
+        {message && <div role="status">{message}</div>}
+
+        <div className="astro-action-footer">
+          {undoable && (
+            <button id="btn-astro-undo-step" className="astro-goto-plan-btn" type="button" onClick={undo}>
+              {tr ? 'Geri al' : 'Undo'}
+            </button>
+          )}
+          {!done && !local && !running && (
+            <button
+              id="btn-astro-complete-step"
+              className="astro-complete-step-btn"
+              type="button"
+              onClick={() => complete()}
+            >
+              {reflect
+                ? tr
+                  ? 'Bugünlük bu kadar'
+                  : 'Done for today'
+                : tr
+                  ? 'Bu adımı tamamladım'
+                  : 'Mark step done'}
+            </button>
+          )}
+          <button id="btn-astro-goto-plan" className="astro-goto-plan-btn" type="button" onClick={open}>
+            {tr ? 'Aylık Plan' : 'Monthly Plan'} →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

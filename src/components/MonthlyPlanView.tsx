@@ -1,5 +1,9 @@
 import { useMoment } from './useMoment';
-import { Timer } from 'lucide-react';
+import { DurationPicker } from './DurationPicker';
+import { formatFocusStartLabel, formatShortMinutes } from '../utils/focusClock';
+import { loadTimedFocusPref, saveFocusPref } from '../utils/focusPrefs';
+import { isPartialForStepTitle } from '../utils/dailyActions/copy';
+import { Play, Timer } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -132,7 +136,9 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
   onRegeneratePlan,
   onExportIcsToast,
 }) => {
-  const {launch,running}=useMoment();
+  const { launch, running, openTimer } = useMoment();
+  const [planMinutes, setPlanMinutes] = useState<number>(() => loadTimedFocusPref('plan'));
+  const [focusPickerStepId, setFocusPickerStepId] = useState<string | null>(null);
   const plannerVersion: 1 | 2 = board?.plannerVersion === 2 ? 2 : 1;
   const isV2 = plannerVersion === 2;
   const isLegacy = Boolean(board && board.plannerVersion !== 2);
@@ -508,8 +514,8 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
         : t(lang, 'planBadgeRhythm');
 
     return (
+      <React.Fragment key={step.id}>
       <div
-        key={step.id}
         id={`plan-step-${step.id}`}
         draggable
         onDragStart={(e) => startDrag(e, { kind: 'step', id: step.id, fromMonth: monthNum })}
@@ -627,11 +633,36 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
         </div>
 
         <div className="step-row-actions">
-          {!step.completed && <button type="button" className="plan-focus-button"
-            aria-label={running?(lang==='tr'?'Sayaca dön':'Return to timer'):(lang==='tr'?'Bu adıma 15 dakika odaklan':'Focus on this step for 15 minutes')}
-            onClick={()=>launch({kind:'plan',title:step.title,stepId:step.id,image:linkedItem?.src,minutes:15})}>
-            <Timer size={15}/>{running?(lang==='tr'?'Sayaca dön':'Timer'):(lang==='tr'?'15 dk':'15 min')}
-          </button>}
+          {!step.completed && (
+            <button
+              type="button"
+              className="plan-focus-button"
+              aria-expanded={!running && focusPickerStepId === step.id}
+              aria-label={
+                running
+                  ? lang === 'tr'
+                    ? 'Sayaca dön'
+                    : 'Back to timer'
+                  : lang === 'tr'
+                    ? `Bu adım için süre seç (${planMinutes} dk)`
+                    : `Choose focus duration for this step (${planMinutes} min)`
+              }
+              onClick={() => {
+                if (running) {
+                  openTimer();
+                  return;
+                }
+                setFocusPickerStepId((prev) => (prev === step.id ? null : step.id));
+              }}
+            >
+              <Timer size={15} />
+              {running
+                ? lang === 'tr'
+                  ? 'Sayaca dön'
+                  : 'Back to timer'
+                : formatShortMinutes(planMinutes, lang)}
+            </button>
+          )}
           <button
             id={`step-edit-btn-${step.id}`}
             type="button"
@@ -669,6 +700,63 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
           </button>
         </div>
       </div>
+      {!step.completed && !running && focusPickerStepId === step.id && (() => {
+        const partial = isPartialForStepTitle(step.title, planMinutes);
+        return (
+          <div className="plan-focus-drawer" role="region" aria-label={lang === 'tr' ? 'Odak süresi seç' : 'Choose focus duration'}>
+            <DurationPicker
+              entry="plan"
+              compact
+              lang={lang}
+              value={{ mode: 'timed', minutes: planMinutes }}
+              onChange={(next) => {
+                if (next.mode === 'timed') {
+                  setPlanMinutes(next.minutes);
+                  saveFocusPref('plan', next);
+                }
+              }}
+            />
+            {partial && (
+              <p className="plan-focus-partial-note">
+                {lang === 'tr'
+                  ? 'Bu çalışma ana adımı tamamlamaz.'
+                  : 'This session leaves the larger step open.'}
+              </p>
+            )}
+            <div className="plan-focus-drawer-actions">
+              <button
+                type="button"
+                className="plan-focus-start-btn"
+                onClick={() => {
+                  setFocusPickerStepId(null);
+                  launch({
+                    kind: 'plan',
+                    mode: 'timed',
+                    minutes: planMinutes,
+                    title: step.title,
+                    stepId: step.id,
+                    itemId: step.linkedItemId,
+                    image: linkedItem?.src,
+                    partialNote: partial,
+                    fullStepTitle: step.title,
+                  });
+                }}
+              >
+                <Play size={13} fill="currentColor" />
+                {formatFocusStartLabel(planMinutes, lang)}
+              </button>
+              <button
+                type="button"
+                className="plan-focus-close-btn"
+                onClick={() => setFocusPickerStepId(null)}
+              >
+                {lang === 'tr' ? 'Vazgeç' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+      </React.Fragment>
     );
   };
 

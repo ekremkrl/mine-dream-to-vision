@@ -503,3 +503,274 @@ body:has(.moment-mini) .app-shell {
     border-bottom: 1px solid #f9e6bd28;
   }
 }
+
+/* Shared DurationPicker (Astroloji, Aylık Plan, Ritüeller) */
+.duration-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+}
+.duration-picker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.duration-picker.is-compact .duration-picker-row button {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  background: rgba(249, 230, 189, 0.08);
+  border: 1px solid rgba(249, 230, 189, 0.28);
+  color: inherit;
+  cursor: pointer;
+}
+.duration-picker.is-compact .duration-picker-row button[aria-pressed='true'] {
+  background: #faefda;
+  color: #161920;
+  border-color: #faefda;
+  font-weight: 600;
+}
+.duration-custom-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(20, 23, 31, 0.72);
+  border: 1px solid rgba(249, 230, 189, 0.26);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.duration-custom-panel label {
+  font-size: 12.5px;
+  color: #f5e6c8;
+  text-align: left;
+}
+.duration-custom-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.duration-custom-controls input {
+  width: 84px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(249, 230, 189, 0.4);
+  background: rgba(255, 255, 255, 0.08);
+  color: #faf6ee;
+  font: inherit;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+.duration-custom-controls input[aria-invalid='true'] {
+  border-color: #f87171;
+}
+.duration-apply-btn {
+  background: #faefda !important;
+  color: #161920 !important;
+  font-weight: 600;
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 999px;
+}
+.duration-cancel-btn {
+  min-height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 999px;
+}
+.duration-custom-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: rgba(245, 230, 200, 0.75);
+  text-align: left;
+}
+.duration-custom-hint.is-error {
+  color: #fca5a5;
+}
+
+/* Open-ended calm status clock (Ritüeller only) */
+.moment-open-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 26px 32px;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 45%, rgba(250, 238, 213, 0.11), rgba(249, 230, 189, 0.02));
+  border: 1px solid rgba(249, 230, 189, 0.28);
+  min-width: min(84vw, 250px);
+}
+.moment-open-label {
+  font-size: 12px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #e6d5b8;
+}
+.moment-open-digits {
+  font: clamp(44px, min(14vw, 8.5dvh), 84px) var(--font-serif);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.moment-open-status {
+  font-size: 12.5px;
+  color: #d8c7a6;
+}
+
+/* Timed session extension & notices */
+.moment-extend-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.moment-extend-row button,
+.moment-extend-done {
+  background: rgba(249, 230, 189, 0.1) !important;
+  border: 1px solid rgba(249, 230, 189, 0.35) !important;
+  color: #faefda !important;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.moment-extend-row button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.moment-partial-notice {
+  max-width: 420px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(249, 230, 189, 0.1);
+  border: 1px solid rgba(249, 230, 189, 0.25);
+  color: #f5dfb8 !important;
+  font-size: 13px !important;
+}
+.moment-bg-hint {
+  font-size: 11.5px;
+  color: rgba(238, 227, 214, 0.65);
+  max-width: 340px;
+  line-height: 1.4;
+}
+
+/* Monthly Plan inline duration drawer */
+.plan-focus-drawer {
+  margin: 6px 0 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(24, 27, 36, 0.92);
+  border: 1px solid rgba(216, 199, 166, 0.28);
+  color: #faf6ee;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.plan-focus-partial-note {
+  margin: 0;
+  font-size: 12px;
+  color: #f5dfb8;
+}
+.plan-focus-drawer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-focus-start-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: #faefda;
+  color: #161920;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plan-focus-close-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(249, 230, 189, 0.3);
+  background: transparent;
+  color: #faefda;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+/* Unified Astrology theme & secondary links */
+.astro-unified-daily {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.astro-theme-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.astro-theme-heading {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f5e6c8;
+  letter-spacing: 0.2px;
+}
+.astro-dream-title {
+  margin: 4px 0;
+  color: #f5e6c8;
+  font-size: 14px;
+}
+.astro-partial-hint {
+  display: block;
+  margin-top: 4px;
+  color: #f5dfb8;
+  font-size: 12px;
+}
+.astro-secondary-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.astro-why-text {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(249, 230, 189, 0.08);
+  border: 1px solid rgba(249, 230, 189, 0.2);
+  font-size: 13px;
+  line-height: 1.5;
+  color: #f3eee3;
+}
+.astro-sky-details {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(249, 230, 189, 0.14);
+}
+.astro-sky-details summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #d8c7a6;
+}
+.astro-sky-details-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+

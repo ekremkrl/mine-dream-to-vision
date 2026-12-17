@@ -1,4 +1,5 @@
 import {clearDaily} from './dailyActions/history.ts';
+import {clearFocusPrefs} from './focusPrefs.ts';
 import {
   BOARD_RATIOS,
   DEFAULT_CORNERS,
@@ -2685,6 +2686,7 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       window.localStorage.removeItem('mine_interactive_tour_v2_done');
       window.localStorage.removeItem('mine_onboarding_strip_dismissed_v1');
       clearDaily();
+      clearFocusPrefs();
       window.localStorage.removeItem('mine_atmosphere_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
     }

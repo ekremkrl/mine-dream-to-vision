@@ -154,7 +154,10 @@ export function createMixer(opts: MixerOptions = {}) {
 
   let ctx: AudioContext | undefined;
   let master: GainNode | undefined;
+  let endGain: GainNode | undefined;
   let closed = false;
+  let deadlineAt: number | null = null;
+  let generation = 0;
   const voices = new Map<Sound, Voice>();
   const decodedCache = new Map<Sound, AudioBuffer>();
   let report: (key: Sound | null) => void = () => {};
@@ -167,6 +170,32 @@ export function createMixer(opts: MixerOptions = {}) {
       const oldest = decodedCache.keys().next().value;
       if (oldest !== undefined) decodedCache.delete(oldest);
       else break;
+    }
+  }
+
+  function applyDeadline(ms: number | null) {
+    if (!ctx || !endGain || closed) return;
+    const now = ctx.currentTime;
+    try {
+      endGain.gain.cancelScheduledValues(now);
+      if (ms === null) {
+        deadlineAt = null;
+        endGain.gain.setValueAtTime(1, now);
+      } else if (ms > 0) {
+        const end = now + ms / 1000;
+        deadlineAt = end;
+        const fadeStart = Math.max(now, end - 0.7);
+        endGain.gain.setValueAtTime(1, now);
+        if (fadeStart > now) {
+          endGain.gain.setValueAtTime(1, fadeStart);
+        }
+        endGain.gain.linearRampToValueAtTime(0, end);
+      } else {
+        deadlineAt = now;
+        endGain.gain.setValueAtTime(0, now);
+      }
+    } catch {
+      // Ignore scheduling errors on interrupted/closed contexts
     }
   }
 
@@ -185,7 +214,7 @@ export function createMixer(opts: MixerOptions = {}) {
     }
   }
 
-  async function loadBuffer(key: Sound, voice: Voice, context: AudioContext): Promise<AudioBuffer> {
+  async function loadBuffer(key: Sound, voice: Voice, context: AudioContext, gen: number): Promise<AudioBuffer> {
     const cached = decodedCache.get(key);
     if (cached) return cached;
 
@@ -200,7 +229,7 @@ export function createMixer(opts: MixerOptions = {}) {
         rawBytes = await response.arrayBuffer();
         rememberRawRecording(key, rawBytes);
       }
-      if (voices.get(key) !== voice || closed) throw Error('aborted');
+      if (voices.get(key) !== voice || closed || gen !== generation) throw Error('aborted');
       buffer = await context.decodeAudioData(rawBytes.slice(0));
     } else {
       buffer = synthSoundBuffer(context, key);
@@ -209,10 +238,17 @@ export function createMixer(opts: MixerOptions = {}) {
     return buffer;
   }
 
-  async function add(key: Sound, voice: Voice, context: AudioContext, end: number) {
+  async function add(key: Sound, voice: Voice, context: AudioContext, gen: number) {
     try {
-      const buffer = await loadBuffer(key, voice, context);
-      if (voices.get(key) !== voice || closed || context.currentTime >= end) return;
+      const buffer = await loadBuffer(key, voice, context, gen);
+      if (
+        voices.get(key) !== voice ||
+        closed ||
+        gen !== generation ||
+        (deadlineAt !== null && context.currentTime >= deadlineAt)
+      ) {
+        return;
+      }
       const node = context.createBufferSource();
       voice.node = node;
       node.buffer = buffer;
@@ -226,10 +262,9 @@ export function createMixer(opts: MixerOptions = {}) {
       }
       const fade = context.createGain();
       const now = context.currentTime;
+      const rampEnd = deadlineAt !== null ? Math.min(now + 0.45, deadlineAt) : now + 0.45;
       fade.gain.setValueAtTime(0, now);
-      fade.gain.linearRampToValueAtTime(1, Math.min(now + 0.45, end));
-      fade.gain.linearRampToValueAtTime(1, Math.max(Math.min(now + 0.45, end), end - 0.7));
-      fade.gain.linearRampToValueAtTime(0, end);
+      fade.gain.linearRampToValueAtTime(1, Math.max(now, rampEnd));
       node.connect(fade).connect(voice.gain);
       node.onended = () => {
         try {
@@ -240,22 +275,27 @@ export function createMixer(opts: MixerOptions = {}) {
           // Ignore disconnect errors on closed context
         }
       };
+      // Voices loop continuously; session end fade is controlled by endGain and closed explicitly.
       node.start(now, node.loopStart || 0);
-      node.stop(end);
     } catch {
-      if (voices.get(key) === voice && !closed) {
+      if (voices.get(key) === voice && !closed && gen === generation) {
         drop(key);
         report(key);
       }
     }
   }
 
-  const update = (mix: Mix, ms: number) => {
+  const update = (mix: Mix, ms: number | null) => {
     if (closed) return;
-    // Only tear down voices when paused/ended (ms <= 0) or a specific layer is turned off/zeroed.
-    // Muting or setting master volume to 0 keeps active voices alive and smoothly ramps master gain to 0!
-    const running = ms > 0;
-    const activeLayers = sounds.filter((key) => running && (mix.layers[key] ?? 0) > 0);
+    // ms === null => open-ended active session; ms > 0 => timed active session; ms <= 0 => paused/stopped.
+    const running = ms === null || ms > 0;
+    if (!running) {
+      generation++;
+      deadlineAt = null;
+      for (const key of Array.from(voices.keys())) drop(key);
+      return;
+    }
+    const activeLayers = sounds.filter((key) => (mix.layers[key] ?? 0) > 0);
     for (const key of Array.from(voices.keys())) {
       if (!activeLayers.includes(key)) drop(key);
     }
@@ -266,9 +306,11 @@ export function createMixer(opts: MixerOptions = {}) {
     if (!ctx && !audible) return;
 
     try {
-      if (!ctx || !master) {
+      if (!ctx || !master || !endGain) {
         if (!AudioCtor) throw Error('audio');
         ctx = new AudioCtor();
+        endGain = ctx.createGain();
+        endGain.gain.value = 1;
         master = ctx.createGain();
         master.gain.value = audible ? (mix.volume / 100) * 0.82 : 0;
         const limiter = ctx.createDynamicsCompressor();
@@ -276,6 +318,7 @@ export function createMixer(opts: MixerOptions = {}) {
         limiter.ratio.value = 12;
         limiter.knee.value = 8;
         limiter.attack.value = 0.003;
+        endGain.connect(master);
         master.connect(limiter).connect(ctx.destination);
       }
       if (audible && ctx.state !== 'running') {
@@ -288,18 +331,20 @@ export function createMixer(opts: MixerOptions = {}) {
             if (!closed) reportBlocked(true);
           });
       }
+      applyDeadline(ms);
       const now = ctx.currentTime;
       const targetMaster = audible ? (mix.volume / 100) * 0.82 : 0;
       master.gain.setTargetAtTime(targetMaster, now, 0.05);
+      const curGen = generation;
       for (const key of activeLayers) {
         let voice = voices.get(key);
         if (!voice) {
           const gain = ctx.createGain();
           gain.gain.value = 0;
-          gain.connect(master);
+          gain.connect(endGain);
           voice = { gain, loader: new AbortController() };
           voices.set(key, voice);
-          void add(key, voice, ctx, now + ms / 1000);
+          void add(key, voice, ctx, curGen);
         }
         voice.gain.gain.setTargetAtTime((mix.layers[key] ?? 0) / 100, now, 0.04);
       }
@@ -308,9 +353,15 @@ export function createMixer(opts: MixerOptions = {}) {
     }
   };
 
-  async function resume(ms: number): Promise<boolean> {
-    if (closed || ms <= 0) return false;
+  function setDuration(ms: number | null) {
+    if (closed) return;
+    applyDeadline(ms);
+  }
+
+  async function resume(ms: number | null): Promise<boolean> {
+    if (closed || (ms !== null && ms <= 0)) return false;
     if (!ctx || voices.size === 0) return true;
+    applyDeadline(ms);
     if (ctx.state === 'running') {
       reportBlocked(false);
       return true;
@@ -329,6 +380,8 @@ export function createMixer(opts: MixerOptions = {}) {
   function close(chime = false) {
     if (closed) return;
     closed = true;
+    generation++;
+    deadlineAt = null;
     reportBlocked(false);
     const context = ctx;
     const hadVoices = voices.size > 0;
@@ -360,8 +413,10 @@ export function createMixer(opts: MixerOptions = {}) {
 
   return {
     update,
+    setDuration,
     resume,
     close,
+    isClosed: () => closed,
     onError(fn: typeof report) {
       report = fn;
     },
