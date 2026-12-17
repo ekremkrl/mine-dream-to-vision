@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Language } from '../types/board';
 export type Feedback = {
   stepId: string | null;
   stepTitle: string;
@@ -12,7 +13,7 @@ export type Request = {
   title: string;
   image?: string;
   stepId?: string;
-  onComplete?: () => void;
+  onComplete?: (liveLang?: Language) => void;
   dateIso?: string;
   dailyId?: string;
 };

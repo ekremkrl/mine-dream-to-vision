@@ -37,7 +37,15 @@ export function FocusHost({
   const [feedback, setFeedback] = useState<{ boardId: string; value: Feedback | null } | null>(null);
   const current =
     run && (run.kind === 'free' || (boardId === run.boardId && year === run.year)) ? run : null;
-  if (run && !current) setRun(null);
+  useEffect(() => {
+    if (run && !current) {
+      run.audio.close();
+      queueMicrotask(() => {
+        setRun((prev) => (prev === run ? null : prev));
+        setMini(false);
+      });
+    }
+  }, [run, current]);
   useEffect(() => () => run?.audio.close(), [run]);
   const setCompletedFeedback = useCallback(
     (value: Feedback | null) => setFeedback({ boardId, value }),
@@ -54,16 +62,29 @@ export function FocusHost({
     setRun({ ...req, boardId, year, audio, settings, until: Date.now() + ms });
     trackFunnelEvent('focus_started');
   }
-  function confirm() {
-    if (!current) return;
-    if (current.stepId && !steps.some((s) => s.id === current.stepId && !s.completed)) return;
-    if (current.kind === 'plan' && current.stepId) onPlanDone(current.stepId);
-    if (
-      current.kind === 'astro' &&
-      current.dateIso === localDate() &&
-      !steps.some((s) => s.id === current.dailyId && s.completed)
-    )
-      current.onComplete?.();
+  function confirm(): { saved: boolean; reason?: 'day_changed' | 'already_done' } {
+    if (!current) return { saved: false };
+    if (current.kind !== 'free' && (boardId !== current.boardId || year !== current.year)) {
+      return { saved: false };
+    }
+    if (current.stepId && !steps.some((s) => s.id === current.stepId && !s.completed)) {
+      return { saved: false, reason: 'already_done' };
+    }
+    if (current.kind === 'plan' && current.stepId) {
+      onPlanDone(current.stepId);
+      return { saved: true };
+    }
+    if (current.kind === 'astro') {
+      if (current.dateIso && current.dateIso !== localDate()) {
+        return { saved: false, reason: 'day_changed' };
+      }
+      if (steps.some((s) => s.id === current.dailyId && s.completed)) {
+        return { saved: false, reason: 'already_done' };
+      }
+      current.onComplete?.(lang);
+      return { saved: true };
+    }
+    return { saved: false };
   }
   return (
     <Context.Provider
@@ -96,12 +117,11 @@ export function FocusHost({
   );
 }
 
-function localDate() {
-  const date = new Date();
+function localDate(now: Date = new Date()) {
   return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
   ].join('-');
 }
 
@@ -161,7 +181,7 @@ function Session({
   minimize: (v: boolean) => void;
   canConfirm: boolean;
   dismiss: () => void;
-  onComplete: () => void;
+  onComplete: () => { saved: boolean; reason?: 'day_changed' | 'already_done' };
 }) {
   const { title, image, minutes, audio, settings } = run;
   const tr = lang === 'tr';
@@ -172,11 +192,24 @@ function Session({
   const [mix, setMix] = useState(settings.mix);
   const [favorites, setFavorites] = useState(settings.favorites);
   const [error, setError] = useState('');
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [todayIso, setTodayIso] = useState(() => localDate());
   const [sheet, setSheet] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const finished = useRef(false);
+  const mixRef = useRef(mix);
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    mixRef.current = mix;
+  }, [mix]);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
   const done = left === 0;
-  const linked = canConfirm && (!run.dateIso || run.dateIso === localDate());
+  const dayChanged = Boolean(run.kind === 'astro' && run.dateIso && run.dateIso !== todayIso);
+  const linked = canConfirm && !dayChanged;
+
   useEffect(() => {
     audio.onError((key) =>
       setError(
@@ -184,34 +217,65 @@ function Session({
           (tr ? 'Ses açılamadı. Sayaç devam ediyor.' : 'Audio unavailable. Timer still running.'),
       ),
     );
+    audio.onBlocked((blocked) => setAudioBlocked(blocked));
   }, [audio, tr]);
   useEffect(() => {
     const el = dialog.current!;
-    if (!mini) el.showModal();
-    return () => el.close();
+    if (!mini && !el.open) el.showModal();
+    return () => {
+      if (el.open) el.close();
+    };
   }, [mini]);
   const sync = useCallback(() => {
     const ms = remainingTime(clock.current, Date.now());
     setLeft(ms);
+    const nowDate = localDate();
+    setTodayIso((prev) => (prev === nowDate ? prev : nowDate));
     if (ms === 0 && !finished.current) {
       finished.current = true;
+      setAudioBlocked(false);
       audio.close(true);
       setSheet(false);
       trackFunnelEvent('focus_completed');
     }
     return ms;
   }, [audio]);
+
+  const handleForegroundReturn = useCallback(() => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const ms = sync();
+    if (pausedRef.current || finished.current || ms <= 0) return;
+    const curMix = mixRef.current;
+    const hasAudio = !curMix.muted && curMix.volume > 0 && Object.keys(curMix.layers).length > 0;
+    if (!hasAudio) return;
+    void audio.resume(ms).then((ok) => {
+      if (!ok && !finished.current && !pausedRef.current) setAudioBlocked(true);
+    });
+  }, [audio, sync]);
+
   useEffect(() => {
-    if (paused || done) return;
+    document.addEventListener('visibilitychange', handleForegroundReturn);
+    window.addEventListener('pageshow', handleForegroundReturn);
+    if (paused || done) {
+      // Even when done or paused, periodically check if calendar day rolled over past midnight
+      const dayCheckId = window.setInterval(() => {
+        const nowDate = localDate();
+        setTodayIso((prev) => (prev === nowDate ? prev : nowDate));
+      }, 30000);
+      return () => {
+        clearInterval(dayCheckId);
+        document.removeEventListener('visibilitychange', handleForegroundReturn);
+        window.removeEventListener('pageshow', handleForegroundReturn);
+      };
+    }
     const id = window.setInterval(sync, 250);
-    document.addEventListener('visibilitychange', sync);
-    window.addEventListener('pageshow', sync);
     return () => {
       clearInterval(id);
-      document.removeEventListener('visibilitychange', sync);
-      window.removeEventListener('pageshow', sync);
+      document.removeEventListener('visibilitychange', handleForegroundReturn);
+      window.removeEventListener('pageshow', handleForegroundReturn);
     };
-  }, [paused, done, sync]);
+  }, [paused, done, sync, handleForegroundReturn]);
+
   function persist(value: Mix, list: Favorite[]) {
     try {
       localStorage.setItem(settingsKey, JSON.stringify({ mix: value, favorites: list }));
@@ -221,15 +285,26 @@ function Session({
   }
   function change(value: Mix) {
     setError('');
+    setAudioBlocked(false);
     setMix(value);
     audio.update(value, paused ? 0 : sync());
     persist(value, favorites);
+  }
+  function resumeAudioNow() {
+    const ms = sync();
+    if (paused || finished.current || ms <= 0) return;
+    setError('');
+    audio.update(mix, ms);
+    void audio.resume(ms).then((ok) => {
+      setAudioBlocked(!ok);
+    });
   }
   function pauseOrResume() {
     if (!sync()) return;
     clock.current = toggleFocus(clock.current, Date.now());
     const stopped = clock.current.until == null;
     setPaused(stopped);
+    if (stopped) setAudioBlocked(false);
     audio.update(mix, stopped ? 0 : clock.current.remaining);
   }
   function leave() {
@@ -239,16 +314,28 @@ function Session({
   const label = tr ? 'Kendine Bir An' : 'A Moment for You';
   const pauseLabel = paused ? (tr ? 'Devam et' : 'Resume') : tr ? 'Duraklat' : 'Pause';
   const count = Object.keys(mix.layers).length;
+  const showResumeAudio = audioBlocked && !paused && !done && !mix.muted && mix.volume > 0 && count > 0;
   return (
     <>
       {mini && (
         <aside className="moment-mini" aria-label={label}>
           {!done && (
-            <button aria-label={pauseLabel} onClick={pauseOrResume}>
+            <button type="button" aria-label={pauseLabel} onClick={pauseOrResume}>
               {paused ? <Play size={16} /> : <Pause size={16} />}
             </button>
           )}
-          <button aria-label={tr ? 'Sayacı aç' : 'Open timer'} onClick={() => minimize(false)}>
+          {showResumeAudio && (
+            <button
+              type="button"
+              className="moment-mini-audio"
+              onClick={resumeAudioNow}
+              aria-label={tr ? 'Sesi sürdür' : 'Resume audio'}
+            >
+              <Volume2 size={15} />
+              <span>{tr ? 'Sesi sürdür' : 'Resume audio'}</span>
+            </button>
+          )}
+          <button type="button" aria-label={tr ? 'Sayacı aç' : 'Open timer'} onClick={() => minimize(false)}>
             {done ? (
               <>
                 <Check size={15} />
@@ -325,6 +412,13 @@ function Session({
                   : 'This time you made for yourself matters.'}
               </p>
             )}
+            {done && dayChanged && canConfirm && (
+              <p className="moment-day-notice" role="status">
+                {tr
+                  ? 'Gün değiştiği için bu astroloji adımı bugünün planına eklenemedi. Yeni günün adımını Astroloji sekmesinde görebilirsin.'
+                  : 'The day rolled over, so this astrology step was not added to today’s plan. Check Astrology for today’s step.'}
+              </p>
+            )}
           </div>
 
           {done ? (
@@ -334,7 +428,11 @@ function Session({
                   type="button"
                   className="moment-primary"
                   onClick={() => {
-                    onComplete();
+                    const result = onComplete();
+                    if (result.reason === 'day_changed') {
+                      setTodayIso(localDate());
+                      return;
+                    }
                     dismiss();
                   }}
                 >
@@ -349,13 +447,14 @@ function Session({
           ) : (
             <footer>
               <div className="moment-sounds">
-                <button id="moment-mixer" onClick={() => setSheet(true)}>
+                <button type="button" id="moment-mixer" onClick={() => setSheet(true)}>
                   <SlidersHorizontal size={17} />
                   {tr ? 'Atmosferini seç' : 'Choose your atmosphere'}
                   {count > 0 ? ' · ' + count : ''}
                 </button>
                 {count > 0 && (
                   <button
+                    type="button"
                     aria-label={tr ? 'Sessiz' : 'Mute'}
                     aria-pressed={mix.muted}
                     onClick={() => change({ ...mix, muted: !mix.muted })}
@@ -364,6 +463,17 @@ function Session({
                   </button>
                 )}
               </div>
+              {showResumeAudio && (
+                <button
+                  id="btn-resume-audio"
+                  type="button"
+                  className="moment-resume-audio"
+                  onClick={resumeAudioNow}
+                >
+                  <Volume2 size={15} />
+                  {tr ? 'Sesi sürdür' : 'Resume audio'}
+                </button>
+              )}
               {error && <p role="status">{error}</p>}
               <button type="button" className="moment-primary" onClick={pauseOrResume}>
                 {paused ? <Play size={17} /> : <Pause size={17} />}

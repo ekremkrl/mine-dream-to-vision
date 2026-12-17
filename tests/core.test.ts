@@ -8738,3 +8738,390 @@ test('Opt-in text layout link preserves large edge crops without losing the note
   assert.equal(note.width,1320);
   assert.equal(note.x,-603);
 });
+
+test('71) Focus Audio Stabilization: 4-layer mute/unmute without teardown, offline bounded cache, fast toggle/close races, resume guard, crossfade & MP3 trim', async () => {
+  const {
+    createMixer,
+    clearAudioBufferCacheForTests,
+    getRawAudioCacheSizeForTests,
+    synthSoundBuffer,
+    computeTrimmedLoopBounds,
+  } = await import('../src/utils/focusAudio.ts');
+
+  clearAudioBufferCacheForTests();
+
+  // Mock Web Audio primitives to verify real mixer behavior deterministically
+  let startedNodes = 0;
+  let stoppedNodes = 0;
+  let decodedCalls = 0;
+  let ctxResumeCalls = 0;
+  let allowResume = true;
+  let ctxState: AudioContextState = 'running';
+
+  class FakeAudioParam {
+    value = 0;
+    targets: number[] = [];
+    setValueAtTime(v: number) { this.value = v; }
+    linearRampToValueAtTime(v: number) { this.value = v; }
+    exponentialRampToValueAtTime(v: number) { this.value = v; }
+    setTargetAtTime(v: number) { this.value = v; this.targets.push(v); }
+  }
+  class FakeGainNode {
+    gain = new FakeAudioParam();
+    connect(dest: unknown) { return dest; }
+    disconnect() {}
+  }
+  class FakeBufferSource {
+    buffer: AudioBuffer | null = null;
+    loop = false;
+    loopStart = 0;
+    loopEnd = 0;
+    onended: (() => void) | null = null;
+    connect(dest: unknown) { return dest; }
+    disconnect() {}
+    start() { startedNodes += 1; }
+    stop() { stoppedNodes += 1; }
+  }
+  class FakeOscillator {
+    frequency = { value: 0 };
+    connect(dest: unknown) { return dest; }
+    start() {}
+    stop() {}
+  }
+  class FakeAudioContext {
+    get state(): AudioContextState { return ctxState; }
+    set state(v: AudioContextState) { ctxState = v; }
+    currentTime = 0;
+    destination = {};
+    closed = false;
+    createGain() { return new FakeGainNode() as unknown as GainNode; }
+    createDynamicsCompressor() {
+      return {
+        threshold: { value: 0 },
+        ratio: { value: 0 },
+        knee: { value: 0 },
+        attack: { value: 0 },
+        connect(dest: unknown) { return dest; },
+      } as unknown as DynamicsCompressorNode;
+    }
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      const ch = new Float32Array(length);
+      return {
+        numberOfChannels: channels,
+        length,
+        sampleRate,
+        duration: length / sampleRate,
+        getChannelData: () => ch,
+      } as unknown as AudioBuffer;
+    }
+    createBufferSource() { return new FakeBufferSource() as unknown as AudioBufferSourceNode; }
+    createOscillator() { return new FakeOscillator() as unknown as OscillatorNode; }
+    async decodeAudioData() {
+      decodedCalls += 1;
+      const buf = this.createBuffer(1, 32000 * 4, 32000);
+      const data = buf.getChannelData(0);
+      // Simulate 40ms leading + 40ms trailing MP3 encoder padding silence
+      for (let i = 1280; i < data.length - 1280; i++) data[i] = 0.25;
+      return buf;
+    }
+    async resume() {
+      ctxResumeCalls += 1;
+      if (allowResume) ctxState = 'running';
+    }
+    async close() { this.closed = true; ctxState = 'closed'; }
+  }
+
+  let fetchCount = 0;
+  let online = true;
+  const fakeFetch: typeof fetch = (async (_url, init) => {
+    fetchCount += 1;
+    if (!online) throw new Error('offline');
+    if (init?.signal?.aborted) throw new Error('aborted');
+    return {
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new ArrayBuffer(128),
+    } as Response;
+  }) as typeof fetch;
+
+  // 1) 4 simultaneous sounds (2 MP3 + 2 synth) + mute + unmute -> ZERO voice drops, ZERO re-fetches, ZERO re-decodes
+  const mixer1 = createMixer({
+    fetchFn: fakeFetch,
+    AudioContextCtor: FakeAudioContext as unknown as typeof AudioContext,
+    baseUrl: '/',
+  });
+  const fourMix = { layers: { birds: 60, piano: 50, rain: 45, brown: 40 }, volume: 70, muted: false };
+  mixer1.update(fourMix, 600_000);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCount, 2, '2 MP3 layers fetched once');
+  assert.equal(decodedCalls, 2, '2 MP3 layers decoded once');
+  assert.equal(startedNodes, 4, 'All 4 simultaneous voices started');
+
+  // Mute and master volume 0 must NOT tear down voices or re-fetch on unmute
+  const stoppedBeforeMute = stoppedNodes;
+  mixer1.update({ ...fourMix, muted: true }, 590_000);
+  mixer1.update({ ...fourMix, muted: false, volume: 0 }, 585_000);
+  mixer1.update({ ...fourMix, muted: false, volume: 70 }, 580_000);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(stoppedNodes, stoppedBeforeMute, 'Mute/unmute must NOT destroy active audio voices');
+  assert.equal(fetchCount, 2, 'Unmute must NOT re-fetch MP3 files');
+  assert.equal(decodedCalls, 2, 'Unmute must NOT re-decode MP3 files');
+
+  // 2) Background return: suspended context resumes on active session; blocked autoplay triggers onBlocked(true)
+  let blockedState = false;
+  mixer1.onBlocked((b) => { blockedState = b; });
+  ctxState = 'suspended';
+  allowResume = false;
+  const resumedWhileBlocked = await mixer1.resume(500_000);
+  assert.equal(resumedWhileBlocked, false);
+  assert.equal(blockedState, true, 'Blocked AudioContext must notify UI to show Resume Audio button');
+
+  allowResume = true;
+  const resumedAfterTap = await mixer1.resume(500_000);
+  assert.equal(resumedAfterTap, true);
+  assert.equal(blockedState, false);
+
+  // Paused / expired return (ms <= 0) must NEVER resume audio
+  const prevResumeCalls = ctxResumeCalls;
+  assert.equal(await mixer1.resume(0), false, 'Expired session must never resume audio');
+  assert.equal(ctxResumeCalls, prevResumeCalls);
+
+  mixer1.close(false);
+  ctxState = 'running';
+
+  // 3) Offline replay in a fresh session uses bounded rawRecordingCache with ZERO network requests
+  online = false;
+  const mixerOffline = createMixer({
+    fetchFn: fakeFetch,
+    AudioContextCtor: FakeAudioContext as unknown as typeof AudioContext,
+    baseUrl: '/',
+  });
+  let offlineErr: string | null = null;
+  mixerOffline.onError((k) => { offlineErr = String(k); });
+  const prevFetches = fetchCount;
+  const prevStarts = startedNodes;
+  mixerOffline.update({ layers: { birds: 65, piano: 55 }, volume: 70, muted: false }, 300_000);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(fetchCount, prevFetches, 'Offline replay must hit in-memory cache with 0 fetches');
+  assert.equal(startedNodes, prevStarts + 2, 'Both cached recordings must play offline');
+  assert.equal(offlineErr, null);
+  assert.ok(getRawAudioCacheSizeForTests() <= 7, 'Raw audio cache must stay bounded <= 7');
+  mixerOffline.close(false);
+  ctxState = 'running';
+
+  // 4) Fast add/remove & late fetch after close must NEVER start removed/closed voices
+  online = true;
+  clearAudioBufferCacheForTests();
+  let resolveSlowFetch!: (res: Response) => void;
+  const slowFetch: typeof fetch = (() =>
+    new Promise<Response>((resolve) => {
+      resolveSlowFetch = resolve;
+    })) as typeof fetch;
+
+  const mixerRace = createMixer({
+    fetchFn: slowFetch,
+    AudioContextCtor: FakeAudioContext as unknown as typeof AudioContext,
+    baseUrl: '/',
+  });
+  const startsBeforeRace = startedNodes;
+  mixerRace.update({ layers: { cafe: 60 }, volume: 70, muted: false }, 300_000);
+  // Immediately close before slow fetch resolves
+  mixerRace.close(false);
+  resolveSlowFetch({
+    ok: true,
+    status: 200,
+    arrayBuffer: async () => new ArrayBuffer(64),
+  } as Response);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(startedNodes, startsBeforeRace, 'Late-arriving audio after close must NEVER start');
+
+  // 5) Synthesized continuous noise overlap-add crossfade has NO zero-collapse dip at sample 0
+  const synthCtx = new FakeAudioContext() as unknown as AudioContext;
+  for (const key of ['rain', 'sea', 'brown'] as const) {
+    const buf = synthSoundBuffer(synthCtx, key);
+    const ch = buf.getChannelData(0);
+    // Check RMS energy in the first 240 samples (previously faded to 0!)
+    let headEnergy = 0;
+    for (let i = 0; i < 240; i++) headEnergy += ch[i] * ch[i];
+    headEnergy = Math.sqrt(headEnergy / 240);
+    assert.ok(headEnergy > 0.005, `${key} loop head must keep energy via overlap-add crossfade (got ${headEnergy})`);
+  }
+
+  // 6) MP3 loop trim skips 40ms leading/trailing encoder padding silence
+  const mp3Buf = await synthCtx.decodeAudioData(new ArrayBuffer(8));
+  const bounds = computeTrimmedLoopBounds(mp3Buf);
+  assert.ok(bounds.loopStart >= 0.035 && bounds.loopStart <= 0.045, `Expected ~0.04s loopStart, got ${bounds.loopStart}`);
+  assert.ok(bounds.loopEnd <= mp3Buf.duration - 0.035, `Expected trimmed loopEnd, got ${bounds.loopEnd}`);
+
+  // 7) Service Worker has bounded /sounds/*.mp3 cache-first for HTTP 200 without precaching sounds
+  const swSrc = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
+  assert.ok(swSrc.includes("SOUND_CACHE"), 'sw.js must define SOUND_CACHE');
+  assert.ok(swSrc.includes("/sounds/") && swSrc.includes("res.status === 200"), 'sw.js must cache only HTTP 200 MP3 responses');
+  assert.ok(!swSrc.includes("./sounds/birds.mp3"), 'sw.js must NOT precache sounds on first load');
+});
+
+test('72) Text Reflow (16:10 <-> 9:16), Consistent 12-72 Font Bounds & Intentional Bleed Preservation', async () => {
+  const { reflowItemsForRatio, clampItemToBoardBounds } = await import('../src/utils/boardBounds.ts');
+  const { encodeBoardToShareUrl, decodeSharedLayoutFromHash } = await import('../src/utils/shareLayout.ts');
+  const { normalizeBoard } = await import('../src/utils/storage.ts');
+
+  const longLargeNote: BoardItem = {
+    id: 'note-long-large',
+    type: 'text',
+    x: 80,
+    y: 40,
+    width: 960,
+    height: 110,
+    rotation: 0,
+    zIndex: 1,
+    text: 'Bu yıl hayallerime sakin, kararlı ve keyifli adımlarla her gün biraz daha yaklaşıyorum.',
+    fontFamily: 'serif',
+    fontSize: 64,
+    textBg: 'custom',
+    textBgColor: '#C2DEE1',
+    textBgOpacity: 0.9,
+  };
+  const tinyNote: BoardItem = {
+    id: 'note-tiny',
+    type: 'text',
+    x: 120,
+    y: 660,
+    width: 300,
+    height: 52,
+    rotation: 0,
+    zIndex: 2,
+    text: 'Küçük alt not',
+    fontFamily: 'sans',
+    fontSize: 13,
+    textBg: 'paper',
+  };
+
+  const reflowed = reflowItemsForRatio([longLargeNote, tinyNote], 'desktop', 'phone');
+  const phoneLarge = reflowed.find((it) => it.id === 'note-long-large')!;
+  const phoneTiny = reflowed.find((it) => it.id === 'note-tiny')!;
+
+  // Small fontSize stays >=12 and <16 (not inflated to old min 16)
+  assert.ok((phoneTiny.fontSize ?? 0) >= 12 && (phoneTiny.fontSize ?? 0) < 16,
+    `Small fontSize should stay <16 and >=12 (got ${phoneTiny.fontSize})`);
+  // Narrower phone width must expand height enough for wrapped lines (no vertical text overflow)
+  assert.ok(phoneLarge.height > longLargeNote.height * 2,
+    `Wrapped long note height must expand on narrow 9:16 phone canvas (got ${phoneLarge.height})`);
+
+  // Reflowing a large phone headline back to desktop allows >44px up to 72px (not crushed to old max 44)
+  const backToDesktop = reflowItemsForRatio([{ ...longLargeNote, width: 520, fontSize: 56 }], 'phone', 'desktop')[0];
+  assert.ok((backToDesktop.fontSize ?? 0) > 44 && (backToDesktop.fontSize ?? 0) <= 72,
+    `Large fontSize should reach 45..72 instead of old cap 44 (got ${backToDesktop.fontSize})`);
+
+  // shareLayout fontSize clamp matches 12..72
+  const oversizedBoard = normalizeBoard({
+    ratioId: 'desktop',
+    items: [{ ...longLargeNote, fontSize: 84 }] as BoardState['items'],
+  }, 'test');
+  assert.equal(oversizedBoard.items[0].fontSize, 72, 'storage normalizeBoard clamps fontSize to 72');
+  const { url } = await encodeBoardToShareUrl(oversizedBoard, 'https://example.test/', { includePersonalText: true });
+  const decoded = await decodeSharedLayoutFromHash(url.slice(url.indexOf('#')));
+  assert.ok(decoded);
+  assert.equal(decoded.it[0].fs, 72, 'shareLayout clamps fontSize to 72');
+
+  // Intentionally bleeding rotated note must NOT be pulled completely inside the board
+  const bleedingRotated: BoardItem = {
+    ...longLargeNote,
+    id: 'bleed-rot',
+    x: 960,
+    y: 160,
+    width: 420,
+    height: 220,
+    rotation: 38,
+  };
+  const clamped = clampItemToBoardBounds(bleedingRotated, 1280, 800);
+  assert.ok(clamped.x + bleedingRotated.width > 1280, 'Intentionally bleeding note must remain partially past right edge');
+});
+
+test('73) Privacy Wipe (mine_atmosphere_v1), Turkish Terminology & FocusMoment Lifecycle Guards', async () => {
+  const { labels } = await import('../src/utils/atmospheres.ts');
+  const { clearAllLocalDataFromDB, resetStorageRuntimeStateForTests } = await import('../src/utils/storage.ts');
+
+  // Turkish terminology: Ambient -> Ortam tonu
+  assert.equal(labels.ambient[0], 'Ortam tonu');
+  assert.equal(labels.ambient[1], 'Ambient');
+
+  // ExportModal uses localized Hazır / Ready
+  const exportSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ExportModal.tsx'), 'utf8');
+  assert.ok(!exportSrc.includes("aspectLabel} Ready`"), 'ExportModal must localize Ready for Turkish UI');
+
+  // FocusMoment lifecycle guards: no render-phase setRun(null), has foreground resume + Sesi sürdür + midnight notice
+  const focusSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/FocusMoment.tsx'), 'utf8');
+  assert.ok(!focusSrc.includes('if (run && !current) setRun(null);'), 'Must not call setRun(null) during render');
+  assert.ok(focusSrc.includes('Sesi sürdür'), 'FocusMoment must provide Resume Audio fallback button');
+  assert.ok(focusSrc.includes('moment-day-notice'), 'FocusMoment must inform user explicitly if day changed past midnight');
+
+  // focus.css shifts .inspector-bar down when .moment-mini is active on desktop
+  const focusCss = fs.readFileSync(path.join(process.cwd(), 'src/styles/focus.css'), 'utf8');
+  assert.ok(focusCss.includes('body:has(.moment-mini) .inspector-bar'), 'focus.css must offset inspector-bar when minimized timer is active');
+
+  // clearAllLocalDataFromDB must erase mine_atmosphere_v1 along with all other local data
+  const lsStore = new Map<string, string>([
+    ['mine_atmosphere_v1', JSON.stringify({ mix: { layers: { rain: 60 }, volume: 70, muted: false }, favorites: [{ name: 'Özel', layers: { rain: 60 } }] })],
+    ['mine_has_saved_board_v1', '1'],
+  ]);
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const prevIdb = (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
+  const idbStore = new Map<string, unknown>();
+  const fakeDb = {
+    objectStoreNames: { contains: () => true },
+    onversionchange: null,
+    onclose: null,
+    close() {},
+    transaction() {
+      const tx: Record<string, unknown> = {
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+        objectStore() {
+          return {
+            clear() { idbStore.clear(); },
+            count() {
+              const req: Record<string, unknown> = { result: 0, onsuccess: null, onerror: null };
+              queueMicrotask(() => { req.result = idbStore.size; (req.onsuccess as (() => void) | null)?.(); });
+              return req;
+            },
+          };
+        },
+      };
+      setTimeout(() => (tx.oncomplete as (() => void) | null)?.(), 0);
+      return tx;
+    },
+  };
+  const fakeIdb = {
+    open() {
+      const req: Record<string, unknown> = { result: fakeDb, onsuccess: null, onerror: null, onupgradeneeded: null };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+  const fakeStorage = {
+    get length() { return lsStore.size; },
+    key: (i: number) => Array.from(lsStore.keys())[i] ?? null,
+    getItem: (k: string) => lsStore.get(k) ?? null,
+    setItem: (k: string, v: string) => { lsStore.set(k, v); },
+    removeItem: (k: string) => { lsStore.delete(k); },
+  };
+  (globalThis as unknown as { indexedDB: unknown }).indexedDB = fakeIdb;
+  (globalThis as unknown as { window: unknown }).window = {
+    indexedDB: fakeIdb,
+    localStorage: fakeStorage,
+    sessionStorage: fakeStorage,
+  };
+  resetStorageRuntimeStateForTests();
+  try {
+    const res = await clearAllLocalDataFromDB();
+    assert.equal(res.ok, true);
+    assert.equal(lsStore.has('mine_atmosphere_v1'), false, 'clearAllLocalDataFromDB must erase mine_atmosphere_v1');
+    assert.equal(lsStore.has('mine_has_saved_board_v1'), false);
+  } finally {
+    resetStorageRuntimeStateForTests();
+    (globalThis as unknown as { indexedDB?: unknown }).indexedDB = prevIdb;
+    (globalThis as unknown as { window?: unknown }).window = prevWindow;
+  }
+});
+

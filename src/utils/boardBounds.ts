@@ -613,6 +613,42 @@ export function reflowItemsForRatio(
   const aspectDivergence = Math.max(fromAspect / toAspect, toAspect / fromAspect);
 
   const primaryPhotos = items.filter((it) => it.type === 'image' && !it.isSticker);
+  const estimateWrappedNoteHeight = (txt: BoardItem, width: number, fontSize?: number): number => {
+    const size = fontSize ?? txt.fontSize ?? 28;
+    const content = (txt.text || '').replace(/\r\n/g, '\n');
+    const innerW = Math.max(40, width - 36);
+    // Slightly conservative average character width (0.58em) so wrapped lines never clip vertically
+    const charsPerLine = Math.max(4, Math.floor(innerW / Math.max(6, size * 0.58)));
+    let lines = 0;
+    for (const para of content.split('\n')) {
+      if (!para.trim()) {
+        lines += 1;
+        continue;
+      }
+      let curLen = 0;
+      let paraLines = 1;
+      for (const word of para.split(/\s+/)) {
+        if (word.length > charsPerLine) {
+          if (curLen > 0) {
+            paraLines += 1;
+            curLen = 0;
+          }
+          paraLines += Math.ceil(word.length / charsPerLine) - 1;
+          curLen = word.length % charsPerLine || charsPerLine;
+          continue;
+        }
+        const nextLen = curLen ? curLen + 1 + word.length : word.length;
+        if (nextLen > charsPerLine && curLen > 0) {
+          paraLines += 1;
+          curLen = word.length;
+        } else {
+          curLen = nextLen;
+        }
+      }
+      lines += paraLines;
+    }
+    return Math.ceil(28 + Math.max(1, lines) * size * 1.24);
+  };
 
   // Branch A: Sharp orientation shift (Desktop 16:10 <-> Phone 9:16 or Desktop <-> Poster) with 2+ photos
   if (aspectDivergence >= 1.55 && primaryPhotos.length >= 2) {
@@ -636,16 +672,21 @@ export function reflowItemsForRatio(
 
     // 1. Place top header/title notes cleanly starting at topSafe (below 09:41 clock on phone)
     let photoTop = topSafe;
+
     for (const txt of topTexts) {
       const nextFont = txt.fontSize
-        ? Math.max(16, Math.min(44, Math.round(txt.fontSize * fontScale)))
+        ? Math.max(12, Math.min(72, Math.round(txt.fontSize * fontScale)))
         : undefined;
       const maxTextW = toDims.width - marginX * 2;
       const nextW = Math.round(
         Math.min(maxTextW, Math.max(200, txt.width * Math.min(1.2, toDims.width / fromDims.width + 0.16)))
       );
       const heightRatio = nextFont && txt.fontSize ? nextFont / Math.max(1, txt.fontSize) : 1;
-      const nextH = Math.max(44, Math.round(txt.height * Math.max(0.85, heightRatio)));
+      const wrappedMinH = estimateWrappedNoteHeight(txt, nextW, nextFont);
+      const nextH = Math.min(
+        Math.round(toDims.height * 0.85),
+        Math.max(48, wrappedMinH, Math.round(txt.height * Math.max(0.85, heightRatio)))
+      );
       const rawX = Math.round((toDims.width - nextW) / 2);
       const rawY = Math.round(photoTop);
       const clamped = clampItemToBoardBounds(
@@ -669,19 +710,23 @@ export function reflowItemsForRatio(
     const bottomTextGeoms: { item: BoardItem; width: number; height: number; fontSize?: number }[] = [];
     for (const txt of bottomTexts) {
       const nextFont = txt.fontSize
-        ? Math.max(16, Math.min(44, Math.round(txt.fontSize * fontScale)))
+        ? Math.max(12, Math.min(72, Math.round(txt.fontSize * fontScale)))
         : undefined;
       const maxTextW = toDims.width - marginX * 2;
       const nextW = Math.round(
         Math.min(maxTextW, Math.max(200, txt.width * Math.min(1.2, toDims.width / fromDims.width + 0.16)))
       );
       const heightRatio = nextFont && txt.fontSize ? nextFont / Math.max(1, txt.fontSize) : 1;
-      const nextH = Math.max(44, Math.round(txt.height * Math.max(0.85, heightRatio)));
+      const wrappedMinH = estimateWrappedNoteHeight(txt, nextW, nextFont);
+      const nextH = Math.min(
+        Math.round(toDims.height * 0.85),
+        Math.max(48, wrappedMinH, Math.round(txt.height * Math.max(0.85, heightRatio)))
+      );
       bottomTextGeoms.push({ item: txt, width: nextW, height: nextH, fontSize: nextFont });
       bottomTextReserve += nextH + 10;
     }
     if (bottomTextReserve > 0) {
-      bottomTextReserve = Math.min(160, bottomTextReserve + 6);
+      bottomTextReserve = Math.min(220, bottomTextReserve + 6);
     }
 
     // 2. Preserve natural visual reading order (top-to-bottom, left-to-right), keeping self-portrait centered
@@ -852,7 +897,18 @@ export function reflowItemsForRatio(
 
   return items.map((item) => {
     const nextW = Math.max(76, Math.round(item.width * scale));
-    const nextH = Math.max(52, Math.round(item.height * scale));
+    const nextFont =
+      item.type === 'text' && item.fontSize
+        ? Math.max(12, Math.min(72, Math.round(item.fontSize * scale)))
+        : item.fontSize;
+    const baseH = Math.max(52, Math.round(item.height * scale));
+    const nextH =
+      item.type === 'text'
+        ? Math.min(
+            Math.round(toDims.height * 0.85),
+            Math.max(baseH, estimateWrappedNoteHeight(item, nextW, nextFont))
+          )
+        : baseH;
     const rawX = Math.round(offsetX + (item.x - minX) * scale);
     const rawY = Math.max(topSafe, Math.round(offsetY + (item.y - minY) * scale));
 
@@ -869,10 +925,7 @@ export function reflowItemsForRatio(
       y: clamped.y,
       width: nextW,
       height: nextH,
-      fontSize:
-        item.type === 'text' && item.fontSize
-          ? Math.max(15, Math.min(44, Math.round(item.fontSize * scale)))
-          : item.fontSize,
+      fontSize: nextFont,
     };
   });
 }

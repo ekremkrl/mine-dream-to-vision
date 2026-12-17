@@ -2683,6 +2683,7 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       window.localStorage.removeItem('mine_has_saved_items_v1');
       window.localStorage.removeItem('mine_interactive_tour_v2_done');
       window.localStorage.removeItem('mine_onboarding_strip_dismissed_v1');
+      window.localStorage.removeItem('mine_atmosphere_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
     }
   } catch (err) {

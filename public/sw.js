@@ -3,8 +3,10 @@ const CACHE_NAME = '__CACHE_VERSION__';
 const IS_PREVIEW_CACHE = CACHE_NAME.startsWith('mine-preview-');
 const FONT_CACHE = IS_PREVIEW_CACHE ? 'mine-preview-google-fonts-v1' : 'mine-google-fonts-v1';
 const ORT_WASM_CACHE = IS_PREVIEW_CACHE ? 'mine-preview-ort-wasm-v1' : 'mine-ort-wasm-v1';
+const SOUND_CACHE = IS_PREVIEW_CACHE ? 'mine-preview-sounds-v1' : 'mine-sounds-v1';
 const MAX_FONT_ENTRIES = 30;
 const MAX_ORT_ENTRIES = 8;
+const MAX_SOUND_ENTRIES = 12;
 const PRECACHE_URLS = __PRECACHE_ASSETS__;
 
 async function trimCache(cacheName, maxEntries) {
@@ -54,11 +56,13 @@ self.addEventListener('activate', (event) => {
       .then((keys) => {
         // Retain 1 previous cache generation within the same environment prefix (prod vs preview)
         // so already-open tabs requesting a prior build's lazy chunk during rollover never hit a sudden 404.
-        // External caches like Hugging Face's `transformers-cache` (on-device AI model weights) are preserved across deploys.
+        // External & long-lived asset caches (fonts, ORT WASM, sounds, transformers-cache) are preserved across deploys.
+        const preservedCaches = new Set([FONT_CACHE, ORT_WASM_CACHE, SOUND_CACHE]);
         const isManagedCache = (k) =>
-          IS_PREVIEW_CACHE
+          !preservedCaches.has(k) &&
+          (IS_PREVIEW_CACHE
             ? k.startsWith('mine-preview-') && k !== CACHE_NAME
-            : k.startsWith('mine-v') && k !== CACHE_NAME;
+            : k.startsWith('mine-v') && k !== CACHE_NAME);
         const previousAppCaches = keys.filter(isManagedCache).sort();
         const retainedPrev = previousAppCaches.length > 0 ? previousAppCaches[previousAppCaches.length - 1] : null;
         return Promise.all(
@@ -120,6 +124,29 @@ self.addEventListener('fetch', (event) => {
               cache
                 .put(req, res.clone())
                 .then(() => trimCache(ORT_WASM_CACHE, MAX_ORT_ENTRIES))
+                .catch(() => {});
+            }
+            return res;
+          } catch {
+            return new Response('', { status: 504, statusText: 'Offline' });
+          }
+        })
+      );
+      return;
+    }
+
+    // On-demand bounded cache for focus ambience MP3 recordings (/sounds/*.mp3) — HTTP 200 only
+    if (url.pathname.includes('/sounds/') && /\.mp3$/i.test(url.pathname)) {
+      event.respondWith(
+        caches.open(SOUND_CACHE).then(async (cache) => {
+          const cached = await cache.match(req);
+          if (cached) return cached;
+          try {
+            const res = await fetch(req);
+            if (res && res.status === 200) {
+              cache
+                .put(req, res.clone())
+                .then(() => trimCache(SOUND_CACHE, MAX_SOUND_ENTRIES))
                 .catch(() => {});
             }
             return res;

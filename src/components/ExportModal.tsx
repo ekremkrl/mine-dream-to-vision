@@ -1278,9 +1278,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="video-format-badge" id="reels-format-badge">
                     {videoResult.extension.toUpperCase()} ·{' '}
                     {videoResult.engine === 'webcodecs-mp4'
-                      ? `H.264 ${videoResult.aspectLabel} Ready`
+                      ? `H.264 ${videoResult.aspectLabel} ${lang === 'tr' ? 'Hazır' : 'Ready'}`
                       : videoResult.extension === 'mp4'
-                      ? `${videoResult.aspectLabel} Ready`
+                      ? `${videoResult.aspectLabel} ${lang === 'tr' ? 'Hazır' : 'Ready'}`
                       : `WebM · ${videoResult.aspectLabel}`}
                   </span>
                   <video

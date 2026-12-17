@@ -2867,7 +2867,11 @@ body.studio-scroll-lock {
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 14px);
     max-width: 520px;
-    padding: 5px 8px;
+    padding: 5px 6px;
+    gap: 3px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border-radius: var(--radius-pill);
     box-shadow: var(--shadow-lg);
     mask-image: none;
@@ -2875,16 +2879,24 @@ body.studio-scroll-lock {
     z-index: 40;
   }
 
+  .inspector-bar .inspector-btn {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+
   /* Clean inline Done pill (no sticky overlap/clipping on adjacent tools when scrolling!) */
   .inspector-done-mobile {
     display: inline-flex;
     position: static;
-    min-height: 44px;
+    min-height: 40px;
     background: var(--ink-primary);
     color: var(--accent-ink);
     font-weight: 600;
-    padding: 0 13px;
+    padding: 0 11px;
     box-shadow: none;
+    flex-shrink: 0;
   }
 
   .inspector-done-mobile:hover {

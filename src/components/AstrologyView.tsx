@@ -913,7 +913,37 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                           ? completedFeedback
                           : null
                         : null;
-                    const completeStep = () => {
+                    const completeStep = (liveLang?: Language) => {
+                      const activeLang = liveLang ?? lang;
+                      if (onSyncAstroPlanSteps) {
+                        let resolved: ReturnType<typeof completeAstrologyDailyStep> | null = null;
+                        onSyncAstroPlanSteps(
+                          (prevSteps) => {
+                            resolved = completeAstrologyDailyStep(prevSteps, guidance, year);
+                            return resolved.mode === 'year_mismatch' ? prevSteps : resolved.steps;
+                          },
+                          {
+                            completed: true,
+                            toastMessage:
+                              guidance.canSaveToBoardPlan
+                                ? activeLang === 'tr'
+                                  ? 'Adım tamamlandı ✓ Aylık Planına kaydedildi.'
+                                  : 'Step completed ✓ Saved to your Monthly Plan.'
+                                : activeLang === 'tr'
+                                  ? `Bugün için tamamlandı ✓ (${year} Aylık Planına eklenmedi.)`
+                                  : `Completed for today ✓ (Not added to ${year} Monthly Plan.)`,
+                          }
+                        );
+                        const fb = resolved ?? completeAstrologyDailyStep(monthlySteps, guidance, year);
+                        setCompletedFeedback({
+                          stepId: fb.stepId,
+                          stepTitle: fb.stepTitle,
+                          createdStandalone: fb.createdStandalone,
+                          yearMismatch: fb.mode === 'year_mismatch',
+                          dateIso: sky.dateIso,
+                        });
+                        return;
+                      }
                       const res = completeAstrologyDailyStep(monthlySteps, guidance, year);
                       setCompletedFeedback({
                         stepId: res.stepId,
@@ -922,22 +952,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                         yearMismatch: res.mode === 'year_mismatch',
                         dateIso: sky.dateIso,
                       });
-                      if (res.mode === 'year_mismatch') {
-                        return;
-                      }
-                      if (onSyncAstroPlanSteps) {
-                        onSyncAstroPlanSteps(
-                          (prevSteps) =>
-                            completeAstrologyDailyStep(prevSteps, guidance, year).steps,
-                          {
-                            completed: true,
-                            toastMessage:
-                              lang === 'tr'
-                                ? 'Adım tamamlandı ✓ Aylık Planına kaydedildi.'
-                                : 'Step completed ✓ Saved to your Monthly Plan.',
-                          }
-                        );
-                      } else if (res.stepId) {
+                      if (res.mode !== 'year_mismatch' && res.stepId) {
                         onTogglePlanStep(res.stepId);
                       }
                     };
@@ -1047,7 +1062,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                               id="btn-astro-complete-step"
                               type="button"
                               className="astro-complete-step-btn"
-                              onClick={completeStep}
+                              onClick={() => completeStep()}
                             >
                               <Check size={14} strokeWidth={2.4} />
                               <span>

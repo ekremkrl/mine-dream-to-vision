@@ -8,7 +8,7 @@ export const labels = {
   stream: ['Dere', 'Stream'],
   night: ['Yaz gecesi', 'Summer night'],
   piano: ['Yumuşak piyano', 'Soft piano'],
-  ambient: ['Ambient', 'Ambient'],
+  ambient: ['Ortam tonu', 'Ambient'],
   cafe: ['Kafe', 'Café'],
   brown: ['Kahverengi gürültü', 'Brown noise'],
 } as const;

@@ -451,8 +451,39 @@ body:has(.mine-moment[open]) {
 .moment-mini button:last-child {
   padding-right: 16px;
 }
+.moment-mini .moment-mini-audio {
+  background: #f9e6bd22;
+  border-radius: 20px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.moment-resume-audio {
+  background: #f9e6bd1c !important;
+  border: 1px solid #f9e6bd66 !important;
+  color: #f9e6bd !important;
+  min-height: 40px;
+  padding: 0 16px !important;
+  font-size: 13px;
+  font-weight: 500;
+}
+.moment-day-notice {
+  max-width: 420px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f9e6bd14;
+  border: 1px solid #f9e6bd33;
+  color: #f5dfb8 !important;
+  font-size: 13px !important;
+  line-height: 1.45;
+}
 body:has(.moment-mini) .app-shell {
   padding-top: calc(48px + env(safe-area-inset-top));
+}
+@media (min-width: 769px) {
+  body:has(.moment-mini) .inspector-bar {
+    top: calc(var(--header-h) + 60px + env(safe-area-inset-top));
+  }
 }
 @media (max-width: 360px) {
   .mix-inner {

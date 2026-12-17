@@ -443,7 +443,7 @@ export async function decodeSharedLayoutFromHash(
         }
         if (typeof raw.ba === 'number') base.ba = clampNum(raw.ba, 0, 1, 1);
         if (typeof raw.cl === 'string' && SAFE_HEX_RE.test(raw.cl)) base.cl = raw.cl;
-        if (raw.fs !== undefined) base.fs = Math.round(clampNum(raw.fs, 12, 84, 26));
+        if (raw.fs !== undefined) base.fs = Math.round(clampNum(raw.fs, 12, 72, 26));
       }
 
       safeItems.push(base);
