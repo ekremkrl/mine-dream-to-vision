@@ -1166,7 +1166,7 @@ export function App() {
   }, [deferredInstallPrompt]);
 
   const handleDirectInstallAction = useCallback(async () => {
-    if (deferredInstallPrompt) {
+    if (deferredInstallPrompt && !installPlatformInfo.isInAppBrowser) {
       const res = await handleTriggerNativeInstall();
       if (res === 'unavailable') {
         setShowInstallModal(true);
@@ -1174,7 +1174,7 @@ export function App() {
       return;
     }
     setShowInstallModal(true);
-  }, [deferredInstallPrompt, handleTriggerNativeInstall]);
+  }, [deferredInstallPrompt, handleTriggerNativeInstall, installPlatformInfo.isInAppBrowser]);
 
   const isAppInstalled = installPlatformInfo.isStandalone || installedJustNow;
 
@@ -4674,7 +4674,17 @@ export function App() {
               aria-hidden="true"
             />
             <span className="mobile-install-banner-text">
-              {lang === 'tr' ? 'MINE’ı telefonuna kur' : 'Install MINE on your phone'}
+              {installPlatformInfo.isInAppBrowser
+                ? installPlatformInfo.platform === 'ios-other' || installPlatformInfo.platform === 'ios-safari'
+                  ? lang === 'tr'
+                    ? 'Kurmak için Safari’de aç'
+                    : 'Open in Safari to install'
+                  : lang === 'tr'
+                    ? 'Kurmak için Chrome’da aç'
+                    : 'Open in Chrome to install'
+                : lang === 'tr'
+                  ? 'MINE’ı telefonuna kur'
+                  : 'Install MINE on your phone'}
             </span>
           </div>
           <div className="mobile-install-banner-actions">
@@ -4684,7 +4694,13 @@ export function App() {
               className="mobile-install-banner-cta"
               onClick={() => void handleDirectInstallAction()}
             >
-              {lang === 'tr' ? 'Kur' : 'Install'}
+              {installPlatformInfo.isInAppBrowser
+                ? lang === 'tr'
+                  ? 'Tarayıcıda Aç'
+                  : 'Open'
+                : lang === 'tr'
+                  ? 'Kur'
+                  : 'Install'}
             </button>
             <button
               id="btn-dismiss-install-banner"

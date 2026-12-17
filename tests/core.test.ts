@@ -1243,6 +1243,81 @@ test('v3.6.0 PWA Direct Install: platform detection, Play-ready manifest icons/s
   assert.match(guideSrc, /id="btn-guide-install-app"/);
 });
 
+test('PWA install: LinkedIn / WebView in-app detection and Android referrer non-standalone guard', async () => {
+  const { detectInstallPlatform, detectStandaloneMode } = await import('../src/utils/pwaInstall.ts');
+
+  // 1. iPhone LinkedIn in-app browser
+  const iosLinkedIn = detectInstallPlatform(
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 [LinkedInApp]/9.30.1816',
+    5,
+    false
+  );
+  assert.equal(iosLinkedIn.platform, 'ios-other');
+  assert.equal(iosLinkedIn.isInAppBrowser, true);
+  assert.equal(iosLinkedIn.isMobileDevice, true);
+
+  // 2. Android LinkedIn in-app browser
+  const androidLinkedIn = detectInstallPlatform(
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.6723.107 Mobile Safari/537.36 [LinkedInApp]',
+    5,
+    false
+  );
+  assert.equal(androidLinkedIn.platform, 'android');
+  assert.equal(androidLinkedIn.isInAppBrowser, true);
+  assert.equal(androidLinkedIn.isMobileDevice, true);
+
+  // 3. Generic Android WebView (; wv) without explicit app token
+  const androidWebView = detectInstallPlatform(
+    'Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/129.0.0.0 Mobile Safari/537.36',
+    5,
+    false
+  );
+  assert.equal(androidWebView.platform, 'android');
+  assert.equal(androidWebView.isInAppBrowser, true);
+
+  // 4. Standard Android Chrome must NOT be flagged as in-app browser
+  const androidChromeClean = detectInstallPlatform(
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    5,
+    false
+  );
+  assert.equal(androidChromeClean.isInAppBrowser, false);
+
+  // 5. android-app:// referrer from LinkedIn/Instagram/WhatsApp must NOT mark app as already installed
+  assert.equal(
+    detectStandaloneMode({
+      displayModeStandalone: false,
+      displayModeFullscreen: false,
+      navigatorStandalone: false,
+      referrer: 'android-app://com.linkedin.android/',
+    }),
+    false
+  );
+  assert.equal(
+    detectStandaloneMode({
+      displayModeStandalone: false,
+      displayModeFullscreen: false,
+      navigatorStandalone: false,
+      referrer: 'android-app://com.instagram.android/',
+    }),
+    false
+  );
+
+  // 6. Real installed PWA signals still return true
+  assert.equal(detectStandaloneMode({ displayModeStandalone: true }), true);
+  assert.equal(detectStandaloneMode({ displayModeFullscreen: true }), true);
+  assert.equal(detectStandaloneMode({ navigatorStandalone: true }), true);
+
+  // 7. Source guard: pwaInstall.ts must not treat generic android-app:// referrer as standalone
+  const pwaSrc = fs.readFileSync(path.resolve('src/utils/pwaInstall.ts'), 'utf8');
+  assert.doesNotMatch(pwaSrc, /referrer\.startsWith\(['"]android-app:\/\//);
+
+  // 8. Source guard: InstallAppModal provides primary in-app copy button and honest in-app badge
+  const installModalSrc = fs.readFileSync(path.resolve('src/components/InstallAppModal.tsx'), 'utf8');
+  assert.match(installModalSrc, /id="btn-inapp-copy-install-link"/);
+  assert.match(installModalSrc, /isInAppBlocked/);
+});
+
 test('v3.7.0 Calm Minimal Studio: Auto-Collage engine, Option B minimal TopBar, Inspector More menu & Astroloji rename', async () => {
   const { arrangeBoardImages, nextAutoLayoutMode, placeUploadedBatch } = await import(
     '../src/utils/autoLayout.ts'

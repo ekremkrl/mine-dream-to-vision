@@ -78,8 +78,35 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   };
 
   const handleCopyInstallLink = async () => {
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(shareInstallUrl);
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(shareInstallUrl);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareInstallUrl;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (copied) {
       setCopiedLink(true);
       onToast?.(
         isTr
@@ -87,12 +114,15 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
           : 'Install link copied: visionbymine.com/#install'
       );
       window.setTimeout(() => setCopiedLink(false), 2400);
-    } catch {
+    } else {
       onToast?.(shareInstallUrl);
     }
   };
 
   const isInstalled = platformInfo.isStandalone || installedJustNow;
+  const isInAppBlocked = platformInfo.isInAppBrowser && !isInstalled;
+  const isIosDevice = platformInfo.platform === 'ios-other' || platformInfo.platform === 'ios-safari';
+  const showNativePrompt = canTriggerNativePrompt && !isInAppBlocked;
 
   return (
     <div
@@ -113,11 +143,29 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         <div className="modal-header">
           <div>
             <span className="guide-head-eyebrow">
-              <Smartphone size={12} />
-              <span>{isTr ? 'DOĞRUDAN CİHAZINA KUR' : 'INSTALL DIRECTLY TO DEVICE'}</span>
+              {isInAppBlocked ? <ExternalLink size={12} /> : <Smartphone size={12} />}
+              <span>
+                {isInAppBlocked
+                  ? isTr
+                    ? 'UYGULAMA İÇİ TARAYICI KISITI'
+                    : 'IN-APP BROWSER LIMIT'
+                  : isTr
+                    ? 'DOĞRUDAN CİHAZINA KUR'
+                    : 'INSTALL DIRECTLY TO DEVICE'}
+              </span>
             </span>
             <h2 id="install-modal-title" className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'MINE’ı Uygulama Olarak Kur' : 'Install MINE as an App'}
+              {isInAppBlocked
+                ? isIosDevice
+                  ? isTr
+                    ? 'Kurmak İçin Safari’de Aç'
+                    : 'Open in Safari to Install'
+                  : isTr
+                    ? 'Kurmak İçin Chrome’da Aç'
+                    : 'Open in Chrome to Install'
+                : isTr
+                  ? 'MINE’ı Uygulama Olarak Kur'
+                  : 'Install MINE as an App'}
             </h2>
           </div>
           <button
@@ -145,14 +193,26 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               <div className="install-app-name">MINE — Dream to Vision</div>
               <div className="install-app-domain">visionbymine.com · {isTr ? 'Ücretsiz · Mağaza Beklemeden' : 'Free · Instant Install'}</div>
             </div>
-            <span className={`install-status-badge ${isInstalled ? 'installed' : ''}`}>
+            <span
+              className={`install-status-badge ${
+                isInstalled ? 'installed' : isInAppBlocked ? 'inapp' : ''
+              }`}
+            >
               {isInstalled
                 ? isTr
                   ? 'Kurulu'
                   : 'Installed'
-                : isTr
-                  ? 'Hazır'
-                  : 'Ready'}
+                : isInAppBlocked
+                  ? isIosDevice
+                    ? isTr
+                      ? 'Safari’de Aç'
+                      : 'Open in Safari'
+                    : isTr
+                      ? 'Chrome’da Aç'
+                      : 'Open in Chrome'
+                  : isTr
+                    ? 'Hazır'
+                    : 'Ready'}
             </span>
           </div>
 
@@ -192,31 +252,55 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             </div>
           ) : (
             <>
-              {/* In-App Browser Warning (Instagram / TikTok / WhatsApp) */}
-              {platformInfo.isInAppBrowser && (
+              {/* In-App Browser Action Card (Instagram / LinkedIn / TikTok / WhatsApp / WebView) */}
+              {isInAppBlocked && (
                 <div className="install-inapp-alert" id="install-inapp-alert">
-                  <ExternalLink size={16} />
-                  <div>
-                    <strong>
-                      {isTr
-                        ? 'Uygulama içi tarayıcıdasın (Instagram / TikTok / WhatsApp)'
-                        : 'You’re in an in-app browser (Instagram / TikTok / WhatsApp)'}
-                    </strong>
-                    <p>
-                      {platformInfo.platform === 'ios-other'
-                        ? isTr
-                          ? 'Telefonuna kurmak için sağ üst/alt menüden “Safari’de Aç” seçeneğine bas, ardından Paylaş → Ana Ekrana Ekle de.'
-                          : 'Tap “Open in Safari” from the corner menu, then tap Share → Add to Home Screen.'
-                        : isTr
-                          ? 'Telefonuna tek tıkla kurmak için sağ üst (⋮) menüden “Chrome’da Aç” seçeneğine bas.'
-                          : 'Tap the corner menu (⋮) → “Open in Chrome” to install MINE in one tap.'}
-                    </p>
+                  <div className="install-inapp-alert-head">
+                    <ExternalLink size={16} />
+                    <div>
+                      <strong>
+                        {isTr
+                          ? 'Bu uygulama içi tarayıcıdan doğrudan kurulum yapılamaz'
+                          : 'Direct install isn’t supported in this in-app browser'}
+                      </strong>
+                      <p>
+                        {isIosDevice
+                          ? isTr
+                            ? 'Instagram, LinkedIn ve benzeri uygulama içi tarayıcılar ana ekrana eklemeyi kısıtlar. Menüden “Safari’de Aç” de veya bağlantıyı kopyalayıp Safari’de aç (sonra Paylaş → Ana Ekrana Ekle).'
+                            : 'In-app browsers (Instagram, LinkedIn, TikTok, WhatsApp) block Add to Home Screen. Tap “Open in Safari” from the menu or copy the link below and open it in Safari.'
+                          : isTr
+                            ? 'Instagram, LinkedIn ve benzeri uygulama içi tarayıcılar kurulum penceresini engeller. Sağ üst menüden (⋮) “Chrome’da Aç” de veya bağlantıyı kopyalayıp Chrome’da aç.'
+                            : 'In-app browsers (Instagram, LinkedIn, TikTok, WhatsApp) block app install prompts. Tap the menu (⋮) → “Open in Chrome” or copy the link below and open it in Chrome.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="install-inapp-actions">
+                    <button
+                      id="btn-inapp-copy-install-link"
+                      type="button"
+                      className="btn-primary install-inapp-copy-btn"
+                      onClick={() => void handleCopyInstallLink()}
+                    >
+                      {copiedLink ? <Check size={15} /> : <Copy size={15} />}
+                      <span>
+                        {copiedLink
+                          ? isTr
+                            ? 'Link Kopyalandı'
+                            : 'Link Copied'
+                          : isTr
+                            ? 'Kurulum Linkini Kopyala'
+                            : 'Copy Install Link'}
+                      </span>
+                    </button>
+                    <span className="install-inapp-url-hint" title={shareInstallUrl}>
+                      visionbymine.com/#install
+                    </span>
                   </div>
                 </div>
               )}
 
               {/* Direct Native 1-Tap Install CTA (Android Chrome/Edge/Samsung OR Desktop Chrome/Edge) */}
-              {canTriggerNativePrompt && (
+              {showNativePrompt && (
                 <div className="install-native-hero">
                   <button
                     id="btn-trigger-native-install"
@@ -333,7 +417,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                     <div className="install-step-icon"><MoreVertical size={15} /></div>
                     <div className="install-step-text">
                       <strong>
-                        {canTriggerNativePrompt
+                        {showNativePrompt
                           ? isTr
                             ? 'Yukarıdaki “Telefonuma Kur” butonuna dokun'
                             : 'Tap “Install on My Phone” above'

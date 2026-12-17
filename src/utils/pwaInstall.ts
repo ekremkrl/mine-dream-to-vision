@@ -24,7 +24,7 @@ const DISMISS_STORAGE_KEY = 'mine_install_banner_dismissed_v1';
 const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const IN_APP_UA_RE =
-  /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Musical_ly|BytedanceWebview|TikTok|Line\/|Twitter|Snapchat|MicroMessenger|WhatsApp/i;
+  /Instagram|LinkedInApp|LinkedIn|FBAN|FBAV|FB_IAB|FBIOS|Musical_ly|BytedanceWebview|TikTok|Line\/|Twitter|Snapchat|MicroMessenger|WhatsApp|Pinterest|Threads|Telegram|;\s*wv\)/i;
 
 /**
  * Pure platform detection suitable for both browser runtime and unit tests.
@@ -67,21 +67,39 @@ export function detectInstallPlatform(
   };
 }
 
+export interface StandaloneCheckSignals {
+  displayModeStandalone?: boolean;
+  displayModeFullscreen?: boolean;
+  navigatorStandalone?: boolean;
+  referrer?: string;
+}
+
+/**
+ * Pure standalone PWA check. Intentionally ignores `document.referrer` starting with
+ * `android-app://` because Android apps (LinkedIn, Instagram, WhatsApp, Gmail, etc.)
+ * send that referrer when opening external links in-app or in Chrome Custom Tabs.
+ */
+export function detectStandaloneMode(signals: StandaloneCheckSignals): boolean {
+  return Boolean(
+    signals.displayModeStandalone ||
+      signals.displayModeFullscreen ||
+      signals.navigatorStandalone === true
+  );
+}
+
 export function isRunningStandalone(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
-      return true;
-    }
-    if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) {
-      return true;
-    }
-    if ((window.navigator as { standalone?: boolean }).standalone === true) {
-      return true;
-    }
-    if (typeof document !== 'undefined' && document.referrer.startsWith('android-app://')) {
-      return true;
-    }
+    return detectStandaloneMode({
+      displayModeStandalone: Boolean(
+        window.matchMedia && window.matchMedia('(display-mode: standalone)').matches
+      ),
+      displayModeFullscreen: Boolean(
+        window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches
+      ),
+      navigatorStandalone: (window.navigator as { standalone?: boolean }).standalone === true,
+      referrer: typeof document !== 'undefined' ? document.referrer : '',
+    });
   } catch {
     // Ignore restricted environments
   }
