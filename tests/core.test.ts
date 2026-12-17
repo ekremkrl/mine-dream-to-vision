@@ -8616,3 +8616,39 @@ test('63) Astrology Completed Step -> Monthly Plan Sync (all 7 requirements + re
 
 
 
+
+test('Note edges preserve the opposite anchor and never stretch the perpendicular dimension', async () => {
+  const {resizeNoteEdge} = await import('../src/utils/boardBounds.ts');
+  const note = {x:100, y:120, width:240, height:100, rotation:0};
+  for (const edge of ['n','s','e','w'] as const) {
+    const box = resizeNoteEdge(note, edge, edge==='n'||edge==='w' ? -30 : 30, 600, 600, 48);
+    assert.equal(box.width, edge==='n'||edge==='s' ? 240 : 270);
+    assert.equal(box.height, edge==='n'||edge==='s' ? 130 : 100);
+    assert.equal(box.x, edge==='w' ? 70 : 100);
+    assert.equal(box.y, edge==='n' ? 90 : 120);
+  }
+  const tilted = resizeNoteEdge({...note, rotation:90},'e',999,600,600,68);
+  assert.equal(tilted.y + tilted.height/2 + tilted.width/2,592);
+  assert.equal(tilted.y + tilted.height/2 - tilted.width/2,50);
+  assert.equal(resizeNoteEdge(note,'w',300,600,600,68).width,68);
+});
+
+test('Note pigment and independent fill opacity survive storage and safe layout sharing', async () => {
+  const {normalizeBoard} = await import('../src/utils/storage.ts');
+  const {notePaint} = await import('../src/utils/noteStyle.ts');
+  const {buildSharedLayoutPayload, materializeSharedLayoutItems} = await import('../src/utils/shareLayout.ts');
+  const board = normalizeBoard({items:[{id:'n',type:'text',text:'Private phrase',textBg:'custom',
+    textBgColor:'#183341',textBgOpacity:0.88,width:320,height:112}] as BoardState['items']}, 'test');
+  const item = board.items[0];
+  const paint = notePaint(item,'#FFFFFF','#121212');
+  assert.equal(paint.background,'rgba(24,51,65,0.88)');
+  assert.equal(paint.color,'#FAF9F6');
+  assert.equal(notePaint({...item,textBgOpacity:0},'#FFFFFF','#121212').filled,false);
+  assert.equal(notePaint({...item,textColor:'#872312'},'#FFFFFF','#121212').color,'#872312');
+  const payload = buildSharedLayoutPayload(board,{includePersonalText:false});
+  assert.ok(!JSON.stringify(payload).includes('Private phrase'));
+  const copy = materializeSharedLayoutItems(buildSharedLayoutPayload(board,{includePersonalText:true}),'en','/')[0];
+  assert.equal(copy.textBgColor,item.textBgColor);
+  assert.equal(copy.textBgOpacity,item.textBgOpacity);
+  assert.equal(notePaint({textBg:'paper'},'#FFFFFF','#121212').background,'rgba(255,255,255,1)');
+});

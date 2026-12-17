@@ -1,3 +1,4 @@
+import { notePaint } from '../utils/noteStyle';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -54,14 +55,14 @@ import {
   clampWarpCornerToBoard,
   computeDecorationTransforms,
   drawWarpedImage,
-  getTextFontSpec,
+  getTextFontSpec, noteMinHeight,
   getWarpPad,
   isWarped,
 } from '../utils/geometry';
 import {
   computeVisibleTransformHandles,
   computeVisibleWarpHandlePos,
-  type ResizeCorner,
+  type ResizeCorner, type NoteEdge, resizeNoteEdge,
 } from '../utils/boardBounds';
 import { resolveItemCssFilter } from '../utils/colorDna';
 import { getClipShapeCssStyle, shouldUseCoverFit } from '../utils/clipShapes';
@@ -1687,7 +1688,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   };
 
   // Zero-re-render 60fps 4-Corner Resize Item (works seamlessly even when photos bleed past board edges!)
-  const startResize = (e: React.PointerEvent, item: BoardItem, corner: ResizeCorner = 'se') => {
+  const startResize = (e: React.PointerEvent, item: BoardItem, corner: ResizeCorner | NoteEdge = 'se') => {
     if (item.locked) return;
     e.stopPropagation();
     if (e.pointerType === 'touch') e.preventDefault();
@@ -1708,6 +1709,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     const origW = item.width;
     const origH = item.height;
     const aspect = origW / Math.max(1, origH);
+    const side = corner.length === 1 ? corner as NoteEdge : null;
+    const horizontal = side === 'w' || side === 'e';
+    const originalFont = item.fontSize ?? 28;
+    const minimumHeight = side ? noteMinHeight(item) : 48;
+    let nextFont = originalFont;
+    const noteEl = item.type === 'text' ? itemElRefs.current.get(item.id)?.querySelector<HTMLElement>('.board-note') : null;
     const isPolaroid = item.type === 'image' && item.borderStyle === 'polaroid';
     const sx = corner === 'ne' || corner === 'se' ? 1 : -1;
     const sy = corner === 'sw' || corner === 'se' ? 1 : -1;
@@ -1739,23 +1746,31 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       const diagLenSq = origW * origW + origH * origH;
       const scaleDelta = (sx * ldx * origW + sy * ldy * origH) / Math.max(1, diagLenSq);
       const deltaW = origW * scaleDelta;
-      const rawW = ev.shiftKey
+      const free = ev.shiftKey && item.type !== 'text';
+      const rawW = free
         ? Math.max(68, Math.round(origW + sx * ldx))
         : Math.max(68, Math.round(origW + deltaW));
-      const rawH = ev.shiftKey
+      const rawH = free
         ? Math.max(48, Math.round(origH + sy * ldy))
         : Math.max(48, Math.round(rawW / aspect));
 
-      const bounded = clampItemResizeToBoard(
-        item,
-        rawW,
-        rawH,
-        dims.width,
-        dims.height,
-        !ev.shiftKey,
-        BOARD_EDGE_PADDING,
-        corner
-      );
+      const bounded = side
+        ? resizeNoteEdge(item, side, horizontal ? ldx : ldy, dims.width, dims.height,
+            horizontal ? Math.max(68, originalFont + 36) : Math.max(48, minimumHeight))
+        : clampItemResizeToBoard(item, rawW, rawH, dims.width, dims.height, !free,
+            BOARD_EDGE_PADDING, corner as ResizeCorner);
+      if (item.type === 'text') {
+        if (!side) nextFont = Math.max(12, Math.min(72, Math.round(originalFont * bounded.width / origW)));
+        if (horizontal || !side) {
+          const minH = noteMinHeight({...item, width: bounded.width, fontSize: nextFont});
+          if (minH > bounded.height) {
+            const taller = resizeNoteEdge({...bounded,rotation:item.rotation}, 's', minH - bounded.height,
+              dims.width, dims.height, 48);
+            if (taller.height < minH && bounded.width < origW) return;
+            Object.assign(bounded, taller);
+          }
+        }
+      }
       lastX = bounded.x;
       lastY = bounded.y;
       lastW = bounded.width;
@@ -1770,7 +1785,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         rotation: item.rotation,
       };
 
-      const hit = bounded.width < rawW - 1 || bounded.height < rawH - 1;
+      const hit = !side && (bounded.width < rawW - 1 || bounded.height < rawH - 1);
       if (lastEdgeContactRef.current !== hit) {
         lastEdgeContactRef.current = hit;
         setEdgeContact(hit);
@@ -1779,6 +1794,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       if (el) {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
+          if (noteEl) noteEl.style.fontSize = nextFont + 'px';
           el.style.left = `${lastX}px`;
           el.style.top = `${lastY}px`;
           el.style.width = `${lastW}px`;
@@ -1814,7 +1830,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
         setEdgeContact(false);
       }
       if (lastW !== origW || lastH !== origH || lastX !== origX || lastY !== origY) {
-        onUpdateItem(item.id, { x: lastX, y: lastY, width: lastW, height: lastH }, true);
+        onUpdateItem(item.id, { x: lastX, y: lastY, width: lastW, height: lastH,
+          ...(item.type === 'text' && !side ? {fontSize:nextFont} : {}) }, true);
       }
     };
 
@@ -2083,7 +2100,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
   } | null>(null);
 
   const sigSampleKey = topSigOverlap
-    ? `item:${topSigOverlap.id}:${Math.round(topSigOverlap.x)}:${Math.round(topSigOverlap.y)}:${Math.round(topSigOverlap.width)}:${Math.round(topSigOverlap.height)}:${Math.round(topSigOverlap.rotation)}:${topSigOverlap.borderStyle}:${topSigOverlap.flipX ? 1 : 0}:${topSigOverlap.textBg || ''}:${topSigOverlap.src?.length || 0}:${topSigOverlap.src?.slice(0, 64) || ''}:${topSigOverlap.src?.slice(-24) || ''}:${dims.width}x${dims.height}`
+    ? `item:${topSigOverlap.id}:${Math.round(topSigOverlap.x)}:${Math.round(topSigOverlap.y)}:${Math.round(topSigOverlap.width)}:${Math.round(topSigOverlap.height)}:${Math.round(topSigOverlap.rotation)}:${topSigOverlap.borderStyle}:${topSigOverlap.flipX ? 1 : 0}:${topSigOverlap.textBg || ''}:${topSigOverlap.textBgColor}:${topSigOverlap.textBgOpacity}:${topSigOverlap.src?.length || 0}:${topSigOverlap.src?.slice(0, 64) || ''}:${topSigOverlap.src?.slice(-24) || ''}:${dims.width}x${dims.height}`
     : state.customBgImage
     ? `bgimg:${state.customBgImage.length}:${state.customBgImage.slice(0, 64)}:${state.customBgImage.slice(-24)}:${dims.width}x${dims.height}`
     : '';
@@ -2096,14 +2113,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
       try {
         if (topSigOverlap) {
           if (topSigOverlap.type === 'text') {
-            const textLum =
-              topSigOverlap.textBg === 'dark'
-                ? 0.1
-                : topSigOverlap.textBg === 'paper'
-                ? 0.95
-                : theme.isDark
-                ? 0.16
-                : 0.9;
+            const textLum = notePaint(topSigOverlap, theme.canvasBg, theme.inkColor).luminance;
             if (!cancelled) {
               setSampledSigStyle({
                 key: sigSampleKey,
@@ -2230,7 +2240,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [sigSampleKey, state.showSignature, state.customBgImage, topSigOverlap, sigBox, dims.width, dims.height, theme.isDark, theme.inkColor]);
+  }, [sigSampleKey, state.showSignature, state.customBgImage, topSigOverlap, sigBox, dims.width, dims.height, theme.isDark, theme.canvasBg, theme.inkColor]);
 
   const signatureStyle: AdaptiveSignatureStyle =
     sigSampleKey && sampledSigStyle?.key === sigSampleKey
@@ -2528,6 +2538,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               renderTop = Math.round(clampedCy - visualHeight / 2);
             }
 
+            const paint = item.type === 'text' ? notePaint(item, theme.canvasBg, theme.inkColor) : null;
             const textFontSpec = item.type === 'text' ? getTextFontSpec(item.fontFamily) : null;
             const currentCaptionValue =
               captionDraft?.id === item.id ? captionDraft.value : item.caption || '';
@@ -2897,8 +2908,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                 )}
 
                 {/* Text / Affirmation Item Content */}
-                {item.type === 'text' && textFontSpec && (
-                  <div
+                {item.type === 'text' && textFontSpec && paint && (
+                  <div className="board-note"
                     style={{
                       width: '100%',
                       height: '100%',
@@ -2910,23 +2921,10 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       textAlign: 'center',
                       whiteSpace: 'pre-wrap',
                       borderRadius: 4,
-                      background:
-                        item.textBg === 'paper'
-                          ? '#FFFFFF'
-                          : item.textBg === 'dark'
-                          ? '#18181B'
-                          : 'transparent',
-                      boxShadow:
-                        item.textBg && item.textBg !== 'none'
-                          ? '0 8px 20px rgba(24, 22, 18, 0.12)'
-                          : undefined,
-                      color:
-                        item.textColor ||
-                        (item.textBg === 'dark'
-                          ? '#FAF9F6'
-                          : item.textBg === 'paper'
-                          ? '#1C1B18'
-                          : theme.inkColor),
+                      overflowWrap: 'anywhere',
+                      background: paint.background,
+                      boxShadow: paint.filled ? '0 8px 20px rgba(24, 22, 18, 0.12)' : undefined,
+                      color: paint.color,
                       fontFamily: textFontSpec.cssFamily,
                       fontSize: item.fontSize || 28,
                       fontWeight: Number(textFontSpec.weight),
@@ -2981,6 +2979,12 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       >
                         <RotateCw size={11} strokeWidth={2.2} />
                       </div>
+                      {item.type === 'text' && (['w','e','n','s'] as const).map(edge => (
+                        <div key={edge} className={`handle-resize note-edge note-edge-${edge}`}
+                          data-edge={edge} onPointerDown={e => startResize(e, item, edge)}
+                          onDoubleClick={e => e.stopPropagation()}
+                          title={t(lang,'resizeHandleTitle')} />
+                      ))}
                       {resizeHandles.map((rh) => (
                         <div
                           key={rh.corner}

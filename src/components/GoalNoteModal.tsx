@@ -1,3 +1,6 @@
+import { noteMinHeight } from '../utils/geometry';
+import { NoteFillPicker } from './NoteFillPicker';
+import { notePaint, type NoteFill } from '../utils/noteStyle';
 import React, { useRef, useState } from 'react';
 import { Award, Camera, Trash2, X } from 'lucide-react';
 import type { BoardItem, GoalCategory, Language, TextFontFamily } from '../types/board';
@@ -69,7 +72,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   // Full post-creation Text Note styling state
   const [textValue, setTextValue] = useState<string>(item.text || '');
   const [fontFamily, setFontFamily] = useState<TextFontFamily>(item.fontFamily || 'serif');
-  const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>(item.textBg || 'paper');
+  const [fill, setFill] = useState<NoteFill>({textBg: item.textBg ?? 'none', textBgColor: item.textBgColor, textBgOpacity: item.textBgOpacity});
   const [textColor, setTextColor] = useState<string>(item.textColor || '');
   const [fontSize, setFontSize] = useState<number>(item.fontSize || (item.fontFamily === 'handwriting' ? 32 : 26));
 
@@ -79,8 +82,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
   const months = lang === 'tr' ? MONTHS_TR : MONTHS_EN;
 
   const fontSpec = getTextFontSpec(fontFamily);
-  const resolvedPreviewColor =
-    textColor || (textBg === 'dark' ? '#FAF9F6' : textBg === 'paper' ? '#1C1B18' : theme.inkColor);
+  const paint = notePaint({...fill, textColor}, theme.canvasBg, theme.inkColor);
 
   const handleUploadProof = async (file: File) => {
     try {
@@ -128,18 +130,17 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
 
     if (item.type === 'text') {
       const nextText = textValue.trim() || item.text || '';
-      const explicitLines = nextText.split(/\r?\n/).length;
-      const charsPerLine = Math.max(10, Math.floor((item.width - 28) / Math.max(8, fontSize * 0.56)));
-      const estLines = Math.max(explicitLines, Math.ceil(nextText.length / charsPerLine));
-      const nextH = Math.max(58, Math.min(280, Math.round(estLines * fontSize * 1.32 + 34)));
+      const nextH = noteMinHeight({width: item.width, fontSize, fontFamily, text: nextText});
       onSave({
         ...basePatch,
         text: nextText,
         fontFamily,
-        textBg,
+        ...fill,
+        textBg: fill.textBg ?? 'none',
         textColor: textColor || undefined,
         fontSize,
-        height: nextH,
+        height: (nextText === item.text && fontFamily === (item.fontFamily || 'serif') && fontSize === (item.fontSize ?? fontSize))
+          ? item.height : Math.max(item.height, nextH),
       });
       return;
     }
@@ -189,15 +190,10 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                     id="edit-text-live-preview"
                     className="note-live-preview-card"
                     style={{
-                      background:
-                        textBg === 'paper'
-                          ? '#FFFFFF'
-                          : textBg === 'dark'
-                          ? '#18181B'
-                          : 'transparent',
-                      boxShadow:
-                        textBg !== 'none' ? '0 8px 20px rgba(24, 22, 18, 0.12)' : undefined,
-                      color: resolvedPreviewColor,
+                      background: paint.background,
+                    boxShadow:
+                        paint.filled ? '0 8px 20px rgba(24, 22, 18, 0.12)' : undefined,
+                      color: paint.color,
                       fontFamily: fontSpec.cssFamily,
                       fontSize,
                       fontWeight: Number(fontSpec.weight),
@@ -242,26 +238,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                 })}
               </div>
 
-              {/* Background Style Switcher */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-                {(
-                  [
-                    ['none', 'textBgNone'],
-                    ['paper', 'textBgPaper'],
-                    ['dark', 'textBgDark'],
-                  ] as const
-                ).map(([bgId, labelKey]) => (
-                  <button
-                    key={bgId}
-                    id={`edit-bg-${bgId}`}
-                    type="button"
-                    className={`shape-btn ${textBg === bgId ? 'active' : ''}`}
-                    onClick={() => setTextBg(bgId)}
-                  >
-                    {t(lang, labelKey)}
-                  </button>
-                ))}
-              </div>
+              <NoteFillPicker lang={lang} fill={fill} onChange={setFill} editing />
 
               {/* Color Swatches + Auto Reset + Font Size Slider */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'center' }}>
@@ -289,7 +266,7 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                     <input
                       type="color"
                       className="theme-color-picker"
-                      value={resolvedPreviewColor}
+                      value={paint.color}
                       onChange={(e) => setTextColor(e.target.value)}
                       aria-label={t(lang, 'textColorLabel')}
                     />
@@ -305,8 +282,8 @@ export const GoalNoteModal: React.FC<GoalNoteModalProps> = ({
                     id="edit-text-size-range"
                     type="range"
                     className="range-slider"
-                    min={16}
-                    max={46}
+                    min={12}
+                    max={72}
                     step={1}
                     value={fontSize}
                     onChange={(e) => setFontSize(parseInt(e.target.value, 10))}

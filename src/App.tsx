@@ -1,3 +1,4 @@
+import { noteMinHeight } from './utils/geometry';
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { MessageSquarePlus, Smartphone, X } from 'lucide-react';
 import {
@@ -3206,7 +3207,7 @@ export function App() {
         id: `guided-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
         type: 'image',
         x: Math.max(20, Math.round(dims.width / 2 - w / 2)),
-        y: Math.max(topSafe, Math.round(dims.height / 2 - h / 2)),
+        y: Math.min(dims.height - h - 12, Math.max(topSafe, Math.round(dims.height / 2 - h / 2))),
         width: w,
         height: h,
         rotation: 0,
@@ -3339,6 +3340,8 @@ export function App() {
     text: string;
     fontFamily: NonNullable<BoardItem['fontFamily']>;
     textBg: NonNullable<BoardItem['textBg']>;
+    textBgColor?: string;
+    textBgOpacity?: number;
     textColor?: string;
     fontSize?: number;
   }) => {
@@ -3347,9 +3350,7 @@ export function App() {
     const w = Math.min(280, dims.width - 60);
     const topSafe = state.ratioId === 'phone' ? 228 : 60;
     const fontSize = payload.fontSize ?? (payload.fontFamily === 'handwriting' ? 32 : 26);
-    const explicitLines = payload.text.split(/\r?\n/).length;
-    const estLines = Math.max(explicitLines, Math.ceil(payload.text.length / 22));
-    const h = Math.max(76, Math.min(240, Math.round(estLines * fontSize * 1.32 + 34)));
+    const h = Math.max(76, Math.min(dims.height - 24, noteMinHeight({...payload, width:w, fontSize})));
     const isV2 = state.plannerVersion === 2;
     const inferred = isV2 ? null : inferGoalFromText(payload.text, lang);
 
@@ -3369,6 +3370,8 @@ export function App() {
       text: payload.text,
       fontFamily: payload.fontFamily,
       textBg: payload.textBg,
+      textBgOpacity: payload.textBgOpacity,
+      textBgColor: payload.textBgColor,
       textColor: payload.textColor,
       fontSize,
       ...(isV2

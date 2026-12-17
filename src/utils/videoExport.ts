@@ -13,11 +13,10 @@ import {
   drawCoverImage,
   drawThemeBackground,
   drawWarpedImage,
-  getTextFontSpec,
+  drawNote,
   isWarped,
   reflowItemsForRatio,
   renderBoardToCanvas,
-  wrapTextLines,
 } from './geometry';
 import { resolveVideoExportGeometry, type VideoFormatMode } from './boardBounds';
 import { loadImage } from './storage';
@@ -564,32 +563,7 @@ export async function renderBoardToReelsVideo(
         }
       }
     } else if (item.type === 'text' && item.text) {
-      if (item.textBg === 'paper') {
-        targetCtx.fillStyle = '#FFFFFF';
-        targetCtx.beginPath();
-        targetCtx.roundRect(0, 0, item.width, item.height, 4);
-        targetCtx.fill();
-      } else if (item.textBg === 'dark') {
-        targetCtx.fillStyle = '#18181B';
-        targetCtx.beginPath();
-        targetCtx.roundRect(0, 0, item.width, item.height, 4);
-        targetCtx.fill();
-      }
-      const size = item.fontSize || 24;
-      const fontSpec = getTextFontSpec(item.fontFamily);
-      targetCtx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
-      targetCtx.fillStyle =
-        item.textColor ||
-        (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
-      targetCtx.textAlign = 'center';
-      targetCtx.textBaseline = 'middle';
-
-      const lines = wrapTextLines(targetCtx, item.text, item.width - 32);
-      const lineH = size * 1.24;
-      const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
-      lines.forEach((line, lIdx) => {
-        targetCtx.fillText(line, item.width / 2, startY + lIdx * lineH);
-      });
+      drawNote(targetCtx, item, theme);
     }
 
     targetCtx.restore();

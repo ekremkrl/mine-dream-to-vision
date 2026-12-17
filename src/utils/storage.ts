@@ -345,7 +345,11 @@ function sanitizeBoardItem(raw: unknown, idx: number): BoardItem | null {
     textColor:
       typeof r.textColor === 'string' && SAFE_HEX_RE.test(r.textColor) ? r.textColor : undefined,
     textBg:
-      r.textBg === 'paper' || r.textBg === 'dark' || r.textBg === 'none' ? r.textBg : undefined,
+      r.textBg === 'custom' && typeof r.textBgColor === 'string' && /^#[0-9a-f]{6}$/i.test(r.textBgColor)
+        ? 'custom' : r.textBg === 'paper' || r.textBg === 'dark' || r.textBg === 'none' ? r.textBg : undefined,
+    textBgColor: r.textBg === 'custom' && typeof r.textBgColor === 'string' && /^#[0-9a-f]{6}$/i.test(r.textBgColor)
+      ? r.textBgColor : undefined,
+    textBgOpacity: typeof r.textBgOpacity === 'number' ? finiteNum(r.textBgOpacity, 1, 0, 1) : undefined,
     fontSize:
       r.fontSize !== undefined ? finiteNum(r.fontSize, 26, 12, 72) : undefined,
     goalTitle: typeof r.goalTitle === 'string' ? r.goalTitle.slice(0, 140) : undefined,

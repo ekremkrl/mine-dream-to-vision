@@ -110,7 +110,9 @@ export interface CompactSharedItem {
   // Text note fields
   tx?: string;
   ff?: TextFontFamily;
-  tb?: 'none' | 'paper' | 'dark';
+  tb?: 'none' | 'paper' | 'dark' | 'custom';
+  bc?: string;
+  ba?: number;
   cl?: string;
   fs?: number;
   // Optional metadata
@@ -281,6 +283,8 @@ export function buildSharedLayoutPayload(
         tx: (it.text || '').trim().slice(0, 140),
         ff: it.fontFamily || 'serif',
         tb: it.textBg || 'none',
+        ...(it.textBg === 'custom' && it.textBgColor && /^#[0-9a-f]{6}$/i.test(it.textBgColor) ? {bc: it.textBgColor} : {}),
+        ...(it.textBgOpacity != null && it.textBgOpacity < 1 ? {ba: it.textBgOpacity} : {}),
         ...(it.textColor && SAFE_HEX_RE.test(it.textColor) ? { cl: it.textColor } : {}),
         ...(it.fontSize ? { fs: Math.round(it.fontSize) } : {}),
       });
@@ -428,6 +432,11 @@ export async function decodeSharedLayoutFromHash(
         base.tx = cleanStr(raw.tx, 140) || '';
         base.ff = raw.ff && VALID_FONTS.has(raw.ff) ? raw.ff : 'serif';
         base.tb = raw.tb === 'paper' || raw.tb === 'dark' ? raw.tb : 'none';
+        if (raw.tb === 'custom' && typeof raw.bc === 'string' && /^#[0-9a-f]{6}$/i.test(raw.bc)) {
+          base.tb = 'custom';
+          base.bc = raw.bc;
+        }
+        if (typeof raw.ba === 'number') base.ba = clampNum(raw.ba, 0, 1, 1);
         if (typeof raw.cl === 'string' && SAFE_HEX_RE.test(raw.cl)) base.cl = raw.cl;
         if (raw.fs !== undefined) base.fs = Math.round(clampNum(raw.fs, 12, 84, 26));
       }
@@ -503,6 +512,8 @@ export function materializeSharedLayoutItems(
         fontFamily: entry.ff || 'serif',
         textBg: entry.tb || 'none',
         textColor: entry.cl,
+        textBgColor: entry.bc,
+        textBgOpacity: entry.ba,
         fontSize: entry.fs || 26,
       });
       return;

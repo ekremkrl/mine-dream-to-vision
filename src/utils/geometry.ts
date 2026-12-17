@@ -1,3 +1,4 @@
+import { notePaint } from './noteStyle';
 import {
   BOARD_RATIOS,
   getBoardPeriodLabel,
@@ -632,7 +633,7 @@ export function wrapTextLines(
   text: string,
   maxWidth: number
 ): string[] {
-  const safeMaxW = Math.max(40, maxWidth);
+  const safeMaxW = Math.max(1, maxWidth);
   const paragraphs = text.replace(/\r\n/g, '\n').split('\n');
   const lines: string[] = [];
 
@@ -644,6 +645,18 @@ export function wrapTextLines(
     }
     let current = '';
     for (const word of words) {
+      if (ctx.measureText(word).width > safeMaxW) {
+        if (current) lines.push(current);
+        current = '';
+        for (const char of word) {
+          if (current && ctx.measureText(current + char).width > safeMaxW) {
+            lines.push(current);
+            current = '';
+          }
+          current += char;
+        }
+        continue;
+      }
       const test = current ? `${current} ${word}` : word;
       if (ctx.measureText(test).width > safeMaxW && current) {
         lines.push(current);
@@ -655,6 +668,45 @@ export function wrapTextLines(
     if (current) lines.push(current);
   }
   return lines;
+}
+
+type NoteContent = Pick<BoardItem,'fontFamily'|'text'|'fontSize'|'width'>;
+function noteLines(ctx: CanvasRenderingContext2D, note: NoteContent) {
+  const spec = getTextFontSpec(note.fontFamily);
+  const size = note.fontSize || 28;
+  ctx.font = `${spec.weight} ${size}px ${spec.canvasFamily}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = parseFloat(spec.letterSpacing) * size + 'px';
+  return wrapTextLines(ctx, note.text || '', note.width - 36);
+}
+
+let measureContext: CanvasRenderingContext2D | null = null;
+export function noteMinHeight(note: NoteContent) {
+  measureContext ??= document.createElement('canvas').getContext('2d');
+  const lines = measureContext ? noteLines(measureContext, note).length : 1;
+  return Math.ceil(24 + lines * (note.fontSize || 28) * 1.2);
+}
+
+export function drawNote(ctx: CanvasRenderingContext2D, item: BoardItem, theme: BoardTheme) {
+  const paint = notePaint(item, theme.canvasBg, theme.inkColor);
+  ctx.save();
+  if (paint.filled) {
+    ctx.shadowColor = 'rgba(24,22,18,0.12)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = paint.background;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, item.width, item.height, 4);
+    ctx.fill();
+  }
+  ctx.shadowColor = 'transparent';
+  const lines = noteLines(ctx, item);
+  ctx.fillStyle = paint.color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lineH = (item.fontSize || 28) * 1.2;
+  const y = (item.height - (lines.length - 1) * lineH) / 2;
+  lines.forEach((line,i) => ctx.fillText(line, item.width / 2, y + i * lineH));
+  ctx.restore();
 }
 
 export async function renderBoardToCanvas(
@@ -826,41 +878,7 @@ export async function renderBoardToCanvas(
         // Skip broken image gracefully
       }
     } else if (item.type === 'text' && item.text) {
-      const padX = 18;
-      if (item.textBg === 'paper') {
-        ctx.shadowColor = 'rgba(24, 22, 18, 0.12)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 6;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.roundRect(0, 0, item.width, item.height, 4);
-        ctx.fill();
-      } else if (item.textBg === 'dark') {
-        ctx.shadowColor = 'rgba(0,0,0,0.22)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 6;
-        ctx.fillStyle = '#18181B';
-        ctx.beginPath();
-        ctx.roundRect(0, 0, item.width, item.height, 4);
-        ctx.fill();
-      }
-      ctx.shadowColor = 'transparent';
-
-      const size = item.fontSize || 28;
-      const fontSpec = getTextFontSpec(item.fontFamily);
-      ctx.font = `${fontSpec.weight} ${size}px ${fontSpec.canvasFamily}`;
-      ctx.fillStyle =
-        item.textColor ||
-        (item.textBg === 'dark' ? '#FAF9F6' : item.textBg === 'paper' ? '#1C1B18' : theme.inkColor);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      const lines = wrapTextLines(ctx, item.text, item.width - padX * 2);
-      const lineH = size * 1.24;
-      const startY = item.height / 2 - ((lines.length - 1) * lineH) / 2;
-      lines.forEach((line, idx) => {
-        ctx.fillText(line, item.width / 2, startY + idx * lineH);
-      });
+      drawNote(ctx, item, theme);
     }
 
     ctx.restore();

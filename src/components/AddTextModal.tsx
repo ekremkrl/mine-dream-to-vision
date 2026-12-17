@@ -1,3 +1,5 @@
+import { NoteFillPicker } from './NoteFillPicker';
+import { notePaint, type NoteFill } from '../utils/noteStyle';
 import React, { useRef, useState } from 'react';
 import { Type, X } from 'lucide-react';
 import type { BoardItem, Language, TextFontFamily } from '../types/board';
@@ -14,6 +16,8 @@ interface AddTextModalProps {
     text: string;
     fontFamily: TextFontFamily;
     textBg: NonNullable<BoardItem['textBg']>;
+    textBgColor?: string;
+    textBgOpacity?: number;
     textColor?: string;
     fontSize?: number;
   }) => void;
@@ -39,7 +43,7 @@ const FONT_OPTIONS: readonly [TextFontFamily, 'fontSerif' | 'fontSans' | 'fontHa
 export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose, onAdd }) => {
   const [text, setText] = useState('');
   const [fontFamily, setFontFamily] = useState<TextFontFamily>('serif');
-  const [textBg, setTextBg] = useState<NonNullable<BoardItem['textBg']>>('paper');
+  const [fill, setFill] = useState<NoteFill>({textBg: 'paper'});
   const [textColor, setTextColor] = useState<string>('');
   const [sizePreset, setSizePreset] = useState<'sm' | 'md' | 'lg'>('md');
   const dialogRef = useRef<HTMLFormElement | null>(null);
@@ -54,9 +58,7 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
       ? Math.max(15, sizeMap[sizePreset] - 5)
       : sizeMap[sizePreset];
 
-  const resolvedColor =
-    textColor ||
-    (textBg === 'dark' ? '#FAF9F6' : textBg === 'paper' ? '#1C1B18' : theme.inkColor);
+  const paint = notePaint({...fill, textColor}, theme.canvasBg, theme.inkColor);
 
   const previewText =
     text.trim() ||
@@ -68,7 +70,8 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
     onAdd({
       text: text.trim(),
       fontFamily,
-      textBg,
+      ...fill,
+      textBg: fill.textBg ?? 'none',
       textColor: textColor || undefined,
       fontSize: computedFontSize,
     });
@@ -108,15 +111,10 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
                 id="note-live-preview-card"
                 className="note-live-preview-card"
                 style={{
-                  background:
-                    textBg === 'paper'
-                      ? '#FFFFFF'
-                      : textBg === 'dark'
-                      ? '#18181B'
-                      : 'transparent',
-                  boxShadow:
-                    textBg !== 'none' ? '0 8px 20px rgba(24, 22, 18, 0.14)' : 'none',
-                  color: resolvedColor,
+                  background: paint.background,
+                    boxShadow:
+                    paint.filled ? '0 8px 20px rgba(24, 22, 18, 0.14)' : 'none',
+                  color: paint.color,
                   fontFamily: activeFont.cssFamily,
                   fontWeight: Number(activeFont.weight),
                   letterSpacing: activeFont.letterSpacing,
@@ -164,30 +162,9 @@ export const AddTextModal: React.FC<AddTextModalProps> = ({ lang, theme, onClose
             </div>
           </div>
 
-          <div className="field-group">
-            <span className="field-label">{t(lang, 'borderLabel')}</span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {(
-                [
-                  ['paper', 'textBgPaper'],
-                  ['dark', 'textBgDark'],
-                  ['none', 'textBgNone'],
-                ] as const
-              ).map(([id, key]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`shape-btn ${textBg === id ? 'active' : ''}`}
-                  style={{ flex: 1 }}
-                  onClick={() => setTextBg(id)}
-                >
-                  {t(lang, key)}
-                </button>
-              ))}
-            </div>
-          </div>
+          <NoteFillPicker lang={lang} fill={fill} onChange={setFill} />
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'end' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12, alignItems: 'end' }}>
             <div className="field-group">
               <span className="field-label">{lang === 'tr' ? 'Yazı Rengi' : 'Text Color'}</span>
               <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>

@@ -117,7 +117,9 @@ export interface BoardItem {
   text?: string;
   fontFamily?: TextFontFamily;
   textColor?: string;
-  textBg?: 'none' | 'paper' | 'dark';
+  textBg?: 'none' | 'paper' | 'dark' | 'custom';
+  textBgColor?: string;
+  textBgOpacity?: number;
   fontSize?: number;
   /** Vision Board Goal Metadata (also editable on the 3D flip backside) */
   goalTitle?: string;

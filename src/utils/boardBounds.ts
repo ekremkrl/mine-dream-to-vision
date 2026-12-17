@@ -129,6 +129,37 @@ export function clampItemToBoardBounds(
  */
 export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
 
+export type NoteEdge = 'n' | 'e' | 's' | 'w';
+
+// Project the moving edge onto the board and cap travel at the first boundary.
+// The opposite edge stays fixed even when the note is rotated.
+export function resizeNoteEdge(
+  item: Pick<BoardItem,'width'|'height'|'rotation'|'x'|'y'>, edge: NoteEdge,
+  delta: number, boardW: number, boardH: number, minSize: number, pad = BOARD_EDGE_PADDING
+) {
+  const horizontal = edge === 'w' || edge === 'e';
+  const sign = edge === 'w' || edge === 'n' ? -1 : 1;
+  const rad = item.rotation * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const vx = sign * (horizontal ? c : -s), vy = sign * (horizontal ? s : c);
+  const size = horizontal ? item.width : item.height;
+  const halfOther = (horizontal ? item.height : item.width) / 2;
+  const limit = (pos: number, v: number, extent: number, bound: number) =>
+    Math.abs(v) < 1e-8 ? Infinity :
+      ((v > 0 ? bound - pos : pos) - extent - pad) / Math.abs(v) - size / 2;
+  const cap = Math.max(0, Math.floor(Math.min(
+    limit(item.x + item.width / 2, vx, Math.abs(vy) * halfOther, boardW),
+    limit(item.y + item.height / 2, vy, Math.abs(vx) * halfOther, boardH)
+  )));
+  const d = Math.min(cap, Math.max(Math.min(0, minSize - size), Math.round(delta * sign)));
+  return {
+    width: item.width + (horizontal ? d : 0),
+    height: item.height + (horizontal ? 0 : d),
+    x: item.x + (vx - (horizontal ? 1 : 0)) * d / 2,
+    y: item.y + (vy - (horizontal ? 0 : 1)) * d / 2,
+  };
+}
+
 export function clampItemResizeToBoard(
   item: Pick<
     BoardItem,
