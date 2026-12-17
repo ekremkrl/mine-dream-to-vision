@@ -102,6 +102,8 @@ export interface PersonalizedBoardGuidance {
   headline: string;
   body: string;
   actionTip: string;
+  durationMinutes?: 5 | 10 | 15;
+  focusItemId?: string;
   aspectBadge: string;
   retroNote?: string;
   actionPlanStepId?: string;
@@ -682,6 +684,7 @@ interface HouseTransitProfile {
   headlineWaningEn: string;
   insightTr: string;
   insightEn: string;
+  durationMinutes?: 5 | 10 | 15;
   gentleInviteTr: string;
   gentleInviteEn: string;
   jupiterGiftTr: string;
@@ -703,6 +706,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Lean back into your own quiet rhythm and let yourself breathe',
     insightTr: '1. Ev teması seni başkalarının beklentilerinden uzaklaştırıp kendi hissiyatına yaklaştırır; bugün sadece sana iyi gelen bir detayı seçmek bile enerjiyi tazeler.',
     insightEn: '1st House energy brings you gently home to yourself — choosing even one small thing purely because it feels like you refreshes your whole mood.',
+    durationMinutes: 10,
     gentleInviteTr: 'Bugün 10 dakikanı yalnızca kendi tarzına, sevdiğin bir müziğe ya da içinden gelen küçük bir hayale ayır.',
     gentleInviteEn: 'Give yourself 10 unhurried minutes today for your own style, a favorite song, or a dream that feels unmistakably yours.',
     jupiterGiftTr: 'Jüpiter’in 1. Evindeki geçişi özgüvenini ve hayata açık bakışını sakin bir genişlemeyle besliyor.',
@@ -722,6 +726,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Notice the simple comforts that already make your life feel rich',
     insightTr: 'Geleneksel astrolojide 2. Ev yalnızca rakamları değil, özdeğeri ve hayatın duyusal tadını anlatır; bugün bir şeye sahip olma baskısı kurmadan seni gerçekten mutlu eden dokuları fark et.',
     insightEn: 'Traditionally, the 2nd House speaks to self-worth and sensory enjoyment as much as resources — today favors savoring quality and ease without any money pressure.',
+    durationMinutes: 5,
     gentleInviteTr: '5 dakikanı ayırıp hayatına konfor ya da güzellik katan bir detayı sevgiyle fark et veya hayalindeki bir objenin estetiğine keyifle göz at.',
     gentleInviteEn: 'Take 5 relaxed minutes to savor one everyday comfort or admire the beauty of something you’d love to welcome someday.',
     jupiterGiftTr: 'Jüpiter’in 2. Evdeki varlığı özdeğer duygunu ve yaşam kalitene duyduğun güveni büyütüyor.',
@@ -741,6 +746,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Give your mind quiet space and linger with one inspiring idea',
     insightTr: '3. Ev günlük merakın, kısa yazıların ve sıcak sohbetlerin evidir; bugün kendini uzun çalışmalara zorlamak yerine ilham veren küçük bir keşfe açık ol.',
     insightEn: 'The 3rd House governs curiosity, words, and lively connection — today shines brightest through light exploration rather than heavy study.',
+    durationMinutes: 10,
     gentleInviteTr: '10 dakikanı ayırıp merak ettiğin bir konuda kısa bir yazı oku, bir sesli not bırak ya da aklından geçen bir kişiye sıcak bir mesaj at.',
     gentleInviteEn: 'Spend 10 light minutes reading something intriguing, jotting a quick note, or texting someone who came to mind.',
     jupiterGiftTr: 'Jüpiter’in 3. Evdeki geçişi öğrenme neşeni, ifade özgürlüğünü ve yeni ilham kanallarını genişletiyor.',
@@ -779,6 +785,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Reconnect with the small pleasures you enjoy purely for their own sake',
     insightTr: '5. Ev sanatın, aşkın ve sonuç beklemeden üretmenin evidir; bugün mükemmel olmaya çalışmadan yalnızca kalbini kıpırdatan bir şeye zaman ayır.',
     insightEn: 'The 5th House celebrates art, affection, and pure play — today blossoms when you follow delight without measuring results.',
+    durationMinutes: 15,
     gentleInviteTr: '15 dakikanı yalnızca keyif için ayır: hoşuna giden renkleri incele, bir şey karala ya da kalbine yakın birine küçük bir gülümseme gönder.',
     gentleInviteEn: 'Spend 15 minutes purely for pleasure — browse art you adore, doodle freely, or send an affectionate note.',
     jupiterGiftTr: 'Jüpiter’in 5. Evdeki geçişi yaratıcı cesaretini, romantik sıcaklığı ve yaşam sevincini besliyor.',
@@ -798,6 +805,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Release small daily frictions and let your body settle into ease',
     insightTr: '6. Ev gündelik yaşamın şifalı küçük ritüellerini anlatır; katı kurallar yerine bedeninin bugün neye ihtiyaç duyduğunu dinlemek sana en çok iyi geleni gösterir.',
     insightEn: 'The 6th House honors the quiet magic of everyday care — listening gently to what your body craves works far better than strict rules.',
+    durationMinutes: 10,
     gentleInviteTr: 'Bugün 10 dakikalık yavaş bir yürüyüş, hafif bir esneme ya da ekranı bırakıp içtiğin bir bardak suyla bedenine teşekkür et.',
     gentleInviteEn: 'Offer your body a gentle 10-minute walk, an unhurried stretch, or a quiet cup of tea away from screens.',
     jupiterGiftTr: 'Jüpiter’in 6. Evdeki konumu günlük yaşamında daha ferah, iyileştirici ve sürdürülebilir bir ritim kurmanı destekliyor.',
@@ -836,6 +844,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Gently set down an old weight that no longer belongs in your story',
     insightTr: 'Geleneksel astrolojide 8. Ev derin dönüşüm, paylaşılan güven ve kabuk yenileme alanıdır; bugün büyük kararlar almak yerine içindeki sezgisel berraklığa kulak vermek iyi gelir.',
     insightEn: 'Traditionally, the 8th House speaks to quiet renewal and deeper trust — today favors honest inner clarity over rushing into big decisions.',
+    durationMinutes: 5,
     gentleInviteTr: '5 dakika sessiz kalıp artık taşımak istemediğin bir endişeyi kağıda yaz ve kenara bırak; kendine biraz güven alanı aç.',
     gentleInviteEn: 'Take 5 quiet minutes to jot down one worry you’re ready to release, making space for calmer trust.',
     jupiterGiftTr: 'Jüpiter’in 8. Evdeki varlığı içsel dayanıklılığını ve paylaşarak büyüme duygunu sessizce güçlendiriyor.',
@@ -855,6 +864,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Zoom out gently and let a wider perspective refresh your spirit',
     insightTr: '9. Ev yolculukların, yeni bakış açılarının ve merakla genişleyen yaşam felsefesinin evidir; bugün ufak bir harita gezintisi ya da yeni bir kültür hikayesi bile ufkunu ferahlatır.',
     insightEn: 'The 9th House belongs to journeys, wonder, and expansive perspective — even a 10-minute virtual wander through a distant street lifts the heart.',
+    durationMinutes: 10,
     gentleInviteTr: '10 dakikanı ayırıp görmek istediğin bir şehrin sokak fotoğraflarına, müziğine ya da kısa bir seyahat hikayesine göz at.',
     gentleInviteEn: 'Take 10 minutes to wander through photos, music, or a short travel story from a place you’d love to visit.',
     jupiterGiftTr: 'Jüpiter’in kendi doğal alanı olan 9. Evdeki geçişi keşif neşeni, özgürlük hissini ve büyük hayallerini parlatıyor.',
@@ -874,6 +884,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Pause to appreciate how far you’ve come and sense your next chapter calmly',
     insightTr: '10. Ev dünyada bırakmak istediğin izi ve gurur duyduğun emeği simgeler; bugün kendine baskı kurmadan, yaptığın ya da yapmak istediğin güzel bir işin hissini yaşamak motivasyonunu doğalca besler.',
     insightEn: 'The 10th House represents the mark you want to leave and the craft you take pride in — feeling proud of your direction today matters more than hustling.',
+    durationMinutes: 10,
     gentleInviteTr: '10 dakikanı ayırıp seni heyecanlandıran bir fikrin küçük bir taslağına bak ya da bugüne kadar gurur duyduğun bir anını hatırla.',
     gentleInviteEn: 'Spend 10 calm minutes admiring a dream project’s mood or recalling one milestone you’re genuinely proud of.',
     jupiterGiftTr: 'Jüpiter’in 10. Evdeki konumu emeğinin görünürlüğünü ve geleceğe dair tatlı özgüvenini büyütüyor.',
@@ -893,6 +904,7 @@ const HOUSE_PROFILES: Record<number, HouseTransitProfile> = {
     headlineWaningEn: 'Appreciate the kindred spirits and heartfelt wishes that light up your path',
     insightTr: 'Klasik astrolojide 11. Ev "iyi ruhun evi" olarak bilinir — umutları, dilekleri ve aynı frekanstaki dostlukları anlatır; bugün bir hayalini paylaşmak ya da panona keyifle bakmak çok iyi gelir.',
     insightEn: 'Classically called the House of Good Spirit, the 11th House holds wishes, friendships, and inspiring circles — gazing warmly at your dreams feels effortless now.',
+    durationMinutes: 5,
     gentleInviteTr: 'Vizyon panona 5 dakika sakince bak ya da hayalini anlattığında gözleri parlayan bir dostuna küçük bir merhaba gönder.',
     gentleInviteEn: 'Spend 5 quiet minutes gazing at your vision board or say hello to a friend who always cheers for your dreams.',
     jupiterGiftTr: 'Jüpiter’in 11. Evdeki geçişi dileklerine alan açıyor ve ilham veren insanlarla yollarının kesişmesini kolaylaştırıyor.',
@@ -1190,6 +1202,9 @@ export function generatePersonalizedGuidance(
     : '';
   const cleanStepTitle = activeStep?.title ? stripOuterQuotes(activeStep.title) : '';
 
+  const timedPlanStep = Boolean(activeStep && cleanStepTitle && (activeStep === linkedMatchedStep || activeStep.category === luckyCategory));
+  const durationMinutes = timedPlanStep ? 10 :
+    (matchedBoardItem && cleanGoalTitle ? undefined : houseProfile.durationMinutes);
   const dailyStepKey = `astro-daily-${sky.dateIso}`;
   const houseDailyTitle = HOUSE_DAILY_STEP_TITLES[moonHouse] || HOUSE_DAILY_STEP_TITLES[1];
   const shortDreamLabel =
@@ -1236,7 +1251,7 @@ export function generatePersonalizedGuidance(
     let actionTip: string;
     let referencedStep: MonthlyActionStep | undefined;
     let dailyStepTitle: string;
-    if (activeStep && cleanStepTitle && (activeStep === linkedMatchedStep || activeStep.category === luckyCategory)) {
+    if (timedPlanStep && activeStep) {
       referencedStep = activeStep;
       dailyStepTitle = cleanStepTitle;
       actionTip = `${housePrefix}: İstersen bu ayki planından “${cleanStepTitle}” için 10 dakikalık hafif bir zaman ayır — ${timingCueTr}.`;
@@ -1267,6 +1282,8 @@ export function generatePersonalizedGuidance(
       actionTip,
       aspectBadge,
       retroNote,
+      durationMinutes,
+      focusItemId: referencedStep?.linkedItemId ?? matchedBoardItem?.id,
       actionPlanStepId: referencedStep?.id,
       actionPlanStepTitle: referencedStep?.title,
       actionPlanStepCompleted: referencedStep?.completed,
@@ -1320,7 +1337,7 @@ export function generatePersonalizedGuidance(
   let actionTip: string;
   let referencedStep: MonthlyActionStep | undefined;
   let dailyStepTitle: string;
-  if (activeStep && cleanStepTitle && (activeStep === linkedMatchedStep || activeStep.category === luckyCategory)) {
+  if (timedPlanStep && activeStep) {
     referencedStep = activeStep;
     dailyStepTitle = cleanStepTitle;
     actionTip = `${housePrefixEn}: If it feels inviting, give 10 easy minutes to this month’s step “${cleanStepTitle}” — ${timingCueEn}.`;
@@ -1351,6 +1368,8 @@ export function generatePersonalizedGuidance(
     actionTip,
     aspectBadge,
     retroNote,
+    durationMinutes,
+    focusItemId: referencedStep?.linkedItemId ?? matchedBoardItem?.id,
     actionPlanStepId: referencedStep?.id,
     actionPlanStepTitle: referencedStep?.title,
     actionPlanStepCompleted: referencedStep?.completed,
@@ -1381,8 +1400,8 @@ const HOUSE_DAILY_STEP_TITLES: Record<number, { tr: string; en: string }> = {
     en: 'Refresh one cozy corner in your living space',
   },
   5: {
-    tr: 'Sadece keyif için 10 dakika yaratıcı bir şey dene',
-    en: 'Spend 10 minutes on something purely creative and fun',
+    tr: 'Sadece keyif için 15 dakika yaratıcı bir şey dene',
+    en: 'Spend 15 minutes on something purely creative and fun',
   },
   6: {
     tr: 'Bedenine iyi gelen 10 dakikalık sakin bir yürüyüş yap',
@@ -1409,8 +1428,8 @@ const HOUSE_DAILY_STEP_TITLES: Record<number, { tr: string; en: string }> = {
     en: 'Spend 5 quiet minutes revisiting your vision board',
   },
   12: {
-    tr: 'Ekranı bırakıp 10 dakika sessizce dinlen',
-    en: 'Step away from screens for 10 quiet minutes of rest',
+    tr: 'Ekranı bırakıp bir süre sessizce dinlen',
+    en: 'Step away from screens for a little quiet time',
   },
 };
 

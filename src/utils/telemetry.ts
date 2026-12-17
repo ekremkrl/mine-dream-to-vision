@@ -24,6 +24,9 @@ export type FunnelEventName =
   | 'guided_board_created'
   | 'auto_arrange_used'
   | 'template_applied'
+  | 'focus_started'
+  | 'focus_completed'
+  | 'focus_abandoned'
   | 'astrology_calculated'
   | 'plan_step_completed'
   | 'install_app_opened'
@@ -133,6 +136,9 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   guided_board_created: 0,
   auto_arrange_used: 0,
   template_applied: 0,
+  focus_started: 0,
+  focus_completed: 0,
+  focus_abandoned: 0,
   astrology_calculated: 0,
   plan_step_completed: 0,
   install_app_opened: 0,

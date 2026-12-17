@@ -1,3 +1,4 @@
+import { FocusMoment } from './FocusMoment';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -917,6 +918,34 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                           ? completedFeedback
                           : null
                         : null;
+                    const completeStep = () => {
+                      const res = completeAstrologyDailyStep(monthlySteps, guidance, year);
+                      setCompletedFeedback({
+                        stepId: res.stepId,
+                        stepTitle: res.stepTitle,
+                        createdStandalone: res.createdStandalone,
+                        yearMismatch: res.mode === 'year_mismatch',
+                        dateIso: sky.dateIso,
+                      });
+                      if (res.mode === 'year_mismatch') {
+                        return;
+                      }
+                      if (onSyncAstroPlanSteps) {
+                        onSyncAstroPlanSteps(
+                          (prevSteps) =>
+                            completeAstrologyDailyStep(prevSteps, guidance, year).steps,
+                          {
+                            completed: true,
+                            toastMessage:
+                              lang === 'tr'
+                                ? 'Adım tamamlandı ✓ Aylık Planına kaydedildi.'
+                                : 'Step completed ✓ Saved to your Monthly Plan.',
+                          }
+                        );
+                      } else if (res.stepId) {
+                        onTogglePlanStep(res.stepId);
+                      }
+                    };
                     const activeCompleted =
                       verifiedFeedback ||
                       (!guidance.actionPlanStepId && persistedDailyStep
@@ -963,6 +992,16 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                           </p>
                         )}
 
+                        {!activeCompleted && (
+                          <FocusMoment
+                            key={guidance.dailyStepKey + (guidance.actionPlanStepId ?? '')}
+                            lang={lang}
+                            minutes={guidance.durationMinutes}
+                            title={guidance.dailyStepTitle}
+                            image={items.find(item => item.id === guidance.focusItemId)?.src}
+                            onComplete={completeStep}
+                          />
+                        )}
                         <div className="astro-action-footer">
                           {activeCompleted ? (
                             <>
@@ -1010,34 +1049,7 @@ export const AstrologyView: React.FC<AstrologyViewProps> = ({
                               id="btn-astro-complete-step"
                               type="button"
                               className="astro-complete-step-btn"
-                              onClick={() => {
-                                const res = completeAstrologyDailyStep(monthlySteps, guidance, year);
-                                setCompletedFeedback({
-                                  stepId: res.stepId,
-                                  stepTitle: res.stepTitle,
-                                  createdStandalone: res.createdStandalone,
-                                  yearMismatch: res.mode === 'year_mismatch',
-                                  dateIso: sky.dateIso,
-                                });
-                                if (res.mode === 'year_mismatch') {
-                                  return;
-                                }
-                                if (onSyncAstroPlanSteps) {
-                                  onSyncAstroPlanSteps(
-                                    (prevSteps) =>
-                                      completeAstrologyDailyStep(prevSteps, guidance, year).steps,
-                                    {
-                                      completed: true,
-                                      toastMessage:
-                                        lang === 'tr'
-                                          ? 'Adım tamamlandı ✓ Aylık Planına kaydedildi.'
-                                          : 'Step completed ✓ Saved to your Monthly Plan.',
-                                    }
-                                  );
-                                } else if (res.stepId) {
-                                  onTogglePlanStep(res.stepId);
-                                }
-                              }}
+                              onClick={completeStep}
                             >
                               <Check size={14} strokeWidth={2.4} />
                               <span>

@@ -8652,3 +8652,31 @@ test('Note pigment and independent fill opacity survive storage and safe layout 
   assert.equal(copy.textBgOpacity,item.textBgOpacity);
   assert.equal(notePaint({textBg:'paper'},'#FFFFFF','#121212').background,'rgba(255,255,255,1)');
 });
+
+test('Focus clock uses real elapsed time, pauses and cannot run past zero', async () => {
+  const {focusTimeLabel, remainingTime, toggleFocus} = await import('../src/utils/focusClock.ts');
+  const clock = {until:901000, remaining:900000};
+  assert.equal(focusTimeLabel(remainingTime(clock, 1000)), '15:00');
+  const paused = toggleFocus(clock, 61000);
+  assert.equal(remainingTime(paused, 460000), 840000);
+  const resumed = toggleFocus(paused, 461000);
+  assert.equal(focusTimeLabel(remainingTime(resumed, 1300999)), '00:01');
+  assert.equal(focusTimeLabel(remainingTime(resumed, 1400000)), '00:00');
+  assert.equal(toggleFocus(resumed,1400000).until,null);
+});
+
+test('All 12 astrology houses provide consistent, optional TR/EN focus duration independent of user input', async () => {
+  const {computeDailySky,generatePersonalizedGuidance} = await import('../src/utils/astronomy.ts');
+  const sky = computeDailySky(new Date(2027, 1, 12, 12));
+  const seen = new Set<number>();
+  for (const sign of ['aries','taurus','gemini','cancer','leo','virgo','libra','scorpio','sagittarius','capricorn','aquarius','pisces'] as const) {
+    for (const lang of ['tr','en'] as const) {
+      const g = generatePersonalizedGuidance(sky,sign,[],lang);
+      seen.add(g.moonHouse);
+      const expected = [10,5,10,undefined,15,10,undefined,5,10,10,5,undefined][g.moonHouse-1];
+      assert.equal(g.durationMinutes,expected);
+      if (expected) assert.ok(g.actionTip.includes(String(expected)));
+    }
+  }
+  assert.equal(seen.size,12);
+});
