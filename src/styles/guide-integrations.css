@@ -6815,7 +6815,7 @@ body.studio-scroll-lock {
 
 .studio-tour-card {
   position: fixed;
-  z-index: 46;
+  z-index: 98;
   width: min(376px, calc(100vw - 24px));
   padding: 12px 14px;
   border-radius: 18px;
@@ -7036,7 +7036,7 @@ body.studio-scroll-lock {
 /* Live SVG Touch-Pointer Ghost Overlay (pointer-events: none — never blocks clicks) */
 .tour-ghost-pointer {
   position: fixed;
-  z-index: 90;
+  z-index: 99;
   pointer-events: none;
   transform: translate(-10px, -6px);
   display: inline-flex;
