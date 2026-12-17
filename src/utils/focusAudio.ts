@@ -137,20 +137,47 @@ export function computeTrimmedLoopBounds(buffer: AudioBuffer): { loopStart: numb
 
 type Voice = { gain: GainNode; loader: AbortController; node?: AudioBufferSourceNode };
 
+type AudioSessionLike = { type: string };
+
 export type MixerOptions = {
   fetchFn?: typeof fetch;
   AudioContextCtor?: typeof AudioContext;
   baseUrl?: string;
+  audioSession?: AudioSessionLike | null;
+  enableLegacyWebKitUnlock?: boolean;
 };
+
+// Minimal valid 44-byte silent PCM WAV (1 sample, 8kHz mono) used only as a one-shot
+// gesture unlock on legacy WebKit builds that lack navigator.audioSession.
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+function isLegacyIOSWebKit(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIOS =
+    /iP(hone|ad|od)/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1);
+  return isIOS;
+}
 
 // One context per session. Removed layers can't start after a late network response.
 export function createMixer(opts: MixerOptions = {}) {
   const fetchFn = opts.fetchFn ?? fetch;
-  const AudioCtor =
-    opts.AudioContextCtor ??
-    (typeof AudioContext !== 'undefined' ? AudioContext : undefined);
+  const globalAudioCtor =
+    typeof AudioContext !== 'undefined'
+      ? AudioContext
+      : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const AudioCtor = opts.AudioContextCtor ?? globalAudioCtor;
   const baseUrl =
     opts.baseUrl ?? (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL ? import.meta.env.BASE_URL : '/');
+  const audioSession: AudioSessionLike | null =
+    opts.audioSession !== undefined
+      ? opts.audioSession
+      : typeof navigator !== 'undefined' && 'audioSession' in navigator
+        ? ((navigator as unknown as { audioSession?: AudioSessionLike }).audioSession ?? null)
+        : null;
+  const allowLegacyUnlock = opts.enableLegacyWebKitUnlock ?? (!audioSession && isLegacyIOSWebKit());
 
   let ctx: AudioContext | undefined;
   let master: GainNode | undefined;
@@ -158,10 +185,88 @@ export function createMixer(opts: MixerOptions = {}) {
   let closed = false;
   let deadlineAt: number | null = null;
   let generation = 0;
+  let previousAudioSessionType: string | null = null;
+  let didConfigureAudioSession = false;
+  let legacyUnlockAudio: HTMLAudioElement | null = null;
+  let didLegacyUnlock = false;
+  let lastAudible = false;
   const voices = new Map<Sound, Voice>();
   const decodedCache = new Map<Sound, AudioBuffer>();
   let report: (key: Sound | null) => void = () => {};
   let reportBlocked: (blocked: boolean) => void = () => {};
+
+  function activatePlaybackSession() {
+    if (audioSession && !didConfigureAudioSession) {
+      try {
+        previousAudioSessionType = audioSession.type;
+        audioSession.type = 'playback';
+        didConfigureAudioSession = true;
+      } catch {
+        // Ignore read-only or unsupported audioSession implementations
+      }
+    }
+    if (allowLegacyUnlock && !didLegacyUnlock && typeof Audio !== 'undefined') {
+      didLegacyUnlock = true;
+      try {
+        const el = new Audio(SILENT_WAV_DATA_URI);
+        el.setAttribute('playsinline', 'true');
+        el.loop = false;
+        el.volume = 0.001;
+        legacyUnlockAudio = el;
+        const cleanupEl = () => {
+          if (legacyUnlockAudio === el) {
+            el.onended = null;
+            el.onerror = null;
+            el.src = '';
+            legacyUnlockAudio = null;
+          }
+        };
+        el.onended = cleanupEl;
+        el.onerror = cleanupEl;
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(cleanupEl);
+        }
+      } catch {
+        // Ignore legacy unlock errors
+      }
+    }
+  }
+
+  function restorePlaybackSession() {
+    if (legacyUnlockAudio) {
+      try {
+        legacyUnlockAudio.pause();
+        legacyUnlockAudio.onended = null;
+        legacyUnlockAudio.onerror = null;
+        legacyUnlockAudio.src = '';
+      } catch {
+        // Ignore cleanup errors
+      }
+      legacyUnlockAudio = null;
+    }
+    if (audioSession && didConfigureAudioSession) {
+      try {
+        audioSession.type = previousAudioSessionType || 'auto';
+      } catch {
+        // Ignore restore errors
+      }
+      didConfigureAudioSession = false;
+      previousAudioSessionType = null;
+    }
+  }
+
+  function primeWebAudioGesture(context: AudioContext) {
+    try {
+      const tiny = context.createBuffer(1, 1, 22050);
+      const src = context.createBufferSource();
+      src.buffer = tiny;
+      src.connect(context.destination);
+      src.start(0);
+    } catch {
+      // Ignore if context cannot prime synchronously
+    }
+  }
 
   function rememberDecoded(key: Sound, buf: AudioBuffer) {
     if (decodedCache.has(key)) decodedCache.delete(key);
@@ -302,10 +407,14 @@ export function createMixer(opts: MixerOptions = {}) {
     if (!activeLayers.length) return;
 
     const audible = !mix.muted && mix.volume > 0;
+    lastAudible = audible;
     // If muted/0-volume and no AudioContext has been spun up yet, wait until unmuted to create one.
     if (!ctx && !audible) return;
 
     try {
+      if (audible) {
+        activatePlaybackSession();
+      }
       if (!ctx || !master || !endGain) {
         if (!AudioCtor) throw Error('audio');
         ctx = new AudioCtor();
@@ -320,12 +429,23 @@ export function createMixer(opts: MixerOptions = {}) {
         limiter.attack.value = 0.003;
         endGain.connect(master);
         master.connect(limiter).connect(ctx.destination);
+        const boundCtx = ctx;
+        boundCtx.onstatechange = () => {
+          if (closed || ctx !== boundCtx) return;
+          const st = boundCtx.state as string;
+          if (st === 'running') {
+            reportBlocked(false);
+          } else if ((st === 'suspended' || st === 'interrupted') && lastAudible && voices.size > 0) {
+            reportBlocked(true);
+          }
+        };
       }
-      if (audible && ctx.state !== 'running') {
+      if (audible && (ctx.state as string) !== 'running') {
+        primeWebAudioGesture(ctx);
         void ctx
           .resume()
           .then(() => {
-            if (!closed && ctx) reportBlocked(ctx.state !== 'running');
+            if (!closed && ctx) reportBlocked((ctx.state as string) !== 'running');
           })
           .catch(() => {
             if (!closed) reportBlocked(true);
@@ -362,13 +482,17 @@ export function createMixer(opts: MixerOptions = {}) {
     if (closed || (ms !== null && ms <= 0)) return false;
     if (!ctx || voices.size === 0) return true;
     applyDeadline(ms);
-    if (ctx.state === 'running') {
+    if (lastAudible) {
+      activatePlaybackSession();
+    }
+    if ((ctx.state as string) === 'running') {
       reportBlocked(false);
       return true;
     }
     try {
+      primeWebAudioGesture(ctx);
       await ctx.resume();
-      const ok = !closed && (ctx.state as AudioContextState) === 'running';
+      const ok = !closed && (ctx.state as string) === 'running';
       reportBlocked(!ok);
       return ok;
     } catch {
@@ -382,12 +506,17 @@ export function createMixer(opts: MixerOptions = {}) {
     closed = true;
     generation++;
     deadlineAt = null;
+    lastAudible = false;
     reportBlocked(false);
     const context = ctx;
     const hadVoices = voices.size > 0;
     for (const key of Array.from(voices.keys())) drop(key);
     decodedCache.clear();
-    if (!context) return;
+    if (!context) {
+      restorePlaybackSession();
+      return;
+    }
+    context.onstatechange = null;
     const ring = chime && hadVoices && master;
     if (ring) {
       try {
@@ -408,7 +537,10 @@ export function createMixer(opts: MixerOptions = {}) {
       }
     }
     const timerFn = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
-    timerFn(() => void context.close().catch(() => {}), ring ? 1550 : 300);
+    timerFn(() => {
+      restorePlaybackSession();
+      void context.close().catch(() => {});
+    }, ring ? 1550 : 300);
   }
 
   return {

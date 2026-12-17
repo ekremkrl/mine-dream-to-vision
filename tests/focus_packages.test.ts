@@ -663,3 +663,120 @@ test('Onboarding & Inspector Regression (BUG-01, BUG-02, BUG-03): safe positioni
   assert.equal(rectOverlapArea(cardBox, inspectorRect), 0, 'Tour card must not overlap inspector bar');
   assert.ok(cardPos.top >= 112, 'Tour card must stay below top chrome');
 });
+
+import { readFileSync } from 'node:fs';
+
+test('iOS Audio Hotfix & In-App Sound Credits: audioSession playback/restore, interrupted statechange, gesture prime & zero external credits.txt trap', async () => {
+  clearAudioBufferCacheForTests();
+  const mockAudioSession = { type: 'auto' };
+  let primedSamples = 0;
+  let resumeCalls = 0;
+  const blockedEvents: boolean[] = [];
+  let triggerInterrupted: (() => void) | null = null;
+
+  class MockIOSAudioContext {
+    currentTime = 1;
+    state: string = 'suspended';
+    destination = {};
+    onstatechange: (() => void) | null = null;
+    constructor() {
+      triggerInterrupted = () => {
+        this.state = 'interrupted';
+        this.onstatechange?.();
+      };
+    }
+    createGain() {
+      return {
+        gain: {
+          value: 1,
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          exponentialRampToValueAtTime() {},
+          setTargetAtTime() {},
+          cancelScheduledValues() {},
+        },
+        connect: (n: unknown) => n,
+        disconnect: () => {},
+      };
+    }
+    createDynamicsCompressor() {
+      return {
+        threshold: { value: 0 },
+        ratio: { value: 0 },
+        knee: { value: 0 },
+        attack: { value: 0 },
+        connect: (n: unknown) => n,
+      };
+    }
+    createBuffer(_ch: number, len: number, rate: number) {
+      if (len === 1) primedSamples++;
+      const data = new Float32Array(len);
+      return {
+        duration: len / rate,
+        numberOfChannels: 1,
+        sampleRate: rate,
+        getChannelData: () => data,
+      };
+    }
+    createBufferSource() {
+      return {
+        buffer: null,
+        loop: false,
+        loopStart: 0,
+        loopEnd: 0,
+        onended: null,
+        connect: (n: unknown) => n,
+        disconnect: () => {},
+        start: () => {},
+        stop: () => {},
+      };
+    }
+    async decodeAudioData() {
+      return this.createBuffer(1, 32000 * 5, 32000);
+    }
+    async resume() {
+      resumeCalls++;
+      this.state = 'running';
+      this.onstatechange?.();
+    }
+    async close() {
+      this.state = 'closed';
+    }
+  }
+
+  const mixer = createMixer({
+    AudioContextCtor: MockIOSAudioContext as unknown as typeof AudioContext,
+    audioSession: mockAudioSession,
+    enableLegacyWebKitUnlock: false,
+  });
+  mixer.onBlocked((b) => blockedEvents.push(b));
+
+  // Starting audible layer sets audioSession to 'playback', primes 1-sample Web Audio gesture, and resumes
+  mixer.update({ volume: 70, muted: false, layers: { rain: 60 } }, 60000);
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(mockAudioSession.type, 'playback');
+  assert.ok(primedSamples >= 1, 'Expected synchronous 1-sample Web Audio gesture prime');
+  assert.ok(resumeCalls >= 1);
+  assert.equal(blockedEvents.at(-1), false);
+
+  // Simulate iOS screen-lock / call interruption -> state becomes 'interrupted' -> surfaces Resume audio
+  triggerInterrupted?.();
+  assert.equal(blockedEvents.at(-1), true);
+
+  // Explicit user tap on "Sesi sürdür" calls resume() -> recovers cleanly
+  const ok = await mixer.resume(50000);
+  assert.equal(ok, true);
+  assert.equal(blockedEvents.at(-1), false);
+
+  // Closing mixer restores audioSession back to previous 'auto'
+  mixer.close(false);
+  await new Promise((r) => setTimeout(r, 340));
+  assert.equal(mockAudioSession.type, 'auto');
+
+  // Verify AtmosphereMixer no longer navigates to credits.txt and preserves all required attributions
+  const mixerSrc = readFileSync(new URL('../src/components/AtmosphereMixer.tsx', import.meta.url), 'utf8');
+  assert.equal(mixerSrc.includes('credits.txt'), false, 'Must not navigate to external credits.txt in PWA');
+  for (const credit of ['Blanket', 'kvgarlic', 'felix.blume', 'gluckose', 'stephan', 'ezwa', 'Lisa Redfern', 'Salamander Grand Piano V3']) {
+    assert.ok(mixerSrc.includes(credit), `Missing sound credit attribution: ${credit}`);
+  }
+});

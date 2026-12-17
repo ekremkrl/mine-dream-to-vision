@@ -772,6 +772,11 @@ function Session({
                   </button>
                 )}
               </div>
+              {count === 0 && (
+                <small className="moment-sound-off-hint">
+                  {tr ? 'Ses kapalı · İstersen atmosfer seç' : 'Sound off · Choose an atmosphere if you’d like'}
+                </small>
+              )}
               {showResumeAudio && (
                 <button
                   id="btn-resume-audio"

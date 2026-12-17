@@ -67,6 +67,7 @@ export default function AtmosphereMixer({
 }: Props) {
   const [tab, choose] = useState(0);
   const [name, setName] = useState('');
+  const [showCredits, setShowCredits] = useState(false);
   const sheet = useRef<HTMLDialogElement>(null);
   const l = tr ? 0 : 1;
   const active = Object.keys(mix.layers).length;
@@ -91,19 +92,95 @@ export default function AtmosphereMixer({
       aria-labelledby="mix-heading"
       onCancel={(e) => {
         e.preventDefault();
-        dismiss();
+        if (showCredits) setShowCredits(false);
+        else dismiss();
       }}
       onClick={(e) => {
-        if (e.target === sheet.current) dismiss();
+        if (e.target === sheet.current) {
+          if (showCredits) setShowCredits(false);
+          else dismiss();
+        }
       }}
     >
       <div className="mix-inner">
         <header>
-          <h3 id="mix-heading">{tr ? 'Atmosferini seç' : 'Choose your atmosphere'}</h3>
-          <button onClick={dismiss} aria-label={tr ? 'Kapat' : 'Close'}>
+          <h3 id="mix-heading">
+            {showCredits
+              ? tr
+                ? 'Ses kaynakları'
+                : 'Sound credits'
+              : tr
+                ? 'Atmosferini seç'
+                : 'Choose your atmosphere'}
+          </h3>
+          <button
+            type="button"
+            onClick={() => (showCredits ? setShowCredits(false) : dismiss())}
+            aria-label={
+              showCredits
+                ? tr
+                  ? 'Ses kaynaklarını kapat'
+                  : 'Close sound credits'
+                : tr
+                  ? 'Kapat'
+                  : 'Close'
+            }
+          >
             <X size={19} />
           </button>
         </header>
+        {showCredits ? (
+          <div className="mix-credits-panel" id="sound-credits-panel" role="region" aria-label={tr ? 'Ses kaynakları' : 'Sound credits'}>
+            <div className="mix-scroll mix-credits-scroll">
+              <p className="mix-credits-lead">
+                {tr
+                  ? 'Alan kayıtları Blanket üzerinden derlenmiş, kırpılmış, dengelenmiş ve MP3 olarak hazırlanmıştır.'
+                  : 'Field recordings via Blanket, trimmed, downmixed, levelled, crossfaded and encoded as MP3.'}
+              </p>
+              <div className="mix-credits-group">
+                <strong>CC0 · Public Domain Dedication</strong>
+                <p>Birds · kvgarlic, edited by Porrumentzio (freesound.org/people/kvgarlic/sounds/156826)</p>
+                <p>Wind · felix.blume, edited by Porrumentzio (freesound.org/people/felix.blume/sounds/217506)</p>
+                <p>Stream · gluckose (freesound.org/people/gluckose/sounds/333987)</p>
+                <p>License · creativecommons.org/publicdomain/zero/1.0</p>
+              </div>
+              <div className="mix-credits-group">
+                <strong>Public Domain (as listed by Blanket)</strong>
+                <p>Coffee shop · stephan (soundbible.com/1664-Restaurant-Ambiance.html)</p>
+                <p>Fireplace · ezwa (soundbible.com/1543-Fireplace.html)</p>
+                <p>Summer night · Lisa Redfern (soundbible.com/2083-Crickets-Chirping-At-Night.html)</p>
+                <p>Source index · github.com/rafaelmardojai/blanket (SOUNDS_LICENSING.md)</p>
+              </div>
+              <div className="mix-credits-group">
+                <strong>Piano · CC BY 3.0</strong>
+                <p>
+                  Original MINE arrangement using Salamander Grand Piano V3 by Alexander Holm
+                  (C3, C4, C5 samples resampled, sequenced, filtered and mixed with reverb).
+                </p>
+                <p>creativecommons.org/licenses/by/3.0 · github.com/Tonejs/audio (salamander)</p>
+              </div>
+              <div className="mix-credits-group">
+                <strong>{tr ? 'Yerel sentez' : 'Local synthesis'}</strong>
+                <p>
+                  {tr
+                    ? 'Dalgalar, yağmur, uzak gök gürültüsü, ortam tonu ve kahverengi gürültü cihazında yerel olarak üretilir.'
+                    : 'Waves, rain, thunder, ambient tones and brown noise synthesized locally on your device.'}
+                </p>
+              </div>
+            </div>
+            <div className="mix-credits-footer">
+              <button
+                type="button"
+                id="btn-sound-credits-back"
+                className="mix-done"
+                onClick={() => setShowCredits(false)}
+              >
+                {tr ? 'Atmosfere dön' : 'Back to sounds'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
         <div className="mix-tabs">
           {(tr
             ? ['Hazır Atmosferler', 'Sesleri Karıştır', 'Favorilerim']
@@ -230,9 +307,14 @@ export default function AtmosphereMixer({
               ))}
             </>
           )}
-          <a href={import.meta.env.BASE_URL + 'sounds/credits.txt'} target="_blank" rel="noreferrer">
+          <button
+            type="button"
+            id="btn-sound-credits"
+            className="mix-credits-trigger"
+            onClick={() => setShowCredits(true)}
+          >
             {tr ? 'Ses kaynakları' : 'Sound credits'}
-          </a>
+          </button>
         </div>
         {error && <p role="status">{error}</p>}
         {paused && <p>{tr ? 'Sesler sayaçla birlikte devam edecek.' : 'Audio resumes with the timer.'}</p>}
@@ -259,6 +341,8 @@ export default function AtmosphereMixer({
             {tr ? 'Bitti' : 'Done'}
           </button>
         </div>
+          </>
+        )}
       </div>
     </dialog>
   );
