@@ -31,6 +31,7 @@ import {
 } from '../types/board.ts';
 import { isIsolatedPreviewMode } from '../config/launch.ts';
 import { rescopeBoardV2Keys } from './planner.ts';
+import { sanitizeJourneys } from './journey/engine.ts';
 
 export const CURRENT_SCHEMA_VERSION = 2;
 export const MAX_LOCAL_STEPS = 5000;
@@ -668,6 +669,8 @@ export function normalizeBoard(
       ? CURRENT_SCHEMA_VERSION
       : undefined;
 
+  const journeys = sanitizeJourneys((raw as { journeys?: unknown }).journeys);
+
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.slice(0, 80) : fallbackId,
     title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.slice(0, 80) : 'MINE 2027',
@@ -732,6 +735,7 @@ export function normalizeBoard(
           : '',
       zodiacSign,
     },
+    ...(journeys ? { journeys } : {}),
   };
 }
 
@@ -2688,6 +2692,7 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       clearDaily();
       clearFocusPrefs();
       window.localStorage.removeItem('mine_atmosphere_v1');
+      window.localStorage.removeItem('mine_journey_tracked_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
     }
   } catch (err) {

@@ -1,5 +1,6 @@
 import type { BoardItem, BoardState, WorkspaceState } from '../types/board.ts';
 import { getSupabaseClient, signOutCloud } from './supabaseClient.ts';
+import { mergeJourneys } from './journey/engine.ts';
 
 export const SB_MEDIA_PREFIX = 'sb-media://';
 const USER_MEDIA_BUCKET = 'user-media';
@@ -146,6 +147,8 @@ function mergeTwoBoardsNonDestructively(localBoard: BoardState, remoteBoard: Boa
     }
   }
 
+  const mergedJourneys = mergeJourneys(primary.journeys, secondary.journeys);
+
   return {
     ...primary,
     plannerVersion: mergedPlannerVersion,
@@ -153,6 +156,7 @@ function mergeTwoBoardsNonDestructively(localBoard: BoardState, remoteBoard: Boa
     ...(dismissedUnion.length > 0 ? { dismissedStageKeys: dismissedUnion } : {}),
     items: mergedItems,
     monthlySteps: Array.from(mergedStepsById.values()),
+    ...(mergedJourneys ? { journeys: mergedJourneys } : {}),
   };
 }
 

@@ -154,6 +154,15 @@ import { TopBar } from './components/TopBar';
 import { BoardCanvas } from './components/BoardCanvas';
 import { FloatingToolbar } from './components/FloatingToolbar';
 import { StudioNextStepsBar } from './components/StudioNextStepsBar';
+import { JourneyEntryCard } from './components/JourneyEntryCard';
+import {
+  CAMPAIGNS,
+  NEWYEAR_2027,
+  isPromoVisible,
+  markOnce,
+  parseJourneyLink,
+  parseLocalDate,
+} from './utils/journey/engine';
 import { BoardsModal } from './components/BoardsModal';
 import { SelfFinaleModal } from './components/SelfFinaleModal';
 import { GoalNoteModal } from './components/GoalNoteModal';
@@ -199,12 +208,14 @@ const loadExportModal = () =>
   import('./components/ExportModal').then((m) => ({ default: m.ExportModal }));
 const loadGuidedBoardModal = () =>
   import('./components/GuidedBoardModal').then((m) => ({ default: m.GuidedBoardModal }));
+const loadJourneyModal = () => import('./components/JourneyModal');
 
 const MonthlyPlanView = lazyWithRetry(loadMonthlyPlanView);
 const AstrologyView = lazyWithRetry(loadAstrologyView);
 const TimeCapsuleView = lazyWithRetry(loadTimeCapsuleView);
 const InspirationModal = lazyWithRetry(loadInspirationModal);
 const ExportModal = lazyWithRetry(loadExportModal);
+const JourneyModal = lazyWithRetry(loadJourneyModal);
 const MindMovieModal = lazyWithRetry(() =>
   import('./components/MindMovieModal').then((m) => ({ default: m.MindMovieModal }))
 );
@@ -262,6 +273,12 @@ type EditorAction =
       updater: (prev: BoardState) => BoardState;
       recordHistory?: boolean;
       historyBaselineItems?: BoardItem[];
+    }
+  | {
+      type: 'UPDATE_BOARD_BY_ID';
+      boardId: string;
+      updater: (prev: BoardState) => BoardState;
+      recordHistory?: boolean;
     }
   | { type: 'MAP_BOARDS'; mapper: (board: BoardState) => BoardState }
   | { type: 'UNDO' }
@@ -411,6 +428,37 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
         ...state,
         workspace: nextWorkspace,
       };
+    }
+
+    case 'UPDATE_BOARD_BY_ID': {
+      const target = state.workspace.boards.find((b) => b.id === action.boardId);
+      if (!target) return state;
+      const updated = action.updater(target);
+      if (updated === target) return state;
+      const nextBoard: BoardState = { ...updated, updatedAt: new Date().toISOString() };
+      const nextWorkspace: WorkspaceState = {
+        ...state.workspace,
+        boards: state.workspace.boards.map((b) => (b.id === target.id ? nextBoard : b)),
+      };
+      if (action.recordHistory && target.id === state.workspace.activeBoardId) {
+        const snap: HistorySnapshot = {
+          items: target.items,
+          ratioId: target.ratioId,
+          ratioLayouts: target.ratioLayouts,
+          themeId: target.themeId,
+          customBgImage: target.customBgImage,
+          personalMantra: target.personalMantra,
+          sealedAt: target.sealedAt,
+          monthlySteps: target.monthlySteps,
+          dismissedStageKeys: target.dismissedStageKeys,
+        };
+        return {
+          workspace: nextWorkspace,
+          past: [...state.past.slice(-(MAX_HISTORY_STEPS - 1)), snap],
+          future: [],
+        };
+      }
+      return { ...state, workspace: nextWorkspace };
     }
 
     case 'MAP_BOARDS': {
@@ -826,12 +874,67 @@ export function App() {
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showAddText, setShowAddText] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [journeyCampaignId, setJourneyCampaignId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseJourneyLink(window.location.search, window.location.hash)?.campaignId ?? null;
+  });
+  const [journeyEntryDismissed, setJourneyEntryDismissed] = useState(false);
+  const [capsuleDefaultUnlockDate, setCapsuleDefaultUnlockDate] = useState<string | undefined>(
+    undefined
+  );
   const [proWaitlistSource, setProWaitlistSource] = useState<string | null>(null);
   const [exportInitialTab, setExportInitialTab] = useState<ExportTab>('png');
   const [exportBaItemId, setExportBaItemId] = useState<string | null>(null);
   const [pendingSharedLayout, setPendingSharedLayout] = useState<SharedLayoutPayload | null>(null);
   const [autoLayoutMode, setAutoLayoutMode] = useState<AutoLayoutMode | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Isolated-preview-only date override (?journeyDate=YYYY-MM-DD) for deterministic QA; production always uses new Date()
+  const getJourneyNow = useCallback((): Date => {
+    if (typeof window !== 'undefined' && isIsolatedPreviewMode()) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const rawDate = params.get('journeyDate');
+        if (rawDate) {
+          const parsed = parseLocalDate(rawDate);
+          if (parsed) {
+            return new Date(parsed.y, parsed.m - 1, parsed.d, 12, 0, 0, 0);
+          }
+        }
+      } catch {
+        // Fallback to real clock
+      }
+    }
+    return new Date();
+  }, []);
+
+  const closeJourneyModal = useCallback(() => {
+    setJourneyCampaignId(null);
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        let changed = false;
+        if (url.searchParams.has('journey')) {
+          url.searchParams.delete('journey');
+          changed = true;
+        }
+        if (url.searchParams.get('ref') === 'share') {
+          url.searchParams.delete('ref');
+          changed = true;
+        }
+        const h = url.hash.toLowerCase();
+        if (h === '#journey' || h === '#advent') {
+          url.hash = '';
+          changed = true;
+        }
+        if (changed) {
+          window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
 
   const openProWaitlist = useCallback((source: string) => {
     trackFunnelEvent('pro_interest_clicked', { source });
@@ -935,6 +1038,7 @@ export function App() {
       setShowGoalModal(false);
       setShowAddText(false);
       setShowExport(false);
+      setJourneyCampaignId(null);
       setProWaitlistSource(null);
       setPendingSharedLayout(null);
     };
@@ -974,6 +1078,23 @@ export function App() {
         setActiveTab('studio');
         setFocusMode(false);
         setShowRitual(true);
+        return;
+      }
+      const journeyLink = parseJourneyLink(window.location.search, rawHash);
+      if (journeyLink) {
+        closeAllWorkspaceModals();
+        setJourneyCampaignId(journeyLink.campaignId);
+        if (journeyLink.referral) {
+          let store: Storage | null = null;
+          try {
+            store = window.sessionStorage;
+          } catch {
+            store = null;
+          }
+          if (markOnce(store, 'mine_journey_tracked_v1', `ref:${journeyLink.campaignId}`)) {
+            trackFunnelEvent('journey_referral_arrived', { campaign_id: journeyLink.campaignId });
+          }
+        }
         return;
       }
       if (rawHash.startsWith('#layout=')) {
@@ -2769,7 +2890,8 @@ export function App() {
     showSelfFinale ||
     showGoalModal ||
     showAddText ||
-    showExport;
+    showExport ||
+    Boolean(journeyCampaignId);
 
   // Register global keyboard + clipboard listeners ONCE using latest-handlers ref (zero 60fps thrashing!)
   const shortcutHandlersRef = useRef({
@@ -5297,6 +5419,7 @@ export function App() {
             onOpenNotificationSettings={() => setShowRitual(true)}
             isIosSafariNonStandalone={isIosSafariNonStandalone}
             isAppInstalled={isAppInstalled}
+            defaultUnlockDate={capsuleDefaultUnlockDate}
           />
         </Suspense>
       )}
@@ -5575,9 +5698,20 @@ export function App() {
       )}
 
       {(() => {
+        const journeyNow = getJourneyNow();
+        const showJourneyEntry =
+          !journeyEntryDismissed &&
+          !tourActive &&
+          activeTab === 'studio' &&
+          !focusMode &&
+          !anyModalOpen &&
+          !selectedId &&
+          !flippedId &&
+          isPromoVisible(NEWYEAR_2027, journeyNow);
         const hasEnoughPhotos = state.items.filter((i) => i.type === 'image').length >= 2;
         const showTour = tourActive && !anyModalOpen && !focusMode && hasEnoughPhotos;
         const showInvite =
+          !showJourneyEntry &&
           !tourActive &&
           !onboardingDismissed &&
           activeTab === 'studio' &&
@@ -5586,6 +5720,19 @@ export function App() {
           !selectedId &&
           !flippedId &&
           hasEnoughPhotos;
+        if (showJourneyEntry) {
+          return (
+            <JourneyEntryCard
+              lang={lang}
+              def={NEWYEAR_2027}
+              boards={workspace.boards}
+              activeBoardId={workspace.activeBoardId}
+              now={journeyNow}
+              onOpen={() => setJourneyCampaignId(NEWYEAR_2027.id)}
+              onDismiss={() => setJourneyEntryDismissed(true)}
+            />
+          );
+        }
         if (!showTour && !showInvite) return null;
         return (
           <StudioNextStepsBar
@@ -5690,6 +5837,64 @@ export function App() {
             </button>
           )}
         </div>
+      )}
+
+      {journeyCampaignId && (
+        <Suspense fallback={null}>
+          <JourneyModal
+            lang={lang}
+            def={CAMPAIGNS[journeyCampaignId] ?? NEWYEAR_2027}
+            boards={workspace.boards}
+            activeBoardId={workspace.activeBoardId}
+            getNow={getJourneyNow}
+            onClose={closeJourneyModal}
+            onApply={(boardId, updater, recordHistory) => {
+              dispatch({ type: 'UPDATE_BOARD_BY_ID', boardId, updater, recordHistory });
+            }}
+            onCreateBoard={() => {
+              const next = createBoard(lang, {
+                title: 'MINE 2027',
+                ratioId: state.ratioId,
+                withSample: false,
+              });
+              dispatch({ type: 'CREATE_BOARD', board: next });
+              setSelectedId(null);
+              setFlippedId(null);
+              setWarpMode(false);
+              return next.id;
+            }}
+            onOpenGallery={() => {
+              closeJourneyModal();
+              openGallery('all');
+            }}
+            onOpenTab={(tab) => {
+              closeJourneyModal();
+              if (tab === 'capsule') setCapsuleDefaultUnlockDate('2027-12-31');
+              setActiveTab(tab);
+              setFocusMode(false);
+            }}
+            onOpenRituals={() => {
+              closeJourneyModal();
+              setShowRitual(true);
+            }}
+            onOpenExport={(boardId) => {
+              closeJourneyModal();
+              if (boardId !== workspace.activeBoardId) {
+                dispatch({ type: 'SELECT_BOARD', boardId });
+              }
+              setExportInitialTab('mockup');
+              setShowExport(true);
+            }}
+            onReviewBoard={(boardId) => {
+              closeJourneyModal();
+              if (boardId !== workspace.activeBoardId) {
+                dispatch({ type: 'SELECT_BOARD', boardId });
+              }
+              setActiveTab('studio');
+              setFocusMode(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {toast && <div className="toast-pill">{toast}</div>}

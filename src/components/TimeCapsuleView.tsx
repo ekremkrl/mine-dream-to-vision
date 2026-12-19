@@ -49,6 +49,7 @@ interface TimeCapsuleViewProps {
   onOpenNotificationSettings?: () => void;
   isIosSafariNonStandalone?: boolean;
   isAppInstalled?: boolean;
+  defaultUnlockDate?: string;
 }
 
 function toLocalIsoDate(d: Date): string {
@@ -104,11 +105,14 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
   onOpenNotificationSettings,
   isIosSafariNonStandalone,
   isAppInstalled,
+  defaultUnlockDate,
 }) => {
   const isTr = lang === 'tr';
   const capsule = state.timeCapsule;
   const [message, setMessage] = useState(capsule?.openedAt ? capsule.message : '');
-  const [unlockDate, setUnlockDate] = useState(capsule?.unlockDate || `${state.year + 1}-01-01`);
+  const [unlockDate, setUnlockDate] = useState(
+    capsule?.unlockDate || defaultUnlockDate || `${state.year + 1}-01-01`
+  );
   const [promiseLine, setPromiseLine] = useState(capsule?.openedAt ? capsule.promises?.[0] || '' : '');
 
   // Step 2: Seal Confirmation Dialog + Dual-Envelope Timelock / Optional Early-Break Passcode

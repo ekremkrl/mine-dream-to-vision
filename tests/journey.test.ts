@@ -1,0 +1,379 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import type { BoardState } from '../src/types/board.ts';
+import {
+  NEWYEAR_2027,
+  applyDoorAction,
+  buildCampaignShareUrl,
+  campaignDayNumber,
+  countDoors,
+  getCampaignPhase,
+  getDoorStatus,
+  isDoorUnlocked,
+  isPromoVisible,
+  localDayKey,
+  markOnce,
+  mergeJourneys,
+  msUntilStart,
+  parseJourneyLink,
+  resolveJourneyBoard,
+  sanitizeJourneys,
+  splitCountdown,
+  type CampaignDef,
+} from '../src/utils/journey/engine.ts';
+import {
+  addDoorPhoto,
+  addDoorPlanStep,
+  getProgress,
+  saveDoorMantra,
+  updateDoor,
+  upsertDoorNote,
+} from '../src/utils/journey/boardOps.ts';
+import { emptyBoardSuggestion, listDreams, suggestForDream } from '../src/utils/journey/suggest.ts';
+import {
+  SHARE_CARD_HEIGHT,
+  SHARE_CARD_WIDTH,
+  buildShareCardSpec,
+} from '../src/utils/journey/shareCard.ts';
+import {
+  normalizeBoard,
+  parseImportedBoardBackup,
+  serializeBoardBackupJson,
+} from '../src/utils/storage.ts';
+import {
+  mergeCloudAndLocalWorkspaces,
+  verifySealedCapsulesStayEncrypted,
+} from '../src/utils/cloudSync.ts';
+import { buildPostHogCapturePayload, trackFunnelEvent } from '../src/utils/telemetry.ts';
+import { DOOR_COPY, IMAGINE_THEMES, JOURNEY_NAME } from '../src/data/journeyCatalog.ts';
+
+function makeBoard(overrides: Partial<BoardState> = {}): BoardState {
+  return {
+    id: 'board-2027',
+    title: 'MINE 2027',
+    year: 2027,
+    updatedAt: '2026-12-25T10:00:00.000Z',
+    themeId: 'minimalist',
+    ratioId: 'desktop',
+    items: [],
+    showClockSafeZone: true,
+    soundEnabled: true,
+    plannerVersion: 2,
+    monthlySteps: [],
+    astro: { enabled: true, birthDate: '', zodiacSign: 'sagittarius' },
+    ...overrides,
+  };
+}
+
+test('Journey: pre-campaign countdown, local midnight rollover, and Dec 31 -> Jan 1 -> post-promo', () => {
+  const dec22 = new Date(2026, 11, 22, 12, 0, 0);
+  const dec23 = new Date(2026, 11, 23, 12, 0, 0);
+  const dec24Late = new Date(2026, 11, 24, 23, 59, 59);
+  const dec25Zero = new Date(2026, 11, 25, 0, 0, 0);
+  const dec31 = new Date(2026, 11, 31, 23, 59, 0);
+  const jan1 = new Date(2027, 0, 1, 0, 0, 0);
+  const jan7 = new Date(2027, 0, 7, 23, 0, 0);
+  const jan8 = new Date(2027, 0, 8, 0, 0, 0);
+
+  assert.equal(getCampaignPhase(NEWYEAR_2027, dec22), 'hidden');
+  assert.equal(isPromoVisible(NEWYEAR_2027, dec22), false);
+
+  assert.equal(getCampaignPhase(NEWYEAR_2027, dec23), 'intro');
+  assert.equal(isPromoVisible(NEWYEAR_2027, dec23), true);
+  const cd = splitCountdown(msUntilStart(NEWYEAR_2027, dec23));
+  assert.equal(cd.days, 1);
+  assert.equal(cd.hours, 12);
+
+  // Local midnight boundary: 23:59:59 locked, 00:00:00 unlocked
+  assert.equal(localDayKey(dec24Late), '2026-12-24');
+  assert.equal(isDoorUnlocked(NEWYEAR_2027, 1, dec24Late), false);
+  assert.equal(getDoorStatus(NEWYEAR_2027, undefined, 1, dec24Late), 'locked');
+
+  assert.equal(localDayKey(dec25Zero), '2026-12-25');
+  assert.equal(campaignDayNumber(NEWYEAR_2027, dec25Zero), 1);
+  assert.equal(isDoorUnlocked(NEWYEAR_2027, 1, dec25Zero), true);
+  assert.equal(getDoorStatus(NEWYEAR_2027, undefined, 1, dec25Zero), 'today');
+  assert.equal(isDoorUnlocked(NEWYEAR_2027, 2, dec25Zero), false);
+
+  // Dec 31 -> Jan 1 year rollover
+  assert.equal(campaignDayNumber(NEWYEAR_2027, dec31), 7);
+  assert.equal(getCampaignPhase(NEWYEAR_2027, dec31), 'active');
+  assert.equal(campaignDayNumber(NEWYEAR_2027, jan1), 8);
+  assert.equal(getCampaignPhase(NEWYEAR_2027, jan1), 'post');
+  assert.equal(isPromoVisible(NEWYEAR_2027, jan1), true);
+  for (let d = 1; d <= 7; d++) {
+    assert.equal(isDoorUnlocked(NEWYEAR_2027, d, jan1), true);
+  }
+
+  // After Jan 7 promo hides, but doors remain completable via direct link
+  assert.equal(isPromoVisible(NEWYEAR_2027, jan7), true);
+  assert.equal(getCampaignPhase(NEWYEAR_2027, jan8), 'archived');
+  assert.equal(isPromoVisible(NEWYEAR_2027, jan8), false);
+  assert.equal(isDoorUnlocked(NEWYEAR_2027, 7, jan8), true);
+});
+
+test('Journey: parametric campaign engine supports custom dates and door counts', () => {
+  const custom: CampaignDef = {
+    id: 'advent-2027-24',
+    startDate: '2027-12-01',
+    doorCount: 24,
+    introDays: 3,
+    promoEndDate: '2027-12-31',
+    boardYear: 2028,
+    doors: Array.from({ length: 24 }, () => 'carry' as const),
+  };
+  assert.equal(getCampaignPhase(custom, new Date(2027, 10, 28, 10, 0)), 'intro');
+  assert.equal(isDoorUnlocked(custom, 12, new Date(2027, 11, 12, 9, 0)), true);
+  assert.equal(isDoorUnlocked(custom, 13, new Date(2027, 11, 12, 9, 0)), false);
+});
+
+test('Journey: door state machine — locked rejected, open != completed, resume, revisit skipped, late join', () => {
+  const dec28 = new Date(2026, 11, 28, 10, 0, 0); // day 4
+
+  // Future door rejected
+  const rejected = applyDoorAction(NEWYEAR_2027, undefined, 5, 'open', dec28);
+  assert.equal(rejected, undefined);
+
+  // Late joiner opens past door 1 -> opened (not completed), lateJoin=true
+  assert.equal(getDoorStatus(NEWYEAR_2027, undefined, 1, dec28), 'past');
+  const p1 = applyDoorAction(NEWYEAR_2027, undefined, 1, 'open', dec28);
+  assert.ok(p1);
+  assert.equal(p1.lateJoin, true);
+  assert.equal(getDoorStatus(NEWYEAR_2027, p1, 1, dec28), 'opened');
+  assert.equal(countDoors(p1, 'completed'), 0);
+
+  // Mid-way progress (e.g. meditation started & closed) stays in_progress
+  const p2 = applyDoorAction(NEWYEAR_2027, p1, 3, 'progress', dec28);
+  assert.equal(getDoorStatus(NEWYEAR_2027, p2, 3, dec28), 'in_progress');
+
+  // Skip door 2 then revisit and complete it
+  const p3 = applyDoorAction(NEWYEAR_2027, p2, 2, 'skip', dec28);
+  assert.equal(getDoorStatus(NEWYEAR_2027, p3, 2, dec28), 'skipped');
+  const p4 = applyDoorAction(NEWYEAR_2027, p3, 2, 'open', dec28);
+  assert.equal(getDoorStatus(NEWYEAR_2027, p4, 2, dec28), 'opened');
+  const p5 = applyDoorAction(NEWYEAR_2027, p4, 2, 'complete', dec28, { theme: 'peace' });
+  assert.equal(getDoorStatus(NEWYEAR_2027, p5, 2, dec28), 'completed');
+  assert.equal(p5?.doors['2'].theme, 'peace');
+
+  // Skipping an already completed door is a no-op
+  const p6 = applyDoorAction(NEWYEAR_2027, p5, 2, 'skip', dec28);
+  assert.equal(getDoorStatus(NEWYEAR_2027, p6, 2, dec28), 'completed');
+});
+
+test('Journey: idempotent board writes, no duplicate note/photo/step/mantra, never writes to non-2027 board', () => {
+  const dec31 = new Date(2026, 11, 31, 15, 0, 0);
+
+  // Non-2027 board is never mutated
+  const board2026 = makeBoard({ id: 'b-2026', year: 2026 });
+  assert.equal(upsertDoorNote(board2026, NEWYEAR_2027, 1, 'n1', 'Huzur', dec31), board2026);
+  assert.equal(addDoorPlanStep(board2026, NEWYEAR_2027, 5, 's1', 'Küçük adım', 'growth', dec31), board2026);
+  assert.equal(saveDoorMantra(board2026, NEWYEAR_2027, 7, 'Sakin bir yıl', dec31), board2026);
+
+  // Board resolution never picks 2026 board
+  assert.deepEqual(resolveJourneyBoard(NEWYEAR_2027, [board2026], 'b-2026'), { kind: 'none' });
+
+  // 2027 board idempotent writes
+  let b = makeBoard({ id: 'b-2027', year: 2027, personalMantra: 'Eski mantram' });
+  // Rapid double click on note -> 1 item, updated in place
+  b = upsertDoorNote(b, NEWYEAR_2027, 1, 'note-1', 'İlk not', dec31);
+  b = upsertDoorNote(b, NEWYEAR_2027, 1, 'note-2', 'İlk not', dec31);
+  assert.equal(b.items.filter((i) => i.type === 'text').length, 1);
+
+  // Rapid double click on photo -> 1 photo
+  b = addDoorPhoto(b, NEWYEAR_2027, 1, 'ph-1', 'data:image/png;base64,AAAA', 1, dec31);
+  const countAfterFirst = b.items.length;
+  b = addDoorPhoto(b, NEWYEAR_2027, 1, 'ph-2', 'data:image/png;base64,BBBB', 1, dec31);
+  assert.equal(b.items.length, countAfterFirst);
+
+  // Plan step idempotency (same door + same title in January)
+  b = addDoorPlanStep(b, NEWYEAR_2027, 5, 'st-1', 'Her sabah 10 dk yürüyüş', 'wellness', dec31);
+  b = addDoorPlanStep(b, NEWYEAR_2027, 5, 'st-2', 'Her sabah 10 dk yürüyüş', 'wellness', dec31);
+  assert.equal(b.monthlySteps.length, 1);
+  assert.equal(b.monthlySteps[0].month, 1);
+
+  // Empty mantra input preserves existing mantra
+  b = saveDoorMantra(b, NEWYEAR_2027, 7, '   ', dec31);
+  assert.equal(b.personalMantra, 'Eski mantram');
+  b = saveDoorMantra(b, NEWYEAR_2027, 7, '2027 benim sakin yılım', dec31);
+  assert.equal(b.personalMantra, '2027 benim sakin yılım');
+
+  // Bound 2027 board stays resolved even when user switches active board to 2026
+  const res = resolveJourneyBoard(NEWYEAR_2027, [board2026, b], 'b-2026');
+  assert.deepEqual(res, { kind: 'bound', boardId: 'b-2027' });
+});
+
+test('Journey: multi-tab/cloud merge, backup/restore, legacy & corrupt data sanitization, sealed capsule safety', () => {
+  const dec28 = new Date(2026, 11, 28, 12, 0, 0);
+  let tabA = makeBoard({
+    id: 'b-2027',
+    timeCapsule: {
+      message: '',
+      unlockDate: '2027-12-31',
+      sealedAt: '2026-12-30T10:00:00.000Z',
+      encryptedPayload: 'ZW5jcnlwdGVkX3BheWxvYWRfYWVzMjU2Z2Nt',
+      payloadIv: 'aXZ2dnZ2dnZ2dnZ2',
+      lockMode: 'strict',
+    },
+  });
+  tabA = updateDoor(tabA, NEWYEAR_2027, 1, 'complete', dec28, { response: 'Şükür' });
+  let tabB = makeBoard({ id: 'b-2027', updatedAt: '2026-12-28T13:00:00.000Z' });
+  tabB = updateDoor(tabB, NEWYEAR_2027, 2, 'complete', dec28, { theme: 'freedom' });
+
+  // Multi-tab / cloud merge preserves both doors
+  const mergedWs = mergeCloudAndLocalWorkspaces(
+    { activeBoardId: 'b-2027', boards: [tabA] },
+    { activeBoardId: 'b-2027', boards: [tabB] }
+  );
+  const merged = mergedWs.boards[0];
+  assert.equal(getProgress(merged, NEWYEAR_2027)?.doors['1']?.state, 'completed');
+  assert.equal(getProgress(merged, NEWYEAR_2027)?.doors['2']?.state, 'completed');
+  assert.equal(verifySealedCapsulesStayEncrypted({ activeBoardId: 'b-2027', boards: [tabA] }), true);
+
+  // Backup & restore preserves journeys and keeps sealed capsule encrypted
+  const serialized = serializeBoardBackupJson(tabA);
+  assert.equal(serialized.fitsImportLimit, true);
+  const imported = parseImportedBoardBackup(serialized.json);
+  assert.ok(imported);
+  assert.equal(getProgress(imported.board, NEWYEAR_2027)?.doors['1']?.response, 'Şükür');
+  assert.equal(imported.board.timeCapsule?.message, '');
+
+  // Legacy board without journeys loads cleanly
+  const legacy = normalizeBoard({ id: 'old-1', title: 'Old 2026', year: 2026, items: [] }, 'old-1');
+  assert.equal(legacy.journeys, undefined);
+
+  // Corrupt journey data is dropped safely without breaking the board
+  assert.equal(sanitizeJourneys('bad'), undefined);
+  assert.equal(sanitizeJourneys({ 'INVALID ID!': { startedAt: 'nope' } }), undefined);
+  const cleaned = normalizeBoard(
+    {
+      id: 'b-corrupt',
+      title: 'MINE 2027',
+      year: 2027,
+      items: [],
+      journeys: {
+        'newyear-2027-7': {
+          campaignId: 'newyear-2027-7',
+          startedAt: '2026-12-25T00:00:00.000Z',
+          lateJoin: false,
+          doors: {
+            '1': { state: 'completed', updatedAt: '2026-12-25T01:00:00.000Z', response: 'a'.repeat(500) },
+            '99': { state: 'completed', updatedAt: '2026-12-25T01:00:00.000Z' },
+          },
+        },
+      } as unknown as BoardState['journeys'],
+    },
+    'b-corrupt'
+  );
+  assert.equal(cleaned.journeys?.['newyear-2027-7']?.doors['1']?.response?.length, 280);
+  assert.equal(cleaned.journeys?.['newyear-2027-7']?.doors['99'], undefined);
+});
+
+test('Journey: Door 5 dream suggestion works for boards with dreams and empty boards', () => {
+  const empty = emptyBoardSuggestion('tr');
+  assert.ok(empty.stepTitle.length > 0);
+  assert.ok(empty.detail.length > 0);
+
+  const items: BoardState['items'] = [
+    {
+      id: 'd1',
+      type: 'image',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+      rotation: 0,
+      zIndex: 1,
+      src: 'data:image/png;base64,AA',
+      goalTitle: 'İspanyolca öğrenmek',
+      goalCategory: 'growth',
+      goalState: 'dream',
+    },
+  ];
+  const dreams = listDreams(items);
+  assert.equal(dreams.length, 1);
+  const sug = suggestForDream(dreams[0], 'tr');
+  assert.equal(sug.itemId, 'd1');
+  assert.ok(sug.stepTitle.includes('İspanyolca'));
+});
+
+test('Journey: share card 1080x1920 privacy defaults, anonymous link, catalog TR/EN, and analytics dedupe', () => {
+  // Default share card omits personal text even when provided
+  const defaultSpec = buildShareCardSpec({
+    lang: 'tr',
+    campaignName: JOURNEY_NAME.tr,
+    door: 7,
+    doorCount: 7,
+    doorTitle: DOOR_COPY[6].title.tr,
+    completedDoors: [1, 2, 7],
+    consentedLine: 'Gizli cümlem',
+    includeConsentedLine: false,
+  });
+  assert.equal(defaultSpec.width, SHARE_CARD_WIDTH);
+  assert.equal(defaultSpec.height, SHARE_CARD_HEIGHT);
+  assert.equal(defaultSpec.personalLine, null);
+  assert.equal(defaultSpec.footer, 'visionbymine.com');
+
+  // Explicit consent includes only the mantra line
+  const consentedSpec = buildShareCardSpec({
+    lang: 'en',
+    campaignName: JOURNEY_NAME.en,
+    door: 7,
+    doorCount: 7,
+    doorTitle: DOOR_COPY[6].title.en,
+    completedDoors: [1, 2, 7],
+    consentedLine: 'Calm focus in 2027',
+    includeConsentedLine: true,
+  });
+  assert.equal(consentedSpec.personalLine, 'Calm focus in 2027');
+
+  // Anonymous campaign link contains no personal info and parses back
+  const link = buildCampaignShareUrl('https://visionbymine.com', NEWYEAR_2027.id);
+  assert.equal(link, 'https://visionbymine.com/?journey=newyear-2027-7&ref=share');
+  const u = new URL(link);
+  assert.deepEqual(parseJourneyLink(u.search, u.hash), {
+    campaignId: 'newyear-2027-7',
+    referral: true,
+  });
+  assert.deepEqual(parseJourneyLink('', '#advent'), {
+    campaignId: 'newyear-2027-7',
+    referral: false,
+  });
+
+  // All 7 doors and 6 imagine themes have TR & EN copy, no "Görev"/"Task" pressure wording
+  assert.equal(DOOR_COPY.length, 7);
+  assert.equal(IMAGINE_THEMES.length, 6);
+  for (const d of DOOR_COPY) {
+    assert.ok(d.title.tr && d.title.en && d.prompt.tr && d.prompt.en);
+    assert.ok(!/\bgörev\b/i.test(d.title.tr + ' ' + d.prompt.tr));
+  }
+
+  // Dedupe helper fires once per key
+  const mem = new Map<string, string>();
+  const fakeStore = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      mem.set(k, v);
+    },
+  };
+  assert.equal(markOnce(fakeStore, 'k', 'opened:newyear-2027-7:1'), true);
+  assert.equal(markOnce(fakeStore, 'k', 'opened:newyear-2027-7:1'), false);
+
+  // Telemetry allowlist accepts all 10 journey events and PostHog payload strips personal data
+  const snap = trackFunnelEvent('journey_door_opened', {
+    campaign_id: NEWYEAR_2027.id,
+    door: 1,
+    door_type: 'carry',
+    late_join: 0,
+  });
+  assert.ok(snap.counts.journey_door_opened >= 1);
+  const ph = buildPostHogCapturePayload(
+    'phc_test',
+    'journey_viewed',
+    'anon-1',
+    'https://visionbymine.com/?journey=newyear-2027-7&ref=share',
+    { campaign_id: NEWYEAR_2027.id, phase: 'active' }
+  );
+  assert.equal((ph.properties as Record<string, unknown>).$current_url, 'https://visionbymine.com/');
+  assert.equal((ph.properties as Record<string, unknown>).$ip, null);
+});

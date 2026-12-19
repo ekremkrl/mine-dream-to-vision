@@ -41,6 +41,16 @@ export type FunnelEventName =
   | 'pro_interest_clicked'
   | 'pro_waitlist_submitted'
   | 'push_enabled'
+  | 'journey_viewed'
+  | 'journey_started'
+  | 'journey_door_opened'
+  | 'journey_door_completed'
+  | 'journey_door_skipped'
+  | 'journey_share_card_created'
+  | 'journey_share_initiated'
+  | 'journey_referral_arrived'
+  | 'journey_finale_viewed'
+  | 'journey_board_exported'
   | StorageDiagnosticEventName;
 
 export interface FunnelSnapshot {
@@ -153,6 +163,16 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   pro_interest_clicked: 0,
   pro_waitlist_submitted: 0,
   push_enabled: 0,
+  journey_viewed: 0,
+  journey_started: 0,
+  journey_door_opened: 0,
+  journey_door_completed: 0,
+  journey_door_skipped: 0,
+  journey_share_card_created: 0,
+  journey_share_initiated: 0,
+  journey_referral_arrived: 0,
+  journey_finale_viewed: 0,
+  journey_board_exported: 0,
   storage_load_failed: 0,
   storage_retry_succeeded: 0,
   storage_retry_failed: 0,

@@ -1,3 +1,5 @@
+import type { JourneysMap } from '../utils/journey/engine.ts';
+
 export type Language = 'tr' | 'en';
 
 export type ActiveTab = 'studio' | 'plan' | 'astrology' | 'capsule';
@@ -282,6 +284,8 @@ export interface BoardState {
   dismissedStageKeys?: string[];
   monthlySteps: MonthlyActionStep[];
   astro: AstroProfile;
+  /** Optional seasonal journey progress keyed by campaign ID (e.g. 'newyear-2027-7') */
+  journeys?: JourneysMap;
 }
 
 export interface RatioItemLayout {
