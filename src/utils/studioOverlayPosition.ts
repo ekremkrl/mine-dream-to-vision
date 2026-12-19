@@ -81,10 +81,15 @@ export function computeInspectorDesktopPos(params: {
   safeBottom: number;
   margin?: number;
   gap?: number;
+  /** Floating chrome the bar must never cover (e.g. #canvas-studio-controls). */
+  avoidRects?: BoxRect[];
 }): InspectorDesktopPos {
   const { viewport, bar, itemRect, safeTop, safeBottom } = params;
   const margin = params.margin ?? 12;
   const gap = params.gap ?? 12;
+  const avoidRects = (params.avoidRects || []).filter(
+    (r) => r.right - r.left > 4 && r.bottom - r.top > 4
+  );
 
   const maxLeft = Math.max(margin, viewport.width - bar.width - margin);
   const centerX = itemRect ? (itemRect.left + itemRect.right) / 2 : viewport.width / 2;
@@ -92,22 +97,41 @@ export function computeInspectorDesktopPos(params: {
 
   const maxTop = Math.max(safeTop, safeBottom - bar.height);
 
+  const collides = (l: number, t: number) =>
+    avoidRects.some(
+      (r) => rectOverlapArea({ left: l, top: t, right: l + bar.width, bottom: t + bar.height }, r) > 0
+    );
+
+  // Returns a collision-free left for the given top, sliding the bar left of any blocking chrome.
+  const resolveLeft = (t: number): number | null => {
+    if (!collides(left, t)) return left;
+    const blockers = avoidRects.filter(
+      (r) => rectOverlapArea({ left, top: t, right: left + bar.width, bottom: t + bar.height }, r) > 0
+    );
+    const minBlockerLeft = Math.min(...blockers.map((r) => r.left));
+    const shifted = Math.round(minBlockerLeft - 8 - bar.width);
+    if (shifted >= margin && !collides(shifted, t)) return shifted;
+    return null;
+  };
+
+  const candidates: { top: number; placement: InspectorDesktopPos['placement'] }[] = [];
   if (itemRect) {
     const aboveTop = Math.round(itemRect.top - gap - bar.height);
-    if (aboveTop >= safeTop && aboveTop <= maxTop) {
-      return { left, top: aboveTop, placement: 'above' };
-    }
+    if (aboveTop >= safeTop && aboveTop <= maxTop) candidates.push({ top: aboveTop, placement: 'above' });
     const belowTop = Math.round(itemRect.bottom + gap);
-    if (belowTop >= safeTop && belowTop <= maxTop) {
-      return { left, top: belowTop, placement: 'below' };
-    }
+    if (belowTop >= safeTop && belowTop <= maxTop) candidates.push({ top: belowTop, placement: 'below' });
+  }
+  const topSafe = Math.round(Math.max(safeTop, Math.min(maxTop, safeTop)));
+  candidates.push({ top: topSafe, placement: 'top-safe' });
+
+  for (const c of candidates) {
+    const l = resolveLeft(c.top);
+    if (l !== null) return { left: l, top: c.top, placement: c.placement };
   }
 
-  return {
-    left,
-    top: Math.round(Math.max(safeTop, Math.min(maxTop, safeTop))),
-    placement: 'top-safe',
-  };
+  // Nothing collision-free: keep original anchoring behaviour.
+  const first = candidates[0];
+  return { left, top: first.top, placement: first.placement };
 }
 
 /**
