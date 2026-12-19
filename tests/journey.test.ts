@@ -12,6 +12,10 @@ import {
   resolvePrintableUrl,
 } from '../src/utils/journey/printables.ts';
 import {
+  computeCardFlipFromDoor,
+  getMotionTimings,
+} from '../src/utils/journey/houseMotion.ts';
+import {
   NEWYEAR_2027,
   applyDoorAction,
   buildCampaignShareUrl,
@@ -465,4 +469,28 @@ test('Journey Printables: date lock, post-campaign access, finale collection, UR
   });
   assert.ok(snap.counts.journey_printable_download_initiated >= 1);
 });
+
+test('Journey House Motion: 700-900ms transition budget, finale timing, reduced-motion, and FLIP delta math', () => {
+  const normal = getMotionTimings(false, false);
+  const normalTotal = normal.doorOpenMs + normal.cardEnterMs;
+  assert.ok(normalTotal >= 700 && normalTotal <= 900, `expected 700-900ms, got ${normalTotal}`);
+
+  const finale = getMotionTimings(false, true);
+  const finaleTotal = finale.doorOpenMs + finale.cardEnterMs;
+  assert.ok(finaleTotal >= normalTotal && finaleTotal <= 900, `finale ${finaleTotal}ms`);
+
+  const reduced = getMotionTimings(true, false);
+  assert.deepEqual(reduced, { doorOpenMs: 0, cardEnterMs: 0, cardLeaveMs: 0, doorCloseMs: 0 });
+
+  // Door 2 (top-left) -> centered experience card FLIP
+  const flip = computeCardFlipFromDoor(
+    { left: 100, top: 200, width: 90, height: 105 },
+    { left: 400, top: 150, width: 640, height: 600 }
+  );
+  assert.ok(flip.dx < 0, 'top-left door should translate left from centered card');
+  assert.ok(flip.sx > 0.08 && flip.sx < 0.3);
+  assert.ok(flip.sy > 0.08 && flip.sy < 0.3);
+  assert.ok(flip.css.startsWith('translate3d(') && flip.css.includes('scale('));
+});
+
 

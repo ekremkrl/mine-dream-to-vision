@@ -167,3 +167,46 @@ export function playWaxCrackSound(enabled: boolean): void {
   }
 }
 
+/** Short, gentle wooden click + warm shimmer when opening an Advent door (optional, respects soundEnabled). */
+export function playDoorOpenSound(enabled: boolean, isFinale = false): void {
+  if (!enabled) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    // Soft wooden latch click
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(190, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(82, now + 0.065);
+    clickGain.gain.setValueAtTime(0.001, now);
+    clickGain.gain.linearRampToValueAtTime(0.055, now + 0.01);
+    clickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.08);
+
+    // Subtle warm harmonic tone (extra shimmer for Door 7 finale)
+    const freqs = isFinale ? [523.25, 659.25, 783.99] : [523.25];
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const start = now + 0.05 + i * 0.07;
+      osc.frequency.setValueAtTime(f, start);
+      gain.gain.setValueAtTime(0.0006, start);
+      gain.gain.linearRampToValueAtTime(isFinale ? 0.032 : 0.024, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0006, start + (isFinale ? 0.42 : 0.24));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + (isFinale ? 0.45 : 0.26));
+    });
+  } catch {
+    // Ignore audio context autoplay restrictions
+  }
+}
+
+

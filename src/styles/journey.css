@@ -2,7 +2,7 @@
 .journey-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 120;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -634,4 +634,720 @@
 }
 .journey-collection-btn {
   width: 100%;
+}
+
+/* ==========================================================================
+   Interactive Editorial Advent House (5-Frame Reference Choreography)
+   ========================================================================== */
+
+.jh-backdrop {
+  --jh-bg: #f5f2ec;
+  --jh-ink: #1a1815;
+  --jh-muted: #7a7267;
+  --jh-roof: #161616;
+  --jh-facade: #ffffff;
+  --jh-ground: rgba(26, 24, 21, 0.14);
+  --jh-frame: #ffffff;
+  --jh-shutter: #ebe4d8;
+  --jh-shutter-edge: rgba(110, 92, 72, 0.22);
+  --jh-knob: #7c6d5c;
+  --jh-arch: #725c46;
+  --jh-arch-ink: #f7f2ea;
+  --jh-wax: #9e3428;
+  --jh-gold: #c8a256;
+  --jh-glow: radial-gradient(circle at 50% 45%, #fffdf6 0%, #f6e7c8 55%, #e5cca0 100%);
+  --jh-finale-glow: radial-gradient(circle at 50% 45%, #fffef8 0%, #f9e1a8 45%, #dfb56b 100%);
+  padding: 0;
+  background: var(--jh-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .jh-backdrop {
+    --jh-bg: #151310;
+    --jh-ink: #f4efe6;
+    --jh-muted: #a69c8e;
+    --jh-roof: #0b0a09;
+    --jh-facade: #221f1a;
+    --jh-ground: rgba(244, 239, 230, 0.16);
+    --jh-frame: #2c2721;
+    --jh-shutter: #3c342b;
+    --jh-shutter-edge: rgba(244, 239, 230, 0.14);
+    --jh-knob: #c6b69f;
+    --jh-arch: #6d553f;
+    --jh-arch-ink: #f7f2ea;
+    --jh-wax: #a93b2e;
+    --jh-gold: #d9b566;
+    --jh-glow: radial-gradient(circle at 50% 45%, #fff7e0 0%, #d8b574 58%, #7d6238 100%);
+    --jh-finale-glow: radial-gradient(circle at 50% 45%, #fffaf0 0%, #ecc678 48%, #9d7536 100%);
+  }
+}
+
+.jh-scene {
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(18px, env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px));
+  transition: opacity 320ms ease, filter 320ms ease;
+}
+
+.jh-scene.is-dimmed {
+  opacity: 0.48;
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+
+.jh-close-btn {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  right: 12px;
+  z-index: 125;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--jh-ground);
+  background: var(--jh-bg);
+  color: var(--jh-ink);
+  cursor: pointer;
+}
+.jh-close-btn:focus-visible {
+  outline: 2px solid var(--jh-gold);
+  outline-offset: 2px;
+}
+
+.jh-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 6px;
+  max-width: 100%;
+}
+
+.jh-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--jh-ink);
+  margin-bottom: 10px;
+}
+.jh-brand-mark {
+  display: inline-flex;
+}
+.jh-brand-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+}
+.jh-brand-words strong {
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.jh-brand-words small {
+  font-family: var(--font-mono);
+  font-size: 0.48rem;
+  letter-spacing: 0.14em;
+  color: var(--jh-muted);
+}
+
+.jh-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: clamp(2rem, 6.2vw, 2.85rem);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  color: var(--jh-ink);
+  outline: none;
+}
+
+.jh-subtitle {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--jh-muted);
+  text-transform: uppercase;
+}
+
+.jh-board-banner {
+  margin-top: 10px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--jh-frame);
+  border: 1px solid var(--jh-ground);
+  font-size: 0.78rem;
+  color: var(--jh-muted);
+}
+.jh-board-banner-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--jh-arch);
+  color: var(--jh-arch-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* House Stage */
+.jh-house-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+}
+
+.jh-house-stage {
+  position: relative;
+  width: min(420px, calc(100vw - 24px));
+  aspect-ratio: 420 / 430;
+  max-height: min(64dvh, 450px);
+  /* Keep exact 420:430 aspect ratio even when height-constrained */
+  max-width: calc(min(64dvh, 450px) * 420 / 430);
+  flex-shrink: 0;
+}
+
+.jh-house-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.jh-svg-roof {
+  fill: var(--jh-roof);
+}
+.jh-svg-facade {
+  fill: var(--jh-facade);
+}
+.jh-svg-sparkle {
+  fill: #f7f2ea;
+}
+.jh-svg-ground {
+  stroke: var(--jh-ground);
+}
+
+/* Base Door Button */
+.jh-door {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  transform: rotate(var(--jh-tilt, 0deg));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.jh-door:hover:not([aria-disabled='true']) {
+  transform: rotate(var(--jh-tilt, 0deg)) translateY(-2px) scale(1.02);
+  z-index: 4;
+}
+.jh-door:focus-visible {
+  outline: 2px solid var(--jh-gold);
+  outline-offset: 3px;
+  border-radius: 6px;
+  z-index: 5;
+}
+.jh-door.is-locked {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+/* Exact Architectural Coordinates matching MINE_Advent_01_Ev.png */
+.jh-door-1 {
+  left: 50%;
+  top: 9.8%;
+  width: 17.5%;
+  height: 23.5%;
+  transform: translateX(-50%);
+}
+.jh-door-1:hover:not([aria-disabled='true']) {
+  transform: translateX(-50%) translateY(-2px) scale(1.03);
+}
+.jh-door-2 {
+  left: 14.2%;
+  top: 37.2%;
+  width: 21.6%;
+  height: 24.4%;
+  --jh-tilt: 0deg;
+}
+.jh-door-3 {
+  left: 39.2%;
+  top: 36.9%;
+  width: 21.6%;
+  height: 24.4%;
+  --jh-tilt: -0.8deg;
+}
+.jh-door-4 {
+  left: 64.2%;
+  top: 38%;
+  width: 21.6%;
+  height: 24.4%;
+  --jh-tilt: -1.6deg;
+}
+.jh-door-5 {
+  left: 14.2%;
+  top: 69.2%;
+  width: 21.6%;
+  height: 24.4%;
+  --jh-tilt: -1.2deg;
+}
+.jh-door-6 {
+  left: 64.2%;
+  top: 69.8%;
+  width: 21.6%;
+  height: 24.4%;
+  --jh-tilt: 1.6deg;
+}
+.jh-door-7 {
+  left: 39.4%;
+  top: 64.4%;
+  width: 21.2%;
+  height: 31.4%;
+  --jh-tilt: 0deg;
+}
+
+/* Washi Tape Strips (Doors 4 & 6) */
+.jh-tape {
+  position: absolute;
+  top: -6%;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  width: 44%;
+  height: 12%;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0.92;
+}
+.jh-tape.is-sage {
+  background: #b7c5b8;
+}
+.jh-tape.is-blush {
+  background: #dfb8b4;
+  transform: translateX(-50%) rotate(2deg);
+}
+
+/* Polaroid Window Frame */
+.jh-door.is-polaroid .jh-frame {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 7.5% 7.5% 4%;
+  background: var(--jh-frame);
+  box-shadow: 0 4px 12px rgba(20, 16, 12, 0.11), 0 1px 2px rgba(20, 16, 12, 0.06);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.jh-door.is-polaroid .jh-aperture {
+  flex: 1 1 auto;
+}
+.jh-polaroid-date {
+  margin-top: 4%;
+  font-family: var(--font-hand);
+  font-size: clamp(0.68rem, 2.6vw, 0.88rem);
+  line-height: 1.05;
+  color: var(--jh-ink);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Circular Attic Window (Door 1) */
+.jh-door.is-attic .jh-frame {
+  width: 92%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  padding: 5.5%;
+  border-radius: 50%;
+  background: var(--jh-frame);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+  display: flex;
+}
+.jh-door.is-attic .jh-aperture {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.jh-attic-date {
+  margin-top: 5px;
+  font-family: var(--font-hand);
+  font-size: clamp(0.7rem, 2.7vw, 0.9rem);
+  line-height: 1;
+  color: #f7f2ea;
+  white-space: nowrap;
+}
+
+/* Grand Arched Front Door (Door 7) */
+.jh-door.is-arch .jh-frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px 999px 0 0;
+  overflow: visible;
+  display: flex;
+}
+.jh-door.is-arch .jh-aperture {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px 999px 0 0;
+  background: #2f251c;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+/* Shared 3D Aperture + Warm Interior Glow + Miniature Card Preview (Frame 3) */
+.jh-aperture {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 540px;
+  transform-style: preserve-3d;
+  overflow: hidden;
+  background: #f5efe6;
+}
+.jh-glow {
+  position: absolute;
+  inset: 0;
+  background: var(--jh-glow);
+  opacity: 0.45;
+  transition: opacity 280ms ease;
+}
+.jh-glow.is-finale-glow {
+  background: var(--jh-finale-glow);
+}
+.jh-door.is-swinging .jh-glow,
+.jh-door.is-completed .jh-glow {
+  opacity: 1;
+}
+
+/* Miniature live preview card visible behind opened shutters */
+.jh-mini-card {
+  position: absolute;
+  inset: 7%;
+  background: var(--bg-surface);
+  border-radius: 4px;
+  padding: 6px 5px;
+  box-sizing: border-box;
+  border: 1px solid rgba(110, 92, 72, 0.16);
+  box-shadow: 0 2px 6px rgba(24, 18, 12, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 240ms ease 80ms, transform 280ms cubic-bezier(0.22, 1, 0.36, 1) 80ms;
+}
+.jh-door.is-swinging .jh-mini-card,
+.jh-door.is-completed .jh-mini-card {
+  opacity: 1;
+  transform: scale(1);
+}
+.jh-mini-head {
+  font-family: var(--font-serif);
+  font-size: 0.42rem;
+  line-height: 1.1;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jh-mini-prompt {
+  font-size: 0.32rem;
+  line-height: 1.2;
+  color: var(--ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.jh-mini-pills {
+  display: flex;
+  gap: 2px;
+  margin-top: 1px;
+}
+.jh-mini-pills span {
+  height: 4px;
+  width: 14px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+}
+.jh-mini-box {
+  flex: 1;
+  min-height: 8px;
+  border-radius: 2px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(120, 100, 80, 0.04);
+}
+
+/* Double Shutters (Doors 1–6) with Split Serif Number (Frame 2) */
+.jh-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: var(--jh-shutter);
+  overflow: hidden;
+  backface-visibility: hidden;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
+  z-index: 3;
+}
+.jh-leaf-left {
+  left: 0;
+  transform-origin: left center;
+  border-right: 0.6px solid var(--jh-shutter-edge);
+}
+.jh-leaf-right {
+  right: 0;
+  transform-origin: right center;
+  border-left: 0.6px solid var(--jh-shutter-edge);
+}
+.jh-leaf-num {
+  position: absolute;
+  top: 50%;
+  width: 200%;
+  transform: translateY(-54%);
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: clamp(1.35rem, 5.2vw, 1.95rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--jh-ink);
+  pointer-events: none;
+}
+.jh-leaf-left .jh-leaf-num {
+  left: 0;
+}
+.jh-leaf-right .jh-leaf-num {
+  right: 0;
+}
+.jh-knob {
+  position: absolute;
+  bottom: 14%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--jh-knob);
+}
+.jh-leaf-left .jh-knob {
+  right: 4px;
+}
+.jh-leaf-right .jh-knob {
+  left: 4px;
+}
+
+/* Single Arched Front Door Leaf (Door 7) */
+.jh-arch-leaf {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px 999px 0 0;
+  background: var(--jh-arch);
+  color: var(--jh-arch-ink);
+  transform-origin: left center;
+  backface-visibility: hidden;
+  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20% 8% 10%;
+  box-sizing: border-box;
+}
+.jh-arch-num {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(1.7rem, 6.4vw, 2.4rem);
+  line-height: 1;
+  color: var(--jh-arch-ink);
+}
+.jh-wax-seal {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--jh-wax);
+  color: #fffaf2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+}
+.jh-arch-knob {
+  position: absolute;
+  right: 13%;
+  top: 62%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f5ecdc;
+}
+.jh-arch-date {
+  font-family: var(--font-hand);
+  font-size: clamp(0.68rem, 2.5vw, 0.86rem);
+  line-height: 1;
+  color: var(--jh-arch-ink);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Door States: Today (glow + subtle breath), Visited (ajar), Completed (open + star), Swinging (open)
+   ========================================================================== */
+
+/* Today: warm subtle golden halo & gentle breath */
+.jh-door.is-today .jh-frame {
+  box-shadow: 0 0 0 2px var(--jh-gold), 0 6px 20px rgba(200, 162, 86, 0.36);
+  animation: jhTodayGlow 2.8s ease-in-out infinite;
+}
+@keyframes jhTodayGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px var(--jh-gold), 0 4px 16px rgba(200, 162, 86, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px var(--jh-gold), 0 8px 24px rgba(200, 162, 86, 0.45);
+  }
+}
+
+/* Previously visited (opened / in_progress): slightly ajar */
+.jh-door.is-opened .jh-leaf-left,
+.jh-door.is-in_progress .jh-leaf-left {
+  transform: rotateY(-26deg);
+}
+.jh-door.is-opened .jh-leaf-right,
+.jh-door.is-in_progress .jh-leaf-right {
+  transform: rotateY(26deg);
+}
+.jh-door.is-opened .jh-arch-leaf,
+.jh-door.is-in_progress .jh-arch-leaf {
+  transform: rotateY(-22deg);
+}
+
+/* Completed: open shutters + small gold star detail */
+.jh-door.is-completed .jh-leaf-left {
+  transform: rotateY(-74deg);
+}
+.jh-door.is-completed .jh-leaf-right {
+  transform: rotateY(74deg);
+}
+.jh-door.is-completed .jh-arch-leaf {
+  transform: rotateY(-64deg);
+}
+
+.jh-done-star {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--jh-bg);
+  color: var(--jh-gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.jh-door.is-attic .jh-done-star {
+  top: 50%;
+  right: 50%;
+  transform: translate(50%, -50%);
+}
+
+/* Active Hinge Opening (Frame 2 -> Frame 3) */
+.jh-door.is-swinging .jh-leaf-left {
+  transform: rotateY(-118deg);
+}
+.jh-door.is-swinging .jh-leaf-right {
+  transform: rotateY(118deg);
+}
+.jh-door.is-swinging .jh-arch-leaf {
+  transform: rotateY(-115deg);
+}
+.jh-door.is-arch.is-swinging .jh-frame {
+  box-shadow: 0 0 28px rgba(217, 181, 102, 0.65);
+}
+
+/* Footer */
+.jh-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding-bottom: 4px;
+}
+.jh-domain {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.12em;
+  color: var(--jh-muted);
+}
+.jh-progress-note {
+  font-size: 0.72rem;
+  color: var(--jh-muted);
+  opacity: 0.85;
+}
+
+/* Experience Card Layer (Frame 4 FLIP emergence -> Frame 5 settled) */
+.jh-card-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  background: rgba(20, 18, 15, 0.16);
+  transition: background 320ms ease;
+}
+.jh-card-layer.is-card-leaving {
+  background: rgba(20, 18, 15, 0);
+  pointer-events: none;
+}
+.jh-experience-card {
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jh-scene,
+  .jh-door,
+  .jh-leaf,
+  .jh-arch-leaf,
+  .jh-glow,
+  .jh-mini-card,
+  .jh-card-layer {
+    transition: none;
+    animation: none;
+  }
+  .jh-door.is-today .jh-frame {
+    animation: none;
+  }
 }

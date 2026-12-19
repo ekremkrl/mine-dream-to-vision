@@ -1,16 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Download, FileText, Gift, Image as ImageIcon, Link2, Lock, Share2, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, Download, FileText, Image as ImageIcon, Link2, Share2, Sparkles, X } from 'lucide-react';
 import type { BoardItem, BoardState, Language } from '../types/board';
 import { BOARD_RATIOS } from '../types/board';
 import {
   campaignDayNumber,
-  countDoors,
   getCampaignPhase,
   getDoorStatus,
   markOnce,
-  msUntilStart,
   resolveJourneyBoard,
-  splitCountdown,
   buildCampaignShareUrl,
   type CampaignDef,
   type DoorStatus,
@@ -34,18 +31,29 @@ import {
   resolvePrintableUrl,
   type PrintableDownloadFormat,
 } from '../utils/journey/printables';
-import { DOOR_COPY, IMAGINE_THEMES, JOURNEY_NAME, JOURNEY_TAGLINE, STATUS_LABEL, UI, t } from '../data/journeyCatalog';
+import { computeCardFlipFromDoor, getMotionTimings } from '../utils/journey/houseMotion';
+import { DOOR_COPY, IMAGINE_THEMES, JOURNEY_NAME, UI, t } from '../data/journeyCatalog';
 import { computeDailySky } from '../utils/astronomy';
 import { ZODIAC_META } from '../i18n/translations';
 import { arrangeBoardImages } from '../utils/autoLayout';
 import { fileToOptimizedDataUrl, shareOrDownloadBlob, triggerBlobDownload } from '../utils/storage';
 import { loadFocusPref, saveFocusPref, type FocusChoice } from '../utils/focusPrefs';
+import { playDoorOpenSound } from '../utils/sound';
 import { trackFunnelEvent, type FunnelEventName } from '../utils/telemetry';
 import { useMoment } from './useMoment';
 import { DurationPicker } from './DurationPicker';
+import { JourneyHouse } from './JourneyHouse';
 import '../styles/journey.css';
 
 const TRACK_KEY = 'mine_journey_tracked_v1';
+
+type MotionStage =
+  | 'house'
+  | 'door-opening'
+  | 'card-entering'
+  | 'open'
+  | 'card-leaving'
+  | 'door-closing';
 
 export interface JourneyModalProps {
   lang: Language;
@@ -81,20 +89,42 @@ function newId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function isReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export default function JourneyModal(props: JourneyModalProps) {
   const { lang, def, boards, activeBoardId, getNow, onApply } = props;
   const tr = lang === 'tr';
   const { launch } = useMoment();
   const [now, setNow] = useState(() => getNow());
   const [door, setDoor] = useState<number | null>(props.initialDoor ?? null);
+  const [stage, setStage] = useState<MotionStage>(props.initialDoor ? 'open' : 'house');
   const [sharing, setSharing] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  const cardRef = useRef<HTMLDivElement>(null);
+  const houseHeadingRef = useRef<HTMLHeadingElement>(null);
+  const cardHeadingRef = useRef<HTMLHeadingElement>(null);
+  const doorElsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const timersRef = useRef<number[]>([]);
+
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => clearTimers, [clearTimers]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(getNow()), 20_000);
     return () => window.clearInterval(id);
   }, [getNow]);
+
+  const registerDoorEl = useCallback((n: number, el: HTMLButtonElement | null) => {
+    if (el) doorElsRef.current.set(n, el);
+    else doorElsRef.current.delete(n);
+  }, []);
 
   const resolution = resolveJourneyBoard(def, boards, activeBoardId);
   const boardId = resolution.kind === 'none' ? null : resolution.boardId;
@@ -102,7 +132,6 @@ export default function JourneyModal(props: JourneyModalProps) {
   const progress = board ? getProgress(board, def) : undefined;
   const phase = getCampaignPhase(def, now);
   const dayNum = campaignDayNumber(def, now);
-  const completed = countDoors(progress, 'completed');
 
   useEffect(() => {
     let store: Storage | null = null;
@@ -118,22 +147,86 @@ export default function JourneyModal(props: JourneyModalProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // FLIP choreography: Frame 4 (emerge from exact door rect -> center) & reverse (center -> door rect)
+  useLayoutEffect(() => {
+    const cardEl = cardRef.current;
+    if (!cardEl || door === null) return;
+    if (stage !== 'card-entering' && stage !== 'card-leaving') {
+      cardEl.style.transition = '';
+      cardEl.style.transform = '';
+      cardEl.style.opacity = '';
+      return;
+    }
+    const doorEl = doorElsRef.current.get(door);
+    if (!doorEl) return;
+    const doorRect = doorEl.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    const flip = computeCardFlipFromDoor(doorRect, cardRect);
+    const timings = getMotionTimings(isReducedMotion(), door === def.doorCount);
+
+    if (stage === 'card-entering') {
+      cardEl.style.transition = 'none';
+      cardEl.style.transform = flip.css;
+      cardEl.style.opacity = '0.94';
+      void cardEl.offsetWidth;
+      cardEl.style.transition = `transform ${timings.cardEnterMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease`;
+      cardEl.style.transform = 'translate3d(0, 0, 0) scale(1, 1)';
+      cardEl.style.opacity = '1';
+    } else if (stage === 'card-leaving') {
+      cardEl.style.transition = 'none';
+      cardEl.style.transform = 'translate3d(0, 0, 0) scale(1, 1)';
+      cardEl.style.opacity = '1';
+      void cardEl.offsetWidth;
+      cardEl.style.transition = `transform ${timings.cardLeaveMs}ms cubic-bezier(0.4, 0, 0.2, 1), opacity ${Math.max(
+        180,
+        timings.cardLeaveMs - 80
+      )}ms ease 70ms`;
+      cardEl.style.transform = flip.css;
+      cardEl.style.opacity = '0';
+    }
+  }, [stage, door, def.doorCount]);
+
   useEffect(() => {
-    headingRef.current?.focus();
-  }, [door, sharing]);
+    if (stage === 'open') cardHeadingRef.current?.focus();
+    else if (stage === 'house') houseHeadingRef.current?.focus();
+  }, [stage, sharing]);
 
   const close = props.onClose;
+
+  const returnToHouse = useCallback(() => {
+    if (stage === 'house' || stage === 'card-leaving' || stage === 'door-closing') return;
+    clearTimers();
+    const activeDoor = door;
+    const timings = getMotionTimings(isReducedMotion(), activeDoor === def.doorCount);
+    setSharing(false);
+    if (activeDoor === null || timings.cardLeaveMs === 0) {
+      setDoor(null);
+      setStage('house');
+      return;
+    }
+    setStage('card-leaving');
+    const t1 = window.setTimeout(() => {
+      setStage('door-closing');
+      const t2 = window.setTimeout(() => {
+        setDoor(null);
+        setStage('house');
+      }, timings.doorCloseMs);
+      timersRef.current.push(t2);
+    }, timings.cardLeaveMs);
+    timersRef.current.push(t1);
+  }, [stage, door, def.doorCount, clearTimers]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
       if (sharing) setSharing(false);
-      else if (door !== null) setDoor(null);
-      else close();
+      else if (stage === 'open') returnToHouse();
+      else if (stage === 'house') close();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [door, sharing, close]);
+  }, [stage, sharing, returnToHouse, close]);
 
   const write = useCallback(
     (fn: (b: BoardState) => BoardState, recordHistory = false) => {
@@ -151,16 +244,39 @@ export default function JourneyModal(props: JourneyModalProps) {
     late_join: progress?.lateJoin || dayNum > n ? 1 : 0,
   });
 
-  const openDoor = (n: number) => {
+  const openDoor = (n: number, el?: HTMLButtonElement) => {
+    if (stage !== 'house') return; // Rapid-click guard while transition is in flight
     const status = getDoorStatus(def, progress, n, getNow());
     if (status === 'locked') return;
+    if (el) doorElsRef.current.set(n, el);
     if (board) {
       if (!progress) track('journey_started', { campaign_id: def.id, late_join: dayNum > 1 ? 1 : 0 }, `started:${def.id}`);
       write((b) => updateDoor(b, def, n, 'open', getNow()));
       track('journey_door_opened', base(n), `opened:${def.id}:${n}`);
     }
+    playDoorOpenSound(board?.soundEnabled !== false, n === def.doorCount);
+    clearTimers();
     setSharing(false);
     setDoor(n);
+
+    const timings = getMotionTimings(isReducedMotion(), n === def.doorCount);
+    if (timings.doorOpenMs === 0) {
+      setStage('open');
+      return;
+    }
+
+    // Frame 2 & 3: Door shutters swing open on hinges, revealing warm light & miniature preview
+    setStage('door-opening');
+    const t1 = window.setTimeout(() => {
+      // Frame 4: Experience card emerges from the exact door position and expands to center
+      setStage('card-entering');
+      const t2 = window.setTimeout(() => {
+        // Frame 5: Settled interactive experience card
+        setStage('open');
+      }, timings.cardEnterMs);
+      timersRef.current.push(t2);
+    }, timings.doorOpenMs);
+    timersRef.current.push(t1);
   };
 
   const completeDoor = (n: number, fn?: (b: BoardState) => BoardState) => {
@@ -172,217 +288,155 @@ export default function JourneyModal(props: JourneyModalProps) {
   const skipDoor = (n: number) => {
     write((b) => updateDoor(b, def, n, 'skip', getNow()));
     track('journey_door_skipped', base(n), `skipped:${def.id}:${n}`);
-    setDoor(null);
+    returnToHouse();
   };
 
   const createBoard = () => {
     props.onCreateBoard();
   };
 
-  const countdown = splitCountdown(msUntilStart(def, now));
+  const showCard =
+    door !== null && (stage === 'card-entering' || stage === 'open' || stage === 'card-leaving');
+  const swingingDoor =
+    door !== null && (stage === 'door-opening' || stage === 'card-entering' || stage === 'open' || stage === 'card-leaving')
+      ? door
+      : null;
 
   return (
-    <div className="journey-backdrop" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div
-        ref={dialogRef}
-        className="journey-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="journey-heading"
-      >
-        <header className="journey-head">
-          {door !== null ? (
-            <button type="button" className="journey-icon-btn" onClick={() => (sharing ? setSharing(false) : setDoor(null))} aria-label={t(UI.back, lang)}>
-              <ArrowLeft size={18} />
-            </button>
-          ) : (
-            <span className="journey-icon-badge" aria-hidden="true">
-              <Gift size={18} />
-            </span>
-          )}
-          <div className="journey-head-text">
-            <h2 id="journey-heading" ref={headingRef} tabIndex={-1}>
-              {door !== null ? t(DOOR_COPY[door - 1].title, lang) : t(JOURNEY_NAME, lang)}
-            </h2>
-            <p className="journey-sub">
-              {door !== null
-                ? `${tr ? `${door}. Kapı` : `Door ${door}`} · ${tr ? DOOR_COPY[door - 1].dateTr : DOOR_COPY[door - 1].dateEn}`
-                : `${completed}/${def.doorCount} ${tr ? 'kapı tamamlandı' : 'doors completed'}`}
-            </p>
-          </div>
-          <button type="button" className="journey-icon-btn" onClick={close} aria-label={t(UI.close, lang)}>
-            <X size={18} />
-          </button>
-        </header>
-
-        <div className="journey-body">
-          {!board && (
-            <div className="journey-board-note" role="note">
-              <p>
-                {tr
-                  ? 'Kapılardaki adımlar 2027 panona kaydedilir. Henüz bir 2027 panon yok.'
-                  : 'Door steps are saved to your 2027 board. You don’t have a 2027 board yet.'}
-              </p>
-              <button type="button" className="journey-btn primary" onClick={createBoard}>
-                {tr ? '2027 panomu oluştur' : 'Create my 2027 board'}
-              </button>
-            </div>
-          )}
-          {board && door === null && (
-            <p className="journey-board-line">
-              {tr ? 'Kaydedildiği pano: ' : 'Saving to: '}
-              <strong>{board.title}</strong>
-            </p>
-          )}
-
-          {door === null && (
-            <>
-              {phase === 'hidden' || phase === 'intro' ? (
-                <div className="journey-countdown" aria-live="polite">
-                  <p className="journey-tagline">{t(JOURNEY_TAGLINE, lang)}</p>
-                  <p className="journey-count">
-                    {tr
-                      ? `İlk kapı ${countdown.days} gün ${countdown.hours} saat ${countdown.minutes} dk sonra açılıyor`
-                      : `Door 1 opens in ${countdown.days}d ${countdown.hours}h ${countdown.minutes}m`}
-                  </p>
-                </div>
-              ) : (
-                <p className="journey-tagline">{t(JOURNEY_TAGLINE, lang)}</p>
-              )}
-              <ol className="journey-grid">
-                {DOOR_COPY.slice(0, def.doorCount).map((c, i) => {
-                  const n = i + 1;
-                  const status = getDoorStatus(def, progress, n, now);
-                  return (
-                    <li key={c.type}>
-                      <DoorTile
-                        n={n}
-                        lang={lang}
-                        title={t(c.title, lang)}
-                        date={tr ? c.dateTr : c.dateEn}
-                        status={status}
-                        onOpen={() => openDoor(n)}
-                      />
-                    </li>
-                  );
-                })}
-              </ol>
-              {phase !== 'hidden' && phase !== 'intro' && (
-                <p className="journey-fineprint">
-                  {tr
-                    ? 'Kaçırdığın kapılar açık kalır. Hepsini tamamlamak zorunda değilsin.'
-                    : 'Missed doors stay open. You don’t have to finish them all.'}
-                </p>
-              )}
-            </>
-          )}
-
-          {door !== null && sharing && (
-            <SharePanel
-              lang={lang}
-              def={def}
-              door={door}
-              completedDoors={Object.entries(progress?.doors || {})
-                .filter(([, r]) => r.state === 'completed')
-                .map(([k]) => Number(k))}
-              mantra={door === def.doorCount ? board?.personalMantra : undefined}
-            />
-          )}
-
-          {door !== null && !sharing && (
-            <DoorView
-              key={door}
-              n={door}
-              lang={lang}
-              def={def}
-              board={board}
-              now={now}
-              getNow={getNow}
-              write={write}
-              status={getDoorStatus(def, progress, door, now)}
-              onComplete={completeDoor}
-              onCreateBoard={createBoard}
-              onLaunchMoment={(choice) => {
-                write((b) => updateDoor(b, def, door, 'progress', getNow()));
-                saveFocusPref('free', choice);
-                const n = door;
-                const req = {
-                  kind: 'free' as const,
-                  title: t(DOOR_COPY[n - 1].title, lang),
-                  onComplete: () => {
-                    completeDoor(n);
-                    return true;
-                  },
-                };
-                if (choice.mode === 'open') launch({ ...req, mode: 'open' });
-                else launch({ ...req, minutes: choice.minutes });
-                close();
-              }}
-              onGallery={() => {
-                write((b) => updateDoor(b, def, door, 'progress', getNow()));
-                props.onOpenGallery();
-              }}
-              onTab={(tab) => {
-                if (tab === 'capsule') write((b) => updateDoor(b, def, door, 'progress', getNow()));
-                props.onOpenTab(tab);
-              }}
-              onRituals={props.onOpenRituals}
-              onExport={() => {
-                if (!boardId) return;
-                track('journey_board_exported', { campaign_id: def.id, door: door }, `exported:${def.id}`);
-                props.onOpenExport(boardId);
-              }}
-              onReview={() => boardId && props.onReviewBoard(boardId)}
-              onFinaleViewed={() =>
-                track('journey_finale_viewed', { campaign_id: def.id }, `finale:${def.id}`)
-              }
-            />
-          )}
-        </div>
-
-        {door !== null && !sharing && (
-          <footer className="journey-foot">
-            {getDoorStatus(def, progress, door, now) !== 'completed' && board && (
-              <button type="button" className="journey-btn ghost" onClick={() => skipDoor(door)}>
-                {t(UI.skip, lang)}
-              </button>
-            )}
-            <button type="button" className="journey-btn ghost" onClick={() => setSharing(true)}>
-              <Share2 size={16} /> {t(UI.share, lang)}
-            </button>
-          </footer>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function DoorTile(p: {
-  n: number;
-  lang: Language;
-  title: string;
-  date: string;
-  status: DoorStatus;
-  onOpen: () => void;
-}) {
-  const locked = p.status === 'locked';
-  const label = `${p.lang === 'tr' ? `${p.n}. gün` : `Day ${p.n}`}, ${p.title}, ${t(STATUS_LABEL[p.status], p.lang)}`;
-  return (
-    <button
-      type="button"
-      className={`journey-door is-${p.status}`}
-      onClick={p.onOpen}
-      aria-disabled={locked}
-      aria-label={label}
+    <div
+      className="journey-backdrop jh-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="journey-heading"
     >
-      <span className="journey-door-num" aria-hidden="true">
-        {p.status === 'completed' ? <Check size={18} /> : locked ? <Lock size={16} /> : p.n}
-      </span>
-      <span className="journey-door-title">{p.title}</span>
-      <span className="journey-door-meta">
-        {p.date} · {t(STATUS_LABEL[p.status], p.lang)}
-      </span>
-    </button>
+      <JourneyHouse
+        lang={lang}
+        def={def}
+        board={board}
+        now={now}
+        headingRef={houseHeadingRef}
+        swingingDoor={swingingDoor}
+        dimmed={stage === 'open' || stage === 'card-entering'}
+        registerDoorEl={registerDoorEl}
+        onSelectDoor={(n, el) => openDoor(n, el)}
+        onCreateBoard={createBoard}
+        onClose={close}
+      />
+
+      {showCard && door !== null && (
+        <div
+          className={`jh-card-layer is-${stage}`}
+          role="presentation"
+          onMouseDown={(e) => e.target === e.currentTarget && stage === 'open' && returnToHouse()}
+        >
+          <div ref={cardRef} className="journey-modal jh-experience-card">
+            <header className="journey-head">
+              <button
+                type="button"
+                className="journey-icon-btn"
+                onClick={() => (sharing ? setSharing(false) : returnToHouse())}
+                aria-label={t(UI.back, lang)}
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <div className="journey-head-text">
+                <h2 id="journey-card-heading" ref={cardHeadingRef} tabIndex={-1}>
+                  {t(DOOR_COPY[door - 1].title, lang)}
+                </h2>
+                <p className="journey-sub">
+                  {`${tr ? `${door}. Kapı` : `Door ${door}`} · ${
+                    tr ? DOOR_COPY[door - 1].dateTr : DOOR_COPY[door - 1].dateEn
+                  }`}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="journey-icon-btn"
+                onClick={close}
+                aria-label={t(UI.close, lang)}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className="journey-body">
+              {sharing ? (
+                <SharePanel
+                  lang={lang}
+                  def={def}
+                  door={door}
+                  completedDoors={Object.entries(progress?.doors || {})
+                    .filter(([, r]) => r.state === 'completed')
+                    .map(([k]) => Number(k))}
+                  mantra={door === def.doorCount ? board?.personalMantra : undefined}
+                />
+              ) : (
+                <DoorView
+                  key={door}
+                  n={door}
+                  lang={lang}
+                  def={def}
+                  board={board}
+                  now={now}
+                  getNow={getNow}
+                  write={write}
+                  status={getDoorStatus(def, progress, door, now)}
+                  onComplete={completeDoor}
+                  onCreateBoard={createBoard}
+                  onLaunchMoment={(choice) => {
+                    write((b) => updateDoor(b, def, door, 'progress', getNow()));
+                    saveFocusPref('free', choice);
+                    const n = door;
+                    const req = {
+                      kind: 'free' as const,
+                      title: t(DOOR_COPY[n - 1].title, lang),
+                      onComplete: () => {
+                        completeDoor(n);
+                        return true;
+                      },
+                    };
+                    if (choice.mode === 'open') launch({ ...req, mode: 'open' });
+                    else launch({ ...req, minutes: choice.minutes });
+                    close();
+                  }}
+                  onGallery={() => {
+                    write((b) => updateDoor(b, def, door, 'progress', getNow()));
+                    props.onOpenGallery();
+                  }}
+                  onTab={(tab) => {
+                    if (tab === 'capsule') write((b) => updateDoor(b, def, door, 'progress', getNow()));
+                    props.onOpenTab(tab);
+                  }}
+                  onRituals={props.onOpenRituals}
+                  onExport={() => {
+                    if (!boardId) return;
+                    track('journey_board_exported', { campaign_id: def.id, door: door }, `exported:${def.id}`);
+                    props.onOpenExport(boardId);
+                  }}
+                  onReview={() => boardId && props.onReviewBoard(boardId)}
+                  onFinaleViewed={() =>
+                    track('journey_finale_viewed', { campaign_id: def.id }, `finale:${def.id}`)
+                  }
+                />
+              )}
+            </div>
+
+            {!sharing && (
+              <footer className="journey-foot">
+                {getDoorStatus(def, progress, door, now) !== 'completed' && board && (
+                  <button type="button" className="journey-btn ghost" onClick={() => skipDoor(door)}>
+                    {t(UI.skip, lang)}
+                  </button>
+                )}
+                <button type="button" className="journey-btn ghost" onClick={() => setSharing(true)}>
+                  <Share2 size={16} /> {t(UI.share, lang)}
+                </button>
+              </footer>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
