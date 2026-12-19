@@ -25,7 +25,8 @@ export const NEWYEAR_2027: CampaignDef = {
   id: 'newyear-2027-7',
   startDate: '2026-12-25',
   doorCount: 7,
-  introDays: 2,
+  /** Visible with a countdown from Dec 19 (6 days before door 1) */
+  introDays: 6,
   promoEndDate: '2027-01-07',
   boardYear: 2027,
   doors: ['carry', 'imagine', 'moment', 'sky', 'beginning', 'future', 'finale'],
@@ -386,4 +387,55 @@ export function markOnce(
   } catch {
     return true;
   }
+}
+
+/** localStorage key holding campaign IDs whose house the user has already seen once. Independent of progress. */
+export const JOURNEY_INTRO_SEEN_KEY = 'mine_journey_intro_seen_v1';
+
+/** True if `key` was already recorded by `markOnce` under `storageKey` (read-only). */
+export function hasMark(
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+  storageKey: string,
+  key: string
+): boolean {
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(storageKey);
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) && list.includes(key);
+  } catch {
+    return false;
+  }
+}
+
+export interface EntrySummary {
+  phase: CampaignPhase;
+  /** Countdown to door 1 (intro only) */
+  countdown: { days: number; hours: number; minutes: number };
+  /** Door number for today (active only, otherwise 0) */
+  todayDoor: number;
+  todayStatus: DoorStatus | null;
+  /** Unlocked doors (today + earlier) the user has not opened yet */
+  unopened: number;
+  completed: number;
+}
+
+/** Pure data for the compact studio card: countdown before Dec 25, today's door + unopened doors after. */
+export function getEntrySummary(def: CampaignDef, progress: JourneyProgress | undefined, now: Date): EntrySummary {
+  const phase = getCampaignPhase(def, now);
+  const day = campaignDayNumber(def, now);
+  let unopened = 0;
+  for (let n = 1; n <= def.doorCount; n++) {
+    const st = getDoorStatus(def, progress, n, now);
+    if (st === 'today' || st === 'past') unopened++;
+  }
+  const active = phase === 'active';
+  return {
+    phase,
+    countdown: splitCountdown(msUntilStart(def, now)),
+    todayDoor: active ? day : 0,
+    todayStatus: active ? getDoorStatus(def, progress, day, now) : null,
+    unopened,
+    completed: countDoors(progress, 'completed'),
+  };
 }

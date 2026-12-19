@@ -2693,6 +2693,7 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       clearFocusPrefs();
       window.localStorage.removeItem('mine_atmosphere_v1');
       window.localStorage.removeItem('mine_journey_tracked_v1');
+      window.localStorage.removeItem('mine_journey_intro_seen_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
     }
   } catch (err) {

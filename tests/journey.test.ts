@@ -80,7 +80,7 @@ function makeBoard(overrides: Partial<BoardState> = {}): BoardState {
 }
 
 test('Journey: pre-campaign countdown, local midnight rollover, and Dec 31 -> Jan 1 -> post-promo', () => {
-  const dec22 = new Date(2026, 11, 22, 12, 0, 0);
+  const dec22 = new Date(2026, 11, 18, 12, 0, 0); // last hidden day (visible from Dec 19)
   const dec23 = new Date(2026, 11, 23, 12, 0, 0);
   const dec24Late = new Date(2026, 11, 24, 23, 59, 59);
   const dec25Zero = new Date(2026, 11, 25, 0, 0, 0);
@@ -591,4 +591,57 @@ test('Printables: manifest lists 15 designs (14 + 1 bonus) and every PDF/preview
     assert.equal(jpg[1], 0xd8);
   }
   assert.equal(fs.readFileSync(path.resolve('public/printables/collection.pdf')).subarray(0, 5).toString(), '%PDF-');
+});
+
+import {
+  JOURNEY_INTRO_SEEN_KEY,
+  getEntrySummary,
+  hasMark,
+  markOnce as markOnceForIntro,
+} from '../src/utils/journey/engine.ts';
+import { updateDoor as updateDoorForEntry } from '../src/utils/journey/boardOps.ts';
+
+test('House of Dreams visibility: countdown from Dec 19 to local midnight Dec 25, hidden after Jan 7', () => {
+  const at = (m: number, d: number, h = 12, min = 0) => new Date(m === 0 ? 2027 : 2026, m, d, h, min, 0);
+  assert.equal(getCampaignPhase(NEWYEAR_2027, at(11, 18, 23, 59)), 'hidden');
+  assert.equal(isPromoVisible(NEWYEAR_2027, at(11, 19, 0, 0)), true);
+  const s19 = getEntrySummary(NEWYEAR_2027, undefined, at(11, 19, 21, 0));
+  assert.equal(s19.phase, 'intro');
+  assert.deepEqual(s19.countdown, { days: 5, hours: 3, minutes: 0 });
+  assert.equal(s19.todayDoor, 0);
+  const s24 = getEntrySummary(NEWYEAR_2027, undefined, at(11, 24, 23, 59));
+  assert.deepEqual(s24.countdown, { days: 0, hours: 0, minutes: 1 });
+  const s25 = getEntrySummary(NEWYEAR_2027, undefined, at(11, 25, 0, 0));
+  assert.equal(s25.phase, 'active');
+  assert.equal(s25.todayDoor, 1);
+  assert.equal(s25.unopened, 1);
+  assert.deepEqual(s25.countdown, { days: 0, hours: 0, minutes: 0 });
+  assert.equal(isPromoVisible(NEWYEAR_2027, at(0, 7, 23, 0)), true);
+  assert.equal(isPromoVisible(NEWYEAR_2027, at(0, 8, 0, 0)), false);
+});
+
+test('House of Dreams compact card: today door + unopened doors follow user progress (Dec 31)', () => {
+  const dec31 = new Date(2026, 11, 31, 10, 0, 0);
+  let board = makeBoard({ id: 'b27', title: 'MINE 2027' } as Partial<BoardState>);
+  assert.equal(getEntrySummary(NEWYEAR_2027, board.journeys?.[NEWYEAR_2027.id], dec31).unopened, 7);
+  board = updateDoorForEntry(board, NEWYEAR_2027, 1, 'complete', dec31);
+  board = updateDoorForEntry(board, NEWYEAR_2027, 5, 'open', dec31);
+  const s = getEntrySummary(NEWYEAR_2027, board.journeys?.[NEWYEAR_2027.id], dec31);
+  assert.equal(s.todayDoor, 7);
+  assert.equal(s.todayStatus, 'today');
+  assert.equal(s.unopened, 5);
+  assert.equal(s.completed, 1);
+});
+
+test('House of Dreams first visit flag is per device and independent of progress', () => {
+  const mem = new Map<string, string>();
+  const store = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+  assert.equal(hasMark(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), false);
+  assert.equal(markOnceForIntro(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), true);
+  assert.equal(hasMark(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), true);
+  assert.equal(markOnceForIntro(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), false);
+  assert.equal(hasMark(null, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), false);
+  mem.set(JOURNEY_INTRO_SEEN_KEY, '{broken');
+  assert.equal(hasMark(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), false);
+  assert.notEqual(JOURNEY_INTRO_SEEN_KEY, 'mine_journey_tracked_v1');
 });

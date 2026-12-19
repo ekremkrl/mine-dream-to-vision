@@ -157,7 +157,10 @@ import { StudioNextStepsBar } from './components/StudioNextStepsBar';
 import { JourneyEntryCard } from './components/JourneyEntryCard';
 import {
   CAMPAIGNS,
+  JOURNEY_INTRO_SEEN_KEY,
   NEWYEAR_2027,
+  getCampaignPhase,
+  hasMark,
   isPromoVisible,
   markOnce,
   parseJourneyLink,
@@ -2892,6 +2895,41 @@ export function App() {
     showAddText ||
     showExport ||
     Boolean(journeyCampaignId);
+
+  // House of Dreams first visit: show the full house (with its countdown) once, then only the compact card.
+  // Stored per device, independent of campaign progress and board data.
+  const [journeyIntroSeen, setJourneyIntroSeen] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && hasMark(window.localStorage, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id);
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (journeyCampaignId !== NEWYEAR_2027.id || journeyIntroSeen) return;
+    try {
+      markOnce(window.localStorage, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id);
+    } catch {
+      // Storage unavailable: still avoid re-opening in this session
+    }
+    setJourneyIntroSeen(true);
+  }, [journeyCampaignId, journeyIntroSeen]);
+  const journeyAutoIntroPhase = getCampaignPhase(NEWYEAR_2027, getJourneyNow());
+  const journeyAutoIntroEligible =
+    hydrated &&
+    !storageLoadError &&
+    !journeyIntroSeen &&
+    !journeyEntryDismissed &&
+    !tourActive &&
+    activeTab === 'studio' &&
+    !focusMode &&
+    !anyModalOpen &&
+    (journeyAutoIntroPhase === 'intro' || journeyAutoIntroPhase === 'active');
+  useEffect(() => {
+    if (!journeyAutoIntroEligible) return;
+    const id = window.setTimeout(() => setJourneyCampaignId(NEWYEAR_2027.id), 900);
+    return () => window.clearTimeout(id);
+  }, [journeyAutoIntroEligible]);
 
   // Register global keyboard + clipboard listeners ONCE using latest-handlers ref (zero 60fps thrashing!)
   const shortcutHandlersRef = useRef({
@@ -5727,7 +5765,7 @@ export function App() {
               def={NEWYEAR_2027}
               boards={workspace.boards}
               activeBoardId={workspace.activeBoardId}
-              now={journeyNow}
+              getNow={getJourneyNow}
               onOpen={() => setJourneyCampaignId(NEWYEAR_2027.id)}
               onDismiss={() => setJourneyEntryDismissed(true)}
             />
