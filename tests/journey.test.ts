@@ -494,3 +494,101 @@ test('Journey House Motion: 700-900ms transition budget, finale timing, reduced-
 });
 
 
+
+// ---------------------------------------------------------------------------
+// House of Dreams: photographic layers, geometry and fixed warm palette
+// ---------------------------------------------------------------------------
+import {
+  HOUSE_ATLAS,
+  HOUSE_FRONT_DOOR,
+  HOUSE_IMAGE,
+  HOUSE_WINDOWS,
+  boxStyle,
+  closedShutterScale,
+  plaqueDate,
+  spriteBackground,
+  windowHitBox,
+} from '../src/data/journeyHouseGeometry.ts';
+
+test('House of Dreams: 6 windows + front door stay inside the artwork with >= 44px hit areas at 320px', () => {
+  assert.equal(HOUSE_WINDOWS.length, 6);
+  assert.deepEqual(HOUSE_WINDOWS.map((w) => w.n), [1, 2, 3, 4, 5, 6]);
+  assert.equal(HOUSE_FRONT_DOOR.n, 7);
+  const stageAt320 = 320 * 0.92;
+  const k = stageAt320 / HOUSE_IMAGE.width;
+  const boxes = [...HOUSE_WINDOWS.map(windowHitBox), HOUSE_FRONT_DOOR.leaf];
+  for (const b of boxes) {
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= HOUSE_IMAGE.width && b.y + b.h <= HOUSE_IMAGE.height);
+    assert.ok(b.w * k >= 44 && b.h * k >= 44, `hit area too small: ${b.w * k}x${b.h * k}`);
+  }
+  // No two doors overlap, so taps can never land on the wrong door
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const c = boxes[j];
+      const overlap = a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
+      assert.equal(overlap, false, `doors ${i + 1} and ${j + 1} overlap`);
+    }
+});
+
+test('House of Dreams: shutters hinge on the opening and close without a light seam', () => {
+  for (const w of HOUSE_WINDOWS) {
+    assert.equal(w.left.x + w.left.w, w.glass.x, `left hinge of window ${w.n}`);
+    assert.equal(w.right.x, w.glass.x + w.glass.w, `right hinge of window ${w.n}`);
+    for (const side of ['left', 'right'] as const) {
+      const s = closedShutterScale(w, side);
+      assert.ok(s > 0.6 && s < 1.4, `scale ${s}`);
+      assert.ok(w[side].w * s >= w.glass.w / 2, 'closed pair must meet in the middle');
+      const sp = w[side];
+      assert.ok(sp.ax + sp.w <= HOUSE_ATLAS.width && sp.ay + sp.h <= HOUSE_ATLAS.height);
+    }
+    // number and plaque belong to their own window
+    assert.ok(w.numberCenter.x > w.glass.x && w.numberCenter.x < w.glass.x + w.glass.w);
+    assert.ok(w.plaque.y > w.glass.y + w.glass.h);
+  }
+  const st = boxStyle({ x: 108.6, y: 124.8, w: 543, h: 624 });
+  assert.deepEqual(st, { left: '10%', top: '10%', width: '50%', height: '50%' });
+  const bg = spriteBackground(HOUSE_FRONT_DOOR.seal);
+  assert.match(bg.backgroundSize, /%\s.+%$/);
+});
+
+test('House of Dreams: plaque dates stay short in both languages', () => {
+  assert.equal(plaqueDate('25 Aralık', true), '25 Ara');
+  assert.equal(plaqueDate('31 Aralık', true), '31 Ara');
+  assert.equal(plaqueDate('Dec 25', false), 'Dec 25');
+});
+
+test('House of Dreams: optimized WebP layers exist, and the campaign ignores the system dark theme', () => {
+  for (const f of ['house-base.webp', 'house-atlas.webp']) {
+    const buf = fs.readFileSync(path.resolve('src/assets/journey', f));
+    assert.equal(buf.subarray(0, 4).toString(), 'RIFF');
+    assert.equal(buf.subarray(8, 12).toString(), 'WEBP');
+    assert.ok(buf.length < 400_000, `${f} is ${buf.length} bytes`);
+  }
+  const css = fs.readFileSync(path.resolve('src/styles/journey.css'), 'utf8');
+  const house = css.slice(css.indexOf('.jh-backdrop'));
+  assert.equal(/prefers-color-scheme/.test(house), false);
+  assert.match(house, /color-scheme:\s*light/);
+  assert.match(house, /prefers-reduced-motion/);
+  const tsx = fs.readFileSync(path.resolve('src/components/JourneyHouse.tsx'), 'utf8');
+  // Title/logo/numbers/dates are never baked twice: artwork is cropped & cleaned, text is live HTML
+  assert.match(tsx, /jh-num/);
+  assert.match(tsx, /jh-plaque/);
+  assert.equal(tsx.includes('<svg\n            className="jh-house-svg"'), false);
+});
+
+test('Printables: manifest lists 15 designs (14 + 1 bonus) and every PDF/preview file is present', () => {
+  const m = JSON.parse(fs.readFileSync(path.resolve('public/printables/manifest.json'), 'utf8')) as {
+    assets: { pdf: string; preview: string; bonus: boolean; door: number }[];
+  };
+  assert.equal(m.assets.length, 15);
+  assert.equal(m.assets.filter((a) => a.bonus).length, 1);
+  for (const a of m.assets) {
+    const pdf = fs.readFileSync(path.resolve('public/printables', a.pdf));
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    const jpg = fs.readFileSync(path.resolve('public/printables', a.preview));
+    assert.equal(jpg[0], 0xff);
+    assert.equal(jpg[1], 0xd8);
+  }
+  assert.equal(fs.readFileSync(path.resolve('public/printables/collection.pdf')).subarray(0, 5).toString(), '%PDF-');
+});

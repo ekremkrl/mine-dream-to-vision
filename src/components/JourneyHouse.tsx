@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { X } from 'lucide-react';
 import type { BoardState, Language } from '../types/board';
 import {
@@ -13,6 +13,19 @@ import {
 } from '../utils/journey/engine';
 import { getProgress } from '../utils/journey/boardOps';
 import { DOOR_COPY, JOURNEY_NAME, STATUS_LABEL, UI, t } from '../data/journeyCatalog';
+import {
+  HOUSE_FRONT_DOOR,
+  HOUSE_IMAGE,
+  HOUSE_WINDOWS,
+  boxStyle,
+  closedShutterScale,
+  plaqueDate,
+  spriteBackground,
+  windowHitBox,
+  type HouseWindowGeo,
+} from '../data/journeyHouseGeometry';
+import houseBaseUrl from '../assets/journey/house-base.webp';
+import houseAtlasUrl from '../assets/journey/house-atlas.webp';
 
 export interface JourneyHouseProps {
   lang: Language;
@@ -137,64 +150,40 @@ export function JourneyHouse({
 
       <div className="jh-house-wrap">
         <div className="jh-house-stage" role="group" aria-label={t(JOURNEY_NAME, lang)}>
-          {/* Responsive editorial SVG house architecture */}
-          <svg
-            className="jh-house-svg"
-            viewBox="0 0 420 430"
-            fill="none"
+          {/* Static photographic layer: facade, roof, garden and lanterns (shutters & door removed) */}
+          <img
+            className="jh-house-art"
+            src={houseBaseUrl}
+            width={HOUSE_IMAGE.width}
+            height={HOUSE_IMAGE.height}
+            alt=""
             aria-hidden="true"
-          >
-            <defs>
-              <filter id="jh-facade-shadow" x="-10%" y="-6%" width="120%" height="118%">
-                <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#181410" floodOpacity="0.09" />
-              </filter>
-            </defs>
+            decoding="async"
+            draggable={false}
+          />
+          <span className="jh-house-ambient" aria-hidden="true" />
 
-            {/* Chimney */}
-            <rect x="294" y="24" width="32" height="74" className="jh-svg-roof" />
-            <rect x="288" y="18" width="44" height="10" rx="1" className="jh-svg-roof" />
-
-            {/* House Facade */}
-            <rect
-              x="44"
-              y="142"
-              width="332"
-              height="270"
-              className="jh-svg-facade"
-              filter="url(#jh-facade-shadow)"
-            />
-
-            {/* Pitched Roof */}
-            <polygon points="210,12 18,142 402,142" className="jh-svg-roof" />
-
-            {/* Subtle 4-point sparkles on roof */}
-            <path d="M126 84l1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6-3.6-1.4 3.6-1.4z" className="jh-svg-sparkle" />
-            <path d="M276 62l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" className="jh-svg-sparkle" />
-            <path d="M156 120l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" className="jh-svg-sparkle" opacity="0.85" />
-            <path d="M254 114l0.9 2.1 2.1 0.9-2.1 0.9-0.9 2.1-0.9-2.1-2.1-0.9 2.1-0.9z" className="jh-svg-sparkle" opacity="0.75" />
-
-            {/* Ground Hairline */}
-            <line x1="12" y1="412" x2="408" y2="412" className="jh-svg-ground" strokeWidth="1.2" />
-          </svg>
-
-          {/* 7 Interactive HTML/React Doors mapped cleanly onto the architecture */}
+          {/* 7 interactive doors layered on the artwork */}
           {DOOR_COPY.slice(0, def.doorCount).map((copy, i) => {
             const n = i + 1;
             const status = getDoorStatus(def, progress, n, now);
-            const isSwinging = swingingDoor === n;
-            return (
-              <HouseDoor
-                key={copy.type}
-                n={n}
-                lang={lang}
-                title={t(copy.title, lang)}
-                prompt={t(copy.prompt, lang)}
-                date={tr ? copy.dateTr : copy.dateEn}
-                status={status}
-                swinging={isSwinging}
-                registerEl={(el) => registerDoorEl(n, el)}
-                onClick={(el) => onSelectDoor(n, el)}
-              />
+            const common = {
+              n,
+              lang,
+              title: t(copy.title, lang),
+              prompt: t(copy.prompt, lang),
+              date: tr ? copy.dateTr : copy.dateEn,
+              plaqueDate: plaqueDate(tr ? copy.dateTr : copy.dateEn, tr),
+              status,
+              swinging: swingingDoor === n,
+              registerEl: (el: HTMLButtonElement | null) => registerDoorEl(n, el),
+              onClick: (el: HTMLButtonElement) => onSelectDoor(n, el),
+            };
+            const geo = HOUSE_WINDOWS[i];
+            return geo ? (
+              <HouseWindow key={copy.type} geo={geo} {...common} />
+            ) : (
+              <HouseFrontDoor key={copy.type} {...common} />
             );
           })}
         </div>
@@ -218,108 +207,173 @@ interface HouseDoorProps {
   title: string;
   prompt: string;
   date: string;
+  plaqueDate: string;
   status: DoorStatus;
   swinging: boolean;
   registerEl: (el: HTMLButtonElement | null) => void;
   onClick: (el: HTMLButtonElement) => void;
 }
 
-function HouseDoor({
+function doorAria(n: number, lang: Language, date: string, title: string, status: DoorStatus) {
+  return `${lang === 'tr' ? `${n}. kapı` : `Door ${n}`}, ${date}, ${title}, ${t(STATUS_LABEL[status], lang)}`;
+}
+
+function doorClass(kind: string, n: number, status: DoorStatus, swinging: boolean) {
+  return ['jh-door', kind, `jh-door-${n}`, `is-${status}`, swinging ? 'is-swinging' : ''].filter(Boolean).join(' ');
+}
+
+function MiniCard({ title, prompt }: { title: string; prompt: string }) {
+  return (
+    <span className="jh-mini-card">
+      <span className="jh-mini-head">{title}</span>
+      <span className="jh-mini-prompt">{prompt}</span>
+      <span className="jh-mini-pills">
+        <span />
+        <span />
+        <span />
+      </span>
+    </span>
+  );
+}
+
+function DoneStar() {
+  return (
+    <span className="jh-done-star" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path d={FOUR_POINT_STAR} />
+      </svg>
+    </span>
+  );
+}
+
+function HouseWindow({
+  geo,
   n,
   lang,
   title,
   prompt,
   date,
+  plaqueDate: plaque,
+  status,
+  swinging,
+  registerEl,
+  onClick,
+}: HouseDoorProps & { geo: HouseWindowGeo }) {
+  const locked = status === 'locked';
+  const box = windowHitBox(geo);
+  const numStyle = {
+    left: `${((geo.numberCenter.x - box.x) / box.w) * 100}%`,
+    top: `${((geo.numberCenter.y - box.y) / box.h) * 100}%`,
+  };
+  const shutter = (side: 'left' | 'right') => {
+    const s = geo[side];
+    // Closed position: mirrored across the hinge so the pair covers the opening.
+    const closedX = side === 'left' ? s.x + s.w : s.x - s.w;
+    return (
+      <span
+        className={`jh-shutter is-${side}`}
+        style={
+          {
+            ...boxStyle({ x: closedX, y: s.y, w: s.w, h: s.h }, box),
+            '--jh-close-scale': closedShutterScale(geo, side),
+          } as CSSProperties
+        }
+      >
+        <span className="jh-shutter-face is-front" style={{ ...spriteBackground(s), backgroundImage: `url(${houseAtlasUrl})` }} />
+        <span className="jh-shutter-face is-back" style={{ ...spriteBackground(s), backgroundImage: `url(${houseAtlasUrl})` }} />
+      </span>
+    );
+  };
+
+  return (
+    <button
+      ref={registerEl}
+      type="button"
+      className={doorClass('jh-win', n, status, swinging)}
+      style={boxStyle(box)}
+      aria-disabled={locked}
+      aria-label={doorAria(n, lang, date, title, status)}
+      onClick={(e) => {
+        if (locked) return;
+        onClick(e.currentTarget);
+      }}
+    >
+      <span className="jh-halo" aria-hidden="true" style={boxStyle(geo.glass, box)} />
+      <span className="jh-interior" aria-hidden="true" style={boxStyle(geo.glass, box)}>
+        <span className="jh-glow" />
+        <MiniCard title={title} prompt={prompt} />
+        {status === 'completed' && <DoneStar />}
+      </span>
+      <span className="jh-shutters" aria-hidden="true">
+        {shutter('left')}
+        {shutter('right')}
+      </span>
+      <span className="jh-num" aria-hidden="true" style={numStyle}>
+        {n}
+      </span>
+      <span className="jh-plaque" aria-hidden="true" style={boxStyle(geo.plaque, box)}>
+        <span>{plaque}</span>
+      </span>
+    </button>
+  );
+}
+
+function HouseFrontDoor({
+  n,
+  lang,
+  title,
+  prompt,
+  date,
+  plaqueDate: plaque,
   status,
   swinging,
   registerEl,
   onClick,
 }: HouseDoorProps) {
   const locked = status === 'locked';
-  const isAttic = n === 1;
-  const isArch = n === 7;
-  const tape = n === 4 ? 'sage' : n === 6 ? 'blush' : null;
-  const ariaLabel = `${lang === 'tr' ? `${n}. kapı` : `Door ${n}`}, ${date}, ${title}, ${t(
-    STATUS_LABEL[status],
-    lang
-  )}`;
-
-  const cls = [
-    'jh-door',
-    `jh-door-${n}`,
-    isAttic ? 'is-attic' : isArch ? 'is-arch' : 'is-polaroid',
-    `is-${status}`,
-    swinging ? 'is-swinging' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
+  const d = HOUSE_FRONT_DOOR;
+  const leaf = d.leaf;
   return (
     <button
       ref={registerEl}
       type="button"
-      className={cls}
+      className={doorClass('jh-arch', n, status, swinging)}
+      style={boxStyle(leaf)}
       aria-disabled={locked}
-      aria-label={ariaLabel}
+      aria-label={doorAria(n, lang, date, title, status)}
       onClick={(e) => {
         if (locked) return;
         onClick(e.currentTarget);
       }}
     >
-      {tape && <span className={`jh-tape is-${tape}`} aria-hidden="true" />}
-
-      <span className="jh-frame" aria-hidden="true">
-        <span className="jh-aperture">
-          <span className={`jh-glow ${isArch ? 'is-finale-glow' : ''}`} />
-          {/* Frame 3: miniature live card preview visible behind opened shutters */}
-          <span className="jh-mini-card">
-            <span className="jh-mini-head">{title}</span>
-            <span className="jh-mini-prompt">{prompt}</span>
-            <span className="jh-mini-pills">
-              <span />
-              <span />
-              <span />
-            </span>
-            <span className="jh-mini-box" />
-          </span>
-
-          {status === 'completed' && (
-            <span className="jh-done-star" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
-                <path d={FOUR_POINT_STAR} />
-              </svg>
-            </span>
-          )}
-
-          {isArch ? (
-            <span className="jh-arch-leaf">
-              <span className="jh-arch-num">7</span>
-              <span className="jh-wax-seal">
-                <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
-                  <path d={FOUR_POINT_STAR} />
-                </svg>
-              </span>
-              <span className="jh-arch-knob" />
-              <span className="jh-arch-date">{date}</span>
-            </span>
-          ) : (
-            <>
-              <span className="jh-leaf jh-leaf-left">
-                <span className="jh-leaf-num">{n}</span>
-                {!isAttic && <span className="jh-knob" />}
-              </span>
-              <span className="jh-leaf jh-leaf-right">
-                <span className="jh-leaf-num">{n}</span>
-                {!isAttic && <span className="jh-knob" />}
-              </span>
-            </>
-          )}
-        </span>
-
-        {!isArch && !isAttic && <span className="jh-polaroid-date">{date}</span>}
+      <span className="jh-halo is-arch-halo" aria-hidden="true" />
+      <span className="jh-interior is-arch-interior" aria-hidden="true">
+        <span className="jh-glow is-finale-glow" />
+        <MiniCard title={title} prompt={prompt} />
+        {status === 'completed' && <DoneStar />}
       </span>
-
-      {isAttic && <span className="jh-attic-date">{date}</span>}
+      <span
+        className="jh-arch-leaf"
+        aria-hidden="true"
+        style={{ ...spriteBackground(leaf), backgroundImage: `url(${houseAtlasUrl})` }}
+      >
+        <span
+          className="jh-num is-arch-num"
+          style={{
+            left: `${((d.numberCenter.x - leaf.x) / leaf.w) * 100}%`,
+            top: `${((d.numberCenter.y - leaf.y) / leaf.h) * 100}%`,
+          }}
+        >
+          {n}
+        </span>
+        <span
+          className="jh-wax-seal"
+          style={{ ...boxStyle(d.seal, leaf), ...spriteBackground(d.seal), backgroundImage: `url(${houseAtlasUrl})` }}
+        />
+        <span className="jh-plaque is-on-door" style={boxStyle(d.plaque, leaf)}>
+          <span>{plaque}</span>
+        </span>
+      </span>
     </button>
   );
 }
