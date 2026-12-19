@@ -614,6 +614,37 @@ test('Onboarding & Inspector Regression (BUG-01, BUG-02, BUG-03): safe positioni
   assert.equal(tallPhoto.placement, 'top-safe');
   assert.equal(tallPhoto.top, 112);
 
+  // Top-right photo: inspector must never cover the floating #canvas-studio-controls pill
+  // (live QA measured bar 721..1344 x 158..204 vs controls 1017..1404 x 135..175 at 1440x900)
+  const controls = { left: 1017, top: 135, right: 1404, bottom: 175 };
+  const topRight = computeInspectorDesktopPos({
+    viewport: { width: 1440, height: 900 },
+    bar: { width: 623, height: 46 },
+    itemRect: { left: 960, top: 216, right: 1105, bottom: 400 },
+    safeTop: 71,
+    safeBottom: 760,
+    avoidRects: [controls],
+  });
+  assert.equal(
+    rectOverlapArea(
+      { left: topRight.left, top: topRight.top, right: topRight.left + 623, bottom: topRight.top + 46 },
+      controls
+    ),
+    0
+  );
+  assert.ok(topRight.left >= 12 && topRight.left + 623 <= 1440 - 12);
+
+  // Without blockers the original anchoring is unchanged
+  const noBlock = computeInspectorDesktopPos({
+    viewport: { width: 1366, height: 768 },
+    bar: { width: 420, height: 46 },
+    itemRect: { left: 500, top: 300, right: 760, bottom: 520 },
+    safeTop: 112,
+    safeBottom: 688,
+    avoidRects: [controls],
+  });
+  assert.deepEqual(noBlock, midCanvas);
+
   // Popover stays inside [safeTop, safeBottom]
   const popTop = computeInspectorPopoverPos({
     barRect: { left: 400, top: 630, right: 820, bottom: 676 },
