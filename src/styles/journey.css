@@ -529,3 +529,109 @@
   color: var(--ink-muted);
   cursor: pointer;
 }
+
+/* Printable gifts inside each unlocked door */
+.journey-printables {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+.journey-printables-head {
+  margin-bottom: 10px;
+}
+.journey-printables-head h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.15rem;
+  color: var(--ink-primary);
+}
+.journey-printables-lang-note {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+.journey-printables-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (min-width: 380px) {
+  .journey-printables-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 560px) {
+  .journey-printables-grid.is-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.journey-printable-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.journey-printable-thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.journey-printable-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.journey-printable-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.journey-printable-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  flex: 1;
+}
+.journey-printable-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 0.98rem;
+  line-height: 1.25;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+.journey-printable-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+.journey-printable-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+.journey-collection-bar {
+  margin-top: 12px;
+}
+.journey-collection-btn {
+  width: 100%;
+}

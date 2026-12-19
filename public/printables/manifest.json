@@ -1,0 +1,156 @@
+{
+  "campaignId": "newyear-2027-7",
+  "locale": "tr",
+  "assets": [
+    {
+      "id": "2026-ozeti",
+      "door": 1,
+      "date": "2026-12-25",
+      "title": "Sevgili 2026, teşekkürler.",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "01-2026-ozeti.pdf",
+      "preview": "01-2026-ozeti.jpg"
+    },
+    {
+      "id": "2027-kelimem",
+      "door": 1,
+      "date": "2026-12-25",
+      "title": "2027 kelimem",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "01-2027-kelimem.pdf",
+      "preview": "01-2027-kelimem.jpg"
+    },
+    {
+      "id": "hayal-haritasi",
+      "door": 2,
+      "date": "2026-12-26",
+      "title": "2027 hayal haritam",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "02-hayal-haritasi.pdf",
+      "preview": "02-hayal-haritasi.jpg"
+    },
+    {
+      "id": "27-sey",
+      "door": 2,
+      "date": "2026-12-26",
+      "title": "2027’de yaşamak istediğim 27 şey",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "02-27-sey.pdf",
+      "preview": "02-27-sey.jpg"
+    },
+    {
+      "id": "ruh-hali",
+      "door": 3,
+      "date": "2026-12-27",
+      "title": "2027 ruh hali takvimim",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "03-ruh-hali.pdf",
+      "preview": "03-ruh-hali.jpg"
+    },
+    {
+      "id": "okuma-rafim",
+      "door": 3,
+      "date": "2026-12-27",
+      "title": "2027 okuma rafım",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "03-okuma-rafim.pdf",
+      "preview": "03-okuma-rafim.jpg"
+    },
+    {
+      "id": "takvim",
+      "door": 4,
+      "date": "2026-12-28",
+      "title": "2027 takvimi",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "04-takvim.pdf",
+      "preview": "04-takvim.jpg"
+    },
+    {
+      "id": "pano-etiketleri",
+      "door": 4,
+      "date": "2026-12-28",
+      "title": "Panomun küçük sözleri",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "04-pano-etiketleri.pdf",
+      "preview": "04-pano-etiketleri.jpg"
+    },
+    {
+      "id": "ocak-rituelleri",
+      "door": 5,
+      "date": "2026-12-29",
+      "title": "Ocak ritüellerim",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "05-ocak-rituelleri.pdf",
+      "preview": "05-ocak-rituelleri.jpg"
+    },
+    {
+      "id": "52-hafta-birikim",
+      "door": 5,
+      "date": "2026-12-29",
+      "title": "Hayallerim için biriktiriyorum",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "05-52-hafta-birikim.pdf",
+      "preview": "05-52-hafta-birikim.jpg"
+    },
+    {
+      "id": "gelecekteki-bana",
+      "door": 6,
+      "date": "2026-12-30",
+      "title": "Gelecekteki bana mektup",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "06-gelecekteki-bana.pdf",
+      "preview": "06-gelecekteki-bana.jpg"
+    },
+    {
+      "id": "12-ay-12-hayal",
+      "door": 6,
+      "date": "2026-12-30",
+      "title": "12 ay, 12 hayal",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "06-12-ay-12-hayal.pdf",
+      "preview": "06-12-ay-12-hayal.jpg"
+    },
+    {
+      "id": "masa-kartlari",
+      "door": 7,
+      "date": "2026-12-31",
+      "title": "Yılbaşı masası kartları",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "07-masa-kartlari.pdf",
+      "preview": "07-masa-kartlari.jpg"
+    },
+    {
+      "id": "dilek-kartlari",
+      "door": 7,
+      "date": "2026-12-31",
+      "title": "Merhaba, 2027.",
+      "locale": "tr",
+      "bonus": false,
+      "pdf": "07-dilek-kartlari.pdf",
+      "preview": "07-dilek-kartlari.jpg"
+    },
+    {
+      "id": "mini-vision-board",
+      "door": 7,
+      "date": "2026-12-31",
+      "title": "Benim 2027’m",
+      "locale": "tr",
+      "bonus": true,
+      "pdf": "07-mini-vision-board.pdf",
+      "preview": "07-mini-vision-board.jpg"
+    }
+  ]
+}

@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import type { BoardState } from '../src/types/board.ts';
+import {
+  PRINTABLES_COLLECTION_FILE,
+  PRINTABLES_MANIFEST,
+  getDoorPrintables,
+  isCollectionUnlocked,
+  resolvePrintableUrl,
+} from '../src/utils/journey/printables.ts';
 import {
   NEWYEAR_2027,
   applyDoorAction,
@@ -377,3 +386,83 @@ test('Journey: share card 1080x1920 privacy defaults, anonymous link, catalog TR
   assert.equal((ph.properties as Record<string, unknown>).$current_url, 'https://visionbymine.com/');
   assert.equal((ph.properties as Record<string, unknown>).$ip, null);
 });
+
+test('Journey Printables: manifest integrity, 15 unmodified PDF/JPG + collection.pdf on disk, not precached in SW', () => {
+  const pubDir = path.resolve(process.cwd(), 'public/printables');
+  const pubManifestRaw = fs.readFileSync(path.join(pubDir, 'manifest.json'), 'utf8');
+  const srcManifestRaw = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/data/printablesManifest.json'),
+    'utf8'
+  );
+  assert.equal(srcManifestRaw, pubManifestRaw);
+  assert.equal(PRINTABLES_MANIFEST.campaignId, NEWYEAR_2027.id);
+  assert.equal(PRINTABLES_MANIFEST.locale, 'tr');
+  assert.equal(PRINTABLES_MANIFEST.assets.length, 15);
+  assert.equal(PRINTABLES_MANIFEST.assets.filter((a) => !a.bonus).length, 14);
+  assert.equal(PRINTABLES_MANIFEST.assets.filter((a) => a.bonus).length, 1);
+
+  for (let d = 1; d <= 6; d++) {
+    assert.equal(PRINTABLES_MANIFEST.assets.filter((a) => a.door === d).length, 2);
+  }
+  const door7 = PRINTABLES_MANIFEST.assets.filter((a) => a.door === 7);
+  assert.equal(door7.length, 3);
+  assert.equal(door7.find((a) => a.id === 'mini-vision-board')?.bonus, true);
+
+  for (const a of PRINTABLES_MANIFEST.assets) {
+    const pdfBuf = fs.readFileSync(path.join(pubDir, a.pdf));
+    assert.ok(pdfBuf.length > 1000, `${a.pdf} should be non-empty`);
+    assert.equal(pdfBuf.subarray(0, 5).toString('ascii'), '%PDF-', `${a.pdf} valid PDF header`);
+
+    const jpgBuf = fs.readFileSync(path.join(pubDir, a.preview));
+    assert.ok(jpgBuf.length > 1000, `${a.preview} should be non-empty`);
+    assert.equal(jpgBuf[0], 0xff);
+    assert.equal(jpgBuf[1], 0xd8);
+    assert.equal(jpgBuf[2], 0xff);
+  }
+
+  const colBuf = fs.readFileSync(path.join(pubDir, PRINTABLES_COLLECTION_FILE));
+  assert.ok(colBuf.length > 100_000, 'collection.pdf should be non-empty');
+  assert.equal(colBuf.subarray(0, 5).toString('ascii'), '%PDF-');
+
+  const swSource = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8');
+  assert.equal(swSource.includes('printables/'), false);
+});
+
+test('Journey Printables: date lock, post-campaign access, finale collection, URL resolution & telemetry', () => {
+  const dec24 = new Date(2026, 11, 24, 23, 59, 0);
+  const dec25 = new Date(2026, 11, 25, 0, 0, 0);
+  const dec30 = new Date(2026, 11, 30, 12, 0, 0);
+  const dec31 = new Date(2026, 11, 31, 0, 0, 0);
+  const jan10 = new Date(2027, 0, 10, 12, 0, 0);
+
+  // Future doors locked
+  assert.equal(getDoorPrintables(NEWYEAR_2027, 1, dec24).length, 0);
+  assert.equal(getDoorPrintables(NEWYEAR_2027, 2, dec25).length, 0);
+  assert.equal(isCollectionUnlocked(NEWYEAR_2027, dec30), false);
+
+  // Unlocked doors return exact assets without requiring completion or board
+  const d1 = getDoorPrintables(NEWYEAR_2027, 1, dec25);
+  assert.deepEqual(
+    d1.map((a) => a.id),
+    ['2026-ozeti', '2027-kelimem']
+  );
+  assert.equal(resolvePrintableUrl(d1[0].pdf, '/'), '/printables/01-2026-ozeti.pdf');
+  assert.equal(resolvePrintableUrl(d1[0].preview, '/mine/'), '/mine/printables/01-2026-ozeti.jpg');
+
+  // Finale (Dec 31) and post-campaign (Jan 10) unlock 3 finale gifts + full collection
+  assert.equal(getDoorPrintables(NEWYEAR_2027, 7, dec31).length, 3);
+  assert.equal(isCollectionUnlocked(NEWYEAR_2027, dec31), true);
+  assert.equal(getDoorPrintables(NEWYEAR_2027, 1, jan10).length, 2);
+  assert.equal(getDoorPrintables(NEWYEAR_2027, 7, jan10).length, 3);
+  assert.equal(isCollectionUnlocked(NEWYEAR_2027, jan10), true);
+
+  // Telemetry allowlist accepts journey_printable_download_initiated with minimal non-PII props
+  const snap = trackFunnelEvent('journey_printable_download_initiated', {
+    campaignId: NEWYEAR_2027.id,
+    door: 7,
+    printableId: 'mini-vision-board',
+    format: 'pdf',
+  });
+  assert.ok(snap.counts.journey_printable_download_initiated >= 1);
+});
+

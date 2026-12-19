@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Download, Gift, Link2, Lock, Share2, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, FileText, Gift, Image as ImageIcon, Link2, Lock, Share2, Sparkles, X } from 'lucide-react';
 import type { BoardItem, BoardState, Language } from '../types/board';
 import { BOARD_RATIOS } from '../types/board';
 import {
@@ -25,6 +25,15 @@ import {
 } from '../utils/journey/boardOps';
 import { emptyBoardSuggestion, listDreams, suggestForDream } from '../utils/journey/suggest';
 import { buildShareCardSpec, renderShareCard } from '../utils/journey/shareCard';
+import {
+  PRINTABLES_COLLECTION_FILE,
+  PRINTABLES_COLLECTION_ID,
+  downloadOrOpenPrintable,
+  getDoorPrintables,
+  isCollectionUnlocked,
+  resolvePrintableUrl,
+  type PrintableDownloadFormat,
+} from '../utils/journey/printables';
 import { DOOR_COPY, IMAGINE_THEMES, JOURNEY_NAME, JOURNEY_TAGLINE, STATUS_LABEL, UI, t } from '../data/journeyCatalog';
 import { computeDailySky } from '../utils/astronomy';
 import { ZODIAC_META } from '../i18n/translations';
@@ -287,6 +296,7 @@ export default function JourneyModal(props: JourneyModalProps) {
               lang={lang}
               def={def}
               board={board}
+              now={now}
               getNow={getNow}
               write={write}
               status={getDoorStatus(def, progress, door, now)}
@@ -382,6 +392,7 @@ interface DoorViewProps {
   def: CampaignDef;
   board: BoardState | null;
   status: DoorStatus;
+  now: Date;
   getNow: () => Date;
   write: (fn: (b: BoardState) => BoardState, recordHistory?: boolean) => boolean;
   onComplete: (n: number, fn?: (b: BoardState) => BoardState) => void;
@@ -518,6 +529,8 @@ function DoorView(p: DoorViewProps) {
       {type === 'finale' && <FinaleDoor {...p} saveBlock={saveBlock} finish={finish} />}
 
       {savedLine}
+
+      <DoorPrintables def={def} door={n} lang={lang} now={p.now} />
     </div>
   );
 }
@@ -1056,3 +1069,148 @@ function SharePanel(p: {
     </div>
   );
 }
+
+function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now: Date }) {
+  const { def, door, lang, now } = p;
+  const tr = lang === 'tr';
+  const assets = useMemo(() => getDoorPrintables(def, door, now), [def, door, now]);
+  const showCollection = door === def.doorCount && isCollectionUnlocked(def, now);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const baseUrl = import.meta.env.BASE_URL || '/';
+
+  if (assets.length === 0) return null;
+
+  const startDownload = async (
+    printableId: string,
+    format: PrintableDownloadFormat,
+    filename: string,
+    title: string,
+    mimeType: string
+  ) => {
+    const key = `${printableId}:${format}`;
+    if (busyKey === key) return;
+    setBusyKey(key);
+    setNotice('');
+    trackFunnelEvent('journey_printable_download_initiated', {
+      campaignId: def.id,
+      door,
+      printableId,
+      format,
+    });
+    try {
+      const url = resolvePrintableUrl(filename, baseUrl);
+      const outcome = await downloadOrOpenPrintable(url, filename, title, mimeType);
+      if (outcome === 'opened') {
+        setNotice(tr ? 'Yeni sekmede açıldı.' : 'Opened in a new tab.');
+      } else if (outcome === 'downloaded') {
+        setNotice(tr ? 'İndirme başlatıldı.' : 'Download started.');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <section
+      className="journey-printables"
+      aria-labelledby={`journey-printables-heading-${door}`}
+    >
+      <div className="journey-printables-head">
+        <h3 id={`journey-printables-heading-${door}`}>
+          {tr ? 'Bugünün MINE hediyeleri' : 'Today’s MINE printables'}
+        </h3>
+        {!tr && (
+          <p className="journey-printables-lang-note">
+            Turkish (TR) · These printable PDFs &amp; images are in Turkish.
+          </p>
+        )}
+      </div>
+
+      <div className={`journey-printables-grid ${assets.length >= 3 ? 'is-three' : ''}`}>
+        {assets.map((asset) => {
+          const previewUrl = resolvePrintableUrl(asset.preview, baseUrl);
+          const pdfBusy = busyKey === `${asset.id}:pdf`;
+          const jpgBusy = busyKey === `${asset.id}:jpg`;
+          return (
+            <article key={asset.id} className="journey-printable-card">
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="journey-printable-thumb"
+                aria-label={`${asset.title} (${tr ? 'önizleme' : 'preview'})`}
+              >
+                <img
+                  src={previewUrl}
+                  alt={asset.title}
+                  loading="lazy"
+                  decoding="async"
+                />
+                {asset.bonus && (
+                  <span className="journey-printable-badge">Bonus</span>
+                )}
+              </a>
+              <div className="journey-printable-meta">
+                <h4 className="journey-printable-title">{asset.title}</h4>
+                <div className="journey-printable-actions">
+                  <button
+                    type="button"
+                    className="journey-btn primary journey-printable-btn"
+                    disabled={pdfBusy}
+                    onClick={() =>
+                      void startDownload(asset.id, 'pdf', asset.pdf, asset.title, 'application/pdf')
+                    }
+                  >
+                    <FileText size={14} /> {tr ? 'PDF indir' : 'PDF (TR)'}
+                  </button>
+                  <button
+                    type="button"
+                    className="journey-btn ghost journey-printable-btn"
+                    disabled={jpgBusy}
+                    onClick={() =>
+                      void startDownload(asset.id, 'jpg', asset.preview, asset.title, 'image/jpeg')
+                    }
+                  >
+                    <ImageIcon size={14} /> {tr ? 'Görseli kaydet' : 'Save image'}
+                  </button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {showCollection && (
+        <div className="journey-collection-bar">
+          <button
+            type="button"
+            className="journey-btn primary journey-collection-btn"
+            disabled={busyKey === `${PRINTABLES_COLLECTION_ID}:collection_pdf`}
+            onClick={() =>
+              void startDownload(
+                PRINTABLES_COLLECTION_ID,
+                'collection_pdf',
+                PRINTABLES_COLLECTION_FILE,
+                tr ? 'MINE 2027 Printables Koleksiyonu' : 'MINE 2027 Printables Collection (TR)',
+                'application/pdf'
+              )
+            }
+          >
+            <Download size={16} />
+            {tr
+              ? 'Tüm koleksiyonu indir (15 tasarım · PDF)'
+              : 'Download full collection (15 designs · Turkish PDF)'}
+          </button>
+        </div>
+      )}
+
+      {notice && (
+        <p className="journey-fineprint" role="status">
+          {notice}
+        </p>
+      )}
+    </section>
+  );
+}
+

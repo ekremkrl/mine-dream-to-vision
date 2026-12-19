@@ -51,6 +51,7 @@ export type FunnelEventName =
   | 'journey_referral_arrived'
   | 'journey_finale_viewed'
   | 'journey_board_exported'
+  | 'journey_printable_download_initiated'
   | StorageDiagnosticEventName;
 
 export interface FunnelSnapshot {
@@ -173,6 +174,7 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
   journey_referral_arrived: 0,
   journey_finale_viewed: 0,
   journey_board_exported: 0,
+  journey_printable_download_initiated: 0,
   storage_load_failed: 0,
   storage_retry_succeeded: 0,
   storage_retry_failed: 0,
