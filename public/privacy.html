@@ -6,7 +6,7 @@
     <title>Privacy Policy — MINE — Dream to Vision</title>
     <meta
       name="description"
-      content="Privacy Policy for MINE — Dream to Vision web studio, PWA, and Chrome Extension. 100% on-device storage, zero tracking cookies, EU cookieless analytics."
+      content="Privacy Policy for MINE — Dream to Vision: on-device by default, optional Cloud Account preview, and the third-party services the app uses."
     />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="canonical" href="https://visionbymine.com/privacy.html" />
@@ -116,123 +116,88 @@
       </nav>
 
       <h1>Privacy Policy</h1>
-      <p class="meta">Effective &amp; Last Updated: December 15, 2026 · Applies to visionbymine.com, PWA, and the MINE Chrome Extension</p>
-
+      <p class="meta">Last updated: December 20, 2026 · Applies to visionbymine.com, the installable web app (PWA) and the MINE Chrome extension</p>
       <div class="controller-box">
-        <strong>Data Controller / Operator:</strong> MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye)<br />
-        <strong>Website:</strong> <a href="https://visionbymine.com/">https://visionbymine.com/</a><br />
-        <strong>Privacy, Support, GDPR/KVKK &amp; DMCA Contact:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · In-app form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
+        <strong>Operator:</strong> MINE — Dream to Vision (Ekrem Korlu, individual developer, Istanbul, Türkiye)<br />
+        <strong>Contact for privacy, support and copyright:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · In-app form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
       </div>
-
-      <h2>1. On-Device Storage &amp; Zero User Accounts</h2>
-      <p>
-        MINE — Dream to Vision requires no account, sign-in, password, advertising SDK, or tracking cookies.
-        Your vision boards, uploaded photos, cutouts, polaroid notes, monthly action plans, optional birth
-        details for Astrology, voice recordings, and focus streaks remain inside your own browser’s
-        local storage (IndexedDB / localStorage) on your device. We do not operate a backend database storing your boards or photos.
-      </p>
-
-      <h2>2. Time Capsule Cryptography &amp; Lifecycle</h2>
-      <p>
-        While sealed, Time Capsule letters are encrypted locally on your device using AES-256-GCM before being saved. The encryption
-        key is wrapped to a public League of Entropy (drand Quicknet) BLS12-381 timelock round (and optionally a
-        PBKDF2-wrapped passcode key). Zero plaintext letter text is stored in IndexedDB or exported <code>.mine.json</code> files while sealed.
-        Once you unlock the letter on or after unlock day, the readable text is saved locally in your device’s browser storage (and included in any <code>.mine.json</code> backup you export afterward).
-      </p>
-
-      <h2>3. Transparent Third-Party &amp; Optional Edge Requests</h2>
-      <p>Your board contents are never stored in a remote database. Your browser only contacts the following services when you actively use the corresponding feature:</p>
+      <h2 id="en-overview">1. In short: a studio that runs on your device</h2>
+      <p>You don’t need an account to use MINE. By default your boards, photos, Monthly Plan, the birth details you enter for Astrology, voice notes and Time Capsule are kept only in this browser’s storage (IndexedDB / localStorage). We don’t use advertising SDKs or tracking cookies.</p>
+      <p>The optional Cloud Account is a separate feature, currently offered only as a limited preview opened by an invitation link; it is not generally available. Unless you open a Cloud Account, your board content is not sent to our servers.</p>
+      <h2 id="en-device">2. Data on your device and how long it lasts</h2>
+      <p>Browsers may delete local data according to their own rules. For example, iOS/iPadOS Safari may clear data for sites you haven’t visited for a while, and persistence is not guaranteed for Home Screen apps either. Please download a .mine.json backup of important boards regularly.</p>
+      <p>You can delete board content from My Boards and erase all local data from your browser’s site settings.</p>
+      <h2 id="en-capsule">3. Time Capsule</h2>
+      <p>A sealed letter is encrypted on your device with AES-256-GCM before it is saved; the key is bound to a public League of Entropy (drand Quicknet) timelock and, if you choose, your passcode. While sealed, no plaintext exists in device storage, in .mine.json backups or in Cloud Account sync. After you open the letter, the readable text is stored on your device; if you use a Cloud Account, the opened letter is synced with your board.</p>
+      <h2 id="en-cloud">4. Optional Cloud Account (limited preview)</h2>
+      <p>If you open a Cloud Account, your username, email address and synced workspace (including boards, uploaded photos, Monthly Plan, the birth details you entered for Astrology and encrypted sealed capsules) are stored in a database and private storage hosted by Supabase in an EU region. Row-level security (RLS) rules limit access to your own signed-in session.</p>
+      <p>You can delete your Cloud Account from the Account window. Deletion removes your cloud photos, workspace, profile and the account record. The app shows a success message only after the server confirms every step; if a step fails, your account is treated as not deleted and you can try again. Boards saved on this device are not affected.</p>
+      <h2 id="en-services">5. Third-party services</h2>
+      <p>Your browser contacts the following services only in the situations described. While handling a request, these services can see standard connection data such as your IP address and browser details.</p>
       <ul>
-        <li><strong>Google Fonts (fonts.googleapis.com, fonts.gstatic.com):</strong> Loads editorial typography.</li>
-        <li><strong>Pexels CDN (images.pexels.com):</strong> Loads curated public gallery and template images you select.</li>
-        <li><strong>Public Pinterest Bridge &amp; Edge Proxy (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com, widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong> Contacted only when you explicitly paste a public Pinterest Pin/Board URL or open a live Pinterest example board so images can be fetched cleanly onto your device. Non-Pinterest custom URLs are never forwarded to third-party proxies.</li>
-        <li><strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh, and optional Cloudflare edge fallback):</strong> Queried only on unlock day to fetch and verify the public beacon signature so your device can decrypt your sealed capsule locally. Your letter is never transmitted.</li>
-        <li><strong>Hugging Face (huggingface.co, *.huggingface.co, *.hf.co):</strong> Contacted only if you explicitly invoke optional On-Device AI Portrait Cutout to download the open-source Apache-2.0 <code>Xenova/modnet</code> model into your browser cache. Your photos never leave your device.</li>
-        <li><strong>Web3Forms (api.web3forms.com):</strong> Contacted only if you voluntarily submit the optional Feedback form (transmitting your message, selected category, app language, viewport size, and optional contact handle) or join the optional Cloud Sync Early-Access Waitlist (transmitting your email address, selected plan interest, app language, and entry source). Your boards and photos are never attached.</li>
-        <li><strong>PostHog Cloud EU (eu.i.posthog.com — optionally relayed via mine-edge.ekremkorlu.workers.dev):</strong> Cookieless, anonymous aggregate product metrics hosted in Frankfurt, Germany (EU). Sent with <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code>, and <code>$ip: null</code> (no cookies, no IP storage or IP forwarding, no cross-site tracking, no raw URLs/query strings/hashes, and zero personal content such as photos, notes, birth dates, or letters). Within the same ephemeral tab session, allowlisted non-personal campaign tags (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>) may be attached as separate sanitized event fields to measure aggregate campaign performance.</li>
-        <li><strong>Optional Automatic Web Push (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com — Cloudflare Workers &amp; KV):</strong> Contacted only if you explicitly enable automatic lock-screen notifications. Stores strictly your browser’s anonymous Web Push endpoint/encryption key, language, time zone, chosen notification toggles, and optional zodiac sign codes (Sun/Rising) or Time Capsule unlock date — never your photos, notes, birth date, or letter text. Turning notifications off inside MINE deletes your record immediately; if you revoke permission only in browser settings or clear site data, the record is automatically deleted on the first failed delivery (HTTP 404/410) or after at most 365 days (KV TTL).</li>
-        <li><strong>Optional Cloud Account &amp; Cross-Device Sync (Supabase EU — Ireland):</strong> Contacted strictly if you voluntarily create an optional MINE Cloud Account (via Email/Password or Google Sign-In). Stores your chosen <code>@username</code>, email, and synced vision boards/uploaded media in a private, Row-Level-Security (RLS) isolated EU bucket accessible only to your signed-in session. Sealed Time Capsule letters remain encrypted on your device before syncing. You may delete your account and all cloud data permanently in one click inside Account Settings at any time.</li>
+        <li><strong>Hosting (GitHub Pages):</strong> Serves the site’s files; the provider may keep standard access logs.</li>
+        <li><strong>Google Fonts:</strong> Loads typefaces.</li>
+        <li><strong>Pexels:</strong> Loads the images shown in the inspiration gallery and templates.</li>
+        <li><strong>Pinterest import and image bridge (MINE edge worker, widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong> Used only when you paste a Pinterest link or open an example board, to bring public pin images to your device. The link you paste is passed to these services. Non-Pinterest image links are not sent to these intermediaries.</li>
+        <li><strong>League of Entropy (drand):</strong> Queried on unlock day to fetch the public timelock signature. Your letter is not sent.</li>
+        <li><strong>Hugging Face:</strong> Used only when you start AI Portrait Cutout, to download the open-source Xenova/modnet model into your browser cache. Cutout runs on your device; your photo is not uploaded.</li>
+        <li><strong>Web3Forms:</strong> When you send the feedback form: your message, category, app language, screen size and optional contact; when you join the early-access list: your email, selected plan interest, language and entry source. Boards and photos are not included.</li>
+        <li><strong>PostHog (EU, when enabled):</strong> Cookieless aggregate usage metrics, sent directly or through the MINE edge worker (which does not forward IP or cookies), without person profiles, sent with a request not to store the IP address ($ip: null). No photos, notes, birth dates or letter content; instead of full URLs, only allowlisted campaign tags (utm_source, utm_medium, utm_campaign) may be attached.</li>
+        <li><strong>Web Push notifications (Cloudflare Workers &amp; KV):</strong> Only if you turn notifications on: your browser’s push endpoint and keys, language, time zone, preferred hour, chosen notification types and, if enabled, your Sun/Rising sign codes and capsule unlock date are stored. Your birth date, photos and letter content are not sent. Turning notifications off in the app deletes the record; otherwise it is deleted on the first failed delivery or after 365 days at most.</li>
+        <li><strong>Supabase (Cloud Account only):</strong> If the Cloud Account preview is not enabled, your browser does not connect to Supabase. See section 4.</li>
       </ul>
-
-      <h2>4. MINE Chrome Extension Privacy Disclosure</h2>
-      <p>
-        If you install the optional <strong>MINE — Save for Pinterest Vision Boards</strong> Chrome Extension:
-      </p>
-      <ul>
-        <li>The extension activates exclusively on supported Pinterest domains and <code>https://visionbymine.com/*</code> (plus the legacy GitHub Pages mirror).</li>
-        <li>It only reads an image URL and caption when you explicitly click the <strong>“+ Add to MINE”</strong> button on a Pin.</li>
-        <li>Fetched pin images are compressed locally on your device, temporarily queued in <code>chrome.storage.local</code> (capped at 7 MB), and the image data is cleared from the queue once handed off to <code>visionbymine.com</code>. For convenience in the popup, up to 12 recent Pinterest thumbnail URLs and titles remain cached locally in <code>chrome.storage.local</code> until overwritten or until you uninstall the extension.</li>
-        <li>The extension never collects browsing history, credentials, cookies, or data from any other website, and transmits zero data to third-party servers.</li>
-      </ul>
-
-      <h2>5. Camera, Microphone, Age Eligibility &amp; Your Rights (GDPR / KVKK)</h2>
-      <p>
-        Camera access is requested only when you take a portrait inside “Add Yourself”, and microphone access only when you record an optional 30-second local voice recording. Hardware streams stop immediately upon completion or modal close, and recordings remain locally in IndexedDB until you delete them.
-      </p>
-      <p>
-        MINE is intended for users aged 13 and older (or 16 and older in the EEA where required by local law). Because we do not operate user accounts on remote servers, you maintain direct control to export (<code>.mine.json</code>) or clear board content via <em>My Boards</em>, and to erase all local data — including counters and preferences — via your browser’s site storage settings. On iOS Safari, sites not added to your Home Screen may have local data cleared after 7 inactive days; keep periodic <code>.mine.json</code> backups. For any GDPR, KVKK, or privacy request, email <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>.
-      </p>
+      <h2 id="en-astrology">6. Astrology data</h2>
+      <p>Planetary positions and reflections are calculated on your device. The birth date, time and place you enter are stored with your board on this device; if you use a Cloud Account they are synced with your board, and they are included in .mine.json backups. If you turn on notifications, only your Sun/Rising sign codes are sent to the notification service, not your birth details.</p>
+      <h2 id="en-extension">7. MINE Chrome extension</h2>
+      <p>The extension requests only the “storage” permission. It shows a “+ Add to MINE” button on Pinterest domains, talks to visionbymine.com to hand over images, and accesses pinimg.com to download pin images.</p>
+      <p>It reads an image link and caption only when you click the button on a pin. The image is compressed on your device, queued in chrome.storage.local (up to 7 MB) until it is handed to visionbymine.com, then removed from the queue. For the popup, the thumbnail link and title of your last 12 pins are kept locally. The extension does not collect browsing history, cookies or session data and does not send data to third-party servers. The extension is not affiliated with Pinterest.</p>
+      <h2 id="en-rights">8. Camera, microphone, age and your rights</h2>
+      <p>The camera is requested only in “Add Yourself” and the microphone only when you record an optional voice note; access stops when you finish. Voice notes are stored on your device.</p>
+      <p>MINE is intended for people aged 13 and over (16 and over in the EEA where local law requires). For any request about your data, including access, correction or deletion, email <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>. We cannot access data kept on your device, so only you can delete or export it.</p>
 
       <hr id="tr" />
 
-      <h1>Gizlilik Politikası (TR)</h1>
-      <p class="meta">Yürürlük ve Son Güncelleme: 15 Aralık 2026 · visionbymine.com, PWA ve MINE Chrome Eklentisi için geçerlidir</p>
-
+      <section lang="tr">
+      <h1>Gizlilik Politikası</h1>
+      <p class="meta">Son güncelleme: 20 Aralık 2026 · visionbymine.com, yüklenebilir web uygulaması (PWA) ve MINE Chrome eklentisi için geçerlidir</p>
       <div class="controller-box">
-        <strong>Veri Sorumlusu:</strong> MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye)<br />
-        <strong>Web Sitesi:</strong> <a href="https://visionbymine.com/">https://visionbymine.com/</a><br />
-        <strong>İletişim, Destek, KVKK/GDPR &amp; Telif Başvuruları:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · Uygulama içi form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
+        <strong>İşletici:</strong> MINE — Dream to Vision (Ekrem Korlu, bireysel geliştirici, İstanbul, Türkiye)<br />
+        <strong>Gizlilik, destek ve telif iletişimi:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · Uygulama içi form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
       </div>
-
-      <h2>1. Cihaz İçi Depolama ve Üyeliksiz Yapı</h2>
-      <p>
-        MINE — Dream to Vision herhangi bir üyelik, kullanıcı hesabı, şifre, reklam SDK’sı veya takip çerezi kullanmaz.
-        Panoların, yüklediğin fotoğraflar, kesimlerin, fotoğraf notların, aylık planların, Astroloji için isteğe bağlı
-        girdiğin doğum bilgilerin, ses kayıtların ve günlük odak serin yalnızca kendi cihazındaki tarayıcı depolamasında
-        (IndexedDB / localStorage) saklanır. Pano içeriklerini tutan bir sunucu veritabanımız yoktur.
-      </p>
-
-      <h2>2. Zaman Kapsülü Şifrelemesi ve Yaşam Döngüsü</h2>
-      <p>
-        Mühürlü kaldığı sürece Zaman Kapsülü mektupları kaydedilmeden önce cihazında AES-256-GCM ile şifrelenir ve
-        şifreleme anahtarı herkese açık League of Entropy (drand Quicknet) BLS12-381 zaman kilidine (ve seçtiysen
-        PBKDF2 parolalı anahtara) bağlanır. Mühürlü durumda iken ne IndexedDB’de ne de indirilen <code>.mine.json</code>
-        yedeklerinde düz metin saklanmaz. Açılış günü gelip mektubun kilidini açtığında, okunabilir metin yalnızca kendi
-        cihazındaki yerel depolamada (ve bundan sonra alacağın <code>.mine.json</code> yedeklerinde) saklanır.
-      </p>
-
-      <h2>3. Şeffaf Harici Servisler ve Opsiyonel Kenar Sunucusu</h2>
-      <p>Pano içeriklerin kendi sunucumuzdaki bir veritabanında tutulmaz. Tarayıcın yalnızca ilgili özelliği aktif olarak kullandığında aşağıdaki servislerle iletişim kurar:</p>
+      <h2 id="tr-overview">1. Kısaca: cihazında çalışan bir stüdyo</h2>
+      <p>MINE’ı kullanmak için hesap açman gerekmez. Panoların, fotoğrafların, Aylık Planın, Astroloji için girdiğin doğum bilgilerin, ses notların ve Zaman Kapsülün varsayılan olarak yalnızca bu tarayıcının depolama alanında (IndexedDB / localStorage) tutulur. Reklam SDK’sı veya takip çerezi kullanmayız.</p>
+      <p>İsteğe bağlı Bulut Hesabı ayrı bir özelliktir ve şu an yalnızca davet bağlantısıyla açılan sınırlı bir önizleme olarak sunulur; herkese açık değildir. Bulut Hesabı açmadığın sürece pano içeriklerin sunucularımıza gönderilmez.</p>
+      <h2 id="tr-device">2. Cihazındaki veriler ve kalıcılık</h2>
+      <p>Tarayıcılar yerel verileri kendi kurallarına göre silebilir. Örneğin iOS/iPadOS Safari, bir süre ziyaret edilmeyen sitelerin verilerini temizleyebilir; Ana Ekrana eklenen uygulamalarda da kalıcılık garanti edilmez. Bu nedenle önemli panoların için düzenli olarak .mine.json yedeği indirmeni öneririz.</p>
+      <p>Panolarım menüsünden pano içeriklerini silebilir, tüm yerel verileri ise tarayıcının site ayarlarından tamamen temizleyebilirsin.</p>
+      <h2 id="tr-capsule">3. Zaman Kapsülü</h2>
+      <p>Mühürlü bir mektup, kaydedilmeden önce cihazında AES-256-GCM ile şifrelenir; anahtar, herkese açık League of Entropy (drand Quicknet) zaman kilidine ve seçtiysen parolana bağlanır. Mühürlüyken düz metin ne cihaz depolamasında ne .mine.json yedeğinde ne de Bulut Hesabı eşitlemesinde bulunur. Mektubu açtıktan sonra okunabilir metin cihazında saklanır; Bulut Hesabı kullanıyorsan açılmış mektup da panonla birlikte eşitlenir.</p>
+      <h2 id="tr-cloud">4. İsteğe bağlı Bulut Hesabı (sınırlı önizleme)</h2>
+      <p>Bulut Hesabı açarsan kullanıcı adın, e-posta adresin ve eşitlediğin çalışma alanın (panolar, yüklediğin fotoğraflar, Aylık Plan, Astroloji için girdiğin doğum bilgileri ve şifreli mühürlü kapsüller dahil) Supabase üzerinde AB bölgesinde barındırılan bir veritabanında ve özel depolama alanında tutulur. Erişim, satır düzeyi güvenlik (RLS) kurallarıyla yalnızca kendi oturumuna sınırlanır.</p>
+      <p>Hesap penceresinden Bulut Hesabını silebilirsin. Silme işlemi; buluttaki fotoğrafları, çalışma alanını, profilini ve hesap kaydını kaldırır. Uygulama başarı mesajını yalnızca sunucu tüm adımların tamamlandığını doğruladığında gösterir; bir adım başarısız olursa hesabın silinmemiş sayılır ve yeniden deneyebilirsin. Bu cihazda kayıtlı panoların silme işleminden etkilenmez.</p>
+      <h2 id="tr-services">5. Üçüncü taraf servisler</h2>
+      <p>Tarayıcın aşağıdaki servislerle yalnızca belirtilen durumlarda iletişim kurar. Bu servisler, isteği karşılarken IP adresi ve tarayıcı bilgisi gibi standart bağlantı verilerini görebilir.</p>
       <ul>
-        <li><strong>Google Fonts (fonts.googleapis.com, fonts.gstatic.com):</strong> Yazı tiplerinin yüklenmesi.</li>
-        <li><strong>Pexels CDN (images.pexels.com):</strong> İlham galerisinde veya şablonlarda seçtiğin kamusal görsellerin yüklenmesi.</li>
-        <li><strong>Pinterest Köprüsü &amp; Kenar Sunucusu (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com, widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong> Yalnızca sen açıkça bir Pinterest Pin/Pano linki yapıştırdığında veya canlı Pinterest örnek panosunu açtığında görselleri cihazına aktarabilmek için çağrılır. Pinterest dışındaki özel bağlantılar üçüncü parti proxy’lere yönlendirilmez.</li>
-        <li><strong>League of Entropy (drand.cloudflare.com, api.drand.sh, api2.drand.sh, api3.drand.sh ve opsiyonel Cloudflare kenar yedeği):</strong> Yalnızca açılış günü geldiğinde herkese açık zaman turu imzasını çekip mektubunu cihazında çözmek için sorgulanır. Mektubun hiçbir sunucuya gönderilmez.</li>
-        <li><strong>Hugging Face (huggingface.co, *.huggingface.co, *.hf.co):</strong> Yalnızca kendi isteğinle isteğe bağlı “Akıllı Portre Kesimi” özelliğini başlattığında açık kaynaklı Apache-2.0 <code>Xenova/modnet</code> modelini tarayıcı önbelleğine indirmek için bağlanır. Fotoğrafların cihazından dışarı çıkmaz.</li>
-        <li><strong>Web3Forms (api.web3forms.com):</strong> Yalnızca kendi isteğinle “Öneri Bırak” formunu gönderdiğinde (yazdığın mesaj, kategori seçimi, uygulama dili, ekran ölçüsü ve yazdıysan iletişim bilgisi) veya isteğe bağlı Bulut Senkron erken erişim listesine katıldığında (e-posta adresin, seçtiğin plan tercihi, uygulama dili ve giriş kaynağı) iletim için kullanılır. Panoların ve fotoğrafların asla gönderilmez.</li>
-        <li><strong>PostHog Cloud EU (eu.i.posthog.com — isteğe bağlı mine-edge.ekremkorlu.workers.dev kenar aktarıcısı üzerinden):</strong> Frankfurt/Almanya (AB) merkezli çerezsiz, anonim özellik kullanım istatistikleri. İstekler <code>credentials: 'omit'</code>, <code>$process_person_profile: false</code> ve <code>$ip: null</code> parametreleriyle gönderilir; kenar aktarıcısı IP veya çerez iletmez; çerez, IP adresi, ham URL/sorgu/hash, siteler arası takip veya fotoğraf/not/doğum tarihi/mektup içeriği toplanmaz. Aynı geçici sekme oturumunda, toplu kampanya performansını ölçmek için yalnızca izinli ve kişisel veri içermeyen kampanya etiketleri (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>) ayrı olay alanları olarak eklenebilir.</li>
-        <li><strong>Opsiyonel Otomatik Web Push (mine-edge.ekremkorlu.workers.dev / api.visionbymine.com — Cloudflare Workers &amp; KV):</strong> Yalnızca kilit ekranı bildirimlerini kendin açtığında çalışır. Yalnızca tarayıcının anonim bildirim anahtarı, dil tercihi, saat dilimi, seçtiğin bildirim türleri ve (varsa) Güneş/Yükselen burç kodu ile kapsül açılış tarihi saklanır — fotoğrafların, notların, doğum tarihin veya mektubun asla gönderilmez. Uygulama içinden kapattığında kaydın anında silinir; bildirimi uygulama yerine tarayıcı ayarlarından kapatır veya site verilerini silersen kayıt ilk başarısız gönderimde (HTTP 404/410) veya en fazla 365 gün sonunda otomatik silinir.</li>
-        <li><strong>İsteğe Bağlı Bulut Hesabı &amp; Cihazlar Arası Eşitleme (Supabase AB — İrlanda):</strong> Yalnızca kendi isteğinle isteğe bağlı bir MINE Bulut Hesabı açtığında (E-posta/Şifre veya Google ile Giriş) devreye girer. Seçtiğin <code>@kullaniciadi</code>, e-posta adresin ve eşitlediğin panolar/fotoğraflar yalnızca kendi oturumunun erişebileceği satır düzeyi güvenlik (RLS) korumalı AB depolamasında tutulur. Mühürlü Zaman Kapsülü mektupların buluta giderken de cihazında şifreli kalır. Hesap penceresinden tek tıkla hesabını ve tüm bulut verilerini kalıcı olarak silebilirsin.</li>
+        <li><strong>Barındırma (GitHub Pages):</strong> Sitenin dosyalarını sunar; sağlayıcı standart erişim kayıtları tutabilir.</li>
+        <li><strong>Google Fonts:</strong> Yazı tiplerini yükler.</li>
+        <li><strong>Pexels:</strong> İlham galerisinde ve şablonlarda gösterilen görselleri yükler.</li>
+        <li><strong>Pinterest bağlantısı ve görsel köprüsü (MINE kenar sunucusu, widgets.pinterest.com, wsrv.nl, api.microlink.io):</strong> Yalnızca bir Pinterest bağlantısı yapıştırdığında veya örnek bir panoyu açtığında, herkese açık pin görsellerini cihazına getirmek için kullanılır. Yapıştırdığın bağlantı bu servislere iletilir. Pinterest dışındaki özel görsel bağlantıları bu aracılara gönderilmez.</li>
+        <li><strong>League of Entropy (drand):</strong> Açılış gününde herkese açık zaman kilidi imzasını almak için sorgulanır. Mektubun gönderilmez.</li>
+        <li><strong>Hugging Face:</strong> Yalnızca Akıllı Portre Kesimi’ni başlattığında açık kaynaklı Xenova/modnet modelini tarayıcı önbelleğine indirmek için kullanılır. Kesim cihazında yapılır, fotoğrafın yüklenmez.</li>
+        <li><strong>Web3Forms:</strong> Öneri formunu gönderdiğinde mesajın, kategori, uygulama dili, ekran ölçüsü ve yazdıysan iletişim bilgin; erken erişim listesine katıldığında e-postan, seçtiğin plan ilgisi, dil ve giriş kaynağı iletilir. Panoların ve fotoğrafların eklenmez.</li>
+        <li><strong>PostHog (AB, etkinse):</strong> Doğrudan veya IP ve çerez iletmeyen MINE kenar sunucusu üzerinden gönderilen çerezsiz, kişi profili oluşturmayan ve IP adresinin saklanmamasını isteyen ($ip: null) toplu kullanım ölçümleri. Fotoğraf, not, doğum tarihi veya mektup içeriği gönderilmez; tam URL’ler yerine yalnızca izin verilen kampanya etiketleri (utm_source, utm_medium, utm_campaign) eklenebilir.</li>
+        <li><strong>Web Push bildirimleri (Cloudflare Workers &amp; KV):</strong> Yalnızca bildirimleri açtığında; tarayıcının bildirim adresi ve anahtarları, dil, saat dilimi, tercih edilen saat, seçtiğin bildirim türleri ve açtıysan Güneş/Yükselen burç kodun ile kapsül açılış tarihin saklanır. Doğum tarihin, fotoğrafların ve mektup içeriğin gönderilmez. Uygulama içinden kapattığında kaydın silinir; aksi halde ilk başarısız gönderimde veya en geç 365 gün sonra silinir.</li>
+        <li><strong>Supabase (yalnızca Bulut Hesabı):</strong> Bulut Hesabı önizlemesi açık değilse tarayıcın Supabase’e bağlanmaz. Ayrıntılar 4. bölümde.</li>
       </ul>
-
-      <h2>4. MINE Chrome Eklentisi Gizlilik Beyanı</h2>
-      <p>
-        İsteğe bağlı <strong>MINE — Pinterest’ten Vizyon Panosuna Ekle</strong> Chrome eklentisini kurduğunda:
-      </p>
-      <ul>
-        <li>Eklenti yalnızca desteklenen Pinterest alan adlarında ve <code>https://visionbymine.com/*</code> (ile eski GitHub Pages adresinde) çalışır.</li>
-        <li>Yalnızca sen bir Pin üzerinde açıkça <strong>“+ MINE’a Ekle”</strong> butonuna tıkladığında o görselin bağlantısını ve başlığını okur.</li>
-        <li>Alınan pin görselleri cihazında sıkıştırılır, geçici olarak <code>chrome.storage.local</code> kuyruğunda (en fazla 7 MB) bekletilir ve <code>visionbymine.com</code> sekmesine aktarıldığı anda görsel verisi kuyruktan silinir. Açılır pencerede son eklenenleri gösterebilmek için son 12 pinin yalnızca küçük önizleme bağlantısı ve başlığı, yenileriyle değişene veya eklentiyi kaldırana kadar yerel <code>chrome.storage.local</code> hafızasında tutulur.</li>
-        <li>Eklenti tarama geçmişi, çerez, Pinterest oturum bilgisi veya başka sitelerden veri toplamaz ve üçüncü parti sunuculara veri göndermez.</li>
-      </ul>
-
-      <h2>5. Kamera, Mikrofon, Yaş Sınırı ve KVKK / GDPR Hakların</h2>
-      <p>
-        Kamera erişimi yalnızca “Kendini Ekle” adımında fotoğraf çekmek istediğinde, mikrofon erişimi ise yalnızca isteğe bağlı 30 sn yerel ses kaydı aldığında istenir. İşlem bittiğinde veya pencere kapandığında donanım erişimi derhal durdurulur; ses kayıtların yalnızca cihazındaki IndexedDB’de saklanır ve tek tıkla silinebilir.
-      </p>
-      <p>
-        MINE en az 13 yaş (Avrupa Ekonomik Alanı’nda yerel yasa gerektiriyorsa 16 yaş) kullanıcılar içindir. Uzak sunucuda kullanıcı hesabı tutmadığımız için tüm verilerin doğrudan kendi kontrolündedir: <em>Panolarım</em> menüsünden pano içeriklerini temizleyip <code>.mine.json</code> yedeği alabilir, sayaç ve tercih kayıtları dahil tüm yerel verileri tamamen silmek için tarayıcı site ayarlarından depolamayı temizleyebilirsin. iOS Safari’de Ana Ekrana eklenmemiş sitelerin verisi 7 gün hareketsizlikte silinebileceğinden önemli panolar için düzenli <code>.mine.json</code> yedeği almanı öneririz. KVKK ve GDPR kapsamındaki tüm soruların için <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> adresine yazabilirsin.
-      </p>
+      <h2 id="tr-astrology">6. Astroloji verileri</h2>
+      <p>Gezegen konumları ve yorumlar cihazında hesaplanır. Girdiğin doğum tarihi, saati ve yeri panonla birlikte cihazında saklanır; Bulut Hesabı kullanıyorsan panonla birlikte eşitlenir ve .mine.json yedeklerine dahil edilir. Bildirimleri açarsan yalnızca Güneş/Yükselen burç kodun bildirim servisine gönderilir; doğum bilgilerin gönderilmez.</p>
+      <h2 id="tr-extension">7. MINE Chrome eklentisi</h2>
+      <p>Eklenti yalnızca “storage” iznini ister. Pinterest alan adlarında “+ MINE’a Ekle” düğmesini gösterir, visionbymine.com ile görselleri aktarmak için konuşur ve pin görsellerini indirmek için pinimg.com adreslerine erişir.</p>
+      <p>Yalnızca bir pin üzerinde düğmeye tıkladığında o görselin bağlantısını ve başlığını okur. Görsel cihazında sıkıştırılır, visionbymine.com’a aktarılana kadar chrome.storage.local içinde (en fazla 7 MB) bekletilir ve aktarıldıktan sonra kuyruktan silinir. Açılır pencerede göstermek için son 12 pinin küçük önizleme bağlantısı ve başlığı yerelde tutulur. Eklenti tarama geçmişi, çerez veya oturum bilgisi toplamaz ve verileri üçüncü taraf sunuculara göndermez. Eklenti Pinterest ile bağlantılı değildir.</p>
+      <h2 id="tr-rights">8. Kamera, mikrofon, yaş sınırı ve hakların</h2>
+      <p>Kamera yalnızca “Kendini Ekle” adımında, mikrofon yalnızca isteğe bağlı ses notu kaydında istenir; işlem bitince erişim kapatılır. Ses notları cihazında saklanır.</p>
+      <p>MINE 13 yaş ve üzeri (AEA’da yerel yasa gerektiriyorsa 16 yaş ve üzeri) kullanıcılar içindir. Verilerinle ilgili erişim, düzeltme veya silme talepleri dahil tüm soruların için <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> adresine yazabilirsin. Cihazında tutulan verilere biz erişemediğimiz için bunları yalnızca sen silebilir veya dışa aktarabilirsin.</p>
+      </section>
     </main>
   </body>
 </html>

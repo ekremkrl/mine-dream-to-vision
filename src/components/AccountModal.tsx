@@ -36,7 +36,8 @@ interface AccountModalProps {
   boardCount: number;
   onUserChange: (user: CloudUserProfile | null) => void;
   onSyncNow: () => Promise<void>;
-  onOpenPrivacy: () => void;
+  /** Kept for API compatibility; legal links now open the static pages in a new tab */
+  onOpenPrivacy?: () => void;
   onClose: () => void;
 }
 
@@ -73,7 +74,6 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   boardCount,
   onUserChange,
   onSyncNow,
-  onOpenPrivacy,
   onClose,
 }) => {
   const isTr = lang === 'tr';
@@ -324,11 +324,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             <p className="modal-subtitle">
               {user
                 ? isTr
-                  ? 'Panoların ve mühürlü mektubun cihazların arasında güvenle eşitlenir.'
-                  : 'Your boards and sealed capsule sync securely across your devices.'
+                  ? 'Panoların ve şifreli mühürlü mektubun cihazların arasında eşitlenir.'
+                  : 'Your boards and encrypted sealed letter sync across your devices.'
                 : isTr
-                  ? 'Üyeliksiz devam etmekte özgürsün. Hesap açarsan mevcut panon otomatik yedeklenir.'
-                  : 'Guest mode always stays free. Sign in anytime to back up and sync across devices.'}
+                  ? 'Hesap açmadan kullanmaya devam edebilirsin. Hesap açarsan panoların buluta da yedeklenir.'
+                  : 'You can keep using MINE without an account. If you sign up, your boards are also backed up to the cloud.'}
             </p>
           </div>
           <button
@@ -496,22 +496,38 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </button>
               </form>
 
-              <div className="account-privacy-foot">
+              <div className="account-privacy-foot" id="account-legal-foot">
                 <ShieldCheck size={14} />
                 <span>
                   {isTr ? (
                     <>
-                      Veriler AB (İrlanda) sunucularında saklanır; mühürlü Zaman Kapsülü mektubun cihazında şifrelenir.{' '}
-                      <button type="button" className="account-link-btn" onClick={onOpenPrivacy}>
+                      Bulut Hesabı sınırlı bir önizlemedir; veriler Supabase üzerinde AB bölgesinde saklanır ve mühürlü mektuplar şifreli kalır.{' '}
+                      {mode === 'signup' && 'Hesap oluşturarak '}
+                      {mode === 'signup' && (
+                        <a href="./terms.html#tr" target="_blank" rel="noopener noreferrer" className="account-link-btn">
+                          Kullanım Koşulları
+                        </a>
+                      )}
+                      {mode === 'signup' && '’nı kabul etmiş olursun. Verilerinin nasıl işlendiği '}
+                      <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer" className="account-link-btn">
                         Gizlilik Politikası
-                      </button>
+                      </a>
+                      {mode === 'signup' ? '’nda anlatılır.' : ''}
                     </>
                   ) : (
                     <>
-                      Stored in EU (Ireland); sealed Time Capsule letters stay encrypted on-device.{' '}
-                      <button type="button" className="account-link-btn" onClick={onOpenPrivacy}>
+                      Cloud Account is a limited preview; data is stored with Supabase in an EU region and sealed letters stay encrypted.{' '}
+                      {mode === 'signup' && 'By creating an account you agree to the '}
+                      {mode === 'signup' && (
+                        <a href="./terms.html" target="_blank" rel="noopener noreferrer" className="account-link-btn">
+                          Terms of Use
+                        </a>
+                      )}
+                      {mode === 'signup' && '. How your data is handled is explained in the '}
+                      <a href="./privacy.html" target="_blank" rel="noopener noreferrer" className="account-link-btn">
                         Privacy Policy
-                      </button>
+                      </a>
+                      {mode === 'signup' ? '.' : ''}
                     </>
                   )}
                 </span>
