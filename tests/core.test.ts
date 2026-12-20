@@ -339,7 +339,7 @@ test('templates: all 6 evergreen concepts have valid catalog visuals, safe ratio
 });
 
 test('legal: LegalModal exposes privacy & terms docs and App supports #privacy / #terms deep-links', () => {
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalSrc, /id="legal-doc-privacy"/);
   assert.match(legalSrc, /id="legal-doc-terms"/);
   assert.doesNotMatch(legalSrc, /`fonts\.googleapis\.com`/, 'No literal markdown backticks in LegalModal JSX');
@@ -991,7 +991,7 @@ test('v3.5.1 Final Launch-Lock: editorial heart contour, bleed-visible handles, 
   assert.match(movieSrc, /onChanged=\{handleVoiceChanged\}/);
 
   // 5. LegalModal #privacy disclosure guards (Hugging Face, microphone, local funnel counters)
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalSrc, /huggingface\.co/i);
   assert.match(legalSrc, /Xenova\/modnet/);
   assert.match(legalSrc, /mine_funnel_v1/);
@@ -1106,7 +1106,7 @@ test('v3.5.2 Suggestions & Feedback: validation, honeypot, clipboard format, CSP
   const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
   assert.match(html, /https:\/\/api\.web3forms\.com/);
 
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalSrc, /api\.web3forms\.com/);
 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
@@ -1592,7 +1592,7 @@ test('v3.8.0 Pinterest Batch Collage, Goal Classifier, Living Astrology, Editori
   assert.match(deploySrc, /VITE_POSTHOG_KEY/);
   assert.match(deploySrc, /VITE_POSTHOG_HOST/);
 
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalSrc, /PostHog Cloud EU/);
 });
 
@@ -1836,7 +1836,7 @@ test('v3.9.0 Launch-Lock Hardening: #layout= 0-404, Turkish Unicode classifier, 
   assert.match(termsHtml, /13/);
   assert.doesNotMatch(termsHtml, /<script/i, 'Static terms.html must be zero-JS crawler readable');
 
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalSrc, /minedreamtovision@gmail\.com/);
   assert.match(legalSrc, /privacy\.html/);
   assert.doesNotMatch(legalSrc, /Plausible/, 'Stale Plausible claim must be removed from LegalModal');
@@ -2295,7 +2295,7 @@ test('v3.11.0 60fps Resize Handle Tracking, Rotated Anchor Pinning & Zero-Depend
 test('v3.12.0 Legal/KVKK Parity, Trademark Cleanup, Natural Copy & 1280px Layout Guards', () => {
   const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
   const termsHtml = fs.readFileSync(path.resolve('public/terms.html'), 'utf8');
-  const legalModal = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalModal = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   const proModal = fs.readFileSync(path.resolve('src/components/ProWaitlistModal.tsx'), 'utf8');
   const pushPanel = fs.readFileSync(path.resolve('src/components/PushNotificationsPanel.tsx'), 'utf8');
   const translationsSrc = fs.readFileSync(path.resolve('src/i18n/translations.ts'), 'utf8');
@@ -4252,7 +4252,7 @@ test('v3.23.3 Privacy-Preserving Controlled UTM Attribution (PostHog EU, Allowli
 
   // 5. Privacy disclosures stay synchronized with allowlisted UTM behavior
   const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
-  const legalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(privacyHtml, /utm_source.*utm_medium.*utm_campaign/);
   assert.match(legalSrc, /utm_source.*utm_medium.*utm_campaign/);
 });
@@ -4763,7 +4763,7 @@ test('v4.0.0 Optional Cloud Accounts, Conflict-Safe Sync, E2EE Guard & Zero-Regr
 
   const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
   assert.match(privacyHtml, /Supabase.*Ireland/i);
-  const legalModalSrc = fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8');
+  const legalModalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
   assert.match(legalModalSrc, /Supabase.*Ireland/i);
 });
 
@@ -4830,11 +4830,15 @@ test('v3.23.10 Full Local Data Wipe (2-Step Confirmed) & Cloud Account Delete RL
   assert.match(boardsModalSrc, /id="btn-reset-all-data-cancel"/);
 
   const cloudSyncSrc = fs.readFileSync(path.resolve('src/utils/cloudSync.ts'), 'utf8');
-  assert.match(
+  // 2026-12 compliance hardening: the old client-side RLS fallback reported success while the auth
+  // user still existed. Deletion must now go through the Edge Function and be confirmed server-side.
+  assert.doesNotMatch(
     cloudSyncSrc,
-    /sb\.from\('user_workspaces'\)\.delete\(\)\.eq\('user_id', userId\)/,
-    'deleteCloudAccount MUST include RLS fallback to delete cloud workspaces & profile even before Edge Function deploy'
+    /sb\.from\('user_workspaces'\)\.delete\(\)/,
+    'deleteCloudAccount must not fake success with a client-side row delete'
   );
+  assert.match(cloudSyncSrc, /functions\.invoke\('delete-account'/);
+  assert.match(cloudSyncSrc, /deleted === true/);
 });
 
 test('v3.25.0 7-Step Persistent Interactive Studio Tour, Live Spotlight & Post-Export Retention Bridge', () => {
@@ -9203,3 +9207,4 @@ test('73) Privacy Wipe (mine_atmosphere_v1), Turkish Terminology & FocusMoment L
 import './daily.test.ts';
 import './focus_packages.test.ts';
 import './journey.test.ts';
+import './compliance.test.ts';

@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  deleteAccountErrorMessage,
+  interpretDeleteAccountResponse,
+  type DeleteAccountErrorCode,
+} from '../src/utils/cloudSync.ts';
+import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../src/data/legalContent.ts';
+
+const read = (p: string) => fs.readFileSync(path.resolve(p), 'utf8');
+
+test('account deletion: success only when the server confirms deleted:true', () => {
+  assert.deepEqual(interpretDeleteAccountResponse({ ok: true, deleted: true }, null), { ok: true });
+  for (const body of [{ ok: true }, { ok: true, deleted: false }, { deleted: true }, null, undefined, 'ok', {}]) {
+    const r = interpretDeleteAccountResponse(body, null);
+    assert.equal(r.ok, false, `body ${JSON.stringify(body)} must not count as deleted`);
+    if (!r.ok) assert.equal(r.error, 'UNCONFIRMED');
+  }
+});
+
+test('account deletion: HTTP and transport failures map to retry-aware errors', () => {
+  const cases: [Parameters<typeof interpretDeleteAccountResponse>[1], DeleteAccountErrorCode, boolean][] = [
+    [{ name: 'FunctionsHttpError', context: { status: 401 } }, 'SESSION_EXPIRED', false],
+    [{ name: 'FunctionsHttpError', context: { status: 403 } }, 'SESSION_EXPIRED', false],
+    [{ name: 'FunctionsHttpError', context: { status: 409 } }, 'PARTIAL_DELETE', true],
+    [{ name: 'FunctionsHttpError', context: { status: 404 } }, 'SERVICE_UNAVAILABLE', true],
+    [{ name: 'FunctionsFetchError' }, 'SERVICE_UNAVAILABLE', true],
+    [{ name: 'FunctionsRelayError' }, 'SERVICE_UNAVAILABLE', true],
+    [{ name: 'FunctionsHttpError', context: { status: 500 } }, 'DELETE_FAILED', true],
+  ];
+  for (const [err, code, retryable] of cases) {
+    // A success-looking body must never win over an error.
+    const r = interpretDeleteAccountResponse({ ok: true, deleted: true }, err);
+    assert.deepEqual(r, { ok: false, error: code, retryable }, JSON.stringify(err));
+  }
+});
+
+test('account deletion: failure copy never claims success, in TR and EN', () => {
+  const codes: DeleteAccountErrorCode[] = [
+    'CLOUD_NOT_CONFIGURED', 'NOT_SIGNED_IN', 'SESSION_EXPIRED', 'SERVICE_UNAVAILABLE',
+    'PARTIAL_DELETE', 'DELETE_FAILED', 'UNCONFIRMED',
+  ];
+  for (const code of codes) {
+    const tr = deleteAccountErrorMessage(code, true);
+    const en = deleteAccountErrorMessage(code, false);
+    assert.ok(tr && en);
+    assert.doesNotMatch(tr, /hesabın silindi|başarıyla/i, `TR ${code}`);
+    assert.doesNotMatch(en, /successfully|account (has been|was) deleted\b(?! yet)/i, `EN ${code}`);
+  }
+});
+
+test('account deletion: client never deletes rows itself and never touches local boards', () => {
+  const src = read('src/utils/cloudSync.ts');
+  const fn = src.slice(src.indexOf('export async function deleteCloudAccount'));
+  const body = fn.slice(0, fn.indexOf('\n}\n'));
+  assert.doesNotMatch(body, /\.from\(/, 'no direct table deletes');
+  assert.doesNotMatch(body, /storage\.from|\.remove\(/, 'no direct storage deletes');
+  assert.doesNotMatch(body, /clearAllLocalDataFromDB|indexedDB|localStorage\.clear/, 'local boards stay');
+  const edge = read('supabase/functions/delete-account/index.ts');
+  assert.match(edge, /PARTIAL_DELETE/);
+  assert.match(edge, /deleted:\s*true/);
+});
+
+test('legal: TR and EN cover the same sections, and static pages match the shared source', () => {
+  const privacy = read('public/privacy.html');
+  const terms = read('public/terms.html');
+  for (const [sections, html] of [[PRIVACY_SECTIONS, privacy], [TERMS_SECTIONS, terms]] as const) {
+    for (const s of sections) {
+      assert.equal(s.paragraphs.tr.length, s.paragraphs.en.length, `${s.id} paragraph parity`);
+      assert.ok(s.title.tr && s.title.en);
+      assert.ok(html.includes(s.title.en), `${s.id} EN title in static page`);
+      assert.ok(html.includes(s.title.tr), `${s.id} TR title in static page`);
+      for (const it of s.items ?? []) assert.ok(it.text.tr && it.text.en, `${s.id}/${it.label.en}`);
+    }
+  }
+  // No certification-style compliance claims.
+  for (const s of [...PRIVACY_SECTIONS, ...TERMS_SECTIONS]) {
+    const all = [...s.paragraphs.tr, ...s.paragraphs.en].join(' ');
+    assert.doesNotMatch(all, /(KVKK|GDPR)[- ]?(uyumlu|compliant)|fully compliant/i, s.id);
+  }
+});
+
+test('privacy copy: no absolute "never leaves your device" claims for data that can sync', () => {
+  const tr = read('src/i18n/translations.ts');
+  assert.doesNotMatch(tr, /hiçbir sunucuya gönderilmez/);
+  assert.doesNotMatch(tr, /never sent to any server/);
+  assert.doesNotMatch(read('src/components/PushNotificationsPanel.tsx'), /never leaves your device/);
+  assert.doesNotMatch(read('src/components/GuidedBoardModal.tsx'), /100% on-device|%100 cihaz içi/);
+});
+
+test('consumer: Pinterest independence note, no third-party sample boards, non-binding prices', () => {
+  const insp = read('src/components/InspirationModal.tsx');
+  assert.match(insp, /id="pinterest-rights-note"/);
+  assert.match(insp, /not affiliated with or endorsed by Pinterest/);
+  assert.match(insp, /Pinterest ile bağlantılı değildir/);
+  const boards = insp.slice(insp.indexOf('PINTEREST_EXAMPLE_BOARDS = ['), insp.indexOf('] as const;'));
+  for (const m of boards.matchAll(/url: '([^']+)'/g)) {
+    assert.match(m[1], /^https:\/\/www\.pinterest\.com\/pinterest\//, `only Pinterest's own boards: ${m[1]}`);
+  }
+  const pro = read('src/components/ProWaitlistModal.tsx');
+  assert.doesNotMatch(pro, /Planned Annual|Planned Lifetime|açık rıza/);
+  assert.match(pro, /bağlayıcı değildir/);
+  assert.match(pro, /not binding/);
+  for (const l of ['tr', 'en']) {
+    const m = JSON.parse(read(`extension/_locales/${l}/messages.json`));
+    assert.ok(m.extDesc.message.length <= 132);
+    assert.match(m.extDesc.message, /Pinterest ile bağlantılı değildir|Not affiliated with Pinterest/);
+  }
+});

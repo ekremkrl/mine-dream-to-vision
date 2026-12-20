@@ -714,3 +714,28 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   await signOutCloud();
   return { ok: true };
 }
+
+/** User-facing copy for a failed deletion. Never implies that the account is gone. */
+export function deleteAccountErrorMessage(code: DeleteAccountErrorCode, isTr: boolean): string {
+  switch (code) {
+    case 'SESSION_EXPIRED':
+    case 'NOT_SIGNED_IN':
+      return isTr
+        ? 'Oturumun sona ermiş. Tekrar giriş yapıp yeniden dene. Hesabın silinmedi.'
+        : 'Your session has expired. Sign in again and retry. Your account was not deleted.';
+    case 'PARTIAL_DELETE':
+      return isTr
+        ? 'Silme işlemi yarıda kaldı ve hesabın henüz silinmedi. Lütfen tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'
+        : 'Deletion did not finish and your account has not been deleted yet. Please retry; if it keeps failing, email minedreamtovision@gmail.com.';
+    case 'SERVICE_UNAVAILABLE':
+      return isTr
+        ? 'Silme servisine şu an ulaşılamıyor. Hesabın silinmedi. Biraz sonra tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
+        : 'The deletion service is unavailable right now. Your account was not deleted. Retry later or email minedreamtovision@gmail.com.';
+    case 'CLOUD_NOT_CONFIGURED':
+      return isTr ? 'Bulut hesabı bu cihazda etkin değil.' : 'Cloud Account is not enabled on this device.';
+    default:
+      return isTr
+        ? 'Silme işlemi doğrulanamadı; hesabının silindiğini varsayma. Tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
+        : 'Deletion could not be confirmed, so do not assume your account is gone. Retry or email minedreamtovision@gmail.com.';
+  }
+}
