@@ -661,10 +661,10 @@ export function selectNotificationForSubscriber(
       if (daysLeft === 0) {
         return {
           type: 'capsule_unlock',
-          title: isTr ? '💌 Zaman Kapsülünün Kilidi BUGÜN Açıldı!' : '💌 Your Time Capsule Unlocks TODAY!',
+          title: isTr ? '💌 Zaman Kapsülün bugün açılıyor' : '💌 Your Time Capsule opens today',
           body: isTr
-            ? 'Kendine yazdığın mühürlü mektubu şimdi okuyabilir ve panondaki yolculuğuna bakabilirsin.'
-            : 'The seal is ready to break. Open the letter you wrote to your future self.',
+            ? 'Kendine yazdığın mektubu artık okuyabilirsin.'
+            : 'The letter you wrote to yourself is ready to read.',
           url: '/#capsule',
           tag: `mine-capsule-open-${clock.ymd}`,
         };
@@ -672,10 +672,10 @@ export function selectNotificationForSubscriber(
       if (daysLeft === 7) {
         return {
           type: 'capsule_countdown',
-          title: isTr ? '⏳ Mühürlü Mektubuna 7 Gün Kaldı' : '⏳ 7 Days Until Your Time Capsule Opens',
+          title: isTr ? '⏳ Mektubunun açılmasına 7 gün var' : '⏳ Your letter opens in 7 days',
           body: isTr
-            ? 'Geçmişte kendine bıraktığın Zaman Kapsülü 1 hafta sonra açılıyor. Panona göz atmaya hazır mısın?'
-            : 'The Time Capsule you sealed for your future self unlocks in 1 week.',
+            ? 'Kendine bıraktığın Zaman Kapsülü bir hafta sonra açılıyor.'
+            : 'The Time Capsule you sealed for yourself opens in one week.',
           url: '/#capsule',
           tag: `mine-capsule-7d-${clock.ymd}`,
         };
@@ -688,11 +688,11 @@ export function selectNotificationForSubscriber(
       return {
         type: 'monthly_start',
         title: isTr
-          ? `🗓️ ${monthLabel} Başladı — Yeni Ayın Adımları Hazır`
-          : `🗓️ ${monthLabel} Starts Today — Your Monthly Roadmap`,
+          ? `🗓️ ${monthLabel} geldi — Aylık Planın hazır`
+          : `🗓️ ${monthLabel} is here — your Monthly Plan`,
         body: isTr
-          ? `Vizyon panondan çıkan ${monthLabel} hedeflerine 1 dakika göz at ve bu ayın ilk adımını seç.`
-          : `Take 1 minute to review your ${monthLabel} vision board steps and pick your first move.`,
+          ? `Bu ayın küçük adımlarına bir dakika göz at, başlamak için birini seç.`
+          : `Take a minute with this month’s small steps and pick one to start with.`,
         url: '/#plan',
         tag: `mine-month-${clock.ymd}`,
       };
@@ -704,10 +704,10 @@ export function selectNotificationForSubscriber(
       if (sky.isNewMoonDay) {
         return {
           type: 'lunar_new',
-          title: isTr ? '🌑 Bugün Yeni Ay — Yeni Başlangıçlar' : '🌑 New Moon Today — Fresh Start',
+          title: isTr ? '🌑 Bugün Yeni Ay' : '🌑 New Moon today',
           body: isTr
-            ? 'Panona göz at, eklemek istediğin yeni bir hedefin varsa yerleştir ve önümüzdeki 2 haftanın odağını seç.'
-            : 'Revisit your board, add a fresh goal if anything new surfaced, and choose your focus for the next two weeks.',
+            ? 'Panona bir göz at; yeni bir hayalin varsa ekle ve önümüzdeki iki hafta için bir odak seç.'
+            : 'Take a look at your board, add a new dream if one has come up, and pick a focus for the next two weeks.',
           url: '/#studio',
           tag: `mine-lunar-new-${clock.ymd}`,
         };
@@ -715,10 +715,10 @@ export function selectNotificationForSubscriber(
       if (sky.isFullMoonDay) {
         return {
           type: 'lunar_full',
-          title: isTr ? '🌕 Bugün Dolunay — İlerlemeni Gözden Geçir' : '🌕 Full Moon Today — Review Your Progress',
+          title: isTr ? '🌕 Bugün Dolunay' : '🌕 Full Moon today',
           body: isTr
-            ? 'Bu ay tamamladığın adımları Aylık Planında işaretle, panonda gerçekleşen hedefin varsa güncelle.'
-            : 'Check off completed steps in your Monthly Plan and update any goals that came true on your board.',
+            ? 'Bu ay attığın adımları Aylık Planında işaretle; gerçekleşen bir hayalin varsa panonda güncelle.'
+            : 'Tick off the steps you took this month and update any dream that came true on your board.',
           url: '/#plan',
           tag: `mine-lunar-full-${clock.ymd}`,
         };
@@ -752,10 +752,10 @@ export function selectNotificationForSubscriber(
     if (sub.prefs.visionRitual === 'daily') {
       return {
         type: 'vision_ritual',
-        title: isTr ? '✨ 15 Saniyelik Pano Hatırlatman' : '✨ Your 15-Second Board Check-in',
+        title: isTr ? '✨ Panona 15 saniye' : '✨ 15 seconds with your board',
         body: isTr
-          ? 'Panona 15 saniye göz at, bugünkü önceliğini hatırla ve serini koru.'
-          : 'Take 15 seconds with your vision board, revisit today’s priority, and keep your streak alive.',
+          ? 'Panona kısaca göz at ve bugünün küçük adımını hatırla.'
+          : 'Take a quick look at your board and recall today’s small step.',
         url: '/#ritual',
         tag: `mine-ritual-${clock.ymd}`,
       };
@@ -766,10 +766,10 @@ export function selectNotificationForSubscriber(
   if (sub.prefs.visionRitual === 'weekly' && clock.weekday === 0 && clock.hour === 20) {
     return {
       type: 'vision_ritual',
-      title: isTr ? '✨ Yeni Haftaya Panonla Başla (15 sn)' : '✨ Start the New Week with Your Board (15s)',
+      title: isTr ? '✨ Yeni haftaya panonla başla' : '✨ Start the week with your board',
       body: isTr
-        ? 'Yeni hafta başlamadan önce panona 15 saniye bak, sesli notunu dinle ve bu haftanın önceliğini belirle.'
-        : 'Before Monday begins, take 15 seconds with your vision board and pick this week’s top priority.',
+        ? 'Hafta başlamadan panona 15 saniye bak ve bu hafta için bir öncelik seç.'
+        : 'Before the week begins, take 15 seconds with your board and pick one priority.',
       url: '/#ritual',
       tag: `mine-ritual-wk-${clock.ymd}`,
     };

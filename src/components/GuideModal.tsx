@@ -156,7 +156,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-trust-pills">
                   <span className="guide-trust-pill">
                     <Sparkles size={12} />
-                    <span>{isTr ? 'Tamamen Ücretsiz' : '100% Free'}</span>
+                    <span>{isTr ? 'Ücretsiz' : 'Free'}</span>
                   </span>
                   <span className="guide-trust-pill">
                     <ShieldCheck size={12} />
@@ -209,7 +209,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                   <strong>{isTr ? 'Dışa Aktar & Geleceğe Mühürle' : 'Export & Seal for the Future'}</strong>
                   <p>
                     {isTr
-                      ? 'Duvar kâğıdı, 9:16 Story Özet Kartı veya yapım videosu oluştur. İleride açmak üzere kendine balmumu mühürlü bir mektup bırak.'
+                      ? 'Duvar kâğıdı, 9:16 Özet Kartı veya yapım videosu oluştur. İleride açmak üzere kendine balmumu mühürlü bir mektup bırak.'
                       : 'Save crisp wallpapers, 9:16 Summary Story Cards, or creation videos — then seal a wax-locked Time Capsule letter for your future self.'}
                   </p>
                 </div>
@@ -448,7 +448,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({
                 <div className="guide-export-item">
                   <Sparkles size={16} />
                   <div>
-                    <strong>{isTr ? '9:16 Story Özet Kartı' : '9:16 Summary Story Card'}</strong>
+                    <strong>{isTr ? '9:16 Özet Kartı' : '9:16 Story Card'}</strong>
                     <p>
                       {isTr
                         ? 'Odak kategorilerin, Renk Paletin ve kişisel notunla paylaşmaya hazır dikey özet kartı.'

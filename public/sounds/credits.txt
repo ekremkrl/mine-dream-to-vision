@@ -5,7 +5,7 @@ https://github.com/rafaelmardojai/blanket/blob/master/SOUNDS_LICENSING.md
 
 CC0 • https://creativecommons.org/publicdomain/zero/1.0/
 Birds • kvgarlic, edited by Porrumentzio • https://freesound.org/people/kvgarlic/sounds/156826/
-Wind • felix.blume, edited by Porrumentzio • https://freesound.org/people/felix.blume/sounds/217506/
+Forest breeze layer: "Wind" • felix.blume, edited by Porrumentzio • https://freesound.org/people/felix.blume/sounds/217506/
 Stream • gluckose • https://freesound.org/people/gluckose/sounds/333987/
 
 Public domain (as listed by Blanket)

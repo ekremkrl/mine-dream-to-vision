@@ -448,7 +448,7 @@ export const TimeCapsuleView: React.FC<TimeCapsuleViewProps> = ({
                       className={`shape-btn ${unlockDate === `${state.year + 1}-01-01` ? 'active' : ''}`}
                       onClick={() => setUnlockDate(`${state.year + 1}-01-01`)}
                     >
-                      {t(lang, 'capsulePreset2028')}
+                      {isTr ? `1 Ocak ${state.year + 1}` : `Jan 1, ${state.year + 1}`}
                     </button>
                     <button
                       type="button"

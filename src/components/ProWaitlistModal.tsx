@@ -79,7 +79,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
       setJoined(true);
       onToast(
         isTr
-          ? 'Bulut Senkron erken erişim listesine eklendin — açıldığında tek seferlik haber vereceğiz.'
+          ? 'Bulut Senkronizasyonu erken erişim listesine eklendin — açıldığında tek seferlik haber vereceğiz.'
           : 'You’re on the Cloud Sync early-access list — we’ll send a single notice when it launches.'
       );
     } finally {
@@ -92,7 +92,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={isTr ? 'Bulut Senkron Erken Erişim' : 'Cloud Sync Early Access'}
+      aria-label={isTr ? 'Bulut Senkronizasyonu Erken Erişim' : 'Cloud Sync Early Access'}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} className="modal-card pro-waitlist-modal" id="pro-waitlist-modal">
@@ -103,7 +103,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
               <span>{isTr ? 'YAKINDA · ERKEN ERİŞİM' : 'COMING SOON · EARLY ACCESS'}</span>
             </span>
             <h2 className="modal-title" style={{ marginTop: 2 }}>
-              {isTr ? 'Bulut Senkron & Yedekleme' : 'Cloud Sync & Backup'}
+              {isTr ? 'Bulut Senkronizasyonu & Yedekleme' : 'Cloud Sync & Backup'}
             </h2>
           </div>
           <button
@@ -131,7 +131,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
             <li>
               <Cloud size={15} />
               <div>
-                <strong>{isTr ? 'PC ↔ Telefon Anlık Bulut Senkron' : 'Live Desktop ↔ Phone Cloud Sync'}</strong>
+                <strong>{isTr ? 'PC ↔ Telefon Anlık Bulut Senkronizasyonu' : 'Live Desktop ↔ Phone Cloud Sync'}</strong>
                 <span>
                   {isTr
                     ? 'Bilgisayarda tasarla, telefonunda anında aynı panodan devam et.'
@@ -170,7 +170,7 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
                 <strong>{isTr ? 'Erken erişim listesindesin!' : 'You’re on the early-access list!'}</strong>
                 <p>
                   {isTr
-                    ? 'Bulut Senkron açıldığında yalnızca tek seferlik bilgilendirme e-postası göndereceğiz. Spam yok.'
+                    ? 'Bulut Senkronizasyonu açıldığında yalnızca tek seferlik bilgilendirme e-postası göndereceğiz. Spam yok.'
                     : 'We’ll send a single launch notice email the day Cloud Sync goes live. Zero spam.'}
                 </p>
               </div>

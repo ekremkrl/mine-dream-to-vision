@@ -142,8 +142,8 @@ const TOUR_STEPS: TourStepDef[] = [
   {
     id: 'theme',
     icon: Palette,
-    titleTr: 'Tema, Renk Uyumu & Kişisel Söz',
-    titleEn: 'Theme, Film Tone & Personal Mantra',
+    titleTr: 'Tema, Renk Uyumu & Pano Cümlen',
+    titleEn: 'Theme, Film Tone & Board Mantra',
     bodyTr:
       'Buradan pano dokusunu ve film filtresini değiştir; ayrıca panonun sol altındaki kişisel mantranı tıklayıp kendi cümleni yazabilirsin.',
     bodyEn:

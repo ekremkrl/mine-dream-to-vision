@@ -497,6 +497,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const periodLabel = getBoardPeriodLabel(state);
   const periodSlug = toFilenamePeriodSlug(periodLabel);
+  const wrappedFileName = `MINE-${periodSlug}-${lang === 'tr' ? 'Ozet-Karti' : 'Story-Card'}.png`;
   const pngSavedToast =
     lang === 'tr'
       ? `${periodLabel} Vision Board’un indirildi!`
@@ -507,7 +508,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       : `Your ${periodLabel} phone wallpaper has been saved!`;
   const wrappedSavedToast =
     lang === 'tr'
-      ? `${periodLabel} Özet Story kartın indirildi!`
+      ? `${periodLabel} Özet Kartın indirildi!`
       : `Your ${periodLabel} Story Card is saved!`;
 
   const effectivePngResult = useAdaptedPhoneExport ? adaptedPhoneResult : previewResult;
@@ -568,7 +569,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const handleDownloadWrapped = () => {
     if (!wrappedResult) return;
-    triggerBlobDownload(wrappedResult.blob, `MINE-${periodSlug}-Wrapped-Story.png`);
+    triggerBlobDownload(wrappedResult.blob, wrappedFileName);
     setHasSavedOutput(true);
     onDownloaded(wrappedSavedToast);
   };
@@ -577,8 +578,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     if (!wrappedResult) return;
     const outcome = await shareOrDownloadBlob(
       wrappedResult.blob,
-      `MINE-${periodSlug}-Wrapped-Story.png`,
-      `MINE ${periodLabel} Wrapped`
+      wrappedFileName,
+      lang === 'tr' ? `MINE ${periodLabel} Özet Kartı` : `MINE ${periodLabel} Story Card`
     );
     if (outcome !== 'cancelled') {
       setHasSavedOutput(true);
@@ -1369,8 +1370,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 ) : !wrappedResult ? (
                   <span style={{ fontSize: 13, color: '#78756E', padding: 48 }}>
                     {lang === 'tr'
-                      ? `${periodLabel} Özet Kartı & Renk DNA’n hazırlanıyor...`
-                      : `Crafting your ${periodLabel} Story Card & Color DNA...`}
+                      ? `${periodLabel} Özet Kartın ve Renk Paletin hazırlanıyor…`
+                      : `Preparing your ${periodLabel} Story Card and Color Palette…`}
                   </span>
                 ) : (
                   <img
@@ -1654,7 +1655,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       onOpenProWaitlist('export_modal');
                     }}
                   >
-                    {lang === 'tr' ? 'Bulut Senkron (Yakında) ↗' : 'Cloud Sync (Soon) ↗'}
+                    {lang === 'tr' ? 'Bulut Senkronizasyonu (Yakında) ↗' : 'Cloud Sync (Soon) ↗'}
                   </button>
                 )}
                 {onOpenFeedback && (

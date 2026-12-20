@@ -1736,8 +1736,8 @@ export const MonthlyPlanView: React.FC<MonthlyPlanViewProps> = ({
                   }}
                 >
                   {lang === 'tr'
-                    ? 'Mevcut V2 panoyu koru, eski planı ayrı pano olarak aç'
-                    : 'Keep V2 board & restore previous plan as separate board'}
+                    ? 'Güncel panoyu koru, eski planı ayrı pano olarak aç'
+                    : 'Keep current board and open the previous plan separately'}
                 </button>
                 <button
                   id="btn-rollback-merge"

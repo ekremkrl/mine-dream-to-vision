@@ -266,8 +266,8 @@ export const RitualModal: React.FC<RitualModalProps> = ({
     } else {
       setNotifyFeedback(
         isTr
-          ? 'iOS Safari sekmesi web bildirimini kısıtlar — yukarıdaki .ics Takvim Alarmı iPhone kilit ekranında %100 çalışır!'
-          : 'This browser restricts web notifications — use the .ics Calendar Alarm above for 100% native lock-screen alerts!'
+          ? 'Bu tarayıcı web bildirimlerini kısıtlıyor. Hatırlatma için yukarıdaki .ics takvim alarmını kullanabilirsin; alarm, takvim uygulaman üzerinden çalışır.'
+          : 'This browser restricts web notifications. You can use the .ics calendar alarm above instead; it runs through your calendar app.'
       );
     }
   };
@@ -605,8 +605,8 @@ export const RitualModal: React.FC<RitualModalProps> = ({
 
             <p className="ritual-privacy-footnote">
               {isTr
-                ? 'Takvim (.ics) alarmı tamamen sunucusuz çalışır ve iPhone, Android ile bilgisayarda tarayıcı kapalıyken bile tetiklenir; üstteki otomatik Web Push ise yalnızca sen açtığında bildirim anahtarını ve seçtiğin tercihleri Cloudflare Workers üzerinde işler. 3 gün üst üste kaçırırsan sistem seni yormamak için haftalığa geçmeni önerir.'
-                : 'Recurring Calendar (.ics) alarms are 100% serverless and fire on iPhone, Android & desktop even when closed; optional Web Push above processes your push key and reminder toggles on Cloudflare Workers only if you enable it. Our fatigue brake gently suggests weekly mode if you skip 3+ days.'}
+                ? 'Takvim (.ics) alarmı sunucumuza bağlı değildir; takvim uygulamanın desteklediği cihazlarda tarayıcı kapalıyken de çalışır; üstteki otomatik Web Push ise yalnızca sen açtığında bildirim anahtarını ve seçtiğin tercihleri Cloudflare Workers üzerinde işler. 3 gün üst üste kaçırırsan sistem seni yormamak için haftalığa geçmeni önerir.'
+                : 'Calendar (.ics) alarms do not rely on our servers and run through your calendar app, even when the browser is closed; optional Web Push above processes your push key and reminder toggles on Cloudflare Workers only if you enable it. Our fatigue brake gently suggests weekly mode if you skip 3+ days.'}
             </p>
           </section>
         </div>

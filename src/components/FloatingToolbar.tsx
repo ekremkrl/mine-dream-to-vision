@@ -46,7 +46,7 @@ import {
   type Language,
 } from '../types/board';
 import { TAPE_PALETTE, getTapeColors } from '../data/stickers';
-import { t } from '../i18n/translations';
+import { t, formatPercent } from '../i18n/translations';
 import { isWarped } from '../utils/geometry';
 
 interface FloatingToolbarProps {
@@ -464,7 +464,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   onClick={() => togglePopover('opacity')}
                 >
                   <Droplets size={14} strokeWidth={1.7} />
-                  <span>{lang === 'tr' ? `Opaklık (${opacityPct}%)` : `Opacity (${opacityPct}%)`}</span>
+                  <span>{lang === 'tr' ? `Opaklık (${formatPercent(opacityPct, lang)})` : `Opacity (${formatPercent(opacityPct, lang)})`}</span>
                 </button>
 
                 <button
@@ -529,7 +529,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                   ← {lang === 'tr' ? 'Daha' : 'More'}
                 </button>
                 <span>{lang === 'tr' ? 'Opaklık' : 'Opacity'}</span>
-                <strong>{opacityPct}%</strong>
+                <strong>{formatPercent(opacityPct, lang)}</strong>
               </div>
               <input
                 id="input-item-opacity"
@@ -572,7 +572,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
                       className={`inspector-preset-chip ${active ? 'active' : ''}`}
                       onClick={() => onCommitOpacity(val, currentOpacity)}
                     >
-                      {pct}%
+                      {formatPercent(pct, lang)}
                     </button>
                   );
                 })}

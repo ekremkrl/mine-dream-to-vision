@@ -39,7 +39,7 @@ import {
 } from '../types/board';
 import { resolveBoardTheme } from '../data/themes';
 import { getTapeColors } from '../data/stickers';
-import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t } from '../i18n/translations';
+import { CATEGORY_LABELS, MONTHS_EN, MONTHS_TR, t, formatPercent } from '../i18n/translations';
 import {
   classifyGoalCategory,
   classifyGoalIntent,
@@ -2446,8 +2446,8 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                         setMantraDraft('');
                         setEditingMantra(false);
                       }}
-                      title={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
-                      aria-label={lang === 'tr' ? 'Mantrayı Kaldır' : 'Remove Mantra'}
+                      title={lang === 'tr' ? 'Pano Cümleni Kaldır' : 'Remove Board Mantra'}
+                      aria-label={lang === 'tr' ? 'Pano Cümleni Kaldır' : 'Remove Board Mantra'}
                     >
                       <X size={13} />
                     </button>
@@ -3551,7 +3551,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
             onClick={resetViewTransform}
             title={lang === 'tr' ? 'Panoyu Ekrana Sığdır' : 'Fit Board to Screen'}
           >
-            {Math.round(viewZoom * 100)}%
+            {formatPercent(Math.round(viewZoom * 100), lang)}
           </button>
 
           <button
@@ -3672,7 +3672,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                       ? t(lang, 'selfBadge')
                       : it.isSticker
                       ? lang === 'tr'
-                        ? 'Sticker'
+                        ? 'Çıkartma'
                         : 'Sticker'
                       : `${lang === 'tr' ? 'Fotoğraf' : 'Photo'} #${sortedItems.length - revIdx}`);
 
@@ -3700,7 +3700,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                     <span className="layer-row-title">{label}</span>
                     <span className="layer-row-sub">
                       {it.locked ? (lang === 'tr' ? 'Kilitli · ' : 'Locked · ') : ''}
-                      {Math.round((it.opacity ?? 1) * 100)}%
+                      {formatPercent(Math.round((it.opacity ?? 1) * 100), lang)}
                     </span>
                   </div>
                   {onMoveItemLayer && !it.locked && (

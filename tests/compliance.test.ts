@@ -109,3 +109,32 @@ test('consumer: Pinterest independence note, no third-party sample boards, non-b
     assert.match(m.extDesc.message, /Pinterest ile bağlantılı değildir|Not affiliated with Pinterest/);
   }
 });
+
+test('localization: EN strings carry no Turkish, TR uses Turkish planet names and %-first percents', async () => {
+  const { translations, formatPercent } = await import('../src/i18n/translations.ts');
+  for (const [k, v] of Object.entries(translations.en)) {
+    assert.doesNotMatch(String(v), /[ğşıĞŞİ]|\b(ve|için|panon|hayalin)\b/, `EN key ${k} contains Turkish: ${v}`);
+  }
+  for (const [k, v] of Object.entries(translations.tr)) {
+    assert.doesNotMatch(String(v), /\b(Mercury|Venus|Jupiter|Saturn|Uranus|Neptune|Pluto)\b/, `TR key ${k}: ${v}`);
+  }
+  assert.equal(Object.keys(translations.tr).length, Object.keys(translations.en).length, 'TR/EN key parity');
+  assert.equal(formatPercent(40, 'tr'), '%40');
+  assert.equal(formatPercent(40, 'en'), '40%');
+});
+
+test('editorial: no engineering jargon, hard-coded years or Wrapped names in user-facing copy', () => {
+  const app = read('src/App.tsx');
+  assert.doesNotMatch(app, /'[^'\n]*(Monthly Plan V2|V2 panon|V2 board)[^'\n]*'/);
+  assert.doesNotMatch(read('src/components/MonthlyPlanView.tsx'), /'Mevcut V2|'Keep V2/);
+  assert.doesNotMatch(read('src/i18n/translations.ts'), /capsulePreset2028|Mine2028/);
+  const exp = read('src/components/ExportModal.tsx');
+  assert.doesNotMatch(exp, /Wrapped-Story\.png|\$\{periodLabel\} Wrapped/);
+  assert.doesNotMatch(read('src/components/JourneyModal.tsx'), /Yılın cümlemi/);
+  const push = read('worker/src/push.ts');
+  assert.doesNotMatch(push, /keep your streak|serini koru|TODAY!|BUGÜN/);
+  const credits = read('src/components/AtmosphereMixer.tsx');
+  for (const s of ['kvgarlic', 'felix.blume', 'gluckose', 'stephan', 'ezwa', 'Lisa Redfern', 'Alexander Holm', 'CC BY 3.0', 'publicdomain/zero']) {
+    assert.ok(credits.includes(s), `sound credit ${s}`);
+  }
+});

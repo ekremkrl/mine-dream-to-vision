@@ -1070,7 +1070,7 @@ function SharePanel(p: {
       {p.mantra && (
         <label className="journey-check">
           <input type="checkbox" checked={includeMantra} onChange={(e) => setIncludeMantra(e.target.checked)} />
-          {tr ? 'Yılın cümlemi karta ekle' : 'Add my sentence for the year'}
+          {tr ? 'Yılın cümlesini karta ekle' : 'Add my sentence for the year'}
         </label>
       )}
       <div className="journey-actions">
@@ -1246,7 +1246,7 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
                 PRINTABLES_COLLECTION_ID,
                 'collection_pdf',
                 PRINTABLES_COLLECTION_FILE,
-                tr ? 'MINE 2027 Printables Koleksiyonu' : 'MINE 2027 Printables Collection (TR)',
+                tr ? 'MINE 2027 Baskıya Hazır Tasarımlar Koleksiyonu' : 'MINE 2027 Printables Collection (Turkish)',
                 'application/pdf'
               )
             }

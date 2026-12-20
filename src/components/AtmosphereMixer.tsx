@@ -138,24 +138,25 @@ export default function AtmosphereMixer({
                   : 'Field recordings via Blanket, trimmed, downmixed, levelled, crossfaded and encoded as MP3.'}
               </p>
               <div className="mix-credits-group">
-                <strong>CC0 · Public Domain Dedication</strong>
-                <p>Birds · kvgarlic, edited by Porrumentzio (freesound.org/people/kvgarlic/sounds/156826)</p>
-                <p>Wind · felix.blume, edited by Porrumentzio (freesound.org/people/felix.blume/sounds/217506)</p>
-                <p>Stream · gluckose (freesound.org/people/gluckose/sounds/333987)</p>
-                <p>License · creativecommons.org/publicdomain/zero/1.0</p>
+                <strong>{tr ? 'CC0 · Kamu malı adanması' : 'CC0 · Public Domain Dedication'}</strong>
+                <p>{tr ? 'Kuşlar' : 'Birds'}: “Birds” · kvgarlic{tr ? ', düzenleme: ' : ', edited by '}Porrumentzio (freesound.org/people/kvgarlic/sounds/156826)</p>
+                <p>{tr ? 'Orman esintisi' : 'Forest breeze'}: “Wind” · felix.blume{tr ? ', düzenleme: ' : ', edited by '}Porrumentzio (freesound.org/people/felix.blume/sounds/217506)</p>
+                <p>{tr ? 'Dere' : 'Stream'}: “Stream” · gluckose (freesound.org/people/gluckose/sounds/333987)</p>
+                <p>{tr ? 'Lisans' : 'License'} · creativecommons.org/publicdomain/zero/1.0</p>
               </div>
               <div className="mix-credits-group">
-                <strong>Public Domain (as listed by Blanket)</strong>
-                <p>Coffee shop · stephan (soundbible.com/1664-Restaurant-Ambiance.html)</p>
-                <p>Fireplace · ezwa (soundbible.com/1543-Fireplace.html)</p>
-                <p>Summer night · Lisa Redfern (soundbible.com/2083-Crickets-Chirping-At-Night.html)</p>
-                <p>Source index · github.com/rafaelmardojai/blanket (SOUNDS_LICENSING.md)</p>
+                <strong>{tr ? 'Kamu malı (Blanket listesine göre)' : 'Public Domain (as listed by Blanket)'}</strong>
+                <p>{tr ? 'Kafe' : 'Café'}: “Restaurant Ambiance” · stephan (soundbible.com/1664-Restaurant-Ambiance.html)</p>
+                <p>{tr ? 'Şömine' : 'Fireplace'}: “Fireplace” · ezwa (soundbible.com/1543-Fireplace.html)</p>
+                <p>{tr ? 'Yaz gecesi' : 'Summer night'}: “Crickets Chirping At Night” · Lisa Redfern (soundbible.com/2083-Crickets-Chirping-At-Night.html)</p>
+                <p>{tr ? 'Kaynak listesi' : 'Source index'} · github.com/rafaelmardojai/blanket (SOUNDS_LICENSING.md)</p>
               </div>
               <div className="mix-credits-group">
-                <strong>Piano · CC BY 3.0</strong>
+                <strong>{tr ? 'Yumuşak piyano · CC BY 3.0' : 'Soft piano · CC BY 3.0'}</strong>
                 <p>
-                  Original MINE arrangement using Salamander Grand Piano V3 by Alexander Holm
-                  (C3, C4, C5 samples resampled, sequenced, filtered and mixed with reverb).
+                  {tr
+                    ? 'Alexander Holm’un “Salamander Grand Piano V3” örnekleriyle hazırlanmış özgün MINE düzenlemesi (C3, C4, C5 örnekleri yeniden örneklenmiş, dizilmiş, filtrelenmiş ve yankıyla karıştırılmıştır).'
+                    : 'Original MINE arrangement using “Salamander Grand Piano V3” by Alexander Holm (C3, C4, C5 samples resampled, sequenced, filtered and mixed with reverb).'}
                 </p>
                 <p>creativecommons.org/licenses/by/3.0 · github.com/Tonejs/audio (salamander)</p>
               </div>

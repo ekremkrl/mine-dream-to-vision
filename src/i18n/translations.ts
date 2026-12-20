@@ -275,7 +275,7 @@ export const translations = {
     exportTabPng: '2x PNG',
     exportTabMockup: 'Cihaz Önizleme',
     exportTabVideo: '9:16 Dikey Video',
-    exportTabWrapped: 'Story Özet Kartı',
+    exportTabWrapped: 'Özet Kartı',
     exportMockupHint: 'İndirmeden önce gerçek telefon kilit ekranı / masaüstü görünümünü kontrol et.',
     exportVideoDesc: 'Panondaki tüm görsellerin sırayla sahneye geldiği 9:16 dikey yapım videosunu doğrudan tarayıcında üret.',
     exportVideoReadyHint: 'Videoda tüm kesimlerin, bantların ve kendi portren akıcı bir sırayla birleşir.',
@@ -284,9 +284,9 @@ export const translations = {
     exportVideoDownloadBtn: 'Dikey Videoyu İndir',
     exportVideoDownloaded: '9:16 dikey yapım videon indirildi!',
     exportVideoUnsupported: 'Bu tarayıcı yerel video kaydını desteklemiyor (Chrome/Edge/Safari önerilir).',
-    exportWrappedDesc: 'Dikey Story paylaşımı için 1080×1920 özet kartın hazır.',
-    exportWrappedDownloadBtn: 'Story Özet Kartını İndir',
-    exportWrappedDownloaded: 'Story Özet Kartın indirildi!',
+    exportWrappedDesc: 'Dikey paylaşım için 1080×1920 Özet Kartın hazır.',
+    exportWrappedDownloadBtn: 'Özet Kartını İndir',
+    exportWrappedDownloaded: 'Özet Kartın indirildi!',
 
     // V2.0 — Astrology Retrograde, Ascendant & .ics Calendar
     astroMercury: 'Merkür',
@@ -343,7 +343,6 @@ export const translations = {
     capsuleLetterPlaceholder: 'Kendime not,\nBugün panomu hazırlarken aklımdakiler...',
     capsuleUnlockDateLabel: 'Açılış Tarihi',
     capsulePreset6m: '6 Ay Sonra',
-    capsulePreset2028: '1 Ocak 2028',
     capsulePreset1y: '1 Yıl Sonra',
     capsulePromiseLabel: 'Kendime Kısa Notum (Opsiyonel)',
     capsulePromisePlaceholder: 'Örn: Sabırlı ve kararlı kal.',
@@ -407,7 +406,7 @@ export const translations = {
     capsuleLockModeStrict: 'Mutlak Zaman Kilidi',
     capsuleLockModeStrictHint: 'Açılış gününe kadar erken kırma tamamen kapanır — yalnızca zamanı gelince açılır.',
     capsulePasscodeLabel: 'Erken Kırma Şifreni Belirle',
-    capsulePasscodePlaceholder: 'Örn: Mine2028!',
+    capsulePasscodePlaceholder: 'Örn: deniz-feneri-7',
     capsulePasscodeRuleLen: 'En az 8 karakter',
     capsulePasscodeRuleUpper: 'Büyük harf (A–Z)',
     capsulePasscodeRuleLower: 'Küçük harf (a–z)',
@@ -685,7 +684,7 @@ export const translations = {
     exportTabPng: '2x PNG',
     exportTabMockup: 'Device Preview',
     exportTabVideo: '9:16 Vertical Video',
-    exportTabWrapped: 'Summary Story Card',
+    exportTabWrapped: 'Story Card',
     exportMockupHint: 'Preview your wallpaper live inside a phone lock screen or laptop frame before saving.',
     exportVideoDesc: 'Generate an animated 9:16 vertical making-of video right in your browser at zero cost.',
     exportVideoReadyHint: 'Your cutouts, tapes, and portrait animate smoothly into a vertical video.',
@@ -694,9 +693,9 @@ export const translations = {
     exportVideoDownloadBtn: 'Download Vertical Video',
     exportVideoDownloaded: 'Your 9:16 vertical video is saved!',
     exportVideoUnsupported: 'Local video recording is unsupported in this browser (try Chrome, Edge, or Safari).',
-    exportWrappedDesc: 'Your shareable 1080×1920 vertical Summary Story Card is ready.',
-    exportWrappedDownloadBtn: 'Download Summary Story Card',
-    exportWrappedDownloaded: 'Your Summary Story Card is saved!',
+    exportWrappedDesc: 'Your 1080×1920 vertical Story Card is ready to share.',
+    exportWrappedDownloadBtn: 'Download Story Card',
+    exportWrappedDownloaded: 'Your Story Card is saved!',
 
     // V2.0 — Astrology Retrograde, Ascendant & .ics Calendar
     astroMercury: 'Mercury',
@@ -753,7 +752,6 @@ export const translations = {
     capsuleLetterPlaceholder: 'Note to self,\nHere is what matters most as I build this board...',
     capsuleUnlockDateLabel: 'Unlock Date',
     capsulePreset6m: 'In 6 Months',
-    capsulePreset2028: 'Jan 1, 2028',
     capsulePreset1y: 'In 1 Year',
     capsulePromiseLabel: 'Short Note to Self (Optional)',
     capsulePromisePlaceholder: 'e.g. Stay patient and steady.',
@@ -817,7 +815,7 @@ export const translations = {
     capsuleLockModeStrict: 'Strict Date-Only Lock',
     capsuleLockModeStrictHint: 'Early breaking is disabled completely — opens only when unlock day arrives.',
     capsulePasscodeLabel: 'Create Your Early-Break Passcode',
-    capsulePasscodePlaceholder: 'e.g. Mine2028!',
+    capsulePasscodePlaceholder: 'e.g. lighthouse-7',
     capsulePasscodeRuleLen: 'At least 8 characters',
     capsulePasscodeRuleUpper: 'Uppercase (A–Z)',
     capsulePasscodeRuleLower: 'Lowercase (a–z)',
@@ -864,4 +862,9 @@ export type TranslationKey = keyof typeof translations.tr;
 
 export function t(lang: Language, key: TranslationKey): string {
   return translations[lang][key];
+}
+
+/** Locale-correct percent: Turkish puts the sign first (%40), English after (40%). */
+export function formatPercent(value: number, lang: Language): string {
+  return lang === 'tr' ? `%${value}` : `${value}%`;
 }

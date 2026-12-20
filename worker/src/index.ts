@@ -663,10 +663,10 @@ async function handlePushTest(request: Request, env: Env, origin: string | null)
     { endpoint: existing.endpoint, keys: { p256dh: existing.keys.p256dh, auth: existing.keys.auth } },
     {
       type: 'vision_ritual',
-      title: isTr ? '✨ MINE Bildirimleri Aktif!' : '✨ MINE Notifications Are Live!',
+      title: isTr ? '✨ MINE bildirimleri açık' : '✨ MINE notifications are on',
       body: isTr
-        ? 'Hazır — seçtiğin astroloji, ay başı ve zaman kapsülü bildirimleri artık zamanında buraya gelecek.'
-        : 'All set — your chosen astrology, monthly plan, and time capsule alerts will arrive right here.',
+        ? 'Hazır. Seçtiğin Astroloji, Aylık Plan ve Zaman Kapsülü bildirimleri buraya gelecek.'
+        : 'All set. The Astrology, Monthly Plan and Time Capsule notifications you chose will arrive here.',
       url: '/#astrology',
       tag: 'mine-push-test',
     },

@@ -479,7 +479,7 @@ export const BoardsModal: React.FC<BoardsModalProps> = ({
                 <div>
                   <strong>
                     {isTr
-                      ? 'PC ↔ Telefon Bulut Senkron (Yakında)'
+                      ? 'PC ↔ Telefon Bulut Senkronizasyonu (Yakında)'
                       : 'Desktop ↔ Phone Cloud Sync (Coming Soon)'}
                   </strong>
                   <span>

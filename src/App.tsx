@@ -4232,7 +4232,7 @@ export function App() {
     triggerToast(
       lang === 'tr'
         ? 'Yeni plana geçildi ✓ İstediğin zaman eski plan yedeğine dönebilirsin.'
-        : 'Upgraded to Monthly Plan V2 ✓ You can revert to your backup anytime.'
+        : 'Switched to the new Monthly Plan ✓ You can go back to your saved copy anytime.'
     );
     return true;
   };
@@ -4274,8 +4274,8 @@ export function App() {
       playPasteSound(state.soundEnabled);
       triggerToast(
         lang === 'tr'
-          ? 'Mevcut V2 panon korundu; eski plan ayrı bir pano olarak geri yüklendi ✓'
-          : 'Your V2 board was kept intact; legacy plan restored as a separate board ✓'
+          ? 'Güncel panon korundu; eski plan ayrı bir pano olarak geri yüklendi ✓'
+          : 'Your current board is unchanged; the previous plan was restored as a separate board ✓'
       );
       return true;
     }

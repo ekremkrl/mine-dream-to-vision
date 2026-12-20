@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppliedCutoutShape, BoardItem, Language } from '../types/board';
-import { t } from '../i18n/translations';
+import { t, formatPercent } from '../i18n/translations';
 import {
   DEFAULT_SHAPE_FRAME,
   type CutoutShapeId,
@@ -1138,7 +1138,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                   <div className="field-group">
                     <label className="field-label">
                       <span>{t(lang, 'tearRoughness')}</span>
-                      <span>{Math.round(roughness * 100)}%</span>
+                      <span>{formatPercent(Math.round(roughness * 100), lang)}</span>
                     </label>
                     <input
                       type="range"
@@ -1218,7 +1218,7 @@ export const CutoutModal: React.FC<CutoutModalProps> = ({
                       <div className="field-group">
                         <label className="field-label" htmlFor="shape-zoom-slider">
                           <span>{t(lang, 'shapeZoomLabel')}</span>
-                          <span id="shape-zoom-value">{Math.round(shapeFrame.zoom * 100)}%</span>
+                          <span id="shape-zoom-value">{formatPercent(Math.round(shapeFrame.zoom * 100), lang)}</span>
                         </label>
                         <input
                           id="shape-zoom-slider"

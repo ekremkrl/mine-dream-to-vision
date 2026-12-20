@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Language } from '../types/board';
 import type { NoteFill } from '../utils/noteStyle';
-import { t } from '../i18n/translations';
+import { t, formatPercent } from '../i18n/translations';
 
 const palette = [
   '#F7F6F2', '#E7DFD3', '#EECFB7', '#F0C5BD', '#EACDDC', '#DCD1E9',
@@ -54,7 +54,7 @@ export function NoteFillPicker({ lang, fill, onChange, editing = false }: {
         <input type="range" className="range-slider" min="0" max="100" value={opacity}
           aria-label={tr ? 'Zemin opaklığı' : 'Background opacity'}
           onChange={e => onChange({...fill, textBgOpacity: Number(e.target.value) / 100})}/>
-        <output>{opacity}%</output>
+        <output>{formatPercent(opacity, lang)}</output>
       </>}
     </div>
   </div>;
