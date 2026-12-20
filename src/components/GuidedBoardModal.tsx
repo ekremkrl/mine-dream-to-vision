@@ -406,7 +406,7 @@ export const GuidedBoardModal: React.FC<GuidedBoardModalProps> = ({
           {step === 1 ? (
             <>
               <span className="guided-footer-note">
-                {isTr ? 'Üyeliksiz · %100 cihaz içi' : 'No sign-up · 100% on-device'}
+                {isTr ? 'Üyelik gerekmez · Cihazında hazırlanır' : 'No sign-up needed · Made on your device'}
               </span>
               <button
                 id="btn-guided-next"

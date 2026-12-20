@@ -382,8 +382,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ lang, onClose, onT
                 <span>
                   {remoteLive
                     ? isTr
-                      ? 'Yalnızca formdaki mesajın, kategori seçimin, uygulama dilin, ekran ölçün ve yazdıysan iletişim bilgin iletilir; panon ve fotoğrafların asla gönderilmez.'
-                      : 'Only your message, category, app language, viewport size, and optional contact handle are sent — your board & photos never leave your device.'
+                      ? 'Yalnızca formdaki mesajın, kategori seçimin, uygulama dilin, ekran ölçün ve yazdıysan iletişim bilgin iletilir; panon ve fotoğrafların bu formla gönderilmez.'
+                      : 'Only your message, category, app language, viewport size, and optional contact handle are sent — your board and photos are not sent with this form.'
                     : isTr
                     ? 'Panon ve fotoğrafların cihazında kalır; yazdığın not yerel olarak kaydedilir.'
                     : 'Your board & photos stay on-device; your note is saved locally.'}

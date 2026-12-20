@@ -298,11 +298,11 @@ export const PushNotificationsPanel: React.FC<PushNotificationsPanelProps> = ({
           <p className="push-inline-desc">
             {capsuleActive
               ? isTr
-                ? 'Mektubun açılmasına 7 gün kala ve tam açılış sabahı otomatik bildirim alacaksın. Mektubun metni sunucuya gitmez.'
-                : 'You will get an automatic alert 7 days before and on unlock morning. Your letter never leaves your device.'
+                ? 'Mektubun açılmasına 7 gün kala ve tam açılış sabahı otomatik bildirim alacaksın. Mektubunun metni bildirim servisine gönderilmez.'
+                : 'You will get an automatic alert 7 days before and on unlock morning. Your letter text is never sent to the notification service.'
               : isTr
-              ? 'Yalnızca açılışa 7 gün kala ve açılış sabahı haber verir — mektubun içeriği asla paylaşılmaz.'
-              : 'Notifies only 7 days before and on unlock morning — your sealed text never leaves your device.'}
+              ? 'Yalnızca açılışa 7 gün kala ve açılış sabahı haber verir — mektubunun metni bildirim servisine gönderilmez.'
+              : 'Notifies only 7 days before and on unlock morning — your letter text is never sent to the notification service.'}
           </p>
           {!capsuleActive && support !== 'ios-needs-pwa' && (
             <p className="push-privacy-disclosure">
