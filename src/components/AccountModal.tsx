@@ -26,7 +26,7 @@ import {
   validateUsername,
   type CloudUserProfile,
 } from '../utils/supabaseClient';
-import { deleteCloudAccount } from '../utils/cloudSync';
+import { deleteCloudAccount, type DeleteAccountErrorCode } from '../utils/cloudSync';
 
 interface AccountModalProps {
   lang: Language;
@@ -38,6 +38,31 @@ interface AccountModalProps {
   onSyncNow: () => Promise<void>;
   onOpenPrivacy: () => void;
   onClose: () => void;
+}
+
+/** User-facing copy for a failed / unconfirmed account deletion. Never implies success. */
+export function deleteAccountErrorMessage(code: DeleteAccountErrorCode, isTr: boolean): string {
+  switch (code) {
+    case 'SESSION_EXPIRED':
+    case 'NOT_SIGNED_IN':
+      return isTr
+        ? 'Oturumun sona ermiş. Tekrar giriş yapıp yeniden dene. Hesabın silinmedi.'
+        : 'Your session has expired. Sign in again and retry. Your account was not deleted.';
+    case 'PARTIAL_DELETE':
+      return isTr
+        ? 'Silme işlemi yarıda kaldı ve hesabın henüz silinmedi. Lütfen tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'
+        : 'Deletion did not finish and your account has not been deleted yet. Please retry; if it keeps failing, email minedreamtovision@gmail.com.';
+    case 'SERVICE_UNAVAILABLE':
+      return isTr
+        ? 'Silme servisine şu an ulaşılamıyor. Hesabın silinmedi. Biraz sonra tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
+        : 'The deletion service is unavailable right now. Your account was not deleted. Retry later or email minedreamtovision@gmail.com.';
+    case 'CLOUD_NOT_CONFIGURED':
+      return isTr ? 'Bulut hesabı bu cihazda etkin değil.' : 'Cloud Account is not enabled on this device.';
+    default:
+      return isTr
+        ? 'Silme işlemi doğrulanamadı; hesabının silindiğini varsayma. Tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
+        : 'Deletion could not be confirmed, so do not assume your account is gone. Retry or email minedreamtovision@gmail.com.';
+  }
 }
 
 export const AccountModal: React.FC<AccountModalProps> = ({
@@ -231,18 +256,20 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const handleDeleteAccount = async () => {
     setBusy(true);
     setErrorMsg(null);
+    setInfoMsg(null);
     try {
       const res = await deleteCloudAccount();
       if (!res.ok) {
-        setErrorMsg(
-          isTr
-            ? 'Hesap silinemedi. Lütfen tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
-            : 'Could not delete account. Please retry or email minedreamtovision@gmail.com.'
-        );
+        setErrorMsg(deleteAccountErrorMessage(res.error, isTr));
         return;
       }
+      setConfirmDelete(false);
       onUserChange(null);
-      onClose();
+      setInfoMsg(
+        isTr
+          ? 'Bulut hesabın ve buluttaki verilerin silindi. Bu cihazdaki panoların yerinde duruyor.'
+          : 'Your cloud account and cloud data were deleted. Boards on this device are still here.'
+      );
     } finally {
       setBusy(false);
     }
@@ -621,8 +648,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   <div className="account-danger-confirm">
                     <p>
                       {isTr
-                        ? 'Buluttaki tüm panoların ve yüklediğin fotoğraflar kalıcı olarak silinir. Emin misin?'
-                        : 'All cloud boards and uploaded photos will be permanently erased. Continue?'}
+                        ? 'Bulut hesabın, buluttaki panoların ve yüklediğin fotoğraflar kalıcı olarak silinir. Bu cihazda kayıtlı panolar silinmez. Emin misin?'
+                        : 'Your cloud account, cloud boards and uploaded photos will be permanently erased. Boards saved on this device are not deleted. Continue?'}
                     </p>
                     <div className="account-actions-row">
                       <button

@@ -647,47 +647,67 @@ export async function pushCloudWorkspace(
   };
 }
 
+export type DeleteAccountErrorCode =
+  | 'CLOUD_NOT_CONFIGURED'
+  | 'NOT_SIGNED_IN'
+  | 'SESSION_EXPIRED'
+  | 'SERVICE_UNAVAILABLE'
+  | 'PARTIAL_DELETE'
+  | 'DELETE_FAILED'
+  | 'UNCONFIRMED';
+
+export type DeleteAccountResult = { ok: true } | { ok: false; error: DeleteAccountErrorCode; retryable: boolean };
+
 /**
- * KVKK / GDPR 1-click cloud account & data deletion:
- * Invokes `delete-account` Edge Function (removes private storage + DB rows + auth.users),
- * then clears local auth session.
+ * Maps the `delete-account` Edge Function response to a result. Success is reported ONLY when the
+ * function explicitly confirms that the auth user was deleted (`{ ok: true, deleted: true }`).
+ * Pure: unit-tested without a network.
  */
-export async function deleteCloudAccount(): Promise<{ ok: true } | { ok: false; error: string }> {
+export function interpretDeleteAccountResponse(
+  data: unknown,
+  error: { name?: string; context?: { status?: number } } | null | undefined
+): DeleteAccountResult {
+  if (!error) {
+    const body = data as { ok?: unknown; deleted?: unknown } | null | undefined;
+    if (body && body.ok === true && body.deleted === true) return { ok: true };
+    return { ok: false, error: 'UNCONFIRMED', retryable: true };
+  }
+  const status = typeof error.context?.status === 'number' ? error.context.status : 0;
+  if (status === 401 || status === 403) return { ok: false, error: 'SESSION_EXPIRED', retryable: false };
+  if (status === 409) return { ok: false, error: 'PARTIAL_DELETE', retryable: true };
+  if (status === 404 || status === 0 || error.name === 'FunctionsFetchError' || error.name === 'FunctionsRelayError') {
+    return { ok: false, error: 'SERVICE_UNAVAILABLE', retryable: true };
+  }
+  return { ok: false, error: 'DELETE_FAILED', retryable: true };
+}
+
+/**
+ * Cloud account & cloud data deletion via the `delete-account` Edge Function
+ * (private storage + workspace/profile rows + auth user, server side).
+ * - There is NO client-side fallback: deleting rows without the auth user would report a false success.
+ * - The local session is cleared only after the server confirms the auth user is gone.
+ * - Boards stored on this device are never touched (cloud deletion only).
+ */
+export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   const sb = await getSupabaseClient();
-  if (!sb) return { ok: false, error: 'CLOUD_NOT_CONFIGURED' };
+  if (!sb) return { ok: false, error: 'CLOUD_NOT_CONFIGURED', retryable: false };
 
   const { data: sessionData } = await sb.auth.getSession();
   const session = sessionData.session;
   const token = session?.access_token;
-  const userId = session?.user?.id;
-  if (!token || !userId) return { ok: false, error: 'NOT_SIGNED_IN' };
+  if (!token || !session?.user?.id) return { ok: false, error: 'NOT_SIGNED_IN', retryable: false };
 
-  const { error: fnError } = await sb.functions.invoke('delete-account', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (fnError) {
-    // Fallback when Edge Function is not yet deployed: delete all user storage objects,
-    // workspace data, and profile row directly under strict RLS, then sign out.
-    try {
-      const { data: files } = await sb.storage.from(USER_MEDIA_BUCKET).list(userId, { limit: 1000 });
-      if (files && files.length > 0) {
-        const paths = files.map((f) => `${userId}/${f.name}`);
-        await sb.storage.from(USER_MEDIA_BUCKET).remove(paths);
-      }
-      const { error: wsErr } = await sb.from('user_workspaces').delete().eq('user_id', userId);
-      const { error: profErr } = await sb.from('profiles').delete().eq('id', userId);
-      if (wsErr || profErr) {
-        return { ok: false, error: wsErr?.message || profErr?.message || 'DELETE_ACCOUNT_FAILED' };
-      }
-    } catch (err) {
-      return {
-        ok: false,
-        error: err instanceof Error ? err.message : fnError.message || 'DELETE_ACCOUNT_FAILED',
-      };
-    }
+  let result: DeleteAccountResult;
+  try {
+    const { data, error } = await sb.functions.invoke('delete-account', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    result = interpretDeleteAccountResponse(data, error as { name?: string; context?: { status?: number } } | null);
+  } catch {
+    result = { ok: false, error: 'SERVICE_UNAVAILABLE', retryable: true };
   }
+  if (!result.ok) return result;
 
   uploadedRefCache.clear();
   signedUrlToRefCache.clear();
