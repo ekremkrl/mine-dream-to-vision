@@ -42,14 +42,14 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
   const tiers: { id: ProWaitlistTier; title: string; price: string; badge?: string }[] = [
     {
       id: 'annual',
-      title: isTr ? 'Yıllık Plan (Tahmini)' : 'Planned Annual',
-      price: isTr ? '$49.99 / yıl (USD · vergiler hariç)' : '$49.99 USD / yr (excl. taxes, est.)',
-      badge: isTr ? 'Planlanan' : 'Planned',
+      title: isTr ? 'Yıllık Plan' : 'Annual',
+      price: isTr ? '$49.99 / yıl (USD · vergiler hariç)' : '$49.99 USD / yr (excl. taxes)',
+      badge: isTr ? 'Tahmini fiyat' : 'Estimated price',
     },
     {
       id: 'founder-lifetime',
-      title: isTr ? 'Ömür Boyu Plan (Tahmini)' : 'Planned Lifetime',
-      price: isTr ? '$349 (USD · vergiler hariç, tek seferlik)' : '$349 USD (excl. taxes, one-time est.)',
+      title: isTr ? 'Ömür Boyu' : 'Lifetime',
+      price: isTr ? '$349 (USD · vergiler hariç, tek seferlik)' : '$349 USD (excl. taxes, one-time)',
     },
     {
       id: 'notify-only',
@@ -237,19 +237,19 @@ export const ProWaitlistModal: React.FC<ProWaitlistModalProps> = ({
               <p className="pro-waitlist-note">
                 {isTr ? (
                   <>
-                    E-postanı paylaşarak yalnızca Bulut Senkron açıldığında tek seferlik bilgilendirme almak üzere{' '}
+                    E-postanı yalnızca Bulut Senkronizasyonu açıldığında sana tek seferlik haber vermek için kullanırız. Ayrıntılar{' '}
                     <a href="./privacy.html#tr" target="_blank" rel="noopener noreferrer">
                       Gizlilik Politikası
-                    </a>{' '}
-                    kapsamındaki işleme açık rıza vermiş olursun. Fiyatlar planlanan ön bilgilendirmedir; şu an satış veya ödeme alınmaz.
+                    </a>
+                    'nda. Fiyatlar tahminidir, bağlayıcı değildir ve değişebilir; şu an satış yapılmaz, ödeme alınmaz.
                   </>
                 ) : (
                   <>
-                    By submitting your email, you consent to receive a one-time launch notice under our{' '}
+                    We use your email only to send you a one-time notice when Cloud Sync opens. Details are in our{' '}
                     <a href="./privacy.html" target="_blank" rel="noopener noreferrer">
                       Privacy Policy
                     </a>
-                    . Listed prices are preliminary estimates only; no purchase or charge occurs today.
+                    . Prices are estimates, not binding, and may change; nothing is sold or charged today.
                   </>
                 )}
               </p>

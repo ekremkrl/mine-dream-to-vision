@@ -4304,7 +4304,7 @@ body.studio-scroll-lock {
 }
 
 .pinterest-examples-grid--visual {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -7211,3 +7211,10 @@ body.studio-scroll-lock {
 
 
 
+
+.pinterest-rights-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary, rgba(0, 0, 0, 0.6));
+}

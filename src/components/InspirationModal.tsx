@@ -148,15 +148,6 @@ const PINTEREST_EXAMPLE_BOARDS = [
     url: 'https://www.pinterest.com/pinterest/home-decor/',
   },
   {
-    id: 'travel',
-    titleTr: 'Seyahat & Keşif',
-    titleEn: 'Travel & Escapes',
-    subTr: '50 pin',
-    subEn: '50 pins',
-    thumb: './samples/travel.jpg',
-    url: 'https://www.pinterest.com/ohjoy/travel/',
-  },
-  {
     id: 'fashion',
     titleTr: 'Stil & Estetik',
     titleEn: 'Style & Aesthetic',
@@ -1038,6 +1029,12 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   </div>
                 </form>
 
+                <p className="pinterest-rights-note" id="pinterest-rights-note">
+                  {isTr
+                    ? 'MINE, Pinterest ile bağlantılı değildir ve Pinterest tarafından desteklenmez. Görsellerin hakları sahiplerine aittir; panona yalnızca kişisel kullanım için ekle, paylaşmadan önce izin gerekip gerekmediğine bak.'
+                    : 'MINE is not affiliated with or endorsed by Pinterest. Images belong to their owners; add them for personal use and check whether you need permission before sharing.'}
+                </p>
+
                 <div className="pinterest-quick-launch" id="pinterest-quick-launch">
                   <span className="pinterest-quick-label">
                     {isTr ? 'Pinterest’te Ara:' : 'Search Pinterest:'}
@@ -1094,7 +1091,7 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
                   <div className="pinterest-examples-section" id="pinterest-examples-section">
                     <div className="pinterest-examples-head">
                       <span className="pinterest-quick-label">
-                        {isTr ? 'Canlı Örnek Pano Dene' : 'Try a Live Public Board'}
+                        {isTr ? 'Pinterest’in örnek panolarını dene' : 'Try a sample Pinterest board'}
                       </span>
                     </div>
                     <div className="pinterest-examples-grid pinterest-examples-grid--visual">
