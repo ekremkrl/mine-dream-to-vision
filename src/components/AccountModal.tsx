@@ -241,9 +241,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setConfirmDelete(false);
       onUserChange(null);
       setInfoMsg(
-        isTr
-          ? 'Bulut hesabın ve buluttaki verilerin silindi. Bu cihazdaki panoların yerinde duruyor.'
-          : 'Your cloud account and cloud data were deleted. Boards on this device are still here.'
+        res.storageResidual
+          ? isTr
+            ? 'Bulut hesabın silindi, ancak bazı bulut dosyalarının temizliği doğrulanamadı. Lütfen minedreamtovision@gmail.com adresine yaz. Bu cihazdaki panoların yerinde duruyor.'
+            : 'Your cloud account was deleted, but cleanup of some cloud files could not be confirmed. Please email minedreamtovision@gmail.com. Boards on this device are still here.'
+          : isTr
+            ? 'Bulut hesabın ve buluttaki verilerin silindi. Bu cihazdaki panoların yerinde duruyor.'
+            : 'Your cloud account and cloud data were deleted. Boards on this device are still here.'
       );
     } finally {
       setBusy(false);

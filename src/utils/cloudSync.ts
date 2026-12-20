@@ -383,6 +383,7 @@ async function prepareWorkspaceForCloudPush(
     const decoded = decodeDataUrl(dataUrl);
     if (!decoded || decoded.bytes.byteLength > 9 * 1024 * 1024) continue;
 
+    if (accountDeletionLock) throw new Error('ACCOUNT_DELETION_IN_PROGRESS');
     const hash = await sha256HexBytes(decoded.bytes);
     const objectPath = `${userId}/${hash}.${decoded.ext}`;
     const mediaRef = `${SB_MEDIA_PREFIX}${objectPath}`;
@@ -437,7 +438,7 @@ async function hydrateCloudWorkspaceMedia(ws: WorkspaceState): Promise<Workspace
   return replaceMediaUrlsInWorkspace(ws, hydrateMap);
 }
 
-export async function pullAndMergeCloudWorkspace(
+async function pullAndMergeCloudWorkspaceUnlocked(
   userId: string,
   localWorkspace: WorkspaceState
 ): Promise<CloudSyncResult> {
@@ -489,7 +490,7 @@ function isMissingCasRpcError(err: { code?: string; message?: string } | null): 
  *   on live Supabase AND the workspace contains V2 boards, refuses blind upsert and returns
  *   `CLOUD_MIGRATION_REQUIRED_FOR_V2` while preserving legacy V1 cloud access unchanged.
  */
-export async function pushCloudWorkspace(
+async function pushCloudWorkspaceUnlocked(
   userId: string,
   workspace: WorkspaceState,
   currentRevision = 0,
@@ -656,7 +657,9 @@ export type DeleteAccountErrorCode =
   | 'DELETE_FAILED'
   | 'UNCONFIRMED';
 
-export type DeleteAccountResult = { ok: true } | { ok: false; error: DeleteAccountErrorCode; retryable: boolean };
+export type DeleteAccountResult =
+  | { ok: true; storageResidual?: boolean }
+  | { ok: false; error: DeleteAccountErrorCode; retryable: boolean };
 
 /**
  * Maps the `delete-account` Edge Function response to a result. Success is reported ONLY when the
@@ -668,8 +671,10 @@ export function interpretDeleteAccountResponse(
   error: { name?: string; context?: { status?: number } } | null | undefined
 ): DeleteAccountResult {
   if (!error) {
-    const body = data as { ok?: unknown; deleted?: unknown } | null | undefined;
-    if (body && body.ok === true && body.deleted === true) return { ok: true };
+    const body = data as { ok?: unknown; deleted?: unknown; storageResidual?: unknown } | null | undefined;
+    if (body && body.ok === true && body.deleted === true) {
+      return body.storageResidual === true ? { ok: true, storageResidual: true } : { ok: true };
+    }
     return { ok: false, error: 'UNCONFIRMED', retryable: true };
   }
   const status = typeof error.context?.status === 'number' ? error.context.status : 0;
@@ -682,10 +687,71 @@ export function interpretDeleteAccountResponse(
 }
 
 /**
+ * True when a server-side `auth.getUser()` probe proves the account no longer exists
+ * (GoTrue: 403 `user_not_found`, "User from sub claim in JWT does not exist").
+ * An invalid/expired JWT is NOT proof of deletion. Pure: unit-tested.
+ */
+export function isDeletedUserProbeError(
+  err: { status?: number; code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  if (err.code === 'user_not_found') return true;
+  return /user.*(does not exist|not found)/i.test(err.message || '');
+}
+
+// While an account deletion runs (and after it succeeds) this tab must not upload media or write the
+// workspace: a late write could recreate cloud data after the server removed it.
+let accountDeletionLock = false;
+let syncOpsInFlight = 0;
+export function isAccountDeletionInProgress(): boolean {
+  return accountDeletionLock;
+}
+async function trackSyncOp<T>(op: () => Promise<T>): Promise<T> {
+  syncOpsInFlight++;
+  try {
+    return await op();
+  } finally {
+    syncOpsInFlight--;
+  }
+}
+async function waitForSyncOpsToSettle(timeoutMs = 15000): Promise<void> {
+  const start = Date.now();
+  while (syncOpsInFlight > 0 && Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+/** Clears this browser's Supabase session even if the network sign-out call fails. */
+async function clearLocalCloudSession(): Promise<void> {
+  try {
+    await signOutCloud();
+  } catch {
+    /* fall through to local cleanup */
+  }
+  try {
+    const sb = await getSupabaseClient();
+    await sb?.auth.signOut({ scope: 'local' });
+  } catch {
+    /* ignore */
+  }
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && /^sb-.*-auth-token/.test(k)) localStorage.removeItem(k);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
  * Cloud account & cloud data deletion via the `delete-account` Edge Function
  * (private storage + workspace/profile rows + auth user, server side).
+ * - Blocks new sync writes in this tab and waits for in-flight ones before calling the server.
  * - There is NO client-side fallback: deleting rows without the auth user would report a false success.
- * - The local session is cleared only after the server confirms the auth user is gone.
+ * - If the response is lost or unclear, a server-side `getUser()` probe decides; without proof the
+ *   result stays unconfirmed (never "deleted", never "not deleted").
+ * - A failed sign-out after a confirmed deletion does not turn the result into a failure.
  * - Boards stored on this device are never touched (cloud deletion only).
  */
 export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
@@ -697,6 +763,9 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   const token = session?.access_token;
   if (!token || !session?.user?.id) return { ok: false, error: 'NOT_SIGNED_IN', retryable: false };
 
+  accountDeletionLock = true;
+  await waitForSyncOpsToSettle();
+
   let result: DeleteAccountResult;
   try {
     const { data, error } = await sb.functions.invoke('delete-account', {
@@ -707,35 +776,73 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   } catch {
     result = { ok: false, error: 'SERVICE_UNAVAILABLE', retryable: true };
   }
-  if (!result.ok) return result;
+
+  // Lost/unclear response (or a retry after the server already deleted the user): ask the server.
+  const firstError = result.ok ? null : result.error;
+  if (firstError && firstError !== 'PARTIAL_DELETE') {
+    try {
+      const probe = await sb.auth.getUser(token);
+      if (isDeletedUserProbeError(probe.error as { status?: number; code?: string; message?: string } | null)) {
+        result = { ok: true };
+      } else if (firstError !== 'SESSION_EXPIRED' && probe.error) {
+        result = { ok: false, error: 'UNCONFIRMED', retryable: true };
+      }
+    } catch {
+      if (firstError === 'SERVICE_UNAVAILABLE') result = { ok: false, error: 'UNCONFIRMED', retryable: true };
+    }
+  }
+
+  if (!result.ok) {
+    accountDeletionLock = false;
+    return result;
+  }
 
   uploadedRefCache.clear();
   signedUrlToRefCache.clear();
-  await signOutCloud();
-  return { ok: true };
+  await clearLocalCloudSession();
+  return result;
 }
 
-/** User-facing copy for a failed deletion. Never implies that the account is gone. */
+/** User-facing copy for a failed deletion. Claims "not deleted" only when the server said so. */
 export function deleteAccountErrorMessage(code: DeleteAccountErrorCode, isTr: boolean): string {
   switch (code) {
     case 'SESSION_EXPIRED':
     case 'NOT_SIGNED_IN':
       return isTr
-        ? 'Oturumun sona ermiş. Tekrar giriş yapıp yeniden dene. Hesabın silinmedi.'
-        : 'Your session has expired. Sign in again and retry. Your account was not deleted.';
+        ? 'Oturumun doğrulanamadı. Tekrar giriş yapıp yeniden dene.'
+        : 'Your session could not be verified. Sign in again and retry.';
     case 'PARTIAL_DELETE':
       return isTr
-        ? 'Silme işlemi yarıda kaldı ve hesabın henüz silinmedi. Lütfen tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'
+        ? 'Silme işlemi yarıda kaldı; hesabın henüz silinmedi. Lütfen tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'
         : 'Deletion did not finish and your account has not been deleted yet. Please retry; if it keeps failing, email minedreamtovision@gmail.com.';
-    case 'SERVICE_UNAVAILABLE':
-      return isTr
-        ? 'Silme servisine şu an ulaşılamıyor. Hesabın silinmedi. Biraz sonra tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
-        : 'The deletion service is unavailable right now. Your account was not deleted. Retry later or email minedreamtovision@gmail.com.';
     case 'CLOUD_NOT_CONFIGURED':
       return isTr ? 'Bulut hesabı bu cihazda etkin değil.' : 'Cloud Account is not enabled on this device.';
     default:
       return isTr
-        ? 'Silme işlemi doğrulanamadı; hesabının silindiğini varsayma. Tekrar dene veya minedreamtovision@gmail.com adresine yaz.'
-        : 'Deletion could not be confirmed, so do not assume your account is gone. Retry or email minedreamtovision@gmail.com.';
+        ? 'Silme işleminin sonucu doğrulanamadı. Tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'
+        : 'We could not confirm whether deletion finished. Please retry; if it keeps failing, email minedreamtovision@gmail.com.';
   }
+}
+
+const DELETION_BLOCKED: CloudSyncResult = { ok: false, error: 'ACCOUNT_DELETION_IN_PROGRESS' };
+
+/** Pushes the workspace (and uploads media). Refused while an account deletion runs in this tab. */
+export async function pushCloudWorkspace(
+  ...args: Parameters<typeof pushCloudWorkspaceUnlocked>
+): Promise<CloudSyncResult> {
+  if (accountDeletionLock) return DELETION_BLOCKED;
+  try {
+    return await trackSyncOp(() => pushCloudWorkspaceUnlocked(...args));
+  } catch (e) {
+    if (accountDeletionLock) return DELETION_BLOCKED;
+    throw e;
+  }
+}
+
+/** Pulls and merges the cloud workspace. Refused while an account deletion runs in this tab. */
+export async function pullAndMergeCloudWorkspace(
+  ...args: Parameters<typeof pullAndMergeCloudWorkspaceUnlocked>
+): Promise<CloudSyncResult> {
+  if (accountDeletionLock) return DELETION_BLOCKED;
+  return trackSyncOp(() => pullAndMergeCloudWorkspaceUnlocked(...args));
 }

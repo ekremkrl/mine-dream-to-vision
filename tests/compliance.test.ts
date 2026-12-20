@@ -5,6 +5,8 @@ import path from 'node:path';
 import {
   deleteAccountErrorMessage,
   interpretDeleteAccountResponse,
+  isDeletedUserProbeError,
+  isAccountDeletionInProgress,
   type DeleteAccountErrorCode,
 } from '../src/utils/cloudSync.ts';
 import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../src/data/legalContent.ts';
@@ -154,4 +156,34 @@ test('responsive: Advent card clears the Studio dock, plan actions wrap, topbar 
   assert.match(rp, /@media \(max-width: 350px\) \{\s*\.topbar \.brand-title \{\s*display: none;/);
   const canvas = read('src/components/BoardCanvas.tsx');
   assert.match(canvas, /goalTitlePlaceholderShort/);
+});
+
+test('account deletion: lost response is resolved only by a server probe proving the user is gone', () => {
+  assert.equal(isDeletedUserProbeError({ status: 403, code: 'user_not_found', message: 'User from sub claim in JWT does not exist' }), true);
+  assert.equal(isDeletedUserProbeError({ status: 403, message: 'User from sub claim in JWT does not exist' }), true);
+  assert.equal(isDeletedUserProbeError({ status: 401, code: 'bad_jwt', message: 'invalid JWT' }), false, 'invalid JWT is not proof');
+  assert.equal(isDeletedUserProbeError({ status: 0, message: 'Failed to fetch' }), false);
+  assert.equal(isDeletedUserProbeError(null), false);
+  assert.deepEqual(interpretDeleteAccountResponse({ ok: true, deleted: true, storageResidual: true }, null), { ok: true, storageResidual: true });
+  // Unconfirmed / transport failures must not claim "not deleted" either.
+  for (const code of ['SERVICE_UNAVAILABLE', 'UNCONFIRMED', 'DELETE_FAILED', 'SESSION_EXPIRED'] as DeleteAccountErrorCode[]) {
+    assert.doesNotMatch(deleteAccountErrorMessage(code, true), /silinmedi/);
+    assert.doesNotMatch(deleteAccountErrorMessage(code, false), /not (been )?deleted/);
+  }
+  assert.match(deleteAccountErrorMessage('PARTIAL_DELETE', true), /henüz silinmedi/, 'server-confirmed partial state');
+});
+
+test('account deletion: sync is blocked during deletion; server never treats the iteration limit as success', () => {
+  assert.equal(isAccountDeletionInProgress(), false);
+  const src = read('src/utils/cloudSync.ts');
+  assert.match(src, /export async function pushCloudWorkspace\([\s\S]*?if \(accountDeletionLock\) return DELETION_BLOCKED;/);
+  assert.match(src, /export async function pullAndMergeCloudWorkspace\([\s\S]*?if \(accountDeletionLock\) return DELETION_BLOCKED;/);
+  assert.match(src, /await waitForSyncOpsToSettle\(\)/);
+  assert.match(src, /signOut\(\{ scope: 'local' \}\)/, 'local session cleared even if network sign-out fails');
+  const edge = read('supabase/functions/delete-account/index.ts');
+  assert.match(edge, /return 'incomplete';/);
+  assert.match(edge, /if \(sweep !== 'empty'\) return partial/);
+  assert.ok(edge.indexOf('deleteUser(uid)') < edge.lastIndexOf('sweepStorage()'), 'final sweep after auth deletion');
+  assert.ok(edge.indexOf("admin.auth.getUser(jwt)") < edge.indexOf('sweepStorage()'), 'JWT verified before any deletion');
+  assert.doesNotMatch(edge, /\.eq\('user_id', body|req\.json\(\)/, 'uid comes only from the verified JWT');
 });

@@ -7,7 +7,8 @@
  * Verifies the caller's Supabase JWT, deletes all private files under `user-media/{uid}/*`,
  * deletes `user_workspaces` and `profiles`, and removes the user from `auth.users`.
  * Returns `{ ok: true, deleted: true }` only after the auth user is gone; any earlier failure returns
- * 409 PARTIAL_DELETE (auth user kept so the same session can retry). Local device data is never touched.
+ * 409 PARTIAL_DELETE (auth user kept so the same session can retry). `storageResidual: true` means the
+ * post-deletion sweep could not confirm an empty folder. Local device data is never touched.
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -71,19 +72,27 @@ Deno.serve(async (req: Request) => {
       headers: corsHeaders(origin),
     });
 
-  // 1. Delete every private storage object under user-media/{uid}/ (paginated). The auth user is
-  //    only removed after this succeeds, so a failed run can be retried with the same session.
-  try {
-    for (let guard = 0; guard < 100; guard++) {
+  // Removes every object under user-media/{uid}/ (paths are flat: {uid}/{sha256}.{ext}).
+  // Returns 'empty' only after a fresh listing confirms nothing is left; hitting the iteration
+  // limit is never treated as success.
+  const sweepStorage = async (): Promise<'empty' | 'list_error' | 'remove_error' | 'incomplete'> => {
+    for (let guard = 0; guard < 200; guard++) {
       const { data: files, error: listErr } = await admin.storage
         .from('user-media')
         .list(uid, { limit: 1000, offset: 0 });
-      if (listErr) return partial('storage_list');
-      if (!files || files.length === 0) break;
+      if (listErr) return 'list_error';
+      if (!files || files.length === 0) return 'empty';
       const { error: rmErr } = await admin.storage.from('user-media').remove(files.map((f) => `${uid}/${f.name}`));
-      if (rmErr) return partial('storage_remove');
-      if (files.length < 1000) break;
+      if (rmErr) return 'remove_error';
     }
+    return 'incomplete';
+  };
+
+  // 1. Storage first. The auth user is removed only after this is confirmed empty, so a failed run
+  //    can be retried with the same session.
+  try {
+    const sweep = await sweepStorage();
+    if (sweep !== 'empty') return partial(`storage_${sweep}`);
   } catch {
     return partial('storage');
   }
@@ -103,7 +112,16 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  return new Response(JSON.stringify({ ok: true, deleted: true }), {
+  // 4. Final sweep: another tab/device holding a still-valid JWT may have uploaded a file between
+  //    step 1 and step 3. The account is already gone, so report any leftover honestly.
+  let storageResidual = false;
+  try {
+    storageResidual = (await sweepStorage()) !== 'empty';
+  } catch {
+    storageResidual = true;
+  }
+
+  return new Response(JSON.stringify({ ok: true, deleted: true, storageResidual }), {
     status: 200,
     headers: corsHeaders(origin),
   });
