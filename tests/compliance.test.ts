@@ -10,6 +10,7 @@ import {
   type DeleteAccountErrorCode,
 } from '../src/utils/cloudSync.ts';
 import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../src/data/legalContent.ts';
+import { renderLegalPage } from '../src/utils/legalPages.ts';
 
 const read = (p: string) => fs.readFileSync(path.resolve(p), 'utf8');
 
@@ -186,4 +187,27 @@ test('account deletion: sync is blocked during deletion; server never treats the
   assert.ok(edge.indexOf('deleteUser(uid)') < edge.lastIndexOf('sweepStorage()'), 'final sweep after auth deletion');
   assert.ok(edge.indexOf("admin.auth.getUser(jwt)") < edge.indexOf('sweepStorage()'), 'JWT verified before any deletion');
   assert.doesNotMatch(edge, /\.eq\('user_id', body|req\.json\(\)/, 'uid comes only from the verified JWT');
+});
+
+test('legal: static pages are exactly the generated output of legalContent.ts (run npm run legal:generate)', () => {
+  for (const kind of ['privacy', 'terms'] as const) {
+    const html = read(`public/${kind}.html`);
+    assert.equal(renderLegalPage(html, kind), html, `${kind}.html is stale`);
+  }
+});
+
+test('legal: data controller is named in-app and on both static pages; no unverified access or region claims', () => {
+  const modal = read('src/components/LegalModal.tsx');
+  assert.match(modal, /id="legal-controller"/);
+  assert.match(modal, /Veri Sorumlusu:/);
+  assert.match(modal, /Data Controller:/);
+  for (const kind of ['privacy', 'terms']) {
+    const html = read(`public/${kind}.html`);
+    assert.match(html, /<strong>Data Controller:<\/strong> MINE — Dream to Vision \(Ekrem Korlu/);
+    assert.match(html, /<strong>Veri Sorumlusu:<\/strong> MINE — Dream to Vision \(Ekrem Korlu/);
+  }
+  const all = JSON.stringify([PRIVACY_SECTIONS, TERMS_SECTIONS]);
+  assert.doesNotMatch(all, /davet|invitation|invite/i, 'cloud preview is URL-flag gated, not invite controlled');
+  assert.doesNotMatch(all, /Ireland|İrlanda|Frankfurt/, 'Supabase region not verified');
+  assert.match(all, /365/);
 });

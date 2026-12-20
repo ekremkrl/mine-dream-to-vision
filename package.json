@@ -9,6 +9,7 @@
     "test": "node --test tests/core.test.ts",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "legal:generate": "node scripts/generate-legal-pages.ts",
     "preview": "vite preview",
     "pack:extension": "python3 -c \"import json, os, zipfile; v = json.load(open('extension/manifest.json'))['version']; os.makedirs('dist-extension', exist_ok=True); out = f'dist-extension/mine-pinterest-extension-v{v}.zip'; zf = zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED); [zf.write(os.path.join(r, f), os.path.relpath(os.path.join(r, f), 'extension')) for r, _, fs in os.walk('extension') for f in sorted(fs) if not f.startswith('.') and f != 'README.md']; zf.close(); print(f'Packed {out}')\""
   },

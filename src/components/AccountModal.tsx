@@ -480,7 +480,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <span>
                   {isTr ? (
                     <>
-                      Bulut Hesabı sınırlı bir önizlemedir; veriler Supabase üzerinde AB bölgesinde saklanır ve mühürlü mektuplar şifreli kalır.{' '}
+                      Bulut Hesabı sınırlı bir önizlemedir; veriler Supabase altyapısında saklanır ve mühürlü mektuplar şifreli kalır.{' '}
                       {mode === 'signup' && 'Hesap oluşturarak '}
                       {mode === 'signup' && (
                         <a href="./terms.html#tr" target="_blank" rel="noopener noreferrer" className="account-link-btn">
@@ -495,7 +495,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     </>
                   ) : (
                     <>
-                      Cloud Account is a limited preview; data is stored with Supabase in an EU region and sealed letters stay encrypted.{' '}
+                      Cloud Account is a limited preview; data is stored on Supabase infrastructure and sealed letters stay encrypted.{' '}
                       {mode === 'signup' && 'By creating an account you agree to the '}
                       {mode === 'signup' && (
                         <a href="./terms.html" target="_blank" rel="noopener noreferrer" className="account-link-btn">

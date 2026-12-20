@@ -115,22 +115,23 @@
         </div>
       </nav>
 
+      <!-- legal:start -->
       <h1>Privacy Policy</h1>
       <p class="meta">Last updated: December 20, 2026 · Applies to visionbymine.com, the installable web app (PWA) and the MINE Chrome extension</p>
       <div class="controller-box">
-        <strong>Operator:</strong> MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye)<br />
+        <strong>Data Controller:</strong> MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye)<br />
         <strong>Contact for privacy, support and copyright:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · In-app form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
       </div>
       <h2 id="en-overview">1. In short: a studio that runs on your device</h2>
       <p>You don’t need an account to use MINE. By default your boards, photos, Monthly Plan, the birth details you enter for Astrology, voice notes and Time Capsule are kept only in this browser’s storage (IndexedDB / localStorage). We don’t use advertising SDKs or tracking cookies.</p>
-      <p>The optional Cloud Account is a separate feature, currently offered only as a limited preview opened by an invitation link; it is not generally available. Unless you open a Cloud Account, your board content is not sent to our servers.</p>
+      <p>The optional Cloud Account is a separate feature and currently an unannounced, limited preview; it is hidden in the app by default and turned on through a dedicated link. Unless you open a Cloud Account, your board content is not sent to our servers.</p>
       <h2 id="en-device">2. Data on your device and how long it lasts</h2>
       <p>Browsers may delete local data according to their own rules. For example, iOS/iPadOS Safari may clear data for sites you haven’t visited for a while, and persistence is not guaranteed for Home Screen apps either. Please download a .mine.json backup of important boards regularly.</p>
       <p>MINE also keeps simple local usage counters (mine_funnel_v1) and your preferences on your device. You can delete board content from My Boards and erase all local data from your browser’s site settings.</p>
       <h2 id="en-capsule">3. Time Capsule</h2>
       <p>A sealed letter is encrypted on your device with AES-256-GCM before it is saved; the key is bound to a public League of Entropy (drand Quicknet) timelock and, if you choose, your passcode. While sealed, no plaintext exists in device storage, in .mine.json backups or in Cloud Account sync. After you open the letter, the readable text is stored on your device; if you use a Cloud Account, the opened letter is synced with your board.</p>
       <h2 id="en-cloud">4. Optional Cloud Account (limited preview)</h2>
-      <p>If you open a Cloud Account, your username, email address and synced workspace (including boards, uploaded photos, Monthly Plan, the birth details you entered for Astrology and encrypted sealed capsules) are stored in a database and private storage hosted by Supabase in an EU region (Ireland). Row-level security (RLS) rules limit access to your own signed-in session.</p>
+      <p>If you open a Cloud Account, your username, email address and synced workspace (including boards, uploaded photos, Monthly Plan, the birth details you entered for Astrology and encrypted sealed capsules) are stored in a database and private storage hosted on Supabase infrastructure. Row-level security (RLS) rules limit access to your own signed-in session.</p>
       <p>You can delete your Cloud Account from the Account window. Deletion removes your cloud photos, workspace, profile and the account record. The app shows a success message only after the server confirms every step; if a step fails, your account is treated as not deleted and you can try again. Boards saved on this device are not affected.</p>
       <h2 id="en-services">5. Third-party services</h2>
       <p>Your browser contacts the following services only in the situations described. While handling a request, these services can see standard connection data such as your IP address and browser details.</p>
@@ -154,6 +155,9 @@
       <h2 id="en-rights">8. Camera, microphone, age and your rights</h2>
       <p>The camera is requested only in “Add Yourself” and the microphone only when you record an optional voice note; access stops when you finish. Voice notes are stored on your device.</p>
       <p>MINE is intended for people aged 13 and over (16 and over in the EEA where local law requires). For any request about your data, including access, correction or deletion, email <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a>. We cannot access data kept on your device, so only you can delete or export it.</p>
+      <h2 id="en-retention">9. Retention and services outside Türkiye</h2>
+      <p>Data on your device stays there until you delete it or your browser clears it. Cloud Account data is kept until you delete your account and is removed during deletion. The notification record is deleted when you turn notifications off, when the subscription becomes invalid, or after 365 days at most. Suggestions and early-access messages reach us by email through Web3Forms; we delete our copies on request, while retention at Web3Forms follows its own policy.</p>
+      <p>Some services named in this policy run on servers outside Türkiye (for example GitHub Pages, Cloudflare, PostHog EU, Supabase, Web3Forms and Hugging Face). When you use those features, the related data may be processed on their servers.</p>
 
       <hr id="tr" />
 
@@ -161,19 +165,19 @@
       <h1>Gizlilik Politikası</h1>
       <p class="meta">Son güncelleme: 20 Aralık 2026 · visionbymine.com, yüklenebilir web uygulaması (PWA) ve MINE Chrome eklentisi için geçerlidir</p>
       <div class="controller-box">
-        <strong>İşletici:</strong> MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye)<br />
+        <strong>Veri Sorumlusu:</strong> MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye)<br />
         <strong>Gizlilik, destek ve telif iletişimi:</strong> <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> · Uygulama içi form: <a href="https://visionbymine.com/#feedback">visionbymine.com/#feedback</a>
       </div>
       <h2 id="tr-overview">1. Kısaca: cihazında çalışan bir stüdyo</h2>
       <p>MINE’ı kullanmak için hesap açman gerekmez. Panoların, fotoğrafların, Aylık Planın, Astroloji için girdiğin doğum bilgilerin, ses notların ve Zaman Kapsülün varsayılan olarak yalnızca bu tarayıcının depolama alanında (IndexedDB / localStorage) tutulur. Reklam SDK’sı veya takip çerezi kullanmayız.</p>
-      <p>İsteğe bağlı Bulut Hesabı ayrı bir özelliktir ve şu an yalnızca davet bağlantısıyla açılan sınırlı bir önizleme olarak sunulur; herkese açık değildir. Bulut Hesabı açmadığın sürece pano içeriklerin sunucularımıza gönderilmez.</p>
+      <p>İsteğe bağlı Bulut Hesabı ayrı bir özelliktir ve şu an henüz duyurulmamış, sınırlı bir önizlemedir; uygulamada varsayılan olarak görünmez ve özel bir bağlantıyla etkinleştirilir. Bulut Hesabı açmadığın sürece pano içeriklerin sunucularımıza gönderilmez.</p>
       <h2 id="tr-device">2. Cihazındaki veriler ve kalıcılık</h2>
       <p>Tarayıcılar yerel verileri kendi kurallarına göre silebilir. Örneğin iOS/iPadOS Safari, bir süre ziyaret edilmeyen sitelerin verilerini temizleyebilir; Ana Ekrana eklenen uygulamalarda da kalıcılık garanti edilmez. Bu nedenle önemli panoların için düzenli olarak .mine.json yedeği indirmeni öneririz.</p>
       <p>MINE ayrıca cihazında basit yerel kullanım sayaçları (mine_funnel_v1) ve tercihlerini saklar. Panolarım menüsünden pano içeriklerini silebilir, tüm yerel verileri ise tarayıcının site ayarlarından tamamen temizleyebilirsin.</p>
       <h2 id="tr-capsule">3. Zaman Kapsülü</h2>
       <p>Mühürlü bir mektup, kaydedilmeden önce cihazında AES-256-GCM ile şifrelenir; anahtar, herkese açık League of Entropy (drand Quicknet) zaman kilidine ve seçtiysen parolana bağlanır. Mühürlüyken düz metin ne cihaz depolamasında ne .mine.json yedeğinde ne de Bulut Hesabı eşitlemesinde bulunur. Mektubu açtıktan sonra okunabilir metin cihazında saklanır; Bulut Hesabı kullanıyorsan açılmış mektup da panonla birlikte eşitlenir.</p>
       <h2 id="tr-cloud">4. İsteğe bağlı Bulut Hesabı (sınırlı önizleme)</h2>
-      <p>Bulut Hesabı açarsan kullanıcı adın, e-posta adresin ve eşitlediğin çalışma alanın (panolar, yüklediğin fotoğraflar, Aylık Plan, Astroloji için girdiğin doğum bilgileri ve şifreli mühürlü kapsüller dahil) Supabase üzerinde AB bölgesinde (İrlanda) barındırılan bir veritabanında ve özel depolama alanında tutulur. Erişim, satır düzeyi güvenlik (RLS) kurallarıyla yalnızca kendi oturumuna sınırlanır.</p>
+      <p>Bulut Hesabı açarsan kullanıcı adın, e-posta adresin ve eşitlediğin çalışma alanın (panolar, yüklediğin fotoğraflar, Aylık Plan, Astroloji için girdiğin doğum bilgileri ve şifreli mühürlü kapsüller dahil) Supabase altyapısında barındırılan bir veritabanında ve özel depolama alanında tutulur. Erişim, satır düzeyi güvenlik (RLS) kurallarıyla yalnızca kendi oturumuna sınırlanır.</p>
       <p>Hesap penceresinden Bulut Hesabını silebilirsin. Silme işlemi; buluttaki fotoğrafları, çalışma alanını, profilini ve hesap kaydını kaldırır. Uygulama başarı mesajını yalnızca sunucu tüm adımların tamamlandığını doğruladığında gösterir; bir adım başarısız olursa hesabın silinmemiş sayılır ve yeniden deneyebilirsin. Bu cihazda kayıtlı panoların silme işleminden etkilenmez.</p>
       <h2 id="tr-services">5. Üçüncü taraf servisler</h2>
       <p>Tarayıcın aşağıdaki servislerle yalnızca belirtilen durumlarda iletişim kurar. Bu servisler, isteği karşılarken IP adresi ve tarayıcı bilgisi gibi standart bağlantı verilerini görebilir.</p>
@@ -197,7 +201,11 @@
       <h2 id="tr-rights">8. Kamera, mikrofon, yaş sınırı ve hakların</h2>
       <p>Kamera yalnızca “Kendini Ekle” adımında, mikrofon yalnızca isteğe bağlı ses notu kaydında istenir; işlem bitince erişim kapatılır. Ses notları cihazında saklanır.</p>
       <p>MINE 13 yaş ve üzeri (AEA’da yerel yasa gerektiriyorsa 16 yaş ve üzeri) kullanıcılar içindir. Verilerinle ilgili erişim, düzeltme veya silme talepleri dahil tüm soruların için <a href="mailto:minedreamtovision@gmail.com">minedreamtovision@gmail.com</a> adresine yazabilirsin. Cihazında tutulan verilere biz erişemediğimiz için bunları yalnızca sen silebilir veya dışa aktarabilirsin.</p>
+      <h2 id="tr-retention">9. Saklama süreleri ve yurt dışındaki servisler</h2>
+      <p>Cihazındaki veriler, sen silene ya da tarayıcın temizleyene kadar cihazında kalır. Bulut Hesabı verileri, hesabını silene kadar saklanır ve silme işleminde kaldırılır. Bildirim kaydı, bildirimleri kapattığında, abonelik geçersizleştiğinde veya en geç 365 gün sonra silinir. Öneri formu ve erken erişim mesajları Web3Forms aracılığıyla e-posta olarak bize ulaşır; talep edersen bizdeki kopyaları sileriz, Web3Forms’taki saklama ise onun politikasına tabidir.</p>
+      <p>Bu politikada adı geçen servislerin bir kısmı Türkiye dışındaki sunucularda çalışır (örneğin GitHub Pages, Cloudflare, PostHog AB, Supabase, Web3Forms ve Hugging Face). Bu özellikleri kullandığında ilgili veriler bu servislerin sunucularında işlenebilir.</p>
       </section>
+      <!-- legal:end -->
     </main>
   </body>
 </html>

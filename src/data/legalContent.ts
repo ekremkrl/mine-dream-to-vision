@@ -16,6 +16,11 @@ export interface LegalSection {
 }
 
 export const LEGAL_CONTACT = "minedreamtovision@gmail.com";
+/** Data controller identity, shown in LegalModal and both static legal pages. */
+export const LEGAL_CONTROLLER: LegalText = {
+  tr: "MINE — Dream to Vision (Ekrem Korlu — Bireysel Geliştirici, İstanbul, Türkiye)",
+  en: "MINE — Dream to Vision (Ekrem Korlu — Individual Developer, Istanbul, Türkiye)",
+};
 export const LEGAL_UPDATED: LegalText = { tr: "20 Aralık 2026", en: "December 20, 2026" };
 
 export const PRIVACY_SECTIONS: readonly LegalSection[] = [
@@ -23,8 +28,8 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: "overview",
     title: { tr: "1. Kısaca: cihazında çalışan bir stüdyo", en: "1. In short: a studio that runs on your device" },
     paragraphs: {
-      tr: ["MINE’ı kullanmak için hesap açman gerekmez. Panoların, fotoğrafların, Aylık Planın, Astroloji için girdiğin doğum bilgilerin, ses notların ve Zaman Kapsülün varsayılan olarak yalnızca bu tarayıcının depolama alanında (IndexedDB / localStorage) tutulur. Reklam SDK’sı veya takip çerezi kullanmayız.", "İsteğe bağlı Bulut Hesabı ayrı bir özelliktir ve şu an yalnızca davet bağlantısıyla açılan sınırlı bir önizleme olarak sunulur; herkese açık değildir. Bulut Hesabı açmadığın sürece pano içeriklerin sunucularımıza gönderilmez."],
-      en: ["You don’t need an account to use MINE. By default your boards, photos, Monthly Plan, the birth details you enter for Astrology, voice notes and Time Capsule are kept only in this browser’s storage (IndexedDB / localStorage). We don’t use advertising SDKs or tracking cookies.", "The optional Cloud Account is a separate feature, currently offered only as a limited preview opened by an invitation link; it is not generally available. Unless you open a Cloud Account, your board content is not sent to our servers."],
+      tr: ["MINE’ı kullanmak için hesap açman gerekmez. Panoların, fotoğrafların, Aylık Planın, Astroloji için girdiğin doğum bilgilerin, ses notların ve Zaman Kapsülün varsayılan olarak yalnızca bu tarayıcının depolama alanında (IndexedDB / localStorage) tutulur. Reklam SDK’sı veya takip çerezi kullanmayız.", "İsteğe bağlı Bulut Hesabı ayrı bir özelliktir ve şu an henüz duyurulmamış, sınırlı bir önizlemedir; uygulamada varsayılan olarak görünmez ve özel bir bağlantıyla etkinleştirilir. Bulut Hesabı açmadığın sürece pano içeriklerin sunucularımıza gönderilmez."],
+      en: ["You don’t need an account to use MINE. By default your boards, photos, Monthly Plan, the birth details you enter for Astrology, voice notes and Time Capsule are kept only in this browser’s storage (IndexedDB / localStorage). We don’t use advertising SDKs or tracking cookies.", "The optional Cloud Account is a separate feature and currently an unannounced, limited preview; it is hidden in the app by default and turned on through a dedicated link. Unless you open a Cloud Account, your board content is not sent to our servers."],
     },
   },
   {
@@ -47,8 +52,8 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
     id: "cloud",
     title: { tr: "4. İsteğe bağlı Bulut Hesabı (sınırlı önizleme)", en: "4. Optional Cloud Account (limited preview)" },
     paragraphs: {
-      tr: ["Bulut Hesabı açarsan kullanıcı adın, e-posta adresin ve eşitlediğin çalışma alanın (panolar, yüklediğin fotoğraflar, Aylık Plan, Astroloji için girdiğin doğum bilgileri ve şifreli mühürlü kapsüller dahil) Supabase üzerinde AB bölgesinde (İrlanda) barındırılan bir veritabanında ve özel depolama alanında tutulur. Erişim, satır düzeyi güvenlik (RLS) kurallarıyla yalnızca kendi oturumuna sınırlanır.", "Hesap penceresinden Bulut Hesabını silebilirsin. Silme işlemi; buluttaki fotoğrafları, çalışma alanını, profilini ve hesap kaydını kaldırır. Uygulama başarı mesajını yalnızca sunucu tüm adımların tamamlandığını doğruladığında gösterir; bir adım başarısız olursa hesabın silinmemiş sayılır ve yeniden deneyebilirsin. Bu cihazda kayıtlı panoların silme işleminden etkilenmez."],
-      en: ["If you open a Cloud Account, your username, email address and synced workspace (including boards, uploaded photos, Monthly Plan, the birth details you entered for Astrology and encrypted sealed capsules) are stored in a database and private storage hosted by Supabase in an EU region (Ireland). Row-level security (RLS) rules limit access to your own signed-in session.", "You can delete your Cloud Account from the Account window. Deletion removes your cloud photos, workspace, profile and the account record. The app shows a success message only after the server confirms every step; if a step fails, your account is treated as not deleted and you can try again. Boards saved on this device are not affected."],
+      tr: ["Bulut Hesabı açarsan kullanıcı adın, e-posta adresin ve eşitlediğin çalışma alanın (panolar, yüklediğin fotoğraflar, Aylık Plan, Astroloji için girdiğin doğum bilgileri ve şifreli mühürlü kapsüller dahil) Supabase altyapısında barındırılan bir veritabanında ve özel depolama alanında tutulur. Erişim, satır düzeyi güvenlik (RLS) kurallarıyla yalnızca kendi oturumuna sınırlanır.", "Hesap penceresinden Bulut Hesabını silebilirsin. Silme işlemi; buluttaki fotoğrafları, çalışma alanını, profilini ve hesap kaydını kaldırır. Uygulama başarı mesajını yalnızca sunucu tüm adımların tamamlandığını doğruladığında gösterir; bir adım başarısız olursa hesabın silinmemiş sayılır ve yeniden deneyebilirsin. Bu cihazda kayıtlı panoların silme işleminden etkilenmez."],
+      en: ["If you open a Cloud Account, your username, email address and synced workspace (including boards, uploaded photos, Monthly Plan, the birth details you entered for Astrology and encrypted sealed capsules) are stored in a database and private storage hosted on Supabase infrastructure. Row-level security (RLS) rules limit access to your own signed-in session.", "You can delete your Cloud Account from the Account window. Deletion removes your cloud photos, workspace, profile and the account record. The app shows a success message only after the server confirms every step; if a step fails, your account is treated as not deleted and you can try again. Boards saved on this device are not affected."],
     },
   },
   {
@@ -95,6 +100,14 @@ export const PRIVACY_SECTIONS: readonly LegalSection[] = [
       en: ["The camera is requested only in “Add Yourself” and the microphone only when you record an optional voice note; access stops when you finish. Voice notes are stored on your device.", "MINE is intended for people aged 13 and over (16 and over in the EEA where local law requires). For any request about your data, including access, correction or deletion, email minedreamtovision@gmail.com. We cannot access data kept on your device, so only you can delete or export it."],
     },
   },
+  {
+    id: "retention",
+    title: { tr: "9. Saklama süreleri ve yurt dışındaki servisler", en: "9. Retention and services outside Türkiye" },
+    paragraphs: {
+      tr: ["Cihazındaki veriler, sen silene ya da tarayıcın temizleyene kadar cihazında kalır. Bulut Hesabı verileri, hesabını silene kadar saklanır ve silme işleminde kaldırılır. Bildirim kaydı, bildirimleri kapattığında, abonelik geçersizleştiğinde veya en geç 365 gün sonra silinir. Öneri formu ve erken erişim mesajları Web3Forms aracılığıyla e-posta olarak bize ulaşır; talep edersen bizdeki kopyaları sileriz, Web3Forms’taki saklama ise onun politikasına tabidir.", "Bu politikada adı geçen servislerin bir kısmı Türkiye dışındaki sunucularda çalışır (örneğin GitHub Pages, Cloudflare, PostHog AB, Supabase, Web3Forms ve Hugging Face). Bu özellikleri kullandığında ilgili veriler bu servislerin sunucularında işlenebilir."],
+      en: ["Data on your device stays there until you delete it or your browser clears it. Cloud Account data is kept until you delete your account and is removed during deletion. The notification record is deleted when you turn notifications off, when the subscription becomes invalid, or after 365 days at most. Suggestions and early-access messages reach us by email through Web3Forms; we delete our copies on request, while retention at Web3Forms follows its own policy.", "Some services named in this policy run on servers outside Türkiye (for example GitHub Pages, Cloudflare, PostHog EU, Supabase, Web3Forms and Hugging Face). When you use those features, the related data may be processed on their servers."],
+    },
+  },
 ];
 
 export const TERMS_SECTIONS: readonly LegalSection[] = [
@@ -118,8 +131,8 @@ export const TERMS_SECTIONS: readonly LegalSection[] = [
     id: "cloud",
     title: { tr: "3. Bulut Hesabı önizlemesi", en: "3. Cloud Account preview" },
     paragraphs: {
-      tr: ["Bulut Hesabı, davetle açılan sınırlı bir önizlemedir. Önizleme süresince özellikler değişebilir, kesintiye uğrayabilir veya sonlandırılabilir; bu yüzden cihazındaki panoların ve .mine.json yedeklerin ana kopyan olarak kalmalıdır. Hesabını dilediğin zaman Hesap penceresinden silebilirsin."],
-      en: ["The Cloud Account is a limited preview opened by invitation. During the preview, features may change, be interrupted or end, so the boards on your device and your .mine.json backups should remain your main copy. You can delete your account from the Account window at any time."],
+      tr: ["Bulut Hesabı, henüz duyurulmamış sınırlı bir önizlemedir. Önizleme süresince özellikler değişebilir, kesintiye uğrayabilir veya sonlandırılabilir; bu yüzden cihazındaki panoların ve .mine.json yedeklerin ana kopyan olarak kalmalıdır. Hesabını dilediğin zaman Hesap penceresinden silebilirsin."],
+      en: ["The Cloud Account is an unannounced, limited preview. During the preview, features may change, be interrupted or end, so the boards on your device and your .mine.json backups should remain your main copy. You can delete your account from the Account window at any time."],
     },
   },
   {
