@@ -54,8 +54,21 @@ const counts = async (uid) => ({
   const msg = await p.evaluate(() => document.querySelector('#account-modal-card')?.innerText || '');
   await p.screenshot({ path: `/tmp/e2e-${mode}-deleted.png` });
   const after = u ? await counts(u.id) : null;
+  // Same tab: a new account must be able to sync after a deletion (deletion lock released).
+  let resignup = null;
+  if (mode === 'normal') {
+    const email2 = `synthetic-e2e-relogin-${Date.now()}@example.test`;
+    await p.click('#btn-account-tab-signup').catch(() => {});
+    await p.fill('#input-account-username', `syner${Date.now() % 100000}`).catch(() => {});
+    await p.fill('#input-account-email', email2);
+    await p.fill('#input-account-password', 'Synthetic-Test-Pass-1!');
+    await p.click('#btn-account-submit');
+    await p.waitForTimeout(9000);
+    const u2 = (await admin.auth.admin.listUsers()).data.users.find((x) => x.email === email2);
+    resignup = u2 ? await counts(u2.id) : 'signup failed';
+  }
   await p.reload(); await p.waitForTimeout(3000);
   const localAfter = await p.evaluate(() => document.querySelectorAll('.board-item').length);
-  console.log(JSON.stringify({ mode, legalFooter: legal.slice(0, 160), signedUp: !!u, syncedAfterSignup: synced, syncedAfterManual: synced2, deletionMessage: msg.split('\n').filter((l) => /silin|doğrula|Silme/.test(l)).slice(0, 3), serverAfterDelete: after, localBoardItemsBefore: localBefore, localBoardItemsAfterReload: localAfter }, null, 1));
+  console.log(JSON.stringify({ mode, legalFooter: legal.slice(0, 160), signedUp: !!u, syncedAfterSignup: synced, syncedAfterManual: synced2, deletionMessage: msg.split('\n').filter((l) => /silin|doğrula|Silme/.test(l)).slice(0, 3), serverAfterDelete: after, newAccountSameTabSynced: resignup, localBoardItemsBefore: localBefore, localBoardItemsAfterReload: localAfter }, null, 1));
   await b.close();
 })();

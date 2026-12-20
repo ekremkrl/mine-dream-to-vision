@@ -649,6 +649,7 @@ async function pushCloudWorkspaceUnlocked(
 }
 
 export type DeleteAccountErrorCode =
+  | 'SYNC_BUSY'
   | 'CLOUD_NOT_CONFIGURED'
   | 'NOT_SIGNED_IN'
   | 'SESSION_EXPIRED'
@@ -658,7 +659,7 @@ export type DeleteAccountErrorCode =
   | 'UNCONFIRMED';
 
 export type DeleteAccountResult =
-  | { ok: true; storageResidual?: boolean }
+  | { ok: true; storageCleanupUnconfirmed?: boolean }
   | { ok: false; error: DeleteAccountErrorCode; retryable: boolean };
 
 /**
@@ -673,7 +674,7 @@ export function interpretDeleteAccountResponse(
   if (!error) {
     const body = data as { ok?: unknown; deleted?: unknown; storageResidual?: unknown } | null | undefined;
     if (body && body.ok === true && body.deleted === true) {
-      return body.storageResidual === true ? { ok: true, storageResidual: true } : { ok: true };
+      return body.storageResidual === true ? { ok: true, storageCleanupUnconfirmed: true } : { ok: true };
     }
     return { ok: false, error: 'UNCONFIRMED', retryable: true };
   }
@@ -714,12 +715,17 @@ async function trackSyncOp<T>(op: () => Promise<T>): Promise<T> {
     syncOpsInFlight--;
   }
 }
-async function waitForSyncOpsToSettle(timeoutMs = 15000): Promise<void> {
+/** Resolves true once no sync operation is running, false if some are still running at the timeout. */
+export async function waitForSyncOpsToSettle(timeoutMs = 15000): Promise<boolean> {
   const start = Date.now();
   while (syncOpsInFlight > 0 && Date.now() - start < timeoutMs) {
     await new Promise((r) => setTimeout(r, 100));
   }
+  return syncOpsInFlight === 0;
 }
+
+/** Test hook: runs `op` as a tracked sync operation (same path as push/pull). */
+export const __trackSyncOpForTest = <T>(op: () => Promise<T>) => trackSyncOp(op);
 
 /** Clears this browser's Supabase session even if the network sign-out call fails. */
 async function clearLocalCloudSession(): Promise<void> {
@@ -764,7 +770,11 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   if (!token || !session?.user?.id) return { ok: false, error: 'NOT_SIGNED_IN', retryable: false };
 
   accountDeletionLock = true;
-  await waitForSyncOpsToSettle();
+  if (!(await waitForSyncOpsToSettle())) {
+    // A sync is still running: do not start a server-side deletion underneath it.
+    accountDeletionLock = false;
+    return { ok: false, error: 'SYNC_BUSY', retryable: true };
+  }
 
   let result: DeleteAccountResult;
   try {
@@ -783,7 +793,8 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
     try {
       const probe = await sb.auth.getUser(token);
       if (isDeletedUserProbeError(probe.error as { status?: number; code?: string; message?: string } | null)) {
-        result = { ok: true };
+        // Auth record is gone, but the lost response means storage cleanup was not confirmed.
+        result = { ok: true, storageCleanupUnconfirmed: true };
       } else if (firstError !== 'SESSION_EXPIRED' && probe.error) {
         result = { ok: false, error: 'UNCONFIRMED', retryable: true };
       }
@@ -800,6 +811,8 @@ export async function deleteCloudAccount(): Promise<DeleteAccountResult> {
   uploadedRefCache.clear();
   signedUrlToRefCache.clear();
   await clearLocalCloudSession();
+  // The deleted session is gone from this tab; a later sign-in (new account) must be able to sync.
+  accountDeletionLock = false;
   return result;
 }
 
@@ -817,6 +830,10 @@ export function deleteAccountErrorMessage(code: DeleteAccountErrorCode, isTr: bo
         : 'Deletion did not finish and your account has not been deleted yet. Please retry; if it keeps failing, email minedreamtovision@gmail.com.';
     case 'CLOUD_NOT_CONFIGURED':
       return isTr ? 'Bulut hesabı bu cihazda etkin değil.' : 'Cloud Account is not enabled on this device.';
+    case 'SYNC_BUSY':
+      return isTr
+        ? 'Şu an bir eşitleme sürüyor; silme başlatılmadı. Birkaç saniye sonra tekrar dene.'
+        : 'A sync is still running, so deletion was not started. Please try again in a few seconds.';
     default:
       return isTr
         ? 'Silme işleminin sonucu doğrulanamadı. Tekrar dene; sorun sürerse minedreamtovision@gmail.com adresine yaz.'

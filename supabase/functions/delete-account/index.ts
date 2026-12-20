@@ -66,11 +66,21 @@ Deno.serve(async (req: Request) => {
 
   const uid = userData.user.id;
 
-  const partial = (step: string) =>
-    new Response(JSON.stringify({ ok: false, deleted: false, error: 'PARTIAL_DELETE', step }), {
+  // Marks the account as "deletion pending": migration 003 then refuses storage writes from every
+  // session (also a profile re-created from another tab). Cleared again if deletion stops part-way.
+  const setDeletionPending = async (pending: boolean) => {
+    const meta = { ...(userData.user.app_metadata || {}), deletion_pending: pending };
+    const { error } = await admin.auth.admin.updateUserById(uid, { app_metadata: meta });
+    return !error;
+  };
+
+  const partial = async (step: string) => {
+    await setDeletionPending(false).catch(() => false);
+    return new Response(JSON.stringify({ ok: false, deleted: false, error: 'PARTIAL_DELETE', step }), {
       status: 409,
       headers: corsHeaders(origin),
     });
+  };
 
   // Removes every object under user-media/{uid}/ (paths are flat: {uid}/{sha256}.{ext}).
   // Returns 'empty' only after a fresh listing confirms nothing is left; hitting the iteration
@@ -87,6 +97,9 @@ Deno.serve(async (req: Request) => {
     }
     return 'incomplete';
   };
+
+  // 0. Stop new storage writes from all sessions before anything is removed.
+  if (!(await setDeletionPending(true).catch(() => false))) return partial('mark_pending');
 
   // 1. Storage first. The auth user is removed only after this is confirmed empty, so a failed run
   //    can be retried with the same session.
@@ -106,6 +119,7 @@ Deno.serve(async (req: Request) => {
   // 3. Permanently delete the auth user (only now is the deletion complete)
   const { error: deleteErr } = await admin.auth.admin.deleteUser(uid);
   if (deleteErr) {
+    await setDeletionPending(false).catch(() => false);
     return new Response(JSON.stringify({ ok: false, deleted: false, error: 'DELETE_FAILED' }), {
       status: 500,
       headers: corsHeaders(origin),

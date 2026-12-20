@@ -7,6 +7,8 @@ import {
   interpretDeleteAccountResponse,
   isDeletedUserProbeError,
   isAccountDeletionInProgress,
+  waitForSyncOpsToSettle,
+  __trackSyncOpForTest,
   type DeleteAccountErrorCode,
 } from '../src/utils/cloudSync.ts';
 import { PRIVACY_SECTIONS, TERMS_SECTIONS } from '../src/data/legalContent.ts';
@@ -165,7 +167,7 @@ test('account deletion: lost response is resolved only by a server probe proving
   assert.equal(isDeletedUserProbeError({ status: 401, code: 'bad_jwt', message: 'invalid JWT' }), false, 'invalid JWT is not proof');
   assert.equal(isDeletedUserProbeError({ status: 0, message: 'Failed to fetch' }), false);
   assert.equal(isDeletedUserProbeError(null), false);
-  assert.deepEqual(interpretDeleteAccountResponse({ ok: true, deleted: true, storageResidual: true }, null), { ok: true, storageResidual: true });
+  assert.deepEqual(interpretDeleteAccountResponse({ ok: true, deleted: true, storageResidual: true }, null), { ok: true, storageCleanupUnconfirmed: true });
   // Unconfirmed / transport failures must not claim "not deleted" either.
   for (const code of ['SERVICE_UNAVAILABLE', 'UNCONFIRMED', 'DELETE_FAILED', 'SESSION_EXPIRED'] as DeleteAccountErrorCode[]) {
     assert.doesNotMatch(deleteAccountErrorMessage(code, true), /silinmedi/);
@@ -210,4 +212,43 @@ test('legal: data controller is named in-app and on both static pages; no unveri
   assert.doesNotMatch(all, /davet|invitation|invite/i, 'cloud preview is URL-flag gated, not invite controlled');
   assert.doesNotMatch(all, /Ireland|İrlanda|Frankfurt/, 'Supabase region not verified');
   assert.match(all, /365/);
+});
+
+test('account deletion: a still-running sync at the timeout stops deletion before the server is called', async () => {
+  let release!: () => void;
+  const op = __trackSyncOpForTest(() => new Promise<void>((r) => (release = r)));
+  assert.equal(await waitForSyncOpsToSettle(150), false, 'timeout with an op in flight must report busy');
+  release();
+  await op;
+  assert.equal(await waitForSyncOpsToSettle(150), true);
+  const src = read('src/utils/cloudSync.ts');
+  const fn = src.slice(src.indexOf('export async function deleteCloudAccount'));
+  const busy = fn.indexOf("error: 'SYNC_BUSY'");
+  assert.ok(busy > 0 && busy < fn.indexOf("functions.invoke('delete-account'"), 'SYNC_BUSY returns before invoking the server');
+  assert.match(deleteAccountErrorMessage('SYNC_BUSY', true), /silme başlatılmadı/);
+});
+
+test('account deletion: lock is released after success; probe-confirmed deletion does not claim storage was cleaned', () => {
+  const src = read('src/utils/cloudSync.ts');
+  const fn = src.slice(src.indexOf('export async function deleteCloudAccount'), src.indexOf('export function deleteAccountErrorMessage'));
+  assert.ok(fn.lastIndexOf('accountDeletionLock = false;') > fn.indexOf('await clearLocalCloudSession();'), 'lock released after the session is cleared');
+  assert.match(fn, /isDeletedUserProbeError[\s\S]{0,200}result = \{ ok: true, storageCleanupUnconfirmed: true \}/);
+  assert.equal(isAccountDeletionInProgress(), false);
+  const modal = read('src/components/AccountModal.tsx');
+  assert.match(modal, /res\.storageCleanupUnconfirmed/);
+  assert.match(modal, /temizliği doğrulanamadı/);
+  assert.match(read('scripts/cleanup-orphan-media.mjs'), /--apply/);
+});
+
+test('migration 003: storage INSERT and UPDATE refuse deleted or deletion-pending accounts; Edge Function marks and clears the flag', () => {
+  const m = read('supabase/migrations/003_storage_block_deleted_accounts.sql');
+  assert.match(m, /security definer/);
+  assert.match(m, /set search_path = ''/);
+  assert.match(m, /deletion_pending/);
+  assert.match(m, /for insert[\s\S]*?with check \([\s\S]*?mine_storage_write_allowed\(\)/);
+  assert.match(m, /for update[\s\S]*?using \([\s\S]*?mine_storage_write_allowed\(\)[\s\S]*?with check \([\s\S]*?mine_storage_write_allowed\(\)/);
+  assert.doesNotMatch(m, /for (select|delete)/, 'read/delete policies unchanged');
+  const edge = read('supabase/functions/delete-account/index.ts');
+  assert.ok(edge.indexOf('setDeletionPending(true)') < edge.indexOf('await sweepStorage()'), 'flag set before any data is removed');
+  assert.match(edge, /const partial = async[\s\S]*?setDeletionPending\(false\)/, 'partial failure clears the flag');
 });

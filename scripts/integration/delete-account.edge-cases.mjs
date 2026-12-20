@@ -27,6 +27,8 @@ create trigger _t_block before delete on public.profiles for each row execute fu
 const r1 = await callFn(P.token); const c1 = await counts(P.uid);
 check('partial failure -> 409 PARTIAL_DELETE, deleted:false', r1.status === 409 && r1.body.error === 'PARTIAL_DELETE' && r1.body.deleted === false, JSON.stringify(r1));
 check('partial failure keeps auth user so the same session can retry', c1.auth === 1 && c1.prof === 1, JSON.stringify(c1));
+const meta1 = (await admin.auth.admin.getUserById(P.uid)).data.user.app_metadata;
+check('partial failure clears deletion_pending so normal sync resumes', meta1.deletion_pending === false, JSON.stringify(meta1));
 sql(`drop trigger _t_block on public.profiles; drop function public._t_block();`);
 const r2 = await callFn(P.token); const c2 = await counts(P.uid);
 check('retry after partial failure -> 200 and everything removed', r2.status === 200 && r2.body.deleted === true && JSON.stringify(c2) === '{"files":0,"ws":0,"prof":0,"auth":0}', JSON.stringify([r2, c2]));
@@ -36,14 +38,4 @@ for (let i = 0; i < N; i += 50) await Promise.all(Array.from({ length: Math.min(
 const before = (await admin.storage.from('user-media').list(G.uid, { limit: 1000, offset: 1000 })).data.length + 1000;
 const r3 = await callFn(G.token); const c3 = await counts(G.uid);
 check(`pagination: ${before} files -> all removed, success only after empty listing`, before === N && r3.status === 200 && c3.files === 0 && c3.auth === 0, JSON.stringify([r3, c3]));
-const R = await user('r');
-sql(`drop policy if exists "user_media_insert_own" on storage.objects;
-create policy "user_media_insert_own" on storage.objects for insert to authenticated
-with check (bucket_id = 'user-media' and (storage.foldername(name))[1] = auth.uid()::text
-  and exists (select 1 from public.profiles p where p.id = auth.uid()));`);
-const okUp = await R.c.storage.from('user-media').upload(`${R.uid}/ok.png`, png, { contentType: 'image/png' });
-check('proposed policy (local only): normal upload with profile still works', !okUp.error, okUp.error?.message);
-await callFn(R.token);
-const late = await R.c.storage.from('user-media').upload(`${R.uid}/late.png`, png, { contentType: 'image/png' });
-check('proposed policy (local only): late upload with stale JWT after deletion is rejected', !!late.error, late.error?.message || 'accepted');
 console.log(out.join('\n'));
