@@ -138,3 +138,20 @@ test('editorial: no engineering jargon, hard-coded years or Wrapped names in use
     assert.ok(credits.includes(s), `sound credit ${s}`);
   }
 });
+
+test('responsive: Advent card clears the Studio dock, plan actions wrap, topbar fits 320px', () => {
+  const j = read('src/styles/journey.css');
+  const entry = j.slice(j.indexOf('.journey-entry {'), j.indexOf('}', j.indexOf('.journey-entry {')));
+  assert.match(entry, /bottom:\s*calc\(var\(--journey-entry-dock-clear\)\s*\+\s*env\(safe-area-inset-bottom/);
+  assert.match(entry, /--journey-entry-dock-clear:\s*84px/, 'desktop: dock bottom 18px + 56px + gap');
+  assert.match(j, /@media \(max-width: 768px\) \{\s*\.journey-entry \{\s*--journey-entry-dock-clear:\s*74px/);
+  const studio = read('src/styles/studio.css');
+  assert.match(studio, /\.floating-dock \{[^}]*bottom:\s*calc\(18px/, 'dock position the card relies on');
+  const mv = read('src/styles/modals-views.css');
+  assert.match(mv, /@media \(max-width: 480px\) \{\s*\.editorial-header-actions \{\s*width: 100%;/);
+  const rp = read('src/styles/responsive-polish.css');
+  assert.doesNotMatch(rp, /\.topbar-right \.pill-select \{\s*max-width: 126px;/, 'canvas format label was clipped at 126px');
+  assert.match(rp, /@media \(max-width: 350px\) \{\s*\.topbar \.brand-title \{\s*display: none;/);
+  const canvas = read('src/components/BoardCanvas.tsx');
+  assert.match(canvas, /goalTitlePlaceholderShort/);
+});

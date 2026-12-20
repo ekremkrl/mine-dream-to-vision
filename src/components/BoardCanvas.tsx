@@ -2783,7 +2783,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
                           id={`flip-back-title-${item.id}`}
                           type="text"
                           className="flip-back-title-input"
-                          placeholder={t(lang, 'goalTitlePlaceholder')}
+                          placeholder={t(lang, 'goalTitlePlaceholderShort')}
                           value={activeBack.title}
                           onChange={(e) => handleBackTitleChange(item, e.target.value)}
                           onKeyDown={(e) => {
@@ -3297,7 +3297,7 @@ export const BoardCanvas: React.FC<BoardCanvasProps> = ({
               id={`mobile-flip-title-${mobileFlippedItem.id}`}
               type="text"
               className="flip-back-title-input"
-              placeholder={t(lang, 'goalTitlePlaceholder')}
+              placeholder={t(lang, 'goalTitlePlaceholderShort')}
               value={activeMobileBack.title}
               onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
               onChange={(e) => handleBackTitleChange(mobileFlippedItem, e.target.value)}

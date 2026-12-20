@@ -312,6 +312,25 @@
 
   .editorial-header-actions {
     flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Phones: long localized labels (e.g. "Sync From Board", "Panodan Güncelle") must never
+   push actions off-screen; let each action take a full-width row if needed. */
+@media (max-width: 480px) {
+  .editorial-header-actions {
+    width: 100%;
+  }
+
+  .editorial-header-actions > button,
+  .editorial-header-actions .cal-menu-trigger {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    justify-content: center;
   }
 }
 
