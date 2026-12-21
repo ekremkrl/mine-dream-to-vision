@@ -4762,10 +4762,11 @@ test('v4.0.0 Optional Cloud Accounts, Conflict-Safe Sync, E2EE Guard & Zero-Regr
   assert.match(indexHtml, /https:\/\/\*\.supabase\.co/);
 
   const privacyHtml = fs.readFileSync(path.resolve('public/privacy.html'), 'utf8');
-  // Region is not verifiable from the repo (launch.ts vs README disagree): no unverified city/country claim.
-  assert.doesNotMatch(privacyHtml, /Supabase[^<]*(Ireland|Frankfurt|İrlanda)/i);
+  // Region verified via Supabase project settings on 2026-12-21: eu-west-1 (Ireland).
+  assert.doesNotMatch(privacyHtml, /Supabase[^<]*Frankfurt/i);
+  assert.match(privacyHtml, /Ireland \(eu-west-1\)/);
   const legalModalSrc = (fs.readFileSync(path.resolve('src/components/LegalModal.tsx'), 'utf8') + fs.readFileSync(path.resolve('src/data/legalContent.ts'), 'utf8'));
-  assert.doesNotMatch(legalModalSrc, /Supabase[^"]*(Ireland|Frankfurt|İrlanda)/i);
+  assert.doesNotMatch(legalModalSrc, /Supabase[^"]*Frankfurt/i);
 });
 
 test('v3.23.7 Universal Capture-Phase Outside-Click & Escape Dismissal for All Popovers & Drawers', () => {

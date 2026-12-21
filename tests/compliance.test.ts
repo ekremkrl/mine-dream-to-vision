@@ -210,7 +210,9 @@ test('legal: data controller is named in-app and on both static pages; no unveri
   }
   const all = JSON.stringify([PRIVACY_SECTIONS, TERMS_SECTIONS]);
   assert.doesNotMatch(all, /davet|invitation|invite/i, 'cloud preview is URL-flag gated, not invite controlled');
-  assert.doesNotMatch(all, /Ireland|İrlanda|Frankfurt/, 'Supabase region not verified');
+  assert.match(all, /İrlanda \(eu-west-1\)/, 'verified Supabase region (eu-west-1) named in TR');
+  assert.match(all, /Ireland \(eu-west-1\)/, 'verified Supabase region (eu-west-1) named in EN');
+  assert.doesNotMatch(all, /Frankfurt/, 'no other region claimed');
   assert.match(all, /365/);
 });
 
