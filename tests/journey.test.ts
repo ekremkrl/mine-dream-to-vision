@@ -687,3 +687,10 @@ test('journey fixes: printables never navigate away; preview is in-app; closing 
   assert.match(modal, /clearDoorDraft\(def\.id, n\)/);
   assert.match(modal, /jh-draft-notice/);
 });
+
+test('journey fixes: Complete asks for confirmation, then closes the calendar onto the board', () => {
+  const modal = fs.readFileSync(path.resolve('src/components/JourneyModal.tsx'), 'utf8');
+  assert.match(modal, /Bu adımı tamamlamak istiyor musun\?/);
+  assert.match(modal, /setPendingComplete\(\{ n, fn, onDone \}\)/);
+  assert.match(modal, /if \(boardId && n !== def\.doorCount\) props\.onReviewBoard\(boardId\)/);
+});

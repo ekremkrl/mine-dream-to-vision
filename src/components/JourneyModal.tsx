@@ -106,6 +106,11 @@ export default function JourneyModal(props: JourneyModalProps) {
   const [stage, setStage] = useState<MotionStage>(props.initialDoor ? 'open' : 'house');
   const [sharing, setSharing] = useState(false);
   const [draftNotice, setDraftNotice] = useState(false);
+  const [pendingComplete, setPendingComplete] = useState<{
+    n: number;
+    fn?: (b: BoardState) => BoardState;
+    onDone?: () => void;
+  } | null>(null);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const houseHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -225,17 +230,19 @@ export default function JourneyModal(props: JourneyModalProps) {
     timersRef.current.push(t1);
   }, [stage, door, def, progress, getNow, clearTimers]);
 
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      if (sharing) setSharing(false);
+      if (pendingComplete) setPendingComplete(null);
+      else if (sharing) setSharing(false);
       else if (stage === 'open') returnToHouse();
       else if (stage === 'house') close();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [stage, sharing, returnToHouse, close]);
+  }, [stage, sharing, pendingComplete, returnToHouse, close]);
 
   const write = useCallback(
     (fn: (b: BoardState) => BoardState, recordHistory = false) => {
@@ -289,10 +296,24 @@ export default function JourneyModal(props: JourneyModalProps) {
     timersRef.current.push(t1);
   };
 
-  const completeDoor = (n: number, fn?: (b: BoardState) => BoardState) => {
+  // Every "Complete" asks for confirmation first; on OK the door is saved and, except for the
+  // finale (which keeps its celebration screen), the calendar closes and shows the board.
+
+  const completeDoor = (n: number, fn?: (b: BoardState) => BoardState, onDone?: () => void) => {
+    setPendingComplete({ n, fn, onDone });
+  };
+
+  const confirmComplete = () => {
+    const pending = pendingComplete;
+    setPendingComplete(null);
+    if (!pending) return;
+    const { n, fn, onDone } = pending;
     const at = getNow();
-    write((b) => (fn ? fn(b) : updateDoor(b, def, n, 'complete', at)));
+    const ok = write((b) => (fn ? fn(b) : updateDoor(b, def, n, 'complete', at)));
+    if (!ok) return;
     track('journey_door_completed', base(n), `completed:${def.id}:${n}`);
+    onDone?.();
+    if (boardId && n !== def.doorCount) props.onReviewBoard(boardId);
   };
 
   const skipDoor = (n: number) => {
@@ -332,6 +353,33 @@ export default function JourneyModal(props: JourneyModalProps) {
         onCreateBoard={createBoard}
         onClose={close}
       />
+
+      {pendingComplete && (
+        <div
+          className="journey-confirm-backdrop"
+          role="presentation"
+          onMouseDown={(e) => e.target === e.currentTarget && setPendingComplete(null)}
+        >
+          <div
+            className="journey-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="journey-confirm-title"
+          >
+            <p id="journey-confirm-title">
+              {tr ? 'Bu adımı tamamlamak istiyor musun?' : 'Do you want to complete this step?'}
+            </p>
+            <div className="journey-actions">
+              <button type="button" className="journey-btn ghost" onClick={() => setPendingComplete(null)}>
+                {tr ? 'Vazgeç' : 'Cancel'}
+              </button>
+              <button type="button" className="journey-btn primary" autoFocus onClick={confirmComplete}>
+                {tr ? 'Tamam' : 'OK'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {draftNotice && stage === 'house' && (
         <div className="jh-draft-notice" role="status">
@@ -477,7 +525,7 @@ interface DoorViewProps {
   now: Date;
   getNow: () => Date;
   write: (fn: (b: BoardState) => BoardState, recordHistory?: boolean) => boolean;
-  onComplete: (n: number, fn?: (b: BoardState) => BoardState) => void;
+  onComplete: (n: number, fn?: (b: BoardState) => BoardState, onDone?: () => void) => void;
   onCreateBoard: () => void;
   onLaunchMoment: (choice: FocusChoice) => void;
   onGallery: () => void;
@@ -505,9 +553,10 @@ function DoorView(p: DoorViewProps) {
   const type = def.doors[n - 1];
 
   const finish = (fn?: (b: BoardState) => BoardState) => {
-    p.onComplete(n, fn);
-    clearDoorDraft(def.id, n);
-    setSaved(true);
+    p.onComplete(n, fn, () => {
+      clearDoorDraft(def.id, n);
+      setSaved(true);
+    });
   };
 
   const saveBlock = !board ? (
