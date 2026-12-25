@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import { planningYear } from './utils/planningYear';
 import {clearDaily} from './utils/dailyActions/history';
 import { FocusHost } from './components/FocusMoment';
 import { noteMinHeight } from './utils/geometry';
@@ -627,7 +628,7 @@ function detectInitialRatio(): BoardRatioId {
 
 function createBoard(
   lang: Language,
-  options: { id?: string; title?: string; ratioId?: BoardRatioId; withSample?: boolean } = {}
+  options: { id?: string; title?: string; year?: number; ratioId?: BoardRatioId; withSample?: boolean } = {}
 ): BoardState {
   const ratioId = options.ratioId ?? detectInitialRatio();
   const dims = BOARD_RATIOS[ratioId];
@@ -640,8 +641,8 @@ function createBoard(
 
   return {
     id: options.id || `board-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    title: options.title || 'MINE 2027',
-    year: 2027,
+    title: options.title || `MINE ${options.year ?? planningYear()}`,
+    year: options.year ?? planningYear(),
     updatedAt: new Date().toISOString(),
     themeId: 'minimalist',
     boardFilter: 'none',
@@ -704,7 +705,7 @@ function createInitialEditorState(lang: Language): EditorState {
   const boot = readBoardBootMeta();
   const first = createBoard(lang, {
     id: 'board-main-2027',
-    title: boot?.title || 'MINE 2027',
+    title: boot?.title || `MINE ${planningYear()}`,
     ratioId: boot?.ratioId,
   });
   if (boot?.themeId) first.themeId = boot.themeId;
@@ -5891,7 +5892,8 @@ export function App() {
             }}
             onCreateBoard={() => {
               const next = createBoard(lang, {
-                title: 'MINE 2027',
+                title: `MINE ${NEWYEAR_2027.boardYear}`,
+                year: NEWYEAR_2027.boardYear,
                 ratioId: state.ratioId,
                 withSample: false,
               });

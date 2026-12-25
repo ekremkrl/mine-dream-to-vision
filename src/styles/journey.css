@@ -1405,3 +1405,69 @@
     animation: none;
   }
 }
+
+/* Draft reminder shown on the house after leaving a door with an unsaved note */
+.jh-draft-notice {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(92vw, 420px);
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: #fffaf3;
+  color: #3b2a1e;
+  font-size: 13px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(60, 35, 20, 0.18);
+}
+.jh-draft-notice span {
+  flex: 1;
+}
+
+/* In-app printable preview (replaces opening the file in a new tab) */
+button.journey-printable-thumb {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: zoom-in;
+  width: 100%;
+}
+.journey-printable-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgba(24, 18, 14, 0.72);
+}
+.journey-printable-lightbox-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: min(92vw, 520px);
+  max-height: 100%;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fffaf3;
+}
+.journey-printable-lightbox-inner img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 160px);
+  object-fit: contain;
+  border-radius: 10px;
+}
+.journey-printable-lightbox-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(255, 255, 255, 0.92);
+}

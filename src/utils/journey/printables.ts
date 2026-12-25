@@ -55,55 +55,63 @@ export function isCollectionUnlocked(def: CampaignDef, now: Date): boolean {
   return isDoorUnlocked(def, def.doorCount, now);
 }
 
+/** Fetched printable blobs, kept so a tap can hand the file to the share sheet synchronously. */
+const printableBlobs = new Map<string, Blob>();
+const printableFetches = new Map<string, Promise<Blob>>();
+
+function fetchPrintable(url: string, mimeType: string): Promise<Blob> {
+  const ready = printableBlobs.get(url);
+  if (ready) return Promise.resolve(ready);
+  let pending = printableFetches.get(url);
+  if (!pending) {
+    pending = fetch(url, { credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP_${res.status}`);
+        const blob = await res.blob();
+        const typed = blob.type ? blob : new Blob([blob], { type: mimeType });
+        printableBlobs.set(url, typed);
+        return typed;
+      })
+      .finally(() => printableFetches.delete(url));
+    printableFetches.set(url, pending);
+  }
+  return pending;
+}
+
+/** Warms the cache for a door's files when its card opens (files are ~100 KB each). */
+export function prefetchPrintable(url: string, mimeType: string): void {
+  void fetchPrintable(url, mimeType).catch(() => {
+    // Retried on tap
+  });
+}
+
 /**
- * Initiates a printable download with iOS / Android / in-app-browser fallbacks:
- * - On mobile/touch devices that support Web Share API for files (iOS Safari, Android Chrome),
- *   fetches the asset and opens the native share/save sheet.
- * - Otherwise fetches the asset and triggers a reliable Blob download (so cross-platform
- *   browsers save the file with its exact manifest filename instead of only previewing inline).
- * - If fetch or download is blocked (e.g. strict in-app browser WebView), falls back to
- *   opening the static file directly in a new tab.
+ * Saves a printable without ever navigating the app away (no new tab, no page change):
+ * - Touch devices with file sharing (iOS Safari, Android Chrome) get the native share/save sheet.
+ *   The file is prefetched when the card opens, so the share call stays inside the tap gesture.
+ * - Everything else gets a Blob download with the manifest filename.
+ * - If the file cannot be fetched, returns 'failed' and the caller shows a retry message.
  */
 export async function downloadOrOpenPrintable(
   url: string,
   filename: string,
   title: string,
   mimeType: string
-): Promise<'shared' | 'downloaded' | 'opened' | 'cancelled'> {
+): Promise<'shared' | 'downloaded' | 'cancelled' | 'failed'> {
   const isTouchDevice =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(pointer: coarse)').matches;
 
+  let blob: Blob;
   try {
-    const res = await fetch(url, { credentials: 'same-origin' });
-    if (!res.ok) throw new Error(`HTTP_${res.status}`);
-    const blob = await res.blob();
-    const typedBlob = blob.type ? blob : new Blob([blob], { type: mimeType });
-
-    if (isTouchDevice && canNativeShareFile(mimeType, filename)) {
-      return await shareOrDownloadBlob(typedBlob, filename, title);
-    }
-
-    triggerBlobDownload(typedBlob, filename);
-    return 'downloaded';
+    blob = printableBlobs.get(url) ?? (await fetchPrintable(url, mimeType));
   } catch {
-    if (typeof window !== 'undefined') {
-      try {
-        const opened = window.open(url, '_blank', 'noopener,noreferrer');
-        if (opened) return 'opened';
-      } catch {
-        // Fallback to direct anchor navigation below
-      }
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    }
-    return 'opened';
+    return 'failed';
   }
+  if (isTouchDevice && canNativeShareFile(mimeType, filename)) {
+    return shareOrDownloadBlob(blob, filename, title);
+  }
+  triggerBlobDownload(blob, filename);
+  return 'downloaded';
 }

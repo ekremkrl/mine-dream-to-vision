@@ -645,3 +645,45 @@ test('House of Dreams first visit flag is per device and independent of progress
   assert.equal(hasMark(store, JOURNEY_INTRO_SEEN_KEY, NEWYEAR_2027.id), false);
   assert.notEqual(JOURNEY_INTRO_SEEN_KEY, 'mine_journey_tracked_v1');
 });
+
+test('journey fixes: door note drafts persist until completion', async () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const { loadDoorDraft, saveDoorDraft, clearDoorDraft } = await import('../src/utils/journey/drafts.ts');
+  assert.equal(loadDoorDraft('c', 1), '');
+  saveDoorDraft('c', 1, 'sabır');
+  saveDoorDraft('c', 2, 'cesaret');
+  assert.equal(loadDoorDraft('c', 1), 'sabır');
+  clearDoorDraft('c', 1);
+  assert.equal(loadDoorDraft('c', 1), '');
+  assert.equal(loadDoorDraft('c', 2), 'cesaret');
+  saveDoorDraft('c', 2, '   ');
+  assert.equal(store.size, 0, 'empty drafts leave no storage behind');
+  delete (globalThis as { localStorage?: unknown }).localStorage;
+});
+
+test('journey fixes: planning year rolls over on 1 November', async () => {
+  const { planningYear } = await import('../src/utils/planningYear.ts');
+  assert.equal(planningYear(new Date(2026, 11, 25)), 2027);
+  assert.equal(planningYear(new Date(2027, 5, 1)), 2027);
+  assert.equal(planningYear(new Date(2027, 9, 31)), 2027);
+  assert.equal(planningYear(new Date(2027, 10, 1)), 2028);
+  const app = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  assert.doesNotMatch(app, /year: 2027,/, 'new boards use planningYear, not a hard-coded year');
+});
+
+test('journey fixes: printables never navigate away; preview is in-app; closing keeps drafts', () => {
+  const lib = fs.readFileSync(path.resolve('src/utils/journey/printables.ts'), 'utf8');
+  assert.doesNotMatch(lib, /window\.open|target\s*=\s*['"]_blank/);
+  const modal = fs.readFileSync(path.resolve('src/components/JourneyModal.tsx'), 'utf8');
+  assert.doesNotMatch(modal, /target="_blank"/);
+  assert.match(modal, /journey-printable-lightbox/);
+  assert.match(modal, /prefetchPrintable\(/);
+  assert.match(modal, /saveDoorDraft\(def\.id, n, v\)/);
+  assert.match(modal, /clearDoorDraft\(def\.id, n\)/);
+  assert.match(modal, /jh-draft-notice/);
+});

@@ -28,7 +28,9 @@ import {
   downloadOrOpenPrintable,
   getDoorPrintables,
   isCollectionUnlocked,
+  prefetchPrintable,
   resolvePrintableUrl,
+  type PrintableAsset,
   type PrintableDownloadFormat,
 } from '../utils/journey/printables';
 import { computeCardFlipFromDoor, getMotionTimings } from '../utils/journey/houseMotion';
@@ -39,6 +41,7 @@ import { arrangeBoardImages } from '../utils/autoLayout';
 import { fileToOptimizedDataUrl, shareOrDownloadBlob, triggerBlobDownload } from '../utils/storage';
 import { loadFocusPref, saveFocusPref, type FocusChoice } from '../utils/focusPrefs';
 import { playDoorOpenSound } from '../utils/sound';
+import { clearDoorDraft, loadDoorDraft, saveDoorDraft } from '../utils/journey/drafts';
 import { trackFunnelEvent, type FunnelEventName } from '../utils/telemetry';
 import { useMoment } from './useMoment';
 import { DurationPicker } from './DurationPicker';
@@ -102,6 +105,7 @@ export default function JourneyModal(props: JourneyModalProps) {
   const [door, setDoor] = useState<number | null>(props.initialDoor ?? null);
   const [stage, setStage] = useState<MotionStage>(props.initialDoor ? 'open' : 'house');
   const [sharing, setSharing] = useState(false);
+  const [draftNotice, setDraftNotice] = useState(false);
 
   const cardRef = useRef<HTMLDivElement>(null);
   const houseHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -199,6 +203,11 @@ export default function JourneyModal(props: JourneyModalProps) {
     const activeDoor = door;
     const timings = getMotionTimings(isReducedMotion(), activeDoor === def.doorCount);
     setSharing(false);
+    setDraftNotice(
+      activeDoor !== null &&
+        getDoorStatus(def, progress, activeDoor, getNow()) !== 'completed' &&
+        loadDoorDraft(def.id, activeDoor).trim().length > 0
+    );
     if (activeDoor === null || timings.cardLeaveMs === 0) {
       setDoor(null);
       setStage('house');
@@ -214,7 +223,7 @@ export default function JourneyModal(props: JourneyModalProps) {
       timersRef.current.push(t2);
     }, timings.cardLeaveMs);
     timersRef.current.push(t1);
-  }, [stage, door, def.doorCount, clearTimers]);
+  }, [stage, door, def, progress, getNow, clearTimers]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -248,6 +257,7 @@ export default function JourneyModal(props: JourneyModalProps) {
     if (stage !== 'house') return; // Rapid-click guard while transition is in flight
     const status = getDoorStatus(def, progress, n, getNow());
     if (status === 'locked') return;
+    setDraftNotice(false);
     if (el) doorElsRef.current.set(n, el);
     if (board) {
       if (!progress) track('journey_started', { campaign_id: def.id, late_join: dayNum > 1 ? 1 : 0 }, `started:${def.id}`);
@@ -322,6 +332,24 @@ export default function JourneyModal(props: JourneyModalProps) {
         onCreateBoard={createBoard}
         onClose={close}
       />
+
+      {draftNotice && stage === 'house' && (
+        <div className="jh-draft-notice" role="status">
+          <span>
+            {tr
+              ? 'Notun taslak olarak saklandı. Kaydetmek için kapıyı açıp Tamamla’ya bas.'
+              : 'Your note was kept as a draft. Open the door and tap Complete to save it.'}
+          </span>
+          <button
+            type="button"
+            className="journey-icon-btn"
+            onClick={() => setDraftNotice(false)}
+            aria-label={tr ? 'Kapat' : 'Dismiss'}
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {showCard && door !== null && (
         <div
@@ -465,7 +493,11 @@ function DoorView(p: DoorViewProps) {
   const tr = lang === 'tr';
   const copy = DOOR_COPY[n - 1];
   const rec = board ? getProgress(board, def)?.doors[String(n)] : undefined;
-  const [text, setText] = useState(rec?.response ?? '');
+  const [text, setTextState] = useState(() => rec?.response || loadDoorDraft(def.id, n));
+  const setText = (v: string) => {
+    setTextState(v);
+    if (p.status !== 'completed') saveDoorDraft(def.id, n, v);
+  };
   const [addToBoard, setAddToBoard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -474,6 +506,7 @@ function DoorView(p: DoorViewProps) {
 
   const finish = (fn?: (b: BoardState) => BoardState) => {
     p.onComplete(n, fn);
+    clearDoorDraft(def.id, n);
     setSaved(true);
   };
 
@@ -1131,7 +1164,16 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
   const showCollection = door === def.doorCount && isCollectionUnlocked(def, now);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [preview, setPreview] = useState<PrintableAsset | null>(null);
   const baseUrl = import.meta.env.BASE_URL || '/';
+
+  useEffect(() => {
+    for (const a of assets) {
+      prefetchPrintable(resolvePrintableUrl(a.pdf, baseUrl), 'application/pdf');
+      prefetchPrintable(resolvePrintableUrl(a.preview, baseUrl), 'image/jpeg');
+    }
+    if (showCollection) prefetchPrintable(resolvePrintableUrl(PRINTABLES_COLLECTION_FILE, baseUrl), 'application/pdf');
+  }, [assets, showCollection, baseUrl]);
 
   if (assets.length === 0) return null;
 
@@ -1155,8 +1197,8 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
     try {
       const url = resolvePrintableUrl(filename, baseUrl);
       const outcome = await downloadOrOpenPrintable(url, filename, title, mimeType);
-      if (outcome === 'opened') {
-        setNotice(tr ? 'Yeni sekmede açıldı.' : 'Opened in a new tab.');
+      if (outcome === 'failed') {
+        setNotice(tr ? 'Dosya indirilemedi. Bağlantını kontrol edip tekrar dene.' : 'Could not download the file. Check your connection and try again.');
       } else if (outcome === 'downloaded') {
         setNotice(tr ? 'İndirme başlatıldı.' : 'Download started.');
       }
@@ -1188,11 +1230,10 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
           const jpgBusy = busyKey === `${asset.id}:jpg`;
           return (
             <article key={asset.id} className="journey-printable-card">
-              <a
-                href={previewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
                 className="journey-printable-thumb"
+                onClick={() => setPreview(asset)}
                 aria-label={`${asset.title} (${tr ? 'önizleme' : 'preview'})`}
               >
                 <img
@@ -1204,7 +1245,7 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
                 {asset.bonus && (
                   <span className="journey-printable-badge">Bonus</span>
                 )}
-              </a>
+              </button>
               <div className="journey-printable-meta">
                 <h4 className="journey-printable-title">{asset.title}</h4>
                 <div className="journey-printable-actions">
@@ -1263,6 +1304,46 @@ function DoorPrintables(p: { def: CampaignDef; door: number; lang: Language; now
         <p className="journey-fineprint" role="status">
           {notice}
         </p>
+      )}
+
+      {preview && (
+        <div
+          className="journey-printable-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={preview.title}
+          onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}
+        >
+          <div className="journey-printable-lightbox-inner">
+            <button
+              type="button"
+              className="journey-icon-btn journey-printable-lightbox-close"
+              onClick={() => setPreview(null)}
+              aria-label={tr ? 'Önizlemeyi kapat' : 'Close preview'}
+            >
+              <X size={18} />
+            </button>
+            <img src={resolvePrintableUrl(preview.preview, baseUrl)} alt={preview.title} />
+            <div className="journey-printable-actions">
+              <button
+                type="button"
+                className="journey-btn primary journey-printable-btn"
+                disabled={busyKey === `${preview.id}:pdf`}
+                onClick={() => void startDownload(preview.id, 'pdf', preview.pdf, preview.title, 'application/pdf')}
+              >
+                <FileText size={14} /> {tr ? 'PDF indir' : 'PDF (TR)'}
+              </button>
+              <button
+                type="button"
+                className="journey-btn ghost journey-printable-btn"
+                disabled={busyKey === `${preview.id}:jpg`}
+                onClick={() => void startDownload(preview.id, 'jpg', preview.preview, preview.title, 'image/jpeg')}
+              >
+                <ImageIcon size={14} /> {tr ? 'Görseli kaydet' : 'Save image'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );
