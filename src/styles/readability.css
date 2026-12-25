@@ -125,3 +125,13 @@
     transform: translate(-50%, -50%);
   }
 }
+
+/* Empty studio: keep the photo fan from collapsing onto the title on short screens,
+   and keep the advent card ("7 Days to Dream") clear of the empty-board card. */
+.empty-board-card > * {
+  flex-shrink: 0;
+}
+body.has-journey-entry .empty-board-prompt {
+  box-sizing: border-box;
+  padding-bottom: 92px;
+}

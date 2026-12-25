@@ -254,3 +254,34 @@ test('migration 003: storage INSERT and UPDATE refuse deleted or deletion-pendin
   assert.ok(edge.indexOf('setDeletionPending(true)') < edge.indexOf('await sweepStorage()'), 'flag set before any data is removed');
   assert.match(edge, /const partial = async[\s\S]*?setDeletionPending\(false\)/, 'partial failure clears the flag');
 });
+
+test('seo: per-language static pages, hreflang, crawlable H1 and frame guard', async () => {
+  const { renderSeoPage, langFromPath } = await import('../src/utils/seoPages.ts');
+  const tpl = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  const root = renderSeoPage(tpl, 'root');
+  const tr = renderSeoPage(tpl, 'tr');
+  const en = renderSeoPage(tpl, 'en');
+  assert.match(root, /<html lang="en"/);
+  assert.match(tr, /<html lang="tr"/);
+  assert.match(tr, /<h1>2027 vision board’unu oluştur<\/h1>/);
+  assert.match(en, /<h1>Create your 2027 vision board<\/h1>/);
+  for (const html of [root, tr, en]) {
+    assert.match(html, /hreflang="tr" href="https:\/\/visionbymine\.com\/tr\/"/);
+    assert.match(html, /hreflang="en" href="https:\/\/visionbymine\.com\/en\/"/);
+    assert.match(html, /hreflang="x-default" href="https:\/\/visionbymine\.com\/"/);
+    assert.equal((html.match(/<link rel="canonical"/g) || []).length, 1);
+    assert.equal((html.match(/<title>/g) || []).length, 1);
+  }
+  assert.match(tr, /<link rel="canonical" href="https:\/\/visionbymine\.com\/tr\/"/);
+  assert.match(tr, /<base href="\/" \/>/, 'sub-folder pages resolve relative app URLs from the root');
+  assert.doesNotMatch(root, /<base /);
+  assert.equal(langFromPath('/tr/'), 'tr');
+  assert.equal(langFromPath('/en'), 'en');
+  assert.equal(langFromPath('/'), null);
+  assert.equal(langFromPath('/trips'), null);
+  const sitemap = fs.readFileSync(path.resolve('public/sitemap.xml'), 'utf8');
+  assert.match(sitemap, /<loc>https:\/\/visionbymine\.com\/tr\/<\/loc>/);
+  assert.match(sitemap, /<loc>https:\/\/visionbymine\.com\/en\/<\/loc>/);
+  const main = fs.readFileSync(path.resolve('src/main.tsx'), 'utf8');
+  assert.match(main, /window\.top !== window\.self/);
+});

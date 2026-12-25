@@ -2,6 +2,37 @@ import fs from 'node:fs';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { renderSeoPage } from './src/utils/seoPages.ts';
+
+/**
+ * Stamps crawlable landing content + per-language head tags into index.html and writes
+ * /tr/index.html and /en/index.html (separate URLs with hreflang) next to it.
+ */
+function mineSeoPages(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'mine-seo-pages',
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return renderSeoPage(html, 'root');
+      },
+    },
+    closeBundle() {
+      const distRoot = path.resolve(process.cwd(), outDir);
+      const indexPath = path.join(distRoot, 'index.html');
+      if (!fs.existsSync(indexPath)) return;
+      const template = fs.readFileSync(indexPath, 'utf8');
+      for (const lang of ['tr', 'en'] as const) {
+        fs.mkdirSync(path.join(distRoot, lang), { recursive: true });
+        fs.writeFileSync(path.join(distRoot, lang, 'index.html'), renderSeoPage(template, lang), 'utf8');
+      }
+    },
+  };
+}
 
 /**
  * Zero-dependency Vite 8 plugin that stamps ONLY the lean core Studio shell assets
@@ -140,7 +171,7 @@ export default defineConfig({
   define: {
     __MINE_APP_VERSION__: JSON.stringify(APP_PACKAGE_VERSION),
   },
-  plugins: [react(), copyOnnxWasmAssets(), injectSwPrecacheManifest()],
+  plugins: [react(), copyOnnxWasmAssets(), injectSwPrecacheManifest(), mineSeoPages()],
   worker: {
     format: 'es',
   },

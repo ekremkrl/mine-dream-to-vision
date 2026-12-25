@@ -25,7 +25,15 @@ export function JourneyEntryCard({ lang, def, boards, activeBoardId, getNow, onO
     return () => window.clearInterval(id);
   }, [getNow]);
 
-  if (!isPromoVisible(def, now)) return null;
+  const visible = isPromoVisible(def, now);
+  // Lets the empty studio leave room so this card never covers the empty-board card
+  useEffect(() => {
+    if (!visible) return;
+    document.body.classList.add('has-journey-entry');
+    return () => document.body.classList.remove('has-journey-entry');
+  }, [visible]);
+
+  if (!visible) return null;
   const tr = lang === 'tr';
   const res = resolveJourneyBoard(def, boards, activeBoardId);
   const board = res.kind === 'none' ? undefined : boards.find((b) => b.id === res.boardId);

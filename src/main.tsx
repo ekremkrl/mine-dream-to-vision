@@ -4,6 +4,25 @@ import './index.css';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+// Clickjacking guard until the host can send frame-ancestors / X-Frame-Options headers:
+// when another site frames MINE, hide the page and try to move it to the top window.
+if (typeof window !== 'undefined' && window.top !== window.self) {
+  let sameOrigin = false;
+  try {
+    sameOrigin = window.top!.location.origin === window.location.origin;
+  } catch {
+    sameOrigin = false;
+  }
+  if (!sameOrigin) {
+    document.documentElement.style.display = 'none';
+    try {
+      window.top!.location.href = window.location.href;
+    } catch {
+      // Top navigation blocked: the page simply stays hidden inside the foreign frame
+    }
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('vite:preloadError', (event) => {
     try {

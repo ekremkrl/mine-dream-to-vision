@@ -61,7 +61,7 @@ export const translations = {
     finalSelfDone: 'Portrem Eklendi',
 
     // Empty Canvas State
-    emptyTitle: 'Panonu oluştur.',
+    emptyTitle: 'Vision board’unu oluştur.',
     emptyDesc: 'Fotoğraflarını seç, gerisini bize bırak.',
     emptyUploadCta: 'Fotoğraf Seç',
     emptySampleCta: 'Örnek Pano',
@@ -471,7 +471,7 @@ export const translations = {
     finalSelfDone: 'Portrait Added',
 
     // Empty Canvas State
-    emptyTitle: 'Create your board.',
+    emptyTitle: 'Create your vision board.',
     emptyDesc: 'Pick your photos, we’ll lay them out.',
     emptyUploadCta: 'Select Photos',
     emptySampleCta: 'Sample Board',

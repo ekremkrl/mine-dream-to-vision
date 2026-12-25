@@ -1,5 +1,6 @@
 import {useLayoutEffect} from 'react';
 import { planningYear } from './utils/planningYear';
+import { langFromPath } from './utils/seoPages';
 import {clearDaily} from './utils/dailyActions/history';
 import { FocusHost } from './components/FocusMoment';
 import { noteMinHeight } from './utils/geometry';
@@ -609,6 +610,10 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
 }
 
 function detectInitialLang(): Language {
+  if (typeof window !== 'undefined') {
+    const fromPath = langFromPath(window.location.pathname);
+    if (fromPath) return fromPath;
+  }
   try {
     const stored = localStorage.getItem('mine_lang');
     if (stored === 'tr' || stored === 'en') return stored;
@@ -1306,6 +1311,11 @@ export function App() {
   // Sync HTML lang attribute, document title & persist user choice
   useEffect(() => {
     document.documentElement.lang = lang;
+    // On /tr/ or /en/ keep the URL in step with the chosen language
+    const pathLang = langFromPath(window.location.pathname);
+    if (pathLang && pathLang !== lang) {
+      window.history.replaceState(window.history.state, '', `/${lang}/${window.location.search}${window.location.hash}`);
+    }
     document.title =
       lang === 'tr'
         ? 'MINE — Hayalden Vizyona · Vizyon Panosu Stüdyosu'
