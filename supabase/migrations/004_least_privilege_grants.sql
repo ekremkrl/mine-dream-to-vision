@@ -1,7 +1,7 @@
 -- ============================================================================
 -- MINE — Dream to Vision · Migration 004: least-privilege grants (defence in depth)
 -- RLS already limits every row to its owner; this removes grants that no client path uses.
--- Target: Supabase Postgres. Apply only with explicit founder approval.
+-- Target: Supabase Postgres. Applied to prod 2026-12-25 (founder approved); rollback in the security backup file.
 -- ============================================================================
 
 -- 1. Signed-out visitors (anon) never read or write these tables directly.
