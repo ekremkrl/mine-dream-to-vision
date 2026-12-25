@@ -1,0 +1,127 @@
+/* ==========================================================================
+   Readability pass (Apple-style audit, Dec 2026)
+   1. Small UI text raised to >= 12px (13px for navigation and controls).
+   2. Muted text darkened to >= 4.5:1 contrast on app backgrounds.
+   3. Touch targets extended to ~44px on touch screens without changing the look.
+   Loaded last so it wins over earlier layered overrides.
+   ========================================================================== */
+
+:root {
+  /* was hsl(30, 6%, 56%) ≈ 3.1:1 on --bg-app; now ≈ 5:1 */
+  --ink-muted: hsl(30, 6%, 42%);
+}
+
+/* Hard-coded copies of the old muted grey */
+.lang-pill:not(.active),
+.empty-guide-link,
+.empty-legal-link,
+.empty-multi-hint,
+.plan-drag-tip,
+.plan-drag-tip span,
+.astro-setup-eyebrow,
+.astro-setup-privacy,
+.astro-setup-privacy span,
+.capsule-sidebar-head,
+.color-dna-eyebrow,
+.mobile-settings-label {
+  color: var(--ink-muted);
+}
+
+/* 1. Text sizes */
+.segmented-nav .segmented-btn,
+.segmented-nav.topbar-nav-mobile .segmented-btn,
+.segmented-nav.topbar-nav-desktop .segmented-btn {
+  font-size: 13px;
+}
+.lang-pill,
+.guide-chip-btn,
+.plan-quick-cat-pill,
+.empty-guide-link,
+.empty-quiet-links .empty-guide-link {
+  font-size: 13px;
+}
+.empty-legal-link,
+.empty-multi-hint,
+.astro-setup-privacy,
+.astro-setup-privacy span,
+.theme-tile-name,
+.mobile-settings-label,
+.color-dna-eyebrow,
+.capsule-sidebar-head,
+.capsule-sidebar-head span {
+  font-size: 12px;
+}
+.astro-setup-eyebrow {
+  font-size: 12px;
+}
+.theme-tile-name {
+  white-space: normal;
+  line-height: 1.2;
+  text-overflow: clip;
+  overflow: visible;
+}
+
+/* 3. Touch targets: invisible hit area around small controls (touch screens only) */
+@media (pointer: coarse) {
+  .lang-pill,
+  .guide-chip-btn,
+  .empty-guide-link,
+  .empty-legal-link,
+  .plan-quick-cat-pill {
+    position: relative;
+  }
+  .lang-pill::after,
+  .guide-chip-btn::after,
+  .empty-guide-link::after,
+  .empty-legal-link::after,
+  .plan-quick-cat-pill::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .plan-quick-cat-pill {
+    min-height: 36px;
+  }
+  .empty-legal-row {
+    gap: 16px;
+  }
+}
+
+/* Second sweep: remaining sub-12px labels */
+.boards-chip-title,
+.flip-back-stamp-btn,
+.flip-back-stamp-btn span,
+.film-filter-chip,
+.film-filter-chip span,
+.capsule-date-presets .shape-btn {
+  font-size: 12.5px;
+}
+.flip-back-head,
+.flip-back-head span,
+.capsule-stationery-head,
+.capsule-stationery-head span,
+.capsule-char-counter {
+  font-size: 12px;
+}
+.flip-back-head span,
+.capsule-stationery-head span {
+  color: var(--ink-secondary);
+}
+@media (pointer: coarse) {
+  .plan-quick-tag-close {
+    position: relative;
+  }
+  .plan-quick-tag-close::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
