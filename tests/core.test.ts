@@ -9210,3 +9210,4 @@ import './daily.test.ts';
 import './focus_packages.test.ts';
 import './journey.test.ts';
 import './compliance.test.ts';
+import './worker.security.test.ts';
