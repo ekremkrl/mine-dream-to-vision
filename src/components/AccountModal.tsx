@@ -26,6 +26,7 @@ import {
   validateUsername,
   type CloudUserProfile,
 } from '../utils/supabaseClient';
+import { checkPwnedPassword } from '../utils/pwnedPassword';
 import { deleteAccountErrorMessage, deleteCloudAccount } from '../utils/cloudSync';
 
 interface AccountModalProps {
@@ -151,6 +152,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     setBusy(true);
     try {
       if (mode === 'signup') {
+        const leak = await checkPwnedPassword(password);
+        if (leak.status === 'pwned') {
+          setErrorMsg(
+            isTr
+              ? 'Bu şifre daha önce bir veri sızıntısında ortaya çıkmış. Güvenliğin için başka bir şifre seç.'
+              : 'This password has appeared in a data breach. Please choose a different one.'
+          );
+          return;
+        }
         const res = await signUpWithUsername({ username, email, password });
         if (!res.ok) {
           setErrorMsg(formatUsernameError(res.error));
