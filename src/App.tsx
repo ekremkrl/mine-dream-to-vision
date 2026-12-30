@@ -677,8 +677,9 @@ interface BoardBootMeta {
 const VALID_THEME_IDS = new Set<string>(BOARD_THEMES.map((t) => t.id));
 
 function readBoardBootMeta(): BoardBootMeta | null {
-  if (typeof localStorage === 'undefined') return null;
   try {
+    // Inside try: with storage blocked, even `typeof localStorage` throws SecurityError
+    if (typeof localStorage === 'undefined') return null;
     if (localStorage.getItem('mine_has_saved_items_v1') !== '1') return null;
     const raw = localStorage.getItem('mine_board_boot_meta_v1');
     if (!raw) return null;

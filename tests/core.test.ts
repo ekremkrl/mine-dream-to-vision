@@ -9328,11 +9328,34 @@ test('P0 analytics: resolved UI language, coarse visit recency, saved-work hint 
 
     // Wipe drops the stamp and this tab's IDs/UTM
     open({ newTab: true });
-    clearLocalTelemetry();
+    assert.equal(clearLocalTelemetry(), true);
     assert.equal(local.has('mine_funnel_v1'), false);
     assert.equal([...session.keys()].some((k) => k.startsWith('mine_anon_')), false);
     local.delete('mine_has_saved_items_v1');
     assert.deepEqual(open({ newTab: false }), ['no_history', 'no']);
+
+    // SecurityError getters: each store blocked on its own
+    const win = g.window as Record<string, unknown>;
+    const blocked = {
+      configurable: true,
+      get: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    const { clearAllLocalDataFromDB } = await import('../src/utils/storage.ts');
+    const sessionStorage = win.sessionStorage;
+    Object.defineProperty(win, 'sessionStorage', blocked);
+    assert.equal(local.has('mine_funnel_v1'), true);
+    await clearAllLocalDataFromDB(); // IndexedDB is missing here too: later steps fail, the counter still goes
+    assert.equal(local.has('mine_funnel_v1'), false);
+    Object.defineProperty(win, 'sessionStorage', { configurable: true, value: sessionStorage });
+
+    Object.defineProperty(win, 'localStorage', blocked);
+    Object.defineProperty(g, 'localStorage', blocked);
+    assert.deepEqual(open({ newTab: true }), ['unknown', 'unknown']);
+    assert.equal(clearLocalTelemetry(), false, 'a counter that cannot be removed is never reported as removed');
+    assert.equal([...session.keys()].some((k) => k.startsWith('mine_anon_')), false);
+    Object.defineProperty(g, 'localStorage', { configurable: true, writable: true, value: localStorage });
   } finally {
     resetSessionTelemetryForTests();
     (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = origKey;

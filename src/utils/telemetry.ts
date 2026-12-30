@@ -992,10 +992,18 @@ export function resetFunnelSummary(): void {
   }
 }
 
-/** "Delete all my data on this device": drops the local counter, its visit stamp and this tab's anonymous IDs/UTM. */
-export function clearLocalTelemetry(): void {
+/** "Delete all my data on this device": drops the local counter, its visit stamp and this tab's anonymous IDs/UTM.
+ *  Never throws; returns false when the stored counter could not be removed. */
+export function clearLocalTelemetry(): boolean {
+  pageVisitSignal = null;
   clearSessionTelemetry();
-  window.localStorage.removeItem(STORAGE_KEY);
+  if (typeof window === 'undefined') return true;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // Expose read-only console helper for founder diagnostics
