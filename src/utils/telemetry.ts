@@ -6,6 +6,7 @@ import { APP_VERSION, LAUNCH_CONFIG } from '../config/launch.ts';
  * - When `VITE_POSTHOG_KEY` is configured at build time, forwards zero-cookie anonymous events
  *   to PostHog Cloud EU (`https://eu.i.posthog.com/capture/`) with `$process_person_profile: false`
  *   and an ephemeral per-tab session ID (zero cookies, zero cross-site tracking, zero IP storage).
+ * - `app_opened` carries a coarse local return bucket (`visit_recency`) and `saved_work` yes/no; no dates or IDs.
  * - Never captures photo content, text notes, mantras, birth dates, or personal identifiers.
  */
 export type StorageDiagnosticEventName =
@@ -182,6 +183,8 @@ const EMPTY_COUNTS: Record<FunnelEventName, number> = {
 };
 
 let fallbackSessionId: string | null = null;
+let resolvedUiLang: 'tr' | 'en' | null = null;
+let pageVisitSignal: VisitSignal | null = null;
 let fallbackPostHogSessionId: string | null = null;
 let fallbackSessionUtm: UtmAttribution = {};
 const storageDiagLastSentAt = new Map<string, number>();
@@ -364,11 +367,17 @@ export function getOrCaptureSessionUtmAttribution(searchOverride?: string): UtmA
 }
 
 export function resetSessionTelemetryForTests(): void {
+  resolvedUiLang = null;
+  pageVisitSignal = null;
+  clearSessionTelemetry();
+  storageDiagLastSentAt.clear();
+  storageDiagSessionCount = 0;
+}
+
+function clearSessionTelemetry(): void {
   fallbackSessionId = null;
   fallbackPostHogSessionId = null;
   fallbackSessionUtm = {};
-  storageDiagLastSentAt.clear();
-  storageDiagSessionCount = 0;
   try {
     if (typeof window !== 'undefined' && window.sessionStorage) {
       window.sessionStorage.removeItem(SESSION_ID_KEY);
@@ -378,6 +387,11 @@ export function resetSessionTelemetryForTests(): void {
   } catch {
     // Ignore
   }
+}
+
+/** Records the UI language the app resolved, so events never depend on when <html lang> is synced. */
+export function setTelemetryLanguage(lang: 'tr' | 'en'): void {
+  resolvedUiLang = lang;
 }
 
 function getEphemeralSessionId(): string {
@@ -467,13 +481,86 @@ function readSnapshot(): FunnelSnapshot {
   };
 }
 
-function writeSnapshot(snap: FunnelSnapshot): void {
+function writeSnapshot(snap: FunnelSnapshot): boolean {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(snap));
+      return true;
     }
   } catch {
     // Ignore quota or privacy mode restrictions
+  }
+  return false;
+}
+
+/**
+ * Coarse gap since this browser's previous MINE activity. Derived only from the `lastEventAt` stamp the
+ * local counter already keeps; the stamp itself never leaves the device. `no_history` means "nothing
+ * stored here" (new, cleared, private window or another browser), not "new person", so these buckets
+ * are a rough return signal and must not be reported as D1/D7 retention.
+ */
+export type VisitRecency =
+  | 'no_history'
+  | 'same_session'
+  | 'same_day'
+  | 'next_day'
+  | 'days_2_6'
+  | 'days_7_plus'
+  | 'unknown';
+
+export interface VisitSignal {
+  visit_recency: VisitRecency;
+  /** Whether this device's last successful load left saved work. Not proof that a board loaded this time. */
+  saved_work: 'yes' | 'no' | 'unknown';
+}
+
+const SAVED_WORK_HINT_KEY = 'mine_has_saved_items_v1';
+const CLOCK_SKEW_TOLERANCE_MS = 10 * 60 * 1000;
+const MAX_PLAUSIBLE_GAP_DAYS = 730;
+
+function localDayNumber(ms: number): number {
+  const d = new Date(ms);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+export function classifyVisitRecency(
+  lastActivityMs: number,
+  nowMs: number,
+  sameTabSession: boolean
+): VisitRecency {
+  if (!Number.isFinite(lastActivityMs) || !Number.isFinite(nowMs)) return 'unknown';
+  // The stamp lies in the future: the device clock was moved back
+  if (lastActivityMs - nowMs > CLOCK_SKEW_TOLERANCE_MS) return 'unknown';
+  const days = Math.max(0, localDayNumber(nowMs) - localDayNumber(lastActivityMs));
+  if (days > MAX_PLAUSIBLE_GAP_DAYS) return 'unknown';
+  if (days === 0) return sameTabSession ? 'same_session' : 'same_day';
+  if (days === 1) return 'next_day';
+  return days < 7 ? 'days_2_6' : 'days_7_plus';
+}
+
+/** Must run before the current event overwrites `lastEventAt`. */
+function readVisitSignal(nowMs = Date.now()): VisitSignal {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const hint = localStorage.getItem(SAVED_WORK_HINT_KEY);
+    const saved_work = hint === '1' ? 'yes' : hint === '0' || !raw ? 'no' : 'unknown';
+    if (!raw) return { visit_recency: 'no_history', saved_work };
+
+    let lastActivityMs = Number.NaN;
+    try {
+      lastActivityMs = Date.parse(String((JSON.parse(raw) as Partial<FunnelSnapshot>).lastEventAt));
+    } catch {
+      // Corrupt counter: recency stays unknown
+    }
+    let sameTabSession = false;
+    try {
+      sameTabSession = Boolean(window.sessionStorage.getItem(SESSION_ID_KEY));
+    } catch {
+      // Without sessionStorage a reload is reported as same_day
+    }
+    return { visit_recency: classifyVisitRecency(lastActivityMs, nowMs, sameTabSession), saved_work };
+  } catch {
+    return { visit_recency: 'unknown', saved_work: 'unknown' };
   }
 }
 
@@ -614,7 +701,9 @@ function forwardCookieFreeBeacon(event: FunnelEventName, props?: Record<string, 
   // Strip query/hash so shared #layout=... or raw URL params are never sent
   const cleanUrl = `${window.location.origin}${window.location.pathname}`;
   const isMobileViewport = window.innerWidth <= 768;
-  const langAttr = typeof document !== 'undefined' ? document.documentElement.lang || 'tr' : 'tr';
+  const langAttr =
+    resolvedUiLang ??
+    (typeof document !== 'undefined' ? document.documentElement.lang || 'tr' : 'tr');
 
   // 1. Optional PostHog Cloud EU (zero-cookie anonymous capture via Cloudflare edge relay + direct EU fallback)
   if (LAUNCH_CONFIG.posthogKey) {
@@ -685,11 +774,16 @@ export function trackFunnelEvent(
   event: FunnelEventName,
   props?: Record<string, string | number>
 ): FunnelSnapshot {
+  // Read once per page load, before any event refreshes `lastEventAt`
+  const isFirstEventOnPage = pageVisitSignal === null;
+  const visit = (pageVisitSignal ??= readVisitSignal());
   const snap = readSnapshot();
   snap.counts[event] = (snap.counts[event] || 0) + 1;
   snap.lastEventAt = new Date().toISOString();
-  writeSnapshot(snap);
-  forwardCookieFreeBeacon(event, props);
+  const persisted = writeSnapshot(snap);
+  // A stamp that cannot be refreshed would mislabel this and every later visit
+  if (isFirstEventOnPage && !persisted) visit.visit_recency = 'unknown';
+  forwardCookieFreeBeacon(event, event === 'app_opened' ? { ...props, ...visit } : props);
   return snap;
 }
 
@@ -896,6 +990,12 @@ export function resetFunnelSummary(): void {
   } catch {
     // Ignore
   }
+}
+
+/** "Delete all my data on this device": drops the local counter, its visit stamp and this tab's anonymous IDs/UTM. */
+export function clearLocalTelemetry(): void {
+  clearSessionTelemetry();
+  window.localStorage.removeItem(STORAGE_KEY);
 }
 
 // Expose read-only console helper for founder diagnostics

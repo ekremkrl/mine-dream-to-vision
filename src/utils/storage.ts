@@ -1,3 +1,4 @@
+import { clearLocalTelemetry } from './telemetry.ts';
 import {clearDaily} from './dailyActions/history.ts';
 import {clearFocusPrefs} from './focusPrefs.ts';
 import {
@@ -2695,6 +2696,7 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       window.localStorage.removeItem('mine_journey_tracked_v1');
       window.localStorage.removeItem('mine_journey_intro_seen_v1');
       window.sessionStorage.removeItem('mine_last_nav_tab_v1');
+      clearLocalTelemetry();
     }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'LS_CLEAR_FAILED' };

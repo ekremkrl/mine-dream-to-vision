@@ -135,7 +135,7 @@ function syncBoardPlan(
 
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
-import { trackFunnelEvent, trackStorageDiagnosticEvent } from './utils/telemetry';
+import { setTelemetryLanguage, trackFunnelEvent, trackStorageDiagnosticEvent } from './utils/telemetry';
 import {
   dismissInstallBanner,
   getBrowserInstallInfo,
@@ -1308,8 +1308,10 @@ export function App() {
 
   const isAppInstalled = installPlatformInfo.isStandalone || installedJustNow;
 
-  // Sync HTML lang attribute, document title & persist user choice
-  useEffect(() => {
+  // Sync HTML lang attribute, document title & persist user choice.
+  // Layout effect: must run before the passive effects that send app_opened / $pageview.
+  useLayoutEffect(() => {
+    setTelemetryLanguage(lang);
     document.documentElement.lang = lang;
     // On /tr/ or /en/ keep the URL in step with the chosen language
     const pathLang = langFromPath(window.location.pathname);

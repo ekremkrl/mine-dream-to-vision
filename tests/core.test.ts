@@ -9211,3 +9211,139 @@ import './focus_packages.test.ts';
 import './journey.test.ts';
 import './compliance.test.ts';
 import './worker.security.test.ts';
+
+test('P0 analytics: resolved UI language, coarse visit recency, saved-work hint and local wipe', async () => {
+  const telemetry = await import('../src/utils/telemetry.ts');
+  const { LAUNCH_CONFIG } = await import('../src/config/launch.ts');
+  const { classifyVisitRecency, clearLocalTelemetry, resetSessionTelemetryForTests, setTelemetryLanguage, trackFunnelEvent } =
+    telemetry;
+  const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m - 1, d, h, min).getTime();
+  const now = at(2027, 3, 29, 0, 5);
+
+  // 1. Calendar-day buckets, clock changes and implausible stamps
+  const cases: [number, boolean, string][] = [
+    [now - 60_000, true, 'same_session'],
+    [now - 60_000, false, 'same_day'],
+    [at(2027, 3, 28, 23, 59), false, 'next_day'],
+    [at(2027, 3, 28, 0, 1), true, 'next_day'],
+    [at(2027, 3, 27), false, 'days_2_6'],
+    [at(2027, 3, 23), false, 'days_2_6'],
+    [at(2027, 3, 22, 23, 59), false, 'days_7_plus'],
+    [at(2026, 3, 29), false, 'days_7_plus'],
+    [now + 5 * 60_000, false, 'same_day'],
+    [now + 60 * 60_000, false, 'unknown'],
+    [0, false, 'unknown'],
+    [Number.NaN, false, 'unknown'],
+  ];
+  for (const [last, sameTab, expected] of cases) {
+    assert.equal(classifyVisitRecency(last, now, sameTab), expected, new Date(last || 0).toISOString());
+  }
+
+  // 2. End-to-end payloads through a stubbed network
+  const g = globalThis as Record<string, unknown>;
+  const saved = { window: g.window, document: g.document, localStorage: g.localStorage, fetch: g.fetch };
+  const origKey = LAUNCH_CONFIG.posthogKey;
+  const makeStore = (map: Map<string, string>, mode: () => 'ok' | 'read-only' | 'blocked') => ({
+    getItem: (k: string) => {
+      if (mode() === 'blocked') throw new Error('SecurityError');
+      return map.get(k) ?? null;
+    },
+    setItem: (k: string, v: string) => {
+      if (mode() !== 'ok') throw new Error('QuotaExceededError');
+      map.set(k, v);
+    },
+    removeItem: (k: string) => void map.delete(k),
+  });
+  const local = new Map<string, string>();
+  const session = new Map<string, string>();
+  let localMode: 'ok' | 'read-only' | 'blocked' = 'ok';
+  let sent: { event: string; properties: Record<string, unknown> }[] = [];
+
+  try {
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = 'phc_unit_test_eu';
+    const localStorage = makeStore(local, () => localMode);
+    g.localStorage = localStorage;
+    g.window = {
+      location: { origin: 'https://visionbymine.com', pathname: '/', search: '', hash: '' },
+      innerWidth: 390,
+      localStorage,
+      sessionStorage: makeStore(session, () => 'ok'),
+    };
+    // Static HTML at / says "en" while the app resolved Turkish
+    g.document = { documentElement: { lang: 'en' } };
+    g.fetch = async (_url: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response('', { status: 200 });
+    };
+
+    const open = (opts: { newTab: boolean }) => {
+      const keepTab = new Map(session);
+      resetSessionTelemetryForTests(); // fresh page: module state gone
+      if (!opts.newTab) for (const [k, v] of keepTab) session.set(k, v);
+      sent = [];
+      setTelemetryLanguage('tr');
+      trackFunnelEvent('app_opened');
+      assert.deepEqual(sent.map((s) => s.event), ['app_opened', '$pageview'], 'exactly one of each per page load');
+      for (const s of sent) assert.equal(s.properties.lang, 'tr');
+      assert.equal(sent[1].properties.visit_recency, undefined, 'the signal belongs to app_opened only');
+      assert.doesNotMatch(JSON.stringify(sent), /lastEventAt|firstSeenAt/);
+      return [sent[0].properties.visit_recency, sent[0].properties.saved_work];
+    };
+    const setLast = (daysAgo: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      const snap = JSON.parse(local.get('mine_funnel_v1')!);
+      local.set('mine_funnel_v1', JSON.stringify({ ...snap, lastEventAt: d.toISOString() }));
+    };
+
+    assert.deepEqual(open({ newTab: true }), ['no_history', 'no']);
+    assert.deepEqual(open({ newTab: false }), ['same_session', 'unknown']);
+    local.set('mine_has_saved_items_v1', '1');
+    assert.deepEqual(open({ newTab: true }), ['same_day', 'yes']);
+    setLast(1);
+    assert.deepEqual(open({ newTab: true }), ['next_day', 'yes']);
+    assert.deepEqual(open({ newTab: true }), ['same_day', 'yes'], 'a return is reported once, not on every reopen');
+    setLast(8);
+    assert.deepEqual(open({ newTab: false }), ['days_7_plus', 'yes']);
+
+    // An event sent before app_opened must not hide the return
+    setLast(1);
+    resetSessionTelemetryForTests();
+    sent = [];
+    trackFunnelEvent('focus_completed');
+    trackFunnelEvent('app_opened');
+    assert.equal(sent[0].properties.visit_recency, undefined);
+    assert.equal(sent[1].properties.visit_recency, 'next_day');
+
+    // Corrupt counter, then storage that cannot be written, then storage that cannot be read
+    local.set('mine_funnel_v1', '{broken');
+    assert.equal(open({ newTab: true })[0], 'unknown');
+    localMode = 'read-only';
+    assert.equal(open({ newTab: true })[0], 'unknown');
+    local.delete('mine_funnel_v1');
+    assert.equal(open({ newTab: true })[0], 'unknown');
+    localMode = 'blocked';
+    assert.deepEqual(open({ newTab: true }), ['unknown', 'unknown']);
+    localMode = 'ok';
+
+    // Wipe drops the stamp and this tab's IDs/UTM
+    open({ newTab: true });
+    clearLocalTelemetry();
+    assert.equal(local.has('mine_funnel_v1'), false);
+    assert.equal([...session.keys()].some((k) => k.startsWith('mine_anon_')), false);
+    local.delete('mine_has_saved_items_v1');
+    assert.deepEqual(open({ newTab: false }), ['no_history', 'no']);
+  } finally {
+    resetSessionTelemetryForTests();
+    (LAUNCH_CONFIG as { posthogKey: string }).posthogKey = origKey;
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete g[k];
+      else g[k] = v;
+    }
+  }
+  assert.match(
+    fs.readFileSync(path.resolve('src/utils/storage.ts'), 'utf8'),
+    /clearAllLocalDataFromDB[\s\S]*clearLocalTelemetry\(\)/,
+    'the in-app wipe must include the local counter'
+  );
+});
