@@ -22,10 +22,16 @@ const report = (label, text) => {
 const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|mjs|html|css|json|webmanifest|txt|map)$/.test(e.name)) files.push(p); } };
 walk('dist');
 const bundle = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-console.log(JSON.stringify(report(`dist (${files.length} files)`, bundle)));
+const d = report(`dist (${files.length} files)`, bundle);
+console.log(JSON.stringify(d));
 // 2. git history, all branches, all patches
 const hist = execSync('git log --all -p --no-color', { maxBuffer: 1024 * 1024 * 1024 }).toString();
 const r = report(`git history (${execSync('git rev-list --all --count').toString().trim()} commits)`, hist);
 console.log(JSON.stringify(r));
 // where, if any
 for (const [n, re] of PATTERNS) if (re.test(hist)) { const m = hist.match(re)[0]; const i = hist.indexOf(m); const commitIdx = hist.lastIndexOf('\ncommit ', i); console.log('  hit', n, 'in commit', hist.slice(commitIdx + 8, commitIdx + 16)); }
+// fail CI on any finding
+if (d.hits.length || d.nonAnonJwtRoles.length || r.hits.length || r.nonAnonJwtRoles.length) {
+  console.error('Secret scan FAILED');
+  process.exitCode = 1;
+}

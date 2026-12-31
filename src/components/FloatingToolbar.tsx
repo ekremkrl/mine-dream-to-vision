@@ -170,6 +170,12 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       const barH = barEl.offsetHeight || 46;
       const safeTop = measureSafeTopChrome(72, 10);
       const safeBottom = measureSafeBottomChrome(vh, 10);
+      const avoidRects: { left: number; top: number; right: number; bottom: number }[] = [];
+      const controlsEl = document.getElementById('canvas-studio-controls');
+      if (controlsEl) {
+        const r = controlsEl.getBoundingClientRect();
+        avoidRects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      }
 
       const pos = computeInspectorDesktopPos({
         viewport: { width: vw, height: vh },
@@ -179,6 +185,7 @@ export const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
         safeBottom,
         margin: 12,
         gap: 12,
+        avoidRects,
       });
 
       barEl.style.left = `${pos.left}px`;

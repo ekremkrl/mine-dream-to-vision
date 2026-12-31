@@ -153,6 +153,21 @@ body:has(.studio-tour-card) .toast-pill {
   pointer-events: none;
 }
 
+/* Mobile: top bar ~109px (+47px install banner) + studio controls row ~42px — drop tour-time toasts below all top chrome */
+@media (max-width: 900px) {
+  body:has(.studio-tour-invite) .toast-pill,
+  body:has(.studio-tour-card) .toast-pill {
+    top: calc(168px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  body:has(#mobile-install-banner):has(.studio-tour-invite) .toast-pill,
+  body:has(#mobile-install-banner):has(.studio-tour-card) .toast-pill {
+    top: calc(215px + env(safe-area-inset-top, 0px));
+  }
+}
+
 @media (max-width: 640px) {
   .segmented-nav.topbar-nav-mobile .segmented-btn {
     padding: 0 4px;

@@ -1,3 +1,4 @@
+import { clearLocalTelemetry } from './telemetry.ts';
 import {clearDaily} from './dailyActions/history.ts';
 import {clearFocusPrefs} from './focusPrefs.ts';
 import {
@@ -2654,6 +2655,8 @@ function removeAllLocalStorageLegacyBackups(): { ok: boolean; error?: string } {
  */
 export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: string }> {
   lastSavedStampByBoard.clear();
+  // First, so a failure in any later step cannot leave the usage counter or tab signal behind
+  const telemetryCleared = clearLocalTelemetry();
   try {
     const db = await openDB();
     await new Promise<void>((resolve, reject) => {
@@ -2694,12 +2697,16 @@ export async function clearAllLocalDataFromDB(): Promise<{ ok: boolean; error?: 
       window.localStorage.removeItem('mine_atmosphere_v1');
       window.localStorage.removeItem('mine_journey_tracked_v1');
       window.localStorage.removeItem('mine_journey_intro_seen_v1');
-      window.sessionStorage.removeItem('mine_last_nav_tab_v1');
+      try {
+        window.sessionStorage.removeItem('mine_last_nav_tab_v1');
+      } catch {
+        // Blocked sessionStorage only ever holds the last tab name, gone when the tab closes
+      }
     }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'LS_CLEAR_FAILED' };
   }
-  return { ok: true };
+  return telemetryCleared ? { ok: true } : { ok: false, error: 'TELEMETRY_CLEAR_FAILED' };
 }
 
 /**

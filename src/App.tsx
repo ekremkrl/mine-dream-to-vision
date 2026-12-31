@@ -135,7 +135,7 @@ function syncBoardPlan(
 
 import { getLocalTodayIso } from './utils/ritual';
 import { playPasteSound, playSealChime, playStampSound } from './utils/sound';
-import { trackFunnelEvent, trackStorageDiagnosticEvent } from './utils/telemetry';
+import { setTelemetryLanguage, trackFunnelEvent, trackStorageDiagnosticEvent } from './utils/telemetry';
 import {
   dismissInstallBanner,
   getBrowserInstallInfo,
@@ -677,8 +677,9 @@ interface BoardBootMeta {
 const VALID_THEME_IDS = new Set<string>(BOARD_THEMES.map((t) => t.id));
 
 function readBoardBootMeta(): BoardBootMeta | null {
-  if (typeof localStorage === 'undefined') return null;
   try {
+    // Inside try: with storage blocked, even `typeof localStorage` throws SecurityError
+    if (typeof localStorage === 'undefined') return null;
     if (localStorage.getItem('mine_has_saved_items_v1') !== '1') return null;
     const raw = localStorage.getItem('mine_board_boot_meta_v1');
     if (!raw) return null;
@@ -1308,8 +1309,10 @@ export function App() {
 
   const isAppInstalled = installPlatformInfo.isStandalone || installedJustNow;
 
-  // Sync HTML lang attribute, document title & persist user choice
-  useEffect(() => {
+  // Sync HTML lang attribute, document title & persist user choice.
+  // Layout effect: must run before the passive effects that send app_opened / $pageview.
+  useLayoutEffect(() => {
+    setTelemetryLanguage(lang);
     document.documentElement.lang = lang;
     // On /tr/ or /en/ keep the URL in step with the chosen language
     const pathLang = langFromPath(window.location.pathname);
